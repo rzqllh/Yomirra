@@ -59,7 +59,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
     ? "disabled"
     : source.maintenance ? "in-fix" : source.status || "unknown"
   const readerHealth = getReaderHealth(effectiveStatus)
-  const isUnavailable = Boolean(source.maintenance) || !source.isEnabled || ["in-fix", "in-dev"].includes(effectiveStatus)
+  const isUnavailable = !isDiscoverySourceSystemEligible(source)
   const hasHealthAlert = !isUnavailable && ["slow", "degraded", "offline", "unavailable"].includes(effectiveStatus)
   const initials = source.name.trim().split(/\s+/).slice(0, 2).map((word) => word.charAt(0)).join("").toUpperCase() || "?"
   // Keep the fallback visible until the real icon has decoded. A new URL
@@ -74,7 +74,6 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
     coverage === "transport" ? "Koneksi teruji; fungsi baca belum diuji" :
     effectiveStatus === "online" ? "Cakupan pemeriksaan belum diketahui" : undefined
   const isPreferenceEnabled = !isSourceDisabled(source.id)
-  const discoveryEligible = isDiscoverySourceSystemEligible(source)
   const isCustom = Boolean(source.manifestUrl)
 
   const handleDelete = async () => {
@@ -235,18 +234,18 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
       <div className="flex items-center justify-between gap-3 border-t border-border-subtle bg-surface-base/35 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <ToggleSwitch
-            checked={isPreferenceEnabled && !isUnavailable}
+            checked={isPreferenceEnabled}
             disabled={isUnavailable}
             onCheckedChange={() => {
               toggleSource(source.id)
               window.dispatchEvent(new Event("sources_updated"))
               router.refresh()
             }}
-            label={isPreferenceEnabled ? "Nonaktifkan untuk penjelajahan" : "Aktifkan untuk penjelajahan"}
+            label={`Tampilkan ${source.name} di Jelajah`}
           />
           <div className="min-w-0">
             <p className="text-xs font-bold text-text-primary">
-              {source.maintenance ? "Dijeda" : !source.isEnabled ? "Dinonaktifkan pengelola" : effectiveStatus === "in-dev" ? "Belum tersedia" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
+              {source.maintenance ? "Dijeda" : !source.isEnabled ? "Dinonaktifkan pengelola" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
             </p>
             <p className="truncate text-2xs text-text-muted">
               {!isPreferenceEnabled && DEFAULT_DISABLED_SOURCE_IDS.some(id => id === source.id)
@@ -256,7 +255,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
           </div>
         </div>
 
-        {discoveryEligible && isPreferenceEnabled && !isUnavailable && (
+        {isPreferenceEnabled && !isUnavailable && (
           <button
             type="button"
             onClick={() =>

@@ -1,11 +1,17 @@
 import { redis } from "./redis";
-import { physicalScanPattern, physicalToLogicalRedisKey } from "./redis-key-scope";
+import {
+  isApplicationRedisKey,
+  isApplicationRedisPattern,
+  physicalScanPattern,
+  physicalToLogicalRedisKey,
+} from "./redis-key-scope";
 import { logger } from "@/shared/logger";
 import type { RedisKeyDetail, RedisKeyItem, RedisTelemetry } from "@/shared/types/admin";
 
 const MAX_SCAN_ITERATIONS = 200;
 const MAX_ADMIN_KEYS = 1000;
 const TELEMETRY_SCAN_ITERATIONS = 4;
+const MAX_ADMIN_VALUE_BYTES = 16 * 1024;
 
 /**
  * Redis SCAN returns physical keys and does not apply ioredis keyPrefix to MATCH.
@@ -22,7 +28,7 @@ async function scanLogicalKeys(pattern: string, maxKeys: number, maxIterations: 
     iterations += 1;
     for (const physicalKey of scanned) {
       const key = physicalToLogicalRedisKey(physicalKey);
-      if (key !== null) keys.add(key);
+      if (key !== null && isApplicationRedisKey(key)) keys.add(key);
       if (keys.size >= maxKeys) return keys;
     }
   } while (cursor !== "0" && iterations < maxIterations);
@@ -30,6 +36,7 @@ async function scanLogicalKeys(pattern: string, maxKeys: number, maxIterations: 
 }
 
 export async function scanRedisKeys(pattern = "yomirra:*", limit = 100): Promise<RedisKeyItem[]> {
+  if (!isApplicationRedisPattern(pattern)) return [];
   const maxKeys = Number.isFinite(limit) ? Math.max(1, Math.min(Math.floor(limit), MAX_ADMIN_KEYS)) : 100;
   try {
     const keys = await scanLogicalKeys(pattern, maxKeys, MAX_SCAN_ITERATIONS);
@@ -81,12 +88,13 @@ export async function getRedisTelemetry(): Promise<RedisTelemetry> {
  * Mengambil detail isi key Redis untuk inspeksi admin.
  */
 export async function getRedisKeyDetail(key: string): Promise<RedisKeyDetail | null> {
+  if (!isApplicationRedisKey(key)) return null;
   try {
     const [type, ttl] = await Promise.all([redis.type(key), redis.ttl(key)]);
 
     let value = "";
     if (type === "string") {
-      value = (await redis.get(key)) || "";
+      value = (await redis.getrange(key, 0, MAX_ADMIN_VALUE_BYTES - 1)) || "";
     } else {
       value = `[Data tipe ${type}]`;
     }
@@ -107,6 +115,7 @@ export async function getRedisKeyDetail(key: string): Promise<RedisKeyDetail | n
  * Menghapus satu key Redis secara aman.
  */
 export async function deleteRedisKey(key: string): Promise<boolean> {
+  if (!isApplicationRedisKey(key)) return false;
   try {
     const deletedCount = await redis.del(key);
     return deletedCount > 0;

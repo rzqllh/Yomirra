@@ -85,6 +85,32 @@ describe("Catalog request provider identity", () => {
   });
 });
 
+describe("Global search provider-specific filters", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("serializes per-provider facet payloads without mixing provider values", async () => {
+    const fetchSearch = vi.fn<(url: string) => Promise<Response>>()
+      .mockResolvedValue(Response.json({ data: { resultsBySource: {} } }));
+    vi.stubGlobal("fetch", fetchSearch);
+
+    await apiClient.searchGlobal("", ["source-a", "source-b"], 1, true, undefined, {
+      filtersBySource: {
+        "source-a": { "genre[]": ["action"], "format[]": ["manga"] },
+        "source-b": { "genre[]": ["action-adventure"] },
+      },
+    });
+
+    const requestUrl = new URL(fetchSearch.mock.calls[0][0], "https://yomirra.example");
+    expect(JSON.parse(requestUrl.searchParams.get("filtersBySource") ?? "{}")).toEqual({
+      "source-a": { "genre[]": ["action"], "format[]": ["manga"] },
+      "source-b": { "genre[]": ["action-adventure"] },
+    });
+  });
+});
+
 describe("Source health must not reflect device connectivity failures", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

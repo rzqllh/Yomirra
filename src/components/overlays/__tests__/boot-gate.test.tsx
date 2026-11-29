@@ -199,6 +199,28 @@ describe("BootGate and SplashScreen WebKit resilience", () => {
     expect(onCompleteB).toHaveBeenCalledTimes(1);
   });
 
+  it("releases an already-onboarded hydrated guest without waiting for auth resolution", () => {
+    authState.loading = true;
+    onboardingState._hasHydrated = true;
+    onboardingState.hasCompletedOnboarding = true;
+    const onComplete = vi.fn();
+
+    render(<SplashScreen onComplete={onComplete} />);
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps onboarding gated until auth resolves when onboarding has not completed", () => {
+    authState.loading = true;
+    onboardingState._hasHydrated = true;
+    onboardingState.hasCompletedOnboarding = false;
+    const onComplete = vi.fn();
+
+    render(<SplashScreen onComplete={onComplete} />);
+
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
   it("detaches a stalled exiting SplashScreen within 600ms and reveals main app content without invisible or contents", async () => {
     authState.loading = false;
     onboardingState._hasHydrated = false;

@@ -69,8 +69,8 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
       className="toaster group"
       closeButton
       richColors={false}
-      gap={12}
-      visibleToasts={4}
+      gap={autoPosition === "top-center" ? 8 : 12}
+      visibleToasts={autoPosition === "top-center" ? 2 : 4}
       icons={{
         success: (
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-status-success-bg text-status-success-fg border border-status-success-fg/30 shadow-xs">

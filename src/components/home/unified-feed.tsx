@@ -34,16 +34,20 @@ export async function UnifiedFeed({ activeSources, options = {}, snapshotScope }
       const manifestUrl = await getManifestUrlFromCookie(sourceInfo.id);
       const source = await sourceManager.getSource(sourceInfo.id, manifestUrl);
 
-      const [popularData, latestData] = await Promise.all([
+      const [popular, latest] = await Promise.allSettled([
         loadSourceCatalog(source, "popular", 1, options),
         loadSourceCatalog(source, "latest", 1, options),
       ]);
 
+      if (popular.status === "rejected" && latest.status === "rejected") {
+        throw popular.reason;
+      }
+
       return {
         sourceId: sourceInfo.id,
         sourceName: sourceInfo.name,
-        popular: popularData,
-        latest: latestData,
+        popular: popular.status === "fulfilled" ? popular.value : null,
+        latest: latest.status === "fulfilled" ? latest.value : null,
       };
     } catch (error) {
       if (process.env.NODE_ENV === "development") {
@@ -79,13 +83,14 @@ export async function UnifiedFeed({ activeSources, options = {}, snapshotScope }
 
   const unifiedPopular = interleaveArrays(popularArrays);
   const unifiedLatest = interleaveArrays(latestArrays);
+  const hasFailedCatalog = results.some((result) => !result?.popular || !result.latest);
 
   return (
     <HomeCatalogSnapshot
       scope={snapshotScope}
       unifiedPopular={unifiedPopular}
       unifiedLatest={unifiedLatest}
-      catalogState={validResults.length === 0 ? "unavailable" : validResults.length < activeSources.length ? "partial" : unifiedPopular.length + unifiedLatest.length === 0 ? "empty" : undefined}
+      catalogState={validResults.length === 0 ? "unavailable" : hasFailedCatalog ? "partial" : unifiedPopular.length + unifiedLatest.length === 0 ? "empty" : undefined}
     />
   );
 }

@@ -32,21 +32,21 @@ export function SplashScreen({ onComplete }: { onComplete: () => void }) {
     };
   }, []);
 
+  const finish = React.useCallback(() => {
+    if (completed.current) return;
+    completed.current = true;
+    onCompleteRef.current();
+  }, []);
+
   React.useEffect(() => {
-    const finish = () => {
-      if (completed.current) return;
-      completed.current = true;
-      onCompleteRef.current();
-    };
-
-    if (!authLoading && hasHydrated) {
-      finish();
-      return;
-    }
-
     const timeout = window.setTimeout(finish, BOOT_RECOVERY_TIMEOUT_MS);
     return () => window.clearTimeout(timeout);
-  }, [authLoading, hasHydrated]);
+  }, [finish]);
+
+  React.useEffect(() => {
+    const hasCompletedOnboarding = useOnboardingStore.getState().hasCompletedOnboarding;
+    if (hasHydrated && (hasCompletedOnboarding || !authLoading)) finish();
+  }, [authLoading, hasHydrated, finish]);
 
   return (
     <motion.div

@@ -249,6 +249,26 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     expect(screen.getByRole("heading", { name: "Status Rilis" })).toBeDefined();
   });
 
+  it("applies the provider genre ID selected by the shared catalog facet normalization", async () => {
+    const { apiClient } = await import("@/shared/api-client");
+    vi.mocked(apiClient.getFilters).mockResolvedValueOnce({
+      genres: [
+        { id: "31", name: "School Life" },
+        { id: "57", name: "School" },
+      ],
+      statuses: [],
+      sorts: [],
+      formats: [],
+    });
+
+    render(<UnifiedFilterDrawer context="library" activeSourceId="shinigami" />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "School" }));
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+
+    expect(useLibraryFilterStore.getState().selectedGenres).toEqual(["57"]);
+  });
+
   it("updates supported filter sections when activeSourceId transitions", async () => {
     const { apiClient } = await import("@/shared/api-client");
     vi.mocked(apiClient.getSources).mockResolvedValue([

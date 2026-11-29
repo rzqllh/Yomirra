@@ -165,7 +165,7 @@ export default function SourcesPage() {
 
           {isMounted && user && <PrivateBetaPanel key={user.uid} user={user} />}
 
-          {isLoading ? (
+          {!isMounted || isLoading ? (
             <SourceListSkeleton />
           ) : isError ? (
             <EmptyState

@@ -11,6 +11,7 @@ import {
   normalizeChapter,
   normalizeMangaDetail,
   normalizeMangaItem,
+  normalizeShinigamiStatus,
 } from "./normalizer";
 import type {
   ShinigamiChapterListResponse,
@@ -25,6 +26,11 @@ function hasNext(meta?: ShinigamiMangaListResponse["meta"]): boolean {
     ? meta.page < meta.total_page
     : false;
 }
+
+type ShinigamiTaxonomyResponse = {
+  data?: Array<{ slug: string; name: string }>;
+  meta?: ShinigamiMangaListResponse["meta"];
+};
 
 export class ShinigamiSource implements MangaSource {
   public readonly id = "shinigami";
@@ -167,8 +173,22 @@ export class ShinigamiSource implements MangaSource {
     
     let excludedGenres: string[] = [];
 
-    // Merge filters (like genre[], format, status)
     const genreFilter: string[] = [...extractedGenres];
+    const formatFilter = filters?.["format[]"] ?? filters?.format;
+    const filterValues = (filter?: string | string[]) =>
+      (Array.isArray(filter) ? filter : [filter ?? ""])
+        .flatMap((value) => value.split(","))
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean);
+    const formats = filterValues(formatFilter);
+    if (formats.length > 0) params.format = [...new Set(formats)].join(",");
+
+    const statuses = new Set<string>(
+      filterValues(filters?.status).filter(
+        (status) => status === "ongoing" || status === "completed" || status === "hiatus",
+      ),
+    );
+    if (statuses.size === 1) params.status = [...statuses][0];
 
     if (filters) {
       Object.entries(filters).forEach(([k, v]) => {
@@ -176,6 +196,8 @@ export class ShinigamiSource implements MangaSource {
           const items = Array.isArray(v) ? v : [v];
           const normalized = items.map(g => g.toLowerCase().replace(/\s+/g, '-'));
           genreFilter.push(...normalized);
+        } else if (k === "format[]" || k === "format" || k === "status") {
+          return;
         } else if (k === "sort") {
           // Map global "popular" to Shinigami's "popularity"
           const sortVal = Array.isArray(v) ? v[0] : v;
@@ -199,6 +221,15 @@ export class ShinigamiSource implements MangaSource {
     const res = await this.client.get<ShinigamiMangaListResponse>("/v1/manga/list", params);
     
     let filteredData = Array.isArray(res?.data) ? res.data : [];
+    if (statuses.size > 1) {
+      // Shinigami applies a single status upstream. Keep its original page boundary.
+      filteredData = filteredData.filter((manga) => {
+        const raw = String(manga.status ?? "").trim().toLowerCase();
+        if (raw === "3" || raw === "hiatus") return statuses.has("hiatus");
+        const status = raw === "1" || raw === "2" ? Number(raw) : raw;
+        return statuses.has(normalizeShinigamiStatus(status).toLowerCase());
+      });
+    }
     if (included.length > 0) {
       filteredData = filteredData.filter(manga => {
         const mangaGenres = manga.taxonomy?.Genre?.map(g => g.slug) || [];
@@ -268,60 +299,36 @@ export class ShinigamiSource implements MangaSource {
     };
   }
 
-  getFilters(): FilterList {
+  private async getTaxonomy(type: "genre" | "format") {
+    const limit = 100;
+    const options = new Map<string, string>();
+    for (let offset = 0; offset < 1000; offset += limit) {
+      const response = await this.client.get<ShinigamiTaxonomyResponse>("/v1/taxonomy/list", {
+        type,
+        limit,
+        offset,
+      });
+      if (!Array.isArray(response?.data)) {
+        throw new Error(`Shinigami returned invalid ${type} taxonomy`);
+      }
+      for (const term of response.data) {
+        if (term?.slug && term.name) options.set(term.slug, term.name);
+      }
+      if (!hasNext(response.meta)) {
+        return [...options].map(([id, name]) => ({ id, name }));
+      }
+    }
+    throw new Error(`Shinigami ${type} taxonomy exceeded request budget`);
+  }
+
+  async getFilters(): Promise<FilterList> {
+    const [genres, formats] = await Promise.all([
+      this.getTaxonomy("genre"),
+      this.getTaxonomy("format"),
+    ]);
     return {
-      genres: [
-        { id: "action", name: "Action" },
-        { id: "adventure", name: "Adventure" },
-        { id: "comedy", name: "Comedy" },
-        { id: "drama", name: "Drama" },
-        { id: "fantasy", name: "Fantasy" },
-        { id: "romance", name: "Romance" },
-        { id: "sci-fi", name: "Sci-Fi" },
-        { id: "slice-of-life", name: "Slice of Life" },
-        { id: "sports", name: "Sports" },
-        { id: "supernatural", name: "Supernatural" },
-        { id: "mystery", name: "Mystery" },
-        { id: "psychological", name: "Psychological" },
-        { id: "horror", name: "Horror" },
-        { id: "thriller", name: "Thriller" },
-        { id: "historical", name: "Historical" },
-        { id: "martial-arts", name: "Martial Arts" },
-        { id: "isekai", name: "Isekai" },
-        { id: "mecha", name: "Mecha" },
-        { id: "school-life", name: "School Life" },
-        { id: "shounen", name: "Shounen" },
-        { id: "shoujo", name: "Shoujo" },
-        { id: "seinen", name: "Seinen" },
-        { id: "josei", name: "Josei" },
-        { id: "harem", name: "Harem" },
-        { id: "reverse-harem", name: "Reverse Harem" },
-        { id: "ecchi", name: "Ecchi" },
-        { id: "smut", name: "Smut" },
-        { id: "yaoi", name: "Yaoi" },
-        { id: "yuri", name: "Yuri" },
-        { id: "tragedy", name: "Tragedy" },
-        { id: "webtoon", name: "Webtoon" },
-        { id: "magic", name: "Magic" },
-        { id: "reincarnation", name: "Reincarnation" },
-        { id: "mature", name: "Mature" },
-        { id: "adult", name: "Adult" },
-        { id: "villainess", name: "Villainess" },
-        { id: "revenge", name: "Revenge" },
-        { id: "system", name: "System" },
-        { id: "murim", name: "Murim" },
-        { id: "cultivation", name: "Cultivation" },
-        { id: "video-games", name: "Video Games" },
-        { id: "gender-bender", name: "Gender Bender" },
-        { id: "monsters", name: "Monsters" },
-        { id: "superhero", name: "Superhero" },
-        { id: "post-apocalyptic", name: "Post-Apocalyptic" }
-      ],
-      formats: [
-        { id: "manga", name: "Manga" },
-        { id: "manhwa", name: "Manhwa" },
-        { id: "manhua", name: "Manhua" }
-      ],
+      genres,
+      formats,
       statuses: [
         { id: "ongoing", name: "Ongoing" },
         { id: "completed", name: "Completed" },

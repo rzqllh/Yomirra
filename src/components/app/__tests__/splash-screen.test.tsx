@@ -10,7 +10,11 @@ vi.mock('@/shared/hooks/use-auth', () => ({
 }));
 
 vi.mock('@/shared/store/onboarding-store', () => ({
-  useOnboardingStore: (selector: (state: { _hasHydrated: boolean }) => boolean) => selector(mockUseOnboardingStore()),
+  useOnboardingStore: Object.assign(
+    (selector: (state: { _hasHydrated: boolean; hasCompletedOnboarding: boolean }) => boolean) =>
+      selector(mockUseOnboardingStore()),
+    { getState: () => mockUseOnboardingStore() }
+  ),
 }));
 
 describe('SplashScreen', () => {
@@ -27,7 +31,7 @@ describe('SplashScreen', () => {
   it('preserves and restores body overflow style upon unmount', () => {
     document.body.style.overflow = 'visible';
     mockUseAuth.mockReturnValue({ loading: true });
-    mockUseOnboardingStore.mockReturnValue({ _hasHydrated: false });
+    mockUseOnboardingStore.mockReturnValue({ _hasHydrated: false, hasCompletedOnboarding: false });
 
     const { unmount } = render(<SplashScreen onComplete={vi.fn()} />);
     expect(document.body.style.overflow).toBe('hidden');
@@ -38,7 +42,7 @@ describe('SplashScreen', () => {
 
   it('calls onComplete immediately when boot is complete', () => {
     mockUseAuth.mockReturnValue({ loading: false });
-    mockUseOnboardingStore.mockReturnValue({ _hasHydrated: true });
+    mockUseOnboardingStore.mockReturnValue({ _hasHydrated: true, hasCompletedOnboarding: false });
     const onComplete = vi.fn();
 
     render(<SplashScreen onComplete={onComplete} />);
@@ -47,7 +51,7 @@ describe('SplashScreen', () => {
 
   it('fails open after two seconds when Firebase auth or onboarding hydration stays unresolved', () => {
     mockUseAuth.mockReturnValue({ loading: true });
-    mockUseOnboardingStore.mockReturnValue({ _hasHydrated: false });
+    mockUseOnboardingStore.mockReturnValue({ _hasHydrated: false, hasCompletedOnboarding: false });
     const onComplete = vi.fn();
 
     render(<SplashScreen onComplete={onComplete} />);

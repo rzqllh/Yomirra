@@ -182,6 +182,22 @@ describe("AsuraScansSource Adapter", () => {
       expect(res.mangas[0].title).toBe("War of Extinction");
     });
 
+    it.each([
+      ["manga", { type: "manga" }, ["The Return of the Crazy Demon"]],
+      ["manga,manhwa", { page: 1 }, ["War of Extinction", "The Return of the Crazy Demon"]],
+    ])("filters the catalog by scalar format %s", async (format, upstream, titles) => {
+      const [manhwa, existing] = mockAsuraSeriesList.data;
+      const manga = { ...existing, type: "manga" };
+      mockHttpClient.get.mockResolvedValueOnce({
+        ...mockAsuraSeriesList,
+        data: [manhwa, { ...manga, type: "manga" }],
+      });
+
+      const result = await adapter.search("", 1, { format });
+      expect(mockHttpClient.get).toHaveBeenCalledWith("/series", { page: 1, ...upstream });
+      expect(result.mangas.map((item) => item.title)).toEqual(titles);
+    });
+
     it("treats negative genre tokens as exclusions", async () => {
       mockHttpClient.get.mockResolvedValueOnce(mockAsuraSeriesList);
 

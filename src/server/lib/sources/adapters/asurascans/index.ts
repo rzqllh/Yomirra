@@ -124,7 +124,9 @@ export class AsuraScansSource implements MangaSource {
     const excludedGenres = requestedGenres
       .filter((genre) => genre.startsWith("-"))
       .map((genre) => genre.slice(1));
-    const requestedFormats = values(filters?.["format[]"] ?? filters?.type);
+    const formatFilter = filters?.["format[]"] ?? filters?.type ?? filters?.format;
+    const requestedFormats = values(formatFilter).flatMap((format) => format.split(","));
+    const normalizedFormats = requestedFormats.map((format) => format.trim()).filter(Boolean);
     const requestedStatuses = values(filters?.status);
 
     const params: Record<string, string | number | boolean | string[]> = {
@@ -133,7 +135,7 @@ export class AsuraScansSource implements MangaSource {
 
     if (trimmedQuery.length > 0) params.search = trimmedQuery;
     if (includedGenres.length > 0) params.genres = includedGenres.join(",");
-    if (requestedFormats.length === 1) params.type = requestedFormats[0];
+    if (normalizedFormats.length === 1) params.type = normalizedFormats[0];
     if (requestedStatuses.length === 1) params.status = requestedStatuses[0];
 
     const sortValue = filters?.sort;
@@ -159,8 +161,8 @@ export class AsuraScansSource implements MangaSource {
         );
       });
     }
-    if (requestedFormats.length > 0) {
-      const allowed = new Set(requestedFormats.map(normalize));
+    if (normalizedFormats.length > 0) {
+      const allowed = new Set(normalizedFormats.map(normalize));
       items = items.filter((item) => allowed.has(normalize(item.type)));
     }
     if (requestedStatuses.length > 0) {

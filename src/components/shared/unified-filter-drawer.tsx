@@ -13,8 +13,7 @@ import { useQuery, useQueries } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { mergeFilters, type MergedFilterList } from "@/shared/utils/filter-helpers";
-import { canonicalizeFilterValue, parseSearchExpression, resolveSearchTag, type SearchTagCategory } from "@/shared/lib/search-intelligence";
-import { normalizeTitle } from "@/shared/lib/title-matcher";
+import { parseSearchExpression } from "@/shared/lib/search-intelligence";
 import type { FilterList, SourceMetadata } from "@/shared/sources/source-types";
 import { isDiscoverySourceSystemEligible, isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
@@ -44,67 +43,6 @@ const LOCAL_READING_STATUSES = [
   { id: "dropped", label: "Dihentikan" },
   { id: "plan-to-read", label: "Akan Dibaca" },
 ];
-
-function isCatchAllOption(id: string, label: string) {
-  const value = normalizeTitle(`${id} ${label}`).replace(/\s+/g, "");
-  return ["all", "alltypes", "alltype", "allstatus", "semua", "semuatipe", "semuastatus"].some(
-    (token) => value === token || value.startsWith(token)
-  );
-}
-
-function normalizeSourceOptions(
-  items: Array<{ id: string; name: string }> | undefined,
-  category: SearchTagCategory
-) {
-  const merged = new Map<string, { id: string; label: string; canonicalId: string }>();
-  for (const item of items ?? []) {
-    if (isCatchAllOption(item.id, item.name)) continue;
-    const canonical = canonicalizeFilterValue(category, item.id, item.name);
-    if (!merged.has(canonical.id)) {
-      merged.set(canonical.id, {
-        id: item.id,
-        label: canonical.label,
-        canonicalId: canonical.id,
-      });
-    }
-  }
-
-  const options = Array.from(merged.values());
-  if (category !== "genre") return options;
-
-  const canonicalIds = new Set(options.map((option) => option.canonicalId));
-  return options.filter((option) => {
-    const words = normalizeTitle(option.label).split(" ").filter(Boolean);
-    if (words.length < 2) return true;
-    const resolved = words
-      .map((word) => resolveSearchTag(word))
-      .filter((tag) => tag?.category === "genre")
-      .map((tag) => tag!.id);
-    const unique = Array.from(new Set(resolved));
-    return unique.length < 2 || !unique.every((id) => canonicalIds.has(id));
-  });
-}
-
-function normalizeSortOptions(items: Array<{ id: string; name: string }> | undefined) {
-  const source = items ?? [];
-  const aliases = [
-    { id: "popular", label: "Populer", terms: ["popular", "populer", "popularity"] },
-    { id: "latest", label: "Terbaru", terms: ["latest", "update", "latest update", "terbaru"] },
-    { id: "rating", label: "Rating Tertinggi", terms: ["rating", "highest rating", "rating tertinggi"] },
-    { id: "alphabetical", label: "A-Z", terms: ["a-z", "alphabetical", "alphabet", "title asc"] },
-    { id: "reverse-alphabetical", label: "Z-A", terms: ["z-a", "title desc"] },
-  ];
-  const seen = new Set<string>();
-  return source.flatMap((item) => {
-    if (isCatchAllOption(item.id, item.name)) return [];
-    const normalized = normalizeTitle(`${item.id} ${item.name}`);
-    const match = aliases.find((alias) => alias.terms.some((term) => normalized.includes(term)));
-    const key = match?.id ?? normalizeTitle(item.id || item.name);
-    if (!key || seen.has(key)) return [];
-    seen.add(key);
-    return [{ id: item.id, label: match?.label ?? item.name }];
-  });
-}
 
 export interface UnifiedFilterDrawerProps {
   context: "search" | "library";
@@ -221,7 +159,7 @@ export function UnifiedFilterDrawer({
     })) : [],
   });
 
-  const { data: libraryFiltersData } = useQuery({
+  const libraryFiltersQuery = useQuery({
     queryKey: ["filters", activeSourceId],
     queryFn: () => apiClient.getFilters(activeSourceId),
     staleTime: Infinity,
@@ -231,6 +169,14 @@ export function UnifiedFilterDrawer({
       Boolean(activeSourceId) &&
       supportsLibraryProviderFilters,
   });
+  const { data: libraryFiltersData } = libraryFiltersQuery;
+  const providerQueries = context === "search"
+    ? searchFiltersQueries
+    : isAllLibrary
+      ? libraryAllFiltersQueries
+      : [libraryFiltersQuery];
+  const isLoadingProviderFilters = providerQueries.some((query) => query.isLoading);
+  const hasProviderFiltersError = providerQueries.some((query) => query.isError);
 
   // Unified dynamic filters with NSFW filtering applied
   const dynamicFilters = React.useMemo<MergedFilterList>(() => {
@@ -255,32 +201,22 @@ export function UnifiedFilterDrawer({
         statuses: merged.statuses,
         genres: safeGenres,
       };
-    } else {
-      const normalizedGenres = normalizeSourceOptions(libraryFiltersData?.genres, "genre");
-      const safeGenres = hideNsfw
-        ? normalizedGenres.filter((genre) => !isNsfwGenre(genre))
-        : normalizedGenres;
-      const statuses = normalizeSourceOptions(libraryFiltersData?.statuses, "status");
-      const formats = normalizeSourceOptions(libraryFiltersData?.formats, "format");
-      const sorts = normalizeSortOptions(libraryFiltersData?.sorts);
-
-      const withSourceSupport = (
-        items: Array<{ id: string; label: string }>
-      ) =>
-        items.map((item) => ({
-          id: item.id,
-          label: item.label,
-          supportedBy: activeSourceId ? [activeSourceId] : [],
-          sourceValues: activeSourceId ? { [activeSourceId]: item.id } : {},
-        }));
-
-      return {
-        genres: withSourceSupport(safeGenres),
-        statuses: withSourceSupport(statuses),
-        sorts: withSourceSupport(sorts),
-        formats: withSourceSupport(formats),
-      };
     }
+    const merged = mergeFilters(libraryFiltersData
+      ? [{ sourceId: activeSourceId, filters: libraryFiltersData }]
+      : []);
+    // Single-source Jelajah stores provider IDs so existing selections keep working.
+    const withProviderIds = (items: MergedFilterList["genres"]) =>
+      items.map((item) => ({ ...item, id: item.sourceValues[activeSourceId] }));
+
+    return {
+      genres: withProviderIds(hideNsfw
+        ? merged.genres.filter((genre) => !isNsfwGenre(genre))
+        : merged.genres),
+      statuses: withProviderIds(merged.statuses),
+      sorts: withProviderIds(merged.sorts),
+      formats: withProviderIds(merged.formats),
+    };
   }, [context, isAllLibrary, filterSourcesToFetch, searchFiltersQueries, eligibleLibrarySources, libraryAllFiltersQueries, libraryFiltersData, hideNsfw, activeSourceId]);
 
   const searchTagIntent = React.useMemo(() => {
@@ -504,7 +440,17 @@ export function UnifiedFilterDrawer({
       onOpen={syncFromStore}
       trigger={effectiveTrigger}
     >
-      {!hasAnyFilter ? (
+      {isLoadingProviderFilters && (
+        <p role="status" className="px-4 py-2 text-sm text-text-secondary">
+          Memuat pilihan filter…
+        </p>
+      )}
+      {hasProviderFiltersError && (
+        <p role="status" className="px-4 py-2 text-sm text-text-secondary">
+          Pilihan filter dari sebagian sumber gagal dimuat.
+        </p>
+      )}
+      {!hasAnyFilter && !isLoadingProviderFilters && !hasProviderFiltersError && (
         <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
           <div className="w-12 h-12 rounded-lg bg-surface-raised flex items-center justify-center mb-3 text-text-muted">
             <Funnel size={24} weight="regular" />
@@ -516,7 +462,8 @@ export function UnifiedFilterDrawer({
             Kamu tetap bisa mencari judul lewat kolom di atas.
           </p>
         </div>
-      ) : (
+      )}
+      {hasAnyFilter && (
         <>
           {/* Urutkan — active state uses accent-solid red per 07-component-buttons.md */}
           {dynamicFilters.sorts.length > 0 && (

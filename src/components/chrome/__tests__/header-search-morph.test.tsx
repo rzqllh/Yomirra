@@ -108,6 +108,7 @@ describe("Header Search Morphing & Sticky Interaction Contract", () => {
       const { unmount } = render(
         <PageHeader
           title="Beranda"
+          mobileTitleAlignment="center"
           heroSearchAnchorId="home-hero-search"
           actions={<div data-testid="mobile-actions">Actions</div>}
           hideDesktop
@@ -116,6 +117,7 @@ describe("Header Search Morphing & Sticky Interaction Contract", () => {
 
       // Title should be visible
       expect(screen.getByRole("heading", { level: 1, name: "Beranda" })).toBeTruthy();
+      expect(screen.getByRole("banner").querySelector(".col-start-2")?.textContent).toBe("Beranda");
       expect(screen.getByTestId("mobile-actions")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Cari komik" })).toBeNull();
 
@@ -131,6 +133,7 @@ describe("Header Search Morphing & Sticky Interaction Contract", () => {
       const { unmount } = render(
         <PageHeader
           title="Beranda"
+          mobileTitleAlignment="center"
           heroSearchAnchorId="home-hero-search"
           actions={<div data-testid="mobile-actions">Actions</div>}
           hideDesktop
@@ -146,6 +149,7 @@ describe("Header Search Morphing & Sticky Interaction Contract", () => {
       const searchButton = screen.getByRole("button", { name: "Cari komik" });
       expect(searchButton).toBeTruthy();
       expect(searchButton.textContent).toContain("Cari komik…");
+      expect(screen.getByRole("banner").querySelector(".grid-cols-3")).toBeNull();
 
       // Right action elements (Bell / Profile) remain in place
       expect(screen.getByTestId("mobile-actions")).toBeTruthy();

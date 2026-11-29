@@ -84,6 +84,53 @@ describe("Global Search Failure Isolation", () => {
     expect(results.komikindo.errorCode).toBe("UPSTREAM_TIMEOUT");
   });
 
+  it("initializes requested sources concurrently and preserves per-source failures", async () => {
+    let releaseInitializations!: () => void;
+    const initializationGate = new Promise<void>((resolve) => {
+      releaseInitializations = resolve;
+    });
+    const sourceA: any = {
+      id: "source-a",
+      isEnabled: true,
+      isInstalled: true,
+      isNsfw: false,
+      capabilities: { search: true },
+      search: vi.fn().mockResolvedValue({ mangas: [{ id: "a", title: "A" }], hasNextPage: false }),
+    };
+    const sourceB: any = {
+      id: "source-b",
+      isEnabled: true,
+      isInstalled: true,
+      isNsfw: false,
+      capabilities: { search: true },
+      search: vi.fn().mockResolvedValue({ mangas: [{ id: "b", title: "B" }], hasNextPage: false }),
+    };
+    const getSource = vi.spyOn(sourceManager, "getSource").mockImplementation(async (id: string) => {
+      await initializationGate;
+      if (id === "source-a") return sourceA;
+      if (id === "source-b") return sourceB;
+      throw new Error(`Source ${id} unavailable`);
+    });
+
+    const responsePromise = GET(new NextRequest(
+      "http://localhost:3000/api/sources/search?q=title&sources=source-a,source-b,source-missing&page=1",
+    ));
+
+    try {
+      await vi.waitFor(() => expect(getSource).toHaveBeenCalled());
+      expect(getSource).toHaveBeenCalledTimes(3);
+    } finally {
+      releaseInitializations();
+    }
+
+    const response = await responsePromise;
+    expect(response.status).toBe(200);
+    const results = (await response.json()).data.resultsBySource;
+    expect(results["source-a"].results[0].title).toBe("A");
+    expect(results["source-b"].results[0].title).toBe("B");
+    expect(results["source-missing"].error).toContain("unavailable");
+  });
+
   it("keeps independent provider records distinct even when IDs and titles match", async () => {
     vi.spyOn(sourceManager, "getSource").mockImplementation(async (id: string) => ({
       id, isEnabled: true, isInstalled: true, isNsfw: false,
@@ -116,5 +163,42 @@ describe("Global Search Failure Isolation", () => {
     expect(results["invalid-source"].results).toHaveLength(0);
     expect(results["invalid-source"].error).toContain("not found");
     expect(results["invalid-source"].errorCode).toBe("SOURCE_DOWN");
+  });
+
+  it("applies validated per-source facets over shared filters", async () => {
+    const search = vi.fn().mockResolvedValue({ mangas: [], hasNextPage: false });
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue({
+      id: "mangadex",
+      isEnabled: true,
+      isInstalled: true,
+      isNsfw: false,
+      capabilities: { search: true, filters: true },
+      search,
+    } as any);
+
+    const filtersBySource = encodeURIComponent(JSON.stringify({
+      mangadex: { "genre[]": ["romance"], "format[]": ["manga"] },
+    }));
+    const res = await GET(new NextRequest(
+      `http://localhost:3000/api/sources/search?q=&sources=mangadex&page=1&status=ongoing&filtersBySource=${filtersBySource}`,
+    ));
+
+    expect(res.status).toBe(200);
+    expect(search).toHaveBeenCalledWith("", 1, {
+      status: "ongoing",
+      "genre[]": ["romance"],
+      "format[]": ["manga"],
+    }, expect.any(Object));
+  });
+
+  it("rejects malformed per-source facets before loading a provider", async () => {
+    const getSource = vi.spyOn(sourceManager, "getSource");
+    const invalid = encodeURIComponent(JSON.stringify({ mangadex: { "genre[]": ["romance", 1] } }));
+    const res = await GET(new NextRequest(
+      `http://localhost:3000/api/sources/search?q=&sources=mangadex&page=1&filtersBySource=${invalid}`,
+    ));
+
+    expect(res.status).toBe(400);
+    expect(getSource).not.toHaveBeenCalled();
   });
 });

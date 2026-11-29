@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   EXPLICIT_DOWNLOADS_CACHE_NAME,
   PAGES_CACHE_NAME,
@@ -111,11 +113,34 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
   expect(await retainedImageType(), "raster fixture before worker upgrade").toBe("image/png");
 
   // Complete the upgrade after all online navigations, which register the canonical worker on mount.
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.register("/sw.js?cache-upgrade-regression=1");
-  });
-  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
-    .toContain("cache-upgrade-regression=1");
+  const workerScriptPath = join(process.cwd(), "public", "sw.js");
+  const originalWorkerScript = readFileSync(workerScriptPath);
+  writeFileSync(workerScriptPath, Buffer.concat([originalWorkerScript, Buffer.from("\n// E2E worker update fixture\n")]));
+  try {
+    await page.evaluate(async () => {
+      const expectedScriptUrl = new URL("/sw.js?cache-upgrade-regression=1", location.origin).href;
+      const controllerClaimed = new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => {
+          navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+          reject(new Error(`Timed out waiting for service worker controller ${expectedScriptUrl}`));
+        }, 20_000);
+        const onControllerChange = () => {
+          if (navigator.serviceWorker.controller?.scriptURL !== expectedScriptUrl) return;
+          window.clearTimeout(timeout);
+          navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+          resolve();
+        };
+
+        navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+        if (navigator.serviceWorker.controller?.scriptURL === expectedScriptUrl) onControllerChange();
+      });
+
+      await navigator.serviceWorker.register(expectedScriptUrl, { updateViaCache: "none" });
+      await controllerClaimed;
+    });
+  } finally {
+    writeFileSync(workerScriptPath, originalWorkerScript);
+  }
   await expect.poll(() => page.evaluate(() => caches.has("pages-rsc"))).toBe(false);
   expect(await retainedImageType(), "raster fixture after worker upgrade").toBe("image/png");
   await context.setOffline(true);

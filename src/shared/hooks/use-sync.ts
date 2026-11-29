@@ -323,8 +323,12 @@ export function useSync(options = { autoSync: true }) {
 
       // Source preferences and custom collections remain best-effort.
       try {
+        const localPrefs = useSourcePreferencesStore.getState();
         const cloudPrefs = await pullSourcePreferences(); cloudPrefsResult = cloudPrefs;
-        if (isCurrentUser() && cloudPrefs) {
+        const currentPrefs = useSourcePreferencesStore.getState();
+        if (isCurrentUser() && cloudPrefs &&
+            localPrefs.disabledSources === currentPrefs.disabledSources &&
+            localPrefs.hiddenFromHomeSources === currentPrefs.hiddenFromHomeSources) {
           useSourcePreferencesStore.getState().syncWithCloud(cloudPrefs.disabledSources, cloudPrefs.hiddenFromHomeSources, cloudPrefs.policyVersion);
         }
       } catch (error) {
@@ -534,6 +538,7 @@ export function useSync(options = { autoSync: true }) {
           useSourcePreferencesStore.getState().syncWithCloud(
             Array.isArray(data.disabledSources) ? data.disabledSources : [],
             Array.isArray(data.hiddenFromHomeSources) ? data.hiddenFromHomeSources : [],
+            Number.isInteger(data.policyVersion) ? data.policyVersion : 0,
           );
         }
       }, (error) => console.error("Pref sync error", error));

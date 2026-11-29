@@ -59,9 +59,11 @@ describe("MangaCover", () => {
   });
 
   it("explains a missing cover with a readable title", () => {
-    render(<MangaCover src="" alt="Test Title" fallbackTitle="Test Title" />);
+    const title = "Surviving as a Fourth-Class Extra in a Story I Never Finished";
+    render(<MangaCover src="" alt={title} fallbackTitle={title} />);
     expect(screen.getByText("Sampul tidak tersedia")).not.toBeNull();
-    expect(screen.getByText("Test Title").className).toContain("text-xs");
+    expect(screen.getByText(title).className).toContain("wrap-anywhere");
+    expect(screen.getByText(title).className).not.toContain("line-clamp");
   });
 
   it("loads a new cover URL after a provider image fails", () => {

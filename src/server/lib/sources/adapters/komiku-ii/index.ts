@@ -111,7 +111,9 @@ export class KomikuIISource implements MangaSource {
     const excludedGenres = requestedGenres
       .filter((genre) => genre.startsWith("-"))
       .map((genre) => genre.slice(1));
-    const requestedFormats = values(filters?.["format[]"] ?? filters?.type);
+    const formatFilter = filters?.["format[]"] ?? filters?.type ?? filters?.format;
+    const requestedFormats = values(formatFilter).flatMap((format) => format.split(","));
+    const normalizedFormats = requestedFormats.map((format) => format.trim()).filter(Boolean);
     const requestedStatuses = values(filters?.status);
     const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
 
@@ -122,8 +124,8 @@ export class KomikuIISource implements MangaSource {
           includedGenres.map(normalize).every((genre) => itemGenres.includes(genre)) &&
           excludedGenres.map(normalize).every((genre) => !itemGenres.includes(genre));
         const matchesFormat =
-          requestedFormats.length === 0 ||
-          requestedFormats.map(normalize).includes(normalize(item.type));
+          normalizedFormats.length === 0 ||
+          normalizedFormats.map(normalize).includes(normalize(item.type));
         const matchesStatus =
           requestedStatuses.length === 0 ||
           requestedStatuses.map(normalize).includes(normalize(item.status));
@@ -149,7 +151,7 @@ export class KomikuIISource implements MangaSource {
     const params: Record<string, string | number | boolean | string[]> = {
       page: pageNum,
     };
-    if (requestedFormats.length === 1) params.type = requestedFormats[0];
+    if (normalizedFormats.length === 1) params.type = normalizedFormats[0];
     if (requestedStatuses.length === 1) params.status = requestedStatuses[0];
 
     const res = await this.client.get<KomikuIIComicsListResponse>("/comics", params);

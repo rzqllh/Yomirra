@@ -172,6 +172,35 @@ describe("useBookmarkReading - Chapter Progress Alignment", () => {
     expect(result.current.groupedHistory).toHaveLength(2);
   });
 
+  it("groups Komiku II legacy IDs with their compound ID and retains raw cursors", () => {
+    const mangaTitle = "Legend of Star General";
+    useHistoryStore.setState({ items: {
+      slug: { sourceId: "komiku-ii", mangaId: "legend-of-star-general", mangaTitle, chapterId: "45959::1", readAt: 10 },
+      numeric: { sourceId: "komiku-ii", mangaId: "45959", mangaTitle, chapterId: "45959::2", readAt: 20 },
+      compound: { sourceId: "komiku-ii", mangaId: "45959::legend-of-star-general", mangaTitle, chapterId: "45959::3", readAt: 30 },
+      unrelated: { sourceId: "komiku-ii", mangaId: "999::another-work", mangaTitle, chapterId: "999::4", readAt: 40 },
+    } });
+
+    const { result } = renderHook(() => useBookmarkReading());
+    expect(result.current.groupedHistory).toHaveLength(2);
+    expect(result.current.groupedHistory[1].chapters.map(chapter => chapter.mangaId)).toEqual([
+      "45959::legend-of-star-general", "45959", "legend-of-star-general",
+    ]);
+    expect(Object.keys(useHistoryStore.getState().items)).toHaveLength(4);
+  });
+
+  it("leaves an ambiguous Komiku II slug separate from conflicting compound IDs", () => {
+    const shared = { sourceId: "komiku-ii", mangaTitle: "Work", readAt: 10 };
+    useHistoryStore.setState({ items: {
+      slug: { ...shared, mangaId: "work", chapterId: "1" },
+      first: { ...shared, mangaId: "101::work", chapterId: "101::1" },
+      second: { ...shared, mangaId: "102::work", chapterId: "102::1" },
+    } });
+
+    const { result } = renderHook(() => useBookmarkReading());
+    expect(result.current.groupedHistory).toHaveLength(3);
+  });
+
   it("does not resurrect a hidden adult chapter through safe canonical grouping", () => {
     const now = "2026-11-23T00:00:00.000Z";
     useSettingsStore.setState({ hideNsfw: true });

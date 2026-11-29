@@ -6,7 +6,6 @@ import { Surface } from "@/components/ui/surface";
 import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { HeaderActions } from "@/components/chrome/header-actions";
 import { PageHeader } from "@/components/chrome/header";
-import { House } from "@phosphor-icons/react";
 
 interface HomeViewProps {
   children?: React.ReactNode;
@@ -22,7 +21,7 @@ export function HomeView({ children }: HomeViewProps) {
       <Surface variant="base" className="min-h-screen">
         <PageHeader
           title="Beranda"
-          icon={<House size={20} weight="regular" />}
+          mobileTitleAlignment="center"
           actions={<HeaderActions />}
           heroSearchAnchorId="home-hero-search"
           desktopPresentation="compact"

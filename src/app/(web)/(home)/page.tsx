@@ -1,14 +1,11 @@
 import { getServerReadOptions } from "@/server/lib/sources/content-access";
 import { isSourceContentVisible } from "@/shared/sources/content-policy";
 import { Metadata } from "next";
-import { HomeView } from "@/components/home/home-view";
 import { getDiscoveryRuntimeSources } from "@/server/lib/sources/discovery-runtime-sources";
-import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { EmptyState } from "@/components/states/empty-state";
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { UnifiedFeed } from "@/components/home/unified-feed";
-import { HomeCatalogFallback } from "@/components/home/home-catalog-snapshot";
 import { catalogSnapshotScope } from "@/shared/lib/catalog-snapshot-scope";
 import { parseDisabledSourceIdsCookie, selectDiscoverySources } from "@/shared/sources/discovery-source-policy";
 
@@ -25,18 +22,18 @@ export default async function HomePage() {
     cookieStore.get("yomirra-disabled-sources")?.value
   );
 
-  const readOptions = await getServerReadOptions();
-  const allRuntimeSources = await getDiscoveryRuntimeSources();
+  const [readOptions, allRuntimeSources] = await Promise.all([
+    getServerReadOptions(),
+    getDiscoveryRuntimeSources(),
+  ]);
   const activeSources = selectDiscoverySources(
     allRuntimeSources,
     userDisabledSources
   ).filter((source) => isSourceContentVisible(source, readOptions.hideNsfw !== false));
 
   return (
-    <HomeView>
-      <Suspense fallback={<HomeCatalogFallback />}>
-        <UnifiedFeed activeSources={activeSources} options={readOptions} snapshotScope={readOptions.hideNsfw !== false ? catalogSnapshotScope((name) => cookieStore.get(name)?.value) : undefined} />
-      </Suspense>
+    <>
+      <UnifiedFeed activeSources={activeSources} options={readOptions} snapshotScope={readOptions.hideNsfw !== false ? catalogSnapshotScope((name) => cookieStore.get(name)?.value) : undefined} />
 
       {activeSources.length === 0 && (
         <div className="py-10">
@@ -47,6 +44,6 @@ export default async function HomePage() {
           />
         </div>
       )}
-    </HomeView>
+    </>
   );
 }

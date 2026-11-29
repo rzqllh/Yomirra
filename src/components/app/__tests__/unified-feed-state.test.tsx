@@ -35,6 +35,16 @@ describe("Beranda source outcomes", () => {
     expect(surface.props.catalogState).toBe("partial");
     expect(surface.props.unifiedLatest).toEqual([expect.objectContaining({ id: "work-a", sourceId: "a" })]);
   });
+  it("keeps a provider's latest results when its popular catalog fails", async () => {
+    vi.mocked(loadSourceCatalog).mockImplementation(async (_source, operation) => {
+      if (operation === "popular") throw new Error("Popular catalog unavailable");
+      return { mangas: [{ id: "latest-a", title: "Latest A", coverUrl: "", isNsfw: false }], hasNextPage: false };
+    });
+    const surface = await UnifiedFeed({ activeSources: sources.slice(0, 1) });
+    expect(surface.props.catalogState).toBe("partial");
+    expect(surface.props.unifiedPopular).toEqual([]);
+    expect(surface.props.unifiedLatest).toEqual([expect.objectContaining({ id: "latest-a", sourceId: "a" })]);
+  });
   it("retains search with disabled sources without reporting a provider outage", async () => {
     const surface = await UnifiedFeed({ activeSources: [] });
     expect(surface.props.catalogState).toBeUndefined();

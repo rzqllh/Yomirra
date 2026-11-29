@@ -14,6 +14,80 @@ function makeAdapter() {
 }
 
 describe("ShinigamiSource — reliability hardening", () => {
+  it("loads genre and format options from provider taxonomy", async () => {
+    const { source, get } = makeAdapter();
+    get.mockImplementation(async (_path, { type, offset }) => {
+      if (type === "format") return { data: [{ slug: "manga", name: "Manga" }] };
+      if (offset === 0) {
+        return { data: [{ slug: "action", name: "Action" }], meta: { has_next: true } };
+      }
+      return { data: [{ slug: "ecchi", name: "Ecchi" }] };
+    });
+
+    expect(await source.getFilters()).toMatchObject({
+      genres: [{ id: "action", name: "Action" }, { id: "ecchi", name: "Ecchi" }],
+      formats: [{ id: "manga", name: "Manga" }],
+    });
+    expect(get).toHaveBeenCalledWith("/v1/taxonomy/list", { type: "genre", limit: 100, offset: 100 });
+  });
+
+  it("translates the search format array into the upstream single-format parameter", async () => {
+    const { source, get } = makeAdapter();
+    get.mockResolvedValue({ data: [] });
+
+    await source.search("", 1, { "format[]": ["manga"] });
+
+    expect(get).toHaveBeenCalledWith("/v1/manga/list", { offset: 0, limit: 24, format: "manga" });
+  });
+
+  it("sends the format union and a single supported status before upstream pagination", async () => {
+    const { source, get } = makeAdapter();
+    get.mockResolvedValue({
+      data: [{ manga_id: "completed", title: "Completed manga", status: 2 }],
+      meta: { has_next: false },
+    });
+
+    const result = await source.search("", 2, {
+      "format[]": [" Manga ", "manhua", "manga"],
+      status: ["Completed", "bogus"],
+    });
+
+    expect(get).toHaveBeenCalledWith("/v1/manga/list", {
+      offset: 24,
+      limit: 24,
+      format: "manga,manhua",
+      status: "completed",
+    });
+    expect(result.mangas.map((manga) => manga.status)).toEqual(["COMPLETED"]);
+    expect(result.hasNextPage).toBe(false);
+  });
+
+  it("filters multiple statuses within each upstream page and preserves the next-page flag", async () => {
+    const { source, get } = makeAdapter();
+    get
+      .mockResolvedValueOnce({
+        data: [{ manga_id: "completed", title: "Completed manga", status: 2 }],
+        meta: { has_next: true },
+      })
+      .mockResolvedValueOnce({
+        data: [
+          { manga_id: "active", title: "Active manga", status: "1" },
+          { manga_id: "paused", title: "Paused manga", status: 3 },
+          { manga_id: "unknown", title: "Unknown manga", status: 4 },
+        ],
+        meta: { has_next: false },
+      });
+
+    const filters = { status: "ongoing,hiatus" };
+    expect(await source.search("", 1, filters)).toEqual({ mangas: [], hasNextPage: true });
+    const result = await source.search("", 2, filters);
+
+    expect(get).toHaveBeenNthCalledWith(1, "/v1/manga/list", { offset: 0, limit: 24 });
+    expect(get).toHaveBeenNthCalledWith(2, "/v1/manga/list", { offset: 24, limit: 24 });
+    expect(result.mangas.map((manga) => manga.id)).toEqual(["active", "paused"]);
+    expect(result.hasNextPage).toBe(false);
+  });
+
   describe("getPopular", () => {
     it("uses the updated host and offset/limit contract", async () => {
       const { source, get } = makeAdapter();

@@ -6,12 +6,17 @@ const read = (relativePath: string) =>
   fs.readFileSync(path.resolve(process.cwd(), relativePath), "utf-8");
 
 describe("Home loading geometry contract", () => {
-  it("keeps route and nested Suspense loading on the same Home geometry", () => {
-    const routeLoading = read("src/app/(web)/loading.tsx");
-    const page = read("src/app/(web)/page.tsx");
+  it("shares one Home shell across the route fallback and resolved feed", () => {
+    const layout = read("src/app/(web)/(home)/layout.tsx");
+    const routeLoading = read("src/app/(web)/(home)/loading.tsx");
+    const page = read("src/app/(web)/(home)/page.tsx");
 
+    expect(fs.existsSync(path.resolve(process.cwd(), "src/app/(web)/loading.tsx"))).toBe(false);
+    expect(layout).toContain("<HomeView>{children}</HomeView>");
+    expect(routeLoading).not.toContain("HomeView");
     expect(routeLoading).toContain("<HomeCatalogFallback />");
-    expect(page).toContain("fallback={<HomeCatalogFallback />}");
+    expect(page).not.toContain("HomeView");
+    expect(page).toContain("<UnifiedFeed");
   });
 
   it("matches final Home section order and includes recently updated geometry", () => {

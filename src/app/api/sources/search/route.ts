@@ -41,8 +41,29 @@ export async function GET(req: NextRequest) {
   if (!Number.isInteger(page) || page < 1) return limitedJson({ error: { message: "Invalid page" } }, { status: 400 });
 
   const filters: Record<string, string | string[]> = {};
+  let filtersBySource: Record<string, Record<string, string | string[]>> = {};
+  const filtersBySourceParam = searchParams.get("filtersBySource");
+  if (filtersBySourceParam) {
+    try {
+      const parsed: unknown = JSON.parse(filtersBySourceParam);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return limitedJson({ error: { message: "Invalid filtersBySource" } }, { status: 400 });
+      }
+      filtersBySource = parsed as Record<string, Record<string, string | string[]>>;
+      if (Object.values(filtersBySource).some((value) =>
+        !value || typeof value !== "object" || Array.isArray(value) ||
+        Object.values(value).some((filter) =>
+          typeof filter !== "string" && !(Array.isArray(filter) && filter.every((item) => typeof item === "string"))
+        )
+      )) {
+        return limitedJson({ error: { message: "Invalid filtersBySource" } }, { status: 400 });
+      }
+    } catch {
+      return limitedJson({ error: { message: "Invalid filtersBySource" } }, { status: 400 });
+    }
+  }
   searchParams.forEach((value, key) => {
-    if (!["q", "sources", "page", "hideNsfw", "dataSaver", "languages"].includes(key)) {
+    if (!["q", "sources", "page", "hideNsfw", "dataSaver", "languages", "filtersBySource"].includes(key)) {
       const existing = filters[key];
       if (existing) {
         filters[key] = Array.isArray(existing) ? [...existing, value] : [existing, value];
@@ -63,25 +84,25 @@ export async function GET(req: NextRequest) {
   if (!sourceIds.length || sourceIds.length > 32) return limitedJson({ error: { message: "Select between 1 and 32 sources" } }, { status: 400 });
 
   let filterKey = "";
-  if (Object.keys(filters).length > 0) {
-    filterKey = `:${createHash("md5").update(JSON.stringify(filters)).digest("hex").slice(0, 8)}`;
+  if (Object.keys(filters).length > 0 || Object.keys(filtersBySource).length > 0) {
+    filterKey = `:${createHash("md5").update(JSON.stringify({ filters, filtersBySource })).digest("hex").slice(0, 8)}`;
   }
 
   const loadedSources: Record<string, MangaSource> = Object.create(null);
   const sourceKeys: string[] = [];
   const sourceErrors: GlobalSearchResponse["resultsBySource"] = Object.create(null);
-  
-  for (const sourceId of sourceIds) {
+
+  await Promise.all(sourceIds.map(async (sourceId) => {
     try {
       const source = await sourceManager.getSource(sourceId);
       assertSourceAccess(source, readOptions);
-      loadedSources[sourceId] = source;
       sourceKeys.push(contentCacheKey(source, "global", "", readOptions));
+      loadedSources[sourceId] = source;
     } catch (error) {
       const classified = SourceError.classify(error, sourceId, "search");
       sourceErrors[sourceId] = { results: [], error: classified.message, errorCode: classified.code };
     }
-  }
+  }));
 
   const sourcesFingerprint = createHash("md5").update(sourceKeys.sort().join(",")).digest("hex").slice(0, 8);
   const cacheKey = `global:search:v4:content-v1:${queryStr}:requested:${sourceIds.slice().sort().join(",")}:sources:${sourcesFingerprint}:page:${page}${filterKey}`;
@@ -101,7 +122,9 @@ export async function GET(req: NextRequest) {
 
           try {
             let searchResult;
-            if (!queryStr && Object.keys(filters).length === 0) {
+            const sourceFilters = filtersBySource[sourceId] ?? {};
+            const activeFilters = { ...filters, ...sourceFilters };
+            if (!queryStr && Object.keys(activeFilters).length === 0) {
               if (!source.capabilities.latest) {
                 results[sourceId] = { results: [], error: "Latest not supported by source", errorCode: "UNKNOWN" };
                 return;
@@ -112,8 +135,8 @@ export async function GET(req: NextRequest) {
                 results[sourceId] = { results: [], error: "Search not supported by source", errorCode: "UNKNOWN" };
                 return;
               }
-              const activeFilters = Object.keys(filters).length > 0 && source.capabilities.filters ? filters : undefined;
-              searchResult = await loadSourceUpstream(sourceId, "search", null, () => source.search(queryStr, page, activeFilters, readOptions), source.cacheFingerprint);
+              const supportedFilters = Object.keys(activeFilters).length > 0 && source.capabilities.filters ? activeFilters : undefined;
+              searchResult = await loadSourceUpstream(sourceId, "search", null, () => source.search(queryStr, page, supportedFilters, readOptions), source.cacheFingerprint);
             }
             results[sourceId] = {
               results: searchResult.mangas.filter((item: import("@/shared/sources/source-types").MangaItem) => isContentVisible(item, readOptions.hideNsfw !== false)),
