@@ -42,13 +42,17 @@ describe("CollectionStore (Slice 2.1)", () => {
 
       // Small delay to ensure updatedAt differs
       vi.useFakeTimers();
-      vi.advanceTimersByTime(100);
+      try {
+        vi.advanceTimersByTime(100);
 
-      useCollectionStore.getState().renameCollection(collection.id, "New Name");
-      const updatedCollection = useCollectionStore.getState().collections[0];
-      
-      expect(updatedCollection.name).toBe("New Name");
-      expect(new Date(updatedCollection.updatedAt).getTime()).toBeGreaterThanOrEqual(new Date(initialUpdatedAt).getTime());
+        useCollectionStore.getState().renameCollection(collection.id, "New Name");
+        const updatedCollection = useCollectionStore.getState().collections[0];
+
+        expect(updatedCollection.name).toBe("New Name");
+        expect(new Date(updatedCollection.updatedAt).getTime()).toBeGreaterThanOrEqual(new Date(initialUpdatedAt).getTime());
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("reorders collections correctly", () => {

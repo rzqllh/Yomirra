@@ -4,6 +4,7 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import {
   afterEach,
@@ -18,6 +19,7 @@ import { HomeView } from "@/components/home/home-view";
 import { EditorialSpotlight } from "@/components/home/editorial-spotlight";
 import { HomeHero, HERO_COLLAGE_CACHE_KEY, isVerifiedSafeHeroCandidate } from "@/components/home/home-hero";
 import { HomeLeaderboardPanel } from "@/components/home/home-leaderboard-panel";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import {
   isConfidentHomeDuplicate,
   selectSpotlightItems,
@@ -69,13 +71,6 @@ vi.mock("@/shared/store/history-store", () => ({
       : mockHistoryState,
 }));
 
-vi.mock("@/shared/store/source-preferences-store", () => ({
-  useSourcePreferencesStore: () => ({
-    isSourceDisabled: () => false,
-    isSourceHiddenFromHome: () => false,
-  }),
-}));
-
 const mockSettingsState = {
   notifyForAllLibraryItems: true,
   mutedMangaKeys: [],
@@ -93,9 +88,10 @@ vi.mock("@/shared/store/settings-store", () => ({
   ),
 }));
 
-vi.mock("@/shared/hooks/use-nsfw-source-ids", () => ({
-  useNsfwSourceIds: () => ({ status: "KNOWN", ids: new Set() }),
-}));
+vi.mock("@/shared/hooks/use-nsfw-source-ids", () => {
+  const ids = new Set<string>();
+  return { useNsfwSourceIds: () => ({ status: "KNOWN", ids }) };
+});
 
 vi.mock("@/shared/hooks/use-mounted", () => ({
   useMounted: () => true,
@@ -171,6 +167,7 @@ describe("Yomirra Editorial Home Components", () => {
     vi.clearAllMocks();
     motionState.reduced = false;
     mockSettingsState.hideNsfw = false;
+    useSourcePreferencesStore.setState({ disabledSources: [], hiddenFromHomeSources: [] });
     sessionStorage.clear();
   });
 
@@ -386,6 +383,15 @@ describe("Yomirra Editorial Home Components", () => {
           name: "Mau baca apa hari ini?",
         })
       ).toBeTruthy();
+    });
+
+    it("removes disabled-source entries from the mounted discovery feed", async () => {
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} />);
+      expect(screen.getAllByRole("heading", { name: "Featured Manga Alpha" })).toHaveLength(2);
+
+      act(() => useSourcePreferencesStore.setState({ disabledSources: ["source-a"] }));
+
+      await waitFor(() => expect(screen.queryAllByRole("heading", { name: "Featured Manga Alpha" })).toHaveLength(0));
     });
 
 
@@ -679,6 +685,16 @@ describe("Yomirra Editorial Home Components", () => {
       expect(second.className).toContain("min-h-11");
       expect(screen.getByText("01")).toBeTruthy();
       expect(screen.getByText("02")).toBeTruthy();
+    });
+
+    it("updates the mounted leaderboard when its selected source is disabled", async () => {
+      render(<HomeLeaderboardPanel items={samplePopular} defaultSourceId="source-b" />);
+      expect(screen.getByText("Manga Source B")).toBeTruthy();
+
+      act(() => useSourcePreferencesStore.setState({ disabledSources: ["source-b"] }));
+
+      await waitFor(() => expect(screen.queryByText("Manga Source B")).toBeNull());
+      expect(screen.getByText("Manga Test 1")).toBeTruthy();
     });
 
     it("renders empty state when selected source has no ranking items", () => {

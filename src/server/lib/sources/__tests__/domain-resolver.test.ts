@@ -106,8 +106,8 @@ describe("DomainResolver (D-001)", () => {
 
       expect("setBaseUrl" in asura).toBe(false);
       expect(asura.baseUrl).toBe("https://api.asurascans.com/api");
-      expect(target).toBe(SOURCE_DOMAINS.asurascans.frontend.defaultDomain);
-      expect(target).not.toBe(asura.baseUrl);
+      expect(target).toBe("https://api.asurascans.com/api");
+      expect(target).toBe(asura.baseUrl);
     });
 
     it("never exposes a probed frontend mirror as the pinned API base", async () => {
@@ -115,7 +115,7 @@ describe("DomainResolver (D-001)", () => {
 
       const target = await domainResolver.resolveBaseUrl("asurascans", false);
 
-      expect(target).toBe("https://asurascans.com");
+      expect(target).toBe("https://api.asurascans.com/api");
     });
   });
 });

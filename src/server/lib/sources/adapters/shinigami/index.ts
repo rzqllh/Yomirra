@@ -27,6 +27,8 @@ function hasNext(meta?: ShinigamiMangaListResponse["meta"]): boolean {
     : false;
 }
 
+const CHAPTER_PAGE_SIZE = 100;
+
 type ShinigamiTaxonomyResponse = {
   data?: Array<{ slug: string; name: string }>;
   meta?: ShinigamiMangaListResponse["meta"];
@@ -267,7 +269,7 @@ export class ShinigamiSource implements MangaSource {
     for (let batch = 0; batch < 60; batch++) {
       const res = await this.client.get<ShinigamiChapterListResponse>(
         `/v1/chapter/${mangaId}/list`,
-        cursor ? { cursor } : undefined
+        cursor ? { limit: CHAPTER_PAGE_SIZE, cursor } : { limit: CHAPTER_PAGE_SIZE }
       );
       const chapters = Array.isArray(res?.data) ? res.data : [];
       all.push(...chapters.map(c => normalizeChapter(c, mangaId)));

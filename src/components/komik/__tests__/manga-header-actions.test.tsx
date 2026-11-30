@@ -1,6 +1,6 @@
 import * as React from "react";
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MangaHeaderActions } from "../manga-header-actions";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useLibraryStore } from "@/shared/store/library-store";
@@ -23,6 +23,60 @@ describe("MangaHeaderActions", () => {
       items: {},
     });
     vi.clearAllMocks();
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    { name: "success", error: undefined },
+    { name: "cancelled share", error: new DOMException("Cancelled", "AbortError") },
+    { name: "failed share", error: Object.assign(new Error("Denied"), { name: "NotAllowedError" }) },
+  ])("provides the expected feedback after $name", async ({ error }) => {
+    const share = error ? vi.fn().mockRejectedValue(error) : vi.fn().mockResolvedValue(undefined);
+    const writeText = vi.fn();
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), {
+      share,
+      clipboard: { writeText },
+    }));
+    render(<MangaHeaderActions sourceId="shinigami" mangaId="solo-leveling" title="Solo Leveling" />);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Bagikan" })));
+
+    expect(share).toHaveBeenCalledWith({ title: "Solo Leveling", url: window.location.href });
+    expect(writeText).not.toHaveBeenCalled();
+    if (error?.name === "NotAllowedError") {
+      expect(toast.error).toHaveBeenCalledWith("Tautan gagal dibagikan", { description: window.location.href });
+    } else {
+      expect(toast.error).not.toHaveBeenCalled();
+    }
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "copies the link when Web Share is unavailable", error: undefined },
+    { name: "reports clipboard errors when Web Share is unavailable", error: new Error("Denied") },
+  ])("$name", async ({ error }) => {
+    const writeText = error
+      ? vi.fn().mockRejectedValue(error)
+      : vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), {
+      share: undefined,
+      clipboard: { writeText },
+    }));
+    render(<MangaHeaderActions sourceId="shinigami" mangaId="solo-leveling" title="Solo Leveling" />);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Bagikan" })));
+
+    expect(writeText).toHaveBeenCalledWith(window.location.href);
+    if (error) {
+      expect(toast.error).toHaveBeenCalledWith("Tautan gagal disalin", { description: window.location.href });
+      expect(toast.success).not.toHaveBeenCalled();
+    } else {
+      expect(toast.success).toHaveBeenCalledWith("Tautan Disalin", {
+        description: "Tautan komik berhasil disalin ke papan klip.",
+      });
+      expect(toast.error).not.toHaveBeenCalled();
+    }
   });
 
   it("renders only Share and Bell buttons (no copy link button)", () => {

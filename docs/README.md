@@ -29,7 +29,7 @@ Mulai dari [Developer Guide](README_DEV.md), [Contributing](../CONTRIBUTING.md),
 
 ## Untuk maintainer dan operasi
 
-[Architecture: cache dan Redis](ARCHITECTURE.md#9-cache-dan-redis) menjelaskan liveness versus readiness. [Testing](TESTING.md) memuat pemeriksaan Redis, sumber, browser, dan perangkat. Ikuti instruksi environment terisolasi sebelum menjalankan pemeriksaan yang melakukan mutasi.
+[Architecture: cache dan Redis](ARCHITECTURE.md#9-cache-dan-redis) menjelaskan liveness versus readiness. [Testing](TESTING.md) memuat pemeriksaan Redis, sumber, browser, dan perangkat. [Runbook validasi stabilisasi](ops/VALIDATION_RUNBOOK_2026-11.md) memuat prosedur production dan acceptance fisik/lintas perangkat. Ikuti instruksi environment terisolasi sebelum menjalankan pemeriksaan yang melakukan mutasi.
 
 Folder `ops/`, `handoff/`, `internal/`, dan catatan bertanggal menyimpan bukti atau konteks pekerjaan tertentu. Status insiden, draft PR, dan gate di dalamnya adalah catatan pada waktunya, bukan status layanan saat ini atau panduan pembaca. Bukti baru dicatat terpisah; riwayat tidak dihapus untuk membuat status terlihat hijau.
 
