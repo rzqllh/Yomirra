@@ -221,6 +221,24 @@ describe("KomikuIISource", () => {
       expect(rejected.mangas).toHaveLength(0);
     });
 
+    it.each([
+      ["manga", { type: "manga" }, ["Example Manga"]],
+      ["manga,manhwa", { page: 1 }, ["Solo Leveling", "Example Manga"]],
+    ])("filters the catalog by scalar format %s", async (format, upstream, titles) => {
+      const [manhwa] = mockSearchResults;
+      const getSpy = vi.spyOn((source as any).client, "get").mockResolvedValue({
+        totalPages: 1,
+        items: [
+          manhwa,
+          { ...manhwa, id: 100829, slug: "example-manga", title: "Example Manga", type: "Manga" },
+        ],
+      });
+
+      const result = await source.search("", 1, { format });
+      expect(getSpy).toHaveBeenCalledWith("/comics", { page: 1, ...upstream });
+      expect(result.mangas.map((item) => item.title)).toEqual(titles);
+    });
+
     it("keeps safe titles when negative genre filters are present", async () => {
       vi.spyOn((source as any).client, "get").mockResolvedValue(mockSearchResults);
 

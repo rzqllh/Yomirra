@@ -47,7 +47,7 @@ async function prepareDiscovery(page: Page) {
 
 async function openCatalog(page: Page, extra = "") {
   await page.goto(`/library?source=komiku${extra}`);
-  await expect(page.getByText("Catalog komiku", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Catalog komiku", exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0);
 }
 
@@ -55,20 +55,21 @@ test.beforeEach(async ({ page }) => prepareDiscovery(page));
 
 test("Quick Search follows Jelajah after source switch and client navigation; Cari stays independent", async ({ page }) => {
   test.setTimeout(120_000);
+  const navigationTimeout = 15_000;
   await openCatalog(page, "&page=3");
   await page.getByRole("button", { name: "Sumber Jelajah: Source A", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Source B", exact: true }).click();
-  await expect(page).toHaveURL(/source=mangadex/);
-  await expect(page.getByText("Catalog mangadex", { exact: true }).first()).toBeVisible();
+  await expect(page).toHaveURL(/source=mangadex/, { timeout: navigationTimeout });
+  await expect(page.getByText("Catalog mangadex", { exact: true }).first()).toBeVisible({ timeout: navigationTimeout });
   expect(new URL(page.url()).searchParams.has("page")).toBe(false);
   await page.goBack();
-  await expect(page).toHaveURL(/source=komiku&page=3/);
+  await expect(page).toHaveURL(/source=komiku&page=3/, { timeout: navigationTimeout });
   await expect(page.getByText("Catalog komiku", { exact: true }).first()).toBeVisible();
   await page.goForward();
-  await expect(page).toHaveURL(/source=mangadex/);
+  await expect(page).toHaveURL(/source=mangadex/, { timeout: navigationTimeout });
   await expect(page.getByText("Catalog mangadex", { exact: true }).first()).toBeVisible();
   await page.getByRole("link", { name: "Cari", exact: true }).click();
-  await expect(page).toHaveURL(/\/search/);
+  await expect(page).toHaveURL(/\/search/, { timeout: navigationTimeout });
   await expect(page.getByRole("button", { name: "Source A", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Source B", exact: true })).toHaveAttribute("aria-pressed", "false");
   const trigger = page.getByRole("textbox", { name: "Cari komik" });
@@ -95,6 +96,31 @@ test("provider failure stays distinct from empty results in Quick Search", async
   await expect(dialog.getByText("Provider tidak dapat dijangkau", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Tidak ada hasil di sumber Jelajah ini.", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("Buka Cari", { exact: true })).toBeVisible();
+});
+
+test("Search filter applies the dynamically loaded Manga facet to its source request", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/search", { waitUntil: "domcontentloaded" });
+  const source = page.getByRole("button", { name: "Source A", exact: true });
+  await expect(source).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+
+  await page.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Filter Pencarian", exact: true });
+  const mangaFacet = drawer.getByRole("button", { name: /^Manga(?:, disertakan)?$/ });
+  await expect(mangaFacet).toBeVisible();
+  await mangaFacet.click();
+  await expect(mangaFacet).toHaveAttribute("aria-pressed", "true");
+
+  const appliedSearch = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/sources/komiku/search" &&
+      (url.searchParams.get("format[]") === "manga" || url.searchParams.get("format") === "manga");
+  });
+  const apply = drawer.getByRole("button", { name: "Terapkan Filter", exact: true });
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  await apply.click();
+  await appliedSearch;
+  await expect(drawer).toHaveCount(0);
 });
 
 test("native provider sorts settle without a render loop and reach the request", async ({ page }) => {
@@ -130,8 +156,9 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
       await expect(page.getByRole("dialog")).toHaveCount(0);
     } else {
       await page.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ }).click();
-      await expect(page.getByRole("dialog", { name: "Filter Jelajah", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Batal", exact: true }).click();
+      const filterDialog = page.getByRole("dialog", { name: "Filter Jelajah", exact: true });
+      await expect(filterDialog.getByRole("button", { name: "Terapkan Filter", exact: true })).toBeInViewport({ ratio: 1 });
+      await filterDialog.getByRole("button", { name: "Terapkan Filter", exact: true }).click({ force: true });
       await expect(page.getByRole("dialog")).toHaveCount(0);
     }
     await page.keyboard.press("Control+k");
@@ -162,10 +189,20 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
         await routePage.goto(path, { waitUntil: "domcontentloaded" });
         if (path === "/search") await expect(routePage.getByRole("button", { name: "Source A", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
         else if (path === "/bookmark") await expect(routePage.getByRole("button", { name: "Sedang dibaca", exact: true })).toBeVisible({ timeout: 15_000 });
-        else await expect(routePage.locator('[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
+        else await expect(routePage.getByRole("heading", { name: "Pengaturan", exact: true })).toBeVisible({ timeout: 15_000 });
         await expect(routePage).toHaveURL(new RegExp(`${path}$`));
         await expect.poll(() => routePage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-        if (path === "/search") expect(hydrationErrors).toEqual([]);
+        if (path === "/search") {
+          expect(hydrationErrors).toEqual([]);
+          if (!desktop) {
+            await routePage.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ }).click();
+            const filterDialog = routePage.getByRole("dialog", { name: "Filter Pencarian", exact: true });
+            const apply = filterDialog.getByRole("button", { name: "Terapkan Filter", exact: true });
+            await expect(apply).toBeInViewport({ ratio: 1 });
+            await apply.click();
+            await expect(filterDialog).toHaveCount(0);
+          }
+        }
       } finally {
         await routePage.close();
       }

@@ -299,9 +299,7 @@ export function MangaCard({
         onDeleteOverride(sourceId, manga.id, manga.title);
       } else {
         removeMangaHistory(sourceId, manga.id);
-        toast.info("Riwayat Dihapus", {
-          description: `"${manga.title}" dikeluarkan dari riwayat bacaan.`,
-        });
+        toast.info("Dihapus dari riwayat");
       }
     };
 
@@ -709,7 +707,7 @@ export function MangaCard({
                 aria-haspopup={opensSourcePicker ? "dialog" : undefined}
                 onClick={handleCardOpen}
               >
-                <MangaCardTitle lines={1} className={cn("vt-title-hover", mangaCardInteraction.title)} title={manga.title}>
+                <MangaCardTitle lines={2} className={cn("vt-title-hover", mangaCardInteraction.title)} title={manga.title}>
                   {manga.title}
                 </MangaCardTitle>
               </Link>

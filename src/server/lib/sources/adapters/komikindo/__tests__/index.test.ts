@@ -52,12 +52,27 @@ describe("KomikindoSource", () => {
       mockHttpClient.getHtml.mockResolvedValueOnce(fixture);
 
       const results = await source.search("solo", 1);
-      
+
       expect(mockHttpClient.getHtml).toHaveBeenCalledWith("/page/1/", { s: "solo" });
       expect(results.mangas.length).toBe(1);
       expect(results.mangas[0].title).toBe("Solo Leveling");
       expect(results.mangas[0].id).toBe("solo-leveling");
       expect(results.mangas[0].coverUrl).toBe("https://komikindo.ch/wp-content/uploads/2020/12/solo.jpg");
     });
+
+    it.each([
+      ["format", { "format[]": ["Manga"], sort: "popular" }, { s: "", "format[]": "Manga", order: "popular" }],
+      ["status", { status: "ongoing", sort: "latest" }, { s: "", status: "ongoing", order: "update" }],
+    ])(
+      "preserves a %s filter on the empty-query listing route",
+      async (_facet, filters, expectedParams) => {
+      const fixture = "<div class=\"animepost\"></div>";
+      mockHttpClient.getHtml.mockResolvedValueOnce(fixture);
+
+      await source.search("", 1, filters);
+
+      expect(mockHttpClient.getHtml).toHaveBeenCalledWith("/page/1/", expectedParams);
+      },
+    );
   });
 });

@@ -46,8 +46,8 @@ const titleRecipe = cva("text-text-primary", {
     },
     lines: {
       1: "truncate",
-      2: "line-clamp-2",
-      3: "line-clamp-3",
+      2: "line-clamp-2 wrap-anywhere",
+      3: "line-clamp-3 wrap-anywhere",
     },
   },
   defaultVariants: {

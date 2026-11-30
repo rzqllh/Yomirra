@@ -2,11 +2,12 @@ import { useGuestMergeStore } from "@/shared/store/guest-merge-store";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSync } from "../use-sync";
-import { pullLegacyLibraryData } from "@/shared/lib/sync-utils";
+import { pullLegacyLibraryData, pullSourcePreferences } from "@/shared/lib/sync-utils";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
 import { initFirebase } from "@/shared/lib/firebase";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useHistoryStore } from "@/shared/store/history-store";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 
 const mocks = vi.hoisted(() => ({
   user: { uid: "user-a" } as { uid: string } | null,
@@ -100,6 +101,7 @@ describe("useSync cloud correctness", () => {
     );
     vi.mocked(initFirebase).mockResolvedValue({ auth: { get currentUser() { return mocks.user; } }, db: { name: "db" } } as never);
     vi.mocked(pullLegacyLibraryData).mockReset().mockResolvedValue([]);
+    vi.mocked(pullSourcePreferences).mockReset().mockResolvedValue(null);
     mocks.firestore.writeBatch.mockReset().mockImplementation(() => ({
       set: (reference: { path: string }, data: unknown) => { mocks.writes.push({ path: reference.path, data }); },
       commit: vi.fn(async (): Promise<void> => undefined),
@@ -215,6 +217,56 @@ describe("useSync cloud correctness", () => {
     expect(mocks.firestore.setDoc).toHaveBeenCalledTimes(2);
     expect(mocks.firestore.setDoc).toHaveBeenCalledWith({path:"users/user-a/libraryV2/saved-title"}, expect.objectContaining({title:"Title"}));
     expect(mocks.firestore.setDoc).toHaveBeenCalledWith({path:"users/user-a/history/source::manga::chapter"}, expect.objectContaining({readAt:1000}));
+  });
+
+  it("preserves an explicit source opt-in from a current-policy realtime snapshot", async () => {
+    const previous = useSourcePreferencesStore.getState();
+    try {
+      renderHook(() => useSync({ autoSync: false }));
+      await waitFor(() => expect(mocks.listeners.has("users/user-a/preferences/sources")).toBe(true));
+      act(() => {
+        mocks.listeners.get("users/user-a/preferences/sources")?.({
+          exists: () => true,
+          data: () => ({ disabledSources: ["komiku"], hiddenFromHomeSources: [], policyVersion: 1 }),
+        } as never);
+      });
+      expect(useSourcePreferencesStore.getState().disabledSources).toEqual(["komiku"]);
+    } finally {
+      useSourcePreferencesStore.setState(previous);
+    }
+  });
+
+  it("keeps a local source preference change made while the cloud pull is pending", async () => {
+    let resolveCloudPreferences!: (preferences: {
+      disabledSources: string[];
+      hiddenFromHomeSources: string[];
+      policyVersion: number;
+    }) => void;
+    vi.mocked(pullSourcePreferences).mockImplementation(() => new Promise((resolve) => {
+      resolveCloudPreferences = resolve;
+    }));
+    useSourcePreferencesStore.setState({
+      disabledSources: ["komiku"],
+      hiddenFromHomeSources: [],
+    });
+
+    renderHook(() => useSync({ autoSync: true }));
+    await waitFor(() => expect(pullSourcePreferences).toHaveBeenCalledOnce());
+
+    act(() => {
+      useSourcePreferencesStore.setState({
+        disabledSources: ["komiku", "source-local-change"],
+      });
+    });
+    resolveCloudPreferences({
+      disabledSources: ["cloud-choice"],
+      hiddenFromHomeSources: ["cloud-hidden"],
+      policyVersion: 1,
+    });
+
+    await waitFor(() => expect(useSourcePreferencesStore.getState().disabledSources)
+      .toEqual(["komiku", "source-local-change"]));
+    expect(useSourcePreferencesStore.getState().hiddenFromHomeSources).toEqual([]);
   });
 
   it("ignores queued realtime changes from the old account before React can rerender", async () => {

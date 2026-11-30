@@ -54,17 +54,16 @@ export function useBookmarkCollection() {
   const visibleCatalogGroups = React.useMemo(() => {
     if (!isMounted) return [];
 
-    // ponytail: one canonical visible item per saved source reference.
-    const seen = new Set<string>();
-    const result: typeof libraryItems = [];
+    // Exact saved provider references are one visible card even if a legacy
+    // duplicate carries a different local/canonical record ID.
+    const resultByReference = new Map<string, LibraryItem>();
     for (const item of libraryItems) {
       if (item.isBookmarked === false) continue;
-      const key = item.id ?? `${item.sourceId}::${item.mangaId}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        result.push(item);
-      }
+      const key = canonicalSourceKey(item.sourceId, item.mangaId);
+      const previous = resultByReference.get(key);
+      if (!previous || (!previous.coverUrl && item.coverUrl)) resultByReference.set(key, item);
     }
+    const result = Array.from(resultByReference.values());
 
     // Saved membership must survive an unavailable/disabled primary provider.
     // Only content visibility, never health status, can hide a saved work.
@@ -78,7 +77,12 @@ export function useBookmarkCollection() {
 
     // Presentation projection only: keep every original library record and
     // aggregate only source bindings whose identity was explicitly confirmed.
-    return groupVerifiedCatalogEntries(eligible);
+    return groupVerifiedCatalogEntries(eligible).map(group => {
+      const coverUrl = group.representative.coverUrl || group.members.find(member => member.coverUrl)?.coverUrl;
+      return coverUrl && coverUrl !== group.representative.coverUrl
+        ? { ...group, representative: { ...group.representative, coverUrl } }
+        : group;
+    });
   }, [
     hideNsfw,
     isFromNsfwSource,

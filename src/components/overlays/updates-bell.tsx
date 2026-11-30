@@ -138,7 +138,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="flex flex-col w-80 sm:w-88 p-0 rounded-xl bg-surface-overlay/95 backdrop-blur-xl border border-border-subtle shadow-xl overflow-hidden z-overlay"
+        className="flex w-72 flex-col p-0 rounded-xl bg-surface-overlay/95 backdrop-blur-xl border border-border-subtle shadow-xl overflow-hidden z-overlay"
       >
         <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-border-subtle bg-surface-raised/40">
           <div className="flex items-center gap-2">
@@ -158,8 +158,8 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
           {recentUpdates.length === 0 ? (
             <div className="py-8 px-4 text-center flex flex-col items-center justify-center gap-2">
               <BookOpen size={32} weight="duotone" className="text-text-muted/60" />
-              <p className="text-xs font-medium text-text-muted">
-                Tidak ada pembaruan baru.
+              <p className="text-xs font-medium text-text-secondary">
+                Bab baru dari komik di koleksimu akan muncul di sini.
               </p>
             </div>
           ) : (
@@ -190,7 +190,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-text-primary truncate group-hover:text-accent transition-colors">
+                      <p className="text-xs font-bold text-text-primary line-clamp-2 wrap-anywhere group-hover:text-accent transition-colors">
                         {item.mangaTitle || item.mangaId}
                       </p>
                       <p className="text-2xs font-semibold text-text-secondary truncate mt-0.5">

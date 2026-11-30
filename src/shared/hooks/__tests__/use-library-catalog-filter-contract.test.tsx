@@ -1,0 +1,242 @@
+import React from "react";
+import { renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLibraryCatalog } from "../use-library-catalog";
+import { apiClient } from "@/shared/api-client";
+import { useLibraryFilterStore } from "@/shared/store/library-filter-store";
+import type { SourceMetadata } from "@/shared/sources/source-types";
+import { DEFAULT_CAPABILITIES } from "@/shared/sources/source-capabilities";
+import type { FilterList } from "@/shared/sources/source-types";
+
+const navigation = vi.hoisted(() => ({ params: "source=source-a" }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(navigation.params),
+  usePathname: () => "/library",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+vi.mock("@/shared/api-client", () => ({
+  apiClient: {
+    getSources: vi.fn(),
+    getFilters: vi.fn(),
+    getPopular: vi.fn(),
+    getLatest: vi.fn(),
+    search: vi.fn(),
+    searchGlobal: vi.fn(),
+  },
+}));
+vi.mock("@/shared/sources/dynamic-source-registry", () => ({
+  dynamicSourceRegistry: { getAll: () => [], get: () => undefined },
+}));
+
+const source: SourceMetadata = {
+  id: "source-a",
+  name: "Source A",
+  isEnabled: true,
+  isInstalled: true,
+  isDynamic: false,
+  isNsfw: false,
+  capabilities: { ...DEFAULT_CAPABILITIES, search: true, filters: true },
+};
+
+let queryClient: QueryClient;
+function mountCatalog() {
+  return renderHook(() => useLibraryCatalog(), {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
+describe("useLibraryCatalog source filter contract", () => {
+  beforeEach(() => {
+    navigation.params = "source=source-a";
+    vi.clearAllMocks();
+    useLibraryFilterStore.setState({
+      selectedGenres: ["action"],
+      excludedGenres: ["romance"],
+      selectedFormats: ["manhwa"],
+      selectedStatuses: ["ongoing"],
+      selectedCollections: [],
+      selectedReadingStatuses: [],
+      sort: "popular",
+      query: "title query",
+      viewMode: "grid",
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue([source]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue({
+      genres: [{ id: "action", name: "Action" }, { id: "romance", name: "Romance" }],
+      formats: [{ id: "Manhwa", name: "Manhwa" }],
+      statuses: [{ id: "1", name: "Ongoing" }],
+      sorts: [{ id: "popularity", name: "Popular" }],
+    });
+    vi.mocked(apiClient.search).mockResolvedValue({
+      sourceId: source.id,
+      query: "title query",
+      page: 1,
+      results: [],
+      hasNextPage: false,
+    });
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  });
+
+  afterEach(() => queryClient.clear());
+
+  const allSources = ["source-a", "source-b", "source-c"].map((id) => ({
+    ...source,
+    id,
+    name: id,
+  }));
+
+  function sourceFilters(sourceId: string): FilterList {
+    if (sourceId === "source-a") {
+      return {
+        genres: [{ id: "aksi", name: "Action" }, { id: "romansa", name: "Romance" }],
+        formats: [{ id: "Manhwa", name: "Manhwa" }],
+        statuses: [{ id: "1", name: "Ongoing" }],
+        sorts: [],
+      };
+    }
+    if (sourceId === "source-b") {
+      return {
+        genres: [{ id: "action", name: "Action" }],
+        formats: [{ id: "manhwa", name: "Manhwa" }],
+        statuses: [{ id: "ongoing", name: "Ongoing" }],
+        sorts: [],
+      };
+    }
+    return {
+      genres: [{ id: "romance", name: "Romance" }, { id: "action", name: "Action" }],
+      formats: [{ id: "manhwa", name: "Manhwa" }],
+      statuses: [],
+      sorts: [],
+    };
+  }
+
+  it.each([
+    { format: "manhwa", status: "ongoing" },
+    { format: "Manhwa", status: "1" },
+  ])("maps catalog selections to provider values for $format and $status", async ({ format, status }) => {
+    useLibraryFilterStore.setState({ selectedFormats: [format, "unsupported"], selectedStatuses: [status] });
+    mountCatalog();
+    await waitFor(() => expect(apiClient.search).toHaveBeenCalled());
+    await waitFor(() => expect(apiClient.search).toHaveBeenLastCalledWith(
+      "source-a",
+      "title query",
+      1,
+      {
+        "genre[]": ["action", "-romance"],
+        "format[]": ["Manhwa"],
+        status: "1",
+        sort: "popularity",
+      },
+      true,
+      { signal: expect.any(AbortSignal) },
+    ));
+  });
+
+  it("requires every selected genre, format, and status and normalizes persisted provider IDs", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({
+      selectedGenres: ["aksi", "romansa"],
+      excludedGenres: [],
+      selectedFormats: ["Manhwa"],
+      selectedStatuses: ["1"],
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue(allSources);
+    vi.mocked(apiClient.getFilters).mockImplementation(async (sourceId) => sourceFilters(sourceId));
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({
+      resultsBySource: {},
+      results: [],
+      hasNextPage: false,
+    } as never);
+
+    mountCatalog();
+    await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled());
+    const [, sourceIds, , , , options] = vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)!;
+    expect(sourceIds).toEqual(["source-a"]);
+    expect(options).toMatchObject({
+      filtersBySource: {
+        "source-a": {
+          "genre[]": ["aksi", "romansa"],
+          "format[]": ["Manhwa"],
+          status: "1",
+        },
+      },
+    });
+  });
+
+  it("passes the active query AbortSignal to global search requests", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({
+      selectedGenres: [],
+      excludedGenres: [],
+      selectedFormats: [],
+      selectedStatuses: [],
+      query: "title query",
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue(allSources);
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({
+      resultsBySource: {},
+      results: [],
+      hasNextPage: false,
+    } as never);
+
+    mountCatalog();
+    await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled());
+
+    const options = vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)?.[5];
+    expect(options?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("changes catalog query identity when failed filter metadata recovers", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({
+      selectedGenres: ["action"],
+      excludedGenres: [],
+      selectedFormats: [],
+      selectedStatuses: [],
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0]]);
+    vi.mocked(apiClient.getFilters).mockRejectedValue(new Error("provider unavailable"));
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({
+      resultsBySource: {},
+      results: [],
+      hasNextPage: false,
+    } as never);
+
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 });
+    expect(apiClient.searchGlobal).not.toHaveBeenCalled();
+
+    queryClient.setQueryData(["filters", "source-a"], sourceFilters("source-a"));
+    await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled());
+  });
+
+  it("rejects stale cached metadata when its refresh fails", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({
+      selectedGenres: ["action"],
+      excludedGenres: [],
+      selectedFormats: [],
+      selectedStatuses: [],
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0]]);
+    vi.mocked(apiClient.getFilters).mockRejectedValue(new Error("provider refresh failed"));
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({
+      resultsBySource: {},
+      results: [],
+      hasNextPage: false,
+    } as never);
+    queryClient.setQueryData(
+      ["filters", "source-a"],
+      sourceFilters("source-a"),
+      { updatedAt: Date.now() - 16 * 60 * 1000 },
+    );
+
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 });
+    expect(apiClient.getFilters).toHaveBeenCalledWith("source-a");
+    expect(apiClient.searchGlobal).not.toHaveBeenCalled();
+  });
+});

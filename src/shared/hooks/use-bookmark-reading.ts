@@ -13,6 +13,20 @@ import { useCollectionStore } from "@/shared/store/collection-store";
 import type { MangaKey } from "@/shared/types/collection";
 import { toast } from "sonner";
 
+function indexKomikuIIHistoryAliases(items: readonly { sourceId: string; mangaId: string }[]) {
+  const aliases = new Map<string, string | null>();
+  for (const item of items) {
+    if (item.sourceId !== "komiku-ii") continue;
+    // The adapter emits `comicId::slug` and accepts both components as legacy IDs.
+    const compound = /^([1-9]\d*)::([a-z0-9][a-z0-9_-]*)$/i.exec(item.mangaId);
+    if (!compound) continue;
+    for (const alias of compound.slice(1)) {
+      aliases.set(alias, aliases.has(alias) && aliases.get(alias) !== item.mangaId ? null : item.mangaId);
+    }
+  }
+  return aliases;
+}
+
 export function useBookmarkReading() {
   const isMounted = useMounted();
   const getHistoryList = useHistoryStore((state) => state.getHistoryList);
@@ -36,6 +50,7 @@ export function useBookmarkReading() {
 
   const rawHistoryItems = React.useMemo(() => isMounted ? getHistoryList() : [],
     [isMounted, getHistoryList, allHistoryItems]);
+  const komikuIIAliases = React.useMemo(() => indexKomikuIIHistoryAliases(rawHistoryItems), [rawHistoryItems]);
 
   let historyItems = rawHistoryItems.filter((item) => {
     const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
@@ -98,8 +113,10 @@ export function useBookmarkReading() {
     > = {};
 
     historyItems.forEach((item) => {
-      const canonicalKey = verifiedIndex.get(canonicalSourceKey(item.sourceId, item.mangaId));
-      const key = canonicalKey ?? canonicalSourceKey(item.sourceId, item.mangaId);
+      const anchorId = item.sourceId === "komiku-ii" ? komikuIIAliases.get(item.mangaId) ?? item.mangaId : item.mangaId;
+      const anchorKey = canonicalSourceKey(item.sourceId, anchorId);
+      const canonicalKey = verifiedIndex.get(canonicalSourceKey(item.sourceId, item.mangaId)) ?? verifiedIndex.get(anchorKey);
+      const key = canonicalKey ?? anchorKey;
       const itemTimestamp = getTimestamp(item.readAt);
       const normalizedItem = { ...item, readAt: itemTimestamp };
 
@@ -114,10 +131,10 @@ export function useBookmarkReading() {
           chapters: [],
           preferenceKey: canonicalKey
             ? preferenceAliasesByGroup.get(canonicalKey)?.[0]
-            : `${item.sourceId}::${item.mangaId}`,
+            : `${item.sourceId}::${anchorId}`,
           preferenceAliases: canonicalKey
             ? preferenceAliasesByGroup.get(canonicalKey)
-            : [`${item.sourceId}::${item.mangaId}`],
+            : [`${item.sourceId}::${anchorId}`],
         };
       }
       groups[key].chapters.push(normalizedItem);
@@ -141,7 +158,7 @@ export function useBookmarkReading() {
     });
 
     return Object.values(groups).sort((a, b) => b.latestReadAt - a.latestReadAt);
-  }, [historyItems, verifiedIndex, preferenceAliasesByGroup]);
+  }, [historyItems, komikuIIAliases, verifiedIndex, preferenceAliasesByGroup]);
 
   // Undo / delete state
   const [pendingDeletions, setPendingDeletions] = React.useState<Set<string>>(new Set());
@@ -152,12 +169,12 @@ export function useBookmarkReading() {
     mangaTitle: string;
   } | null>(null);
 
-  const handleRemoveHistory = (sourceId: string, mangaId: string, title: string) => {
+  const handleRemoveHistory = (sourceId: string, mangaId: string) => {
     const itemKey = `${sourceId}::${mangaId}`;
     setPendingDeletions((prev) => new Set(prev).add(itemKey));
 
-    toast.info("Riwayat Dihapus", {
-      description: `'${title}' dikeluarkan dari riwayat bacaan.`,
+    toast.info("Dihapus dari riwayat", {
+      className: "history-undo-toast",
       action: {
         label: "Urungkan",
         onClick: () => {
@@ -170,9 +187,7 @@ export function useBookmarkReading() {
             next.delete(itemKey);
             return next;
           });
-          toast.info("Penghapusan Dibatalkan", {
-            description: `'${title}' dikembalikan ke riwayat bacamu.`,
-          });
+          toast.info("Penghapusan dibatalkan");
         },
       },
       duration: 4500,
@@ -201,9 +216,7 @@ export function useBookmarkReading() {
   const confirmDeleteHistory = () => {
     if (!itemToDelete) return;
     removeMangaHistory(itemToDelete.sourceId, itemToDelete.mangaId);
-    toast.info("Riwayat Dihapus", {
-      description: `Riwayat '${itemToDelete.mangaTitle}' berhasil dibersihkan.`,
-    });
+    toast.info("Riwayat dihapus");
     setItemToDelete(null);
   };
 

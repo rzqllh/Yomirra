@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mergeFilters, pruneUnsupportedFilters, buildPayloadForSource } from "../filter-helpers";
+import { mergeFilters, pruneUnsupportedFilters, buildPayloadForSource, buildPayloadsForSources } from "../filter-helpers";
 import type { FilterList } from "@/shared/sources/source-types";
 
 describe("filter-helpers", () => {
@@ -152,5 +152,72 @@ describe("filter-helpers", () => {
       expect(payloadB["status"]).toBeUndefined(); // ongoing excluded
       expect(payloadB["sort"]).toBe("popular");
     });
+  });
+
+  it("creates per-source facet payloads and skips providers that do not support the selection", () => {
+    const merged = mergeFilters([sourceA, sourceB]);
+    const payloads = buildPayloadsForSources(["sourceA", "sourceB"], merged, {
+      genres: ["romance"],
+      formats: [],
+      status: "",
+      sort: "",
+    });
+    expect(payloads).toEqual({ sourceA: { "genre[]": ["romance"] } });
+  });
+
+  it("maps excluded canonical genres to each provider's genre ID", () => {
+    const merged = mergeFilters([{
+      sourceId: "source-school",
+      filters: {
+        genres: [{ id: "school-life", name: "School Life" }],
+        formats: [],
+        statuses: [],
+        sorts: [],
+      },
+    }]);
+
+    expect(buildPayloadForSource("source-school", merged, {
+      genres: ["-school"],
+      formats: [],
+      status: "",
+      sort: "",
+    })).toEqual({ "genre[]": ["-school-life"] });
+  });
+
+  it("preserves multiple selected statuses when a provider supports each one", () => {
+    const merged = mergeFilters([{
+      sourceId: "source-status",
+      filters: {
+        genres: [],
+        formats: [],
+        statuses: [{ id: "ongoing", name: "Ongoing" }, { id: "completed", name: "Completed" }],
+        sorts: [],
+      },
+    }]);
+    expect(buildPayloadForSource("source-status", merged, {
+      genres: [],
+      formats: [],
+      status: ["ongoing", "completed"],
+      sort: "",
+    })).toEqual({ status: ["ongoing", "completed"] });
+  });
+
+  it("translates a provider genre ID only once when it overlaps another canonical ID", () => {
+    const merged = mergeFilters([{
+      sourceId: "sourceA",
+      filters: {
+        genres: [{ id: "comedy", name: "Action" }, { id: "funny", name: "Comedy" }],
+        formats: [],
+        statuses: [],
+        sorts: [],
+      },
+    }]);
+
+    expect(buildPayloadForSource("sourceA", merged, {
+      genres: ["action", "-comedy"],
+      formats: [],
+      status: "",
+      sort: "",
+    })).toEqual({ "genre[]": ["comedy", "-funny"] });
   });
 });

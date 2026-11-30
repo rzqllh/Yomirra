@@ -150,7 +150,7 @@ class ApiClient {
     })) as Promise<SearchResponse>;
   }
 
-  searchGlobal(query: string, sourceIds: string[], page: number = 1, isNsfwFiltered: boolean = useSettingsStore.getState().hideNsfw, filters?: Record<string, string | string[]>, options?: { signal?: AbortSignal }) {
+  searchGlobal(query: string, sourceIds: string[], page: number = 1, isNsfwFiltered: boolean = useSettingsStore.getState().hideNsfw, filters?: Record<string, string | string[]>, options?: { signal?: AbortSignal; filtersBySource?: Record<string, Record<string, string | string[]>> }) {
     let url = `/api/sources/search?q=${encodeURIComponent(query)}&sources=${sourceIds.join(",")}&page=${page}&hideNsfw=${isNsfwFiltered}`;
 
     const finalFilters = { ...filters };
@@ -165,6 +165,9 @@ class ApiClient {
         }
       });
       url += `&${sp.toString()}`;
+    }
+    if (options?.filtersBySource && Object.keys(options.filtersBySource).length > 0) {
+      url += `&filtersBySource=${encodeURIComponent(JSON.stringify(options.filtersBySource))}`;
     }
 
     return this.fetcher<GlobalSearchResponse>(this.appendReadPreferences(url), { signal: options?.signal });

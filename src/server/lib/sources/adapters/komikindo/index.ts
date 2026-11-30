@@ -121,8 +121,10 @@ export class KomikindoSource implements MangaSource {
       });
     }
 
-    // If no query and no genre filters but we have a basic sort, we can use the dedicated routes for performance.
-    if (!query && !params["genre[]"]) {
+    // Dedicated listing routes only represent sort, so keep facet-filtered
+    // requests on the search endpoint where those filters can be applied.
+    const hasNonSortFilters = Object.keys(params).some((key) => key !== "s" && key !== "order");
+    if (!query && !hasNonSortFilters) {
        if (params["order"] === "update") return this.getLatest(page);
        if (params["order"] === "popular") return this.getPopular(page);
     }

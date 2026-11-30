@@ -704,6 +704,12 @@ body.reader-active section[aria-label*="Notifications" i] {
   }
 }
 
+.filter-drawer-sheet {
+  height: calc(var(--filter-drawer-viewport-height, 100dvh) * 0.88);
+  bottom: var(--filter-drawer-viewport-bottom, 0px);
+  z-index: calc(var(--z-drawer) + 1);
+}
+
 /* Sonner owns stacking and dismissal transforms; do not pin every toast to y=0. */
 /* Base Glass Card */
 [data-sonner-toast] {
@@ -713,7 +719,6 @@ body.reader-active section[aria-label*="Notifications" i] {
 }
 
 [data-sonner-toast][data-styled="true"] {
-  position: relative !important;
   border-radius: var(--radius-xl, 14px) !important;
   padding: 14px 44px 14px 16px !important;
   display: flex !important;
@@ -734,7 +739,8 @@ body.reader-active section[aria-label*="Notifications" i] {
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 auto !important;
-    padding: 14px 40px 14px 14px !important;
+    padding: 10px 40px 10px 10px !important;
+    gap: 8px !important;
   }
 }
 
@@ -881,6 +887,17 @@ body.reader-active section[aria-label*="Notifications" i] {
     margin-left: 44px !important;
     margin-top: 6px !important;
     align-self: flex-start !important;
+  }
+  [data-sonner-toast][data-styled="true"].history-undo-toast {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding-block: 10px !important;
+  }
+  [data-sonner-toast].history-undo-toast [data-action] {
+    margin: 0 !important;
+    align-self: center !important;
+    min-height: 44px !important;
   }
 }
 

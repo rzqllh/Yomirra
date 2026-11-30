@@ -23,6 +23,7 @@ for(const [width,theme] of [[320,"dark"],[1440,"light"]] as const){
     await page.route("https://example.test/fixture-icon.png",route=>route.fulfill({contentType:"image/png",body:png}));
     await page.route("https://example.test/missing-icon.png",route=>route.fulfill({status:404,body:""}));
     await page.goto("/sources",{waitUntil:"domcontentloaded"});
+    await expect(page.getByTestId("splash-screen")).toHaveCount(0, { timeout: 10_000 });
     const good=page.locator("article").filter({has:page.getByRole("heading",{name:"MangaDex Fixture"})});
     const bad=page.locator("article").filter({has:page.getByRole("heading",{name:"Komiku Fixture"})});
     await expect(good.getByText("Katalog teruji; reader belum diuji")).toBeVisible();
@@ -38,9 +39,34 @@ for(const [width,theme] of [[320,"dark"],[1440,"light"]] as const){
     await expect(staged.getByText("Dalam pengembangan",{exact:true})).toBeVisible();
     await expect(staged.getByText("Belum tersedia",{exact:true})).toBeVisible();
     await expect(staged.getByRole("checkbox")).toBeDisabled();
-    await expect(staged.getByRole("checkbox")).not.toBeChecked();
+    await expect(staged.getByRole("checkbox")).toBeChecked();
     await expect(staged.getByRole("button",{name:"Buka Jelajah"})).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({path:info.outputPath("source-health-icons.png"),animations:"disabled"});
+    if (width === 320) {
+      const toggle = bad.getByRole("checkbox", { name: "Tampilkan Komiku Fixture di Jelajah" });
+      await expect(toggle).toBeEnabled();
+      await expect(toggle).not.toBeChecked();
+      const target = await toggle.boundingBox();
+      expect(target?.width).toBeGreaterThanOrEqual(44);
+      expect(target?.height).toBeGreaterThanOrEqual(44);
+      await toggle.tap();
+      await expect(toggle).toBeChecked();
+      await expect(bad.getByRole("button", { name: "Buka Jelajah" })).toBeVisible();
+      await expect.poll(async () => {
+        const cookies = await page.context().cookies();
+        const cookie = cookies.find(({ name }) => name === "yomirra-disabled-sources");
+        const disabledSources: unknown = cookie ? JSON.parse(decodeURIComponent(cookie.value)) : null;
+        return Array.isArray(disabledSources) && !disabledSources.includes("komiku");
+      }).toBe(true);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(toggle).toBeChecked();
+      await toggle.tap();
+      await expect(toggle).not.toBeChecked();
+      await expect(bad.getByRole("button", { name: "Buka Jelajah" })).toHaveCount(0);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(toggle).toBeEnabled();
+      await expect(toggle).not.toBeChecked();
+    }
   });
 }

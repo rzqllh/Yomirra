@@ -18,12 +18,12 @@ export const ToggleSwitch = React.forwardRef<HTMLInputElement, ToggleSwitchProps
     const reducedMotion = useReducedMotion()
 
     return (
-      <label htmlFor={elementId} className={cn("relative inline-flex min-h-11 items-center gap-3 cursor-pointer has-[:disabled]:cursor-not-allowed text-sm font-semibold text-text-primary", className)}>
-        {label && <span className="sr-only">{label}</span>}
+      <div className={cn("relative inline-flex min-h-11 items-center gap-3 cursor-pointer has-[:disabled]:cursor-not-allowed text-sm font-semibold text-text-primary", className)}>
         <input
           type="checkbox"
           id={elementId}
-          className="sr-only peer"
+          aria-label={label}
+          className="peer absolute inset-0 z-10 m-0 size-full cursor-inherit opacity-0"
           checked={checked}
           onChange={(e) => onCheckedChange(e.target.checked)}
           ref={ref}
@@ -37,7 +37,7 @@ export const ToggleSwitch = React.forwardRef<HTMLInputElement, ToggleSwitchProps
             className="absolute left-0.5 top-0.5 grid size-6 place-items-center rounded-full bg-surface-overlay text-text-secondary shadow-sm motion-safe:transition-[background-color,color] motion-safe:duration-200"
           />
         </span>
-      </label>
+      </div>
     )
   }
 )

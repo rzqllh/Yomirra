@@ -19,7 +19,12 @@ test("catalog and saved title navigation restore their original entries", async 
 
   const coverUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/kdUAAAAASUVORK5CYII=";
   const readerImage = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAFAAAAB4AQAAAABNlUhbAAAAGklEQVR42mP8zwADTAyjzFHmKHOUOcrEYAIAkioB78sU6ikAAAAASUVORK5CYII=", "base64");
-  const manga = { id: "catalog-return-fixture", title: "Komik Fixture Kembali", coverUrl, isNsfw: false };
+  const manga = {
+    id: "catalog-return-fixture",
+    title: "Kisah Penjaga Perpustakaan yang Menyeberangi Tujuh Kerajaan untuk Mengembalikan Buku Terakhir yang Hilang pada Malam Festival Musim Dingin",
+    coverUrl,
+    isNsfw: false,
+  };
   const results = [...Array.from({ length: 18 }, (_, index) => ({
     ...manga, id: `catalog-return-other-${index}`, title: `Komik Lain ${index + 1}`,
   })), manga];
@@ -157,6 +162,18 @@ test("catalog and saved title navigation restore their original entries", async 
     await page.getByRole("link", { name: "Buka", exact: true }).click();
     await expect(page).toHaveURL(url => url.pathname === `/manga/mangadex/${manga.id}` &&
       url.searchParams.get("returnTo") === savedPath);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const detailTitle = page.getByRole("heading", { name: manga.title, exact: true, level: 1 });
+    await expect(detailTitle).toBeInViewport({ ratio: 1 });
+    expect(await detailTitle.evaluate((heading) => {
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      const text = range.getBoundingClientRect();
+      const box = heading.getBoundingClientRect();
+      return text.bottom <= box.bottom && text.right <= box.right &&
+        box.left >= 0 && box.right <= document.documentElement.clientWidth;
+    })).toBe(true);
+    await page.setViewportSize({ width: 390, height: 780 });
     const back = page.getByRole("main").getByRole("button", { name: "Kembali", exact: true });
     await back.click();
     await expect(page).toHaveURL(savedPath);

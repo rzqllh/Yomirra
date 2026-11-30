@@ -120,6 +120,39 @@ describe("useBookmarkCollection smart filters", () => {
     expect(result.current.filteredAndSortedLibraryItems[0].id).toBe("a");
   });
 
+  it("shows one card for duplicate exact source references while preserving saved records", () => {
+    const now = "2026-09-29T00:00:00.000Z";
+    useLibraryStore.setState({ items: {
+      first: { id: "first", sourceId: "source-a", mangaId: "same-ref", title: "Saved copy",
+        addedAt: now, updatedAt: now, canonicalWorkId: "legacy-work-a" },
+      second: { id: "second", sourceId: "source-a", mangaId: "same-ref", title: "Duplicate copy",
+        coverUrl: "/cover.jpg", addedAt: now, updatedAt: now, canonicalWorkId: "legacy-work-b" },
+    } });
+
+    const { result } = renderHook(() => useBookmarkCollection());
+
+    expect(result.current.filteredAndSortedLibraryItems).toHaveLength(1);
+    expect(result.current.filteredAndSortedLibraryItems[0]).toMatchObject({ id: "second", coverUrl: "/cover.jpg" });
+    expect(Object.keys(useLibraryStore.getState().items)).toHaveLength(2);
+  });
+
+  it("uses a confirmed group's available cover when its representative has none", () => {
+    const now = "2026-09-29T00:00:00.000Z";
+    useLibraryStore.setState({ items: {
+      a: { id: "a", sourceId: "source-a", mangaId: "a", title: "Saved work",
+        addedAt: now, updatedAt: now,
+        linkedSources: [{ sourceId: "source-b", mangaId: "b", matchConfidence: "CONFIRMED", addedAt: 1 }] },
+      b: { id: "b", sourceId: "source-b", mangaId: "b", title: "Saved work",
+        coverUrl: "/available-cover.jpg", addedAt: now, updatedAt: now },
+    } });
+
+    const { result } = renderHook(() => useBookmarkCollection());
+
+    expect(result.current.filteredAndSortedLibraryItems).toHaveLength(1);
+    expect(result.current.filteredAndSortedLibraryItems[0]).toMatchObject({ id: "a", coverUrl: "/available-cover.jpg" });
+    expect(useLibraryStore.getState().items.a).not.toHaveProperty("coverUrl");
+  });
+
   it("does not expose a known-NSFW alternate from a safe source in canonical cards", () => {
     const now = "2026-11-23T00:00:00.000Z";
     useSettingsStore.setState({ hideNsfw: true });

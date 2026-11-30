@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { FilterDrawerShell } from "../filter-drawer-shell";
 
@@ -21,6 +21,45 @@ vi.mock("vaul", () => ({
 }));
 
 describe("FilterDrawerShell Anatomy", () => {
+  it("keeps the desktop trigger linked to a unique portal host", () => {
+    const portalId = "desktop-filter-test-portal";
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    try {
+      render(
+        <>
+          <div id={portalId} />
+          <FilterDrawerShell
+            title="Filter Pencarian"
+            description="Filter description"
+            activeCount={0}
+            desktopPortalId={portalId}
+            onApply={vi.fn()}
+            onReset={vi.fn()}
+          >
+            <div>Genre Item</div>
+          </FilterDrawerShell>
+        </>
+      );
+
+      const trigger = screen.getByRole("button", { name: "Filter" });
+      fireEvent.click(trigger);
+
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(trigger.getAttribute("aria-controls")).toBe(portalId);
+      expect(document.querySelectorAll(`[id="${portalId}"]`).length).toBe(1);
+      expect(document.getElementById(portalId)?.contains(
+        screen.getByRole("region", { name: "Filter Pencarian" })
+      )).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("renders non-scrolling header chrome and separate sticky footer", () => {
     const handleApply = vi.fn();
     const handleReset = vi.fn();
@@ -59,7 +98,7 @@ describe("FilterDrawerShell Anatomy", () => {
     const footer = applyButton.parentElement?.parentElement;
     expect(footer?.getAttribute("style")).toContain("var(--safe-bottom)");
     expect(screen.getByTestId("drawer-overlay").className).toContain("z-[var(--z-drawer)]");
-    expect(content.className).toContain("z-[var(--z-overlay)]");
+    expect(content.className).toContain("z-overlay");
   });
 
   it("caps drawer height to the visual viewport when available", async () => {
@@ -90,7 +129,7 @@ describe("FilterDrawerShell Anatomy", () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByTestId("drawer-content").style.maxHeight).toBe("480px");
+        expect(screen.getByTestId("drawer-content").style.getPropertyValue("--filter-drawer-viewport-height")).toBe("480px");
       });
       expect(addEventListener).toHaveBeenCalledWith("resize", expect.any(Function));
     } finally {

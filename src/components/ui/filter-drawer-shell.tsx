@@ -100,7 +100,6 @@ export function FilterDrawerShell({
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, [desktopPortalId]);
-  const [activeSnapPoint, setActiveSnapPoint] = React.useState<number | string | null>(0.52);
   const reducedMotion = useReducedMotion();
   const [viewportBounds, setViewportBounds] = React.useState<DrawerViewportBounds | null>(null);
 
@@ -130,7 +129,6 @@ export function FilterDrawerShell({
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
     if (open) {
-      setActiveSnapPoint(0.88);
       onOpen?.();
     }
   };
@@ -162,7 +160,6 @@ export function FilterDrawerShell({
             {isOpen && (
               <motion.section
                 key={desktopPortalId}
-                id={desktopPortalId}
                 initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, marginBottom: 0 }}
                 animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: "auto", marginBottom: 20 }}
                 exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, marginBottom: 0 }}
@@ -199,10 +196,6 @@ export function FilterDrawerShell({
     <Drawer.Root
       open={isOpen}
       onOpenChange={handleOpenChange}
-      snapPoints={[0.88]}
-      activeSnapPoint={activeSnapPoint}
-      setActiveSnapPoint={setActiveSnapPoint}
-      fadeFromIndex={0}
       dismissible
     >
       <Drawer.Trigger asChild>
@@ -234,8 +227,11 @@ export function FilterDrawerShell({
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 bg-scrim backdrop-blur-xs z-[var(--z-drawer)]" />
         <Drawer.Content
-          className="bg-surface-base flex h-9/10 max-h-9/10 flex-col overflow-hidden rounded-t-2xl fixed bottom-0 left-0 right-0 z-[var(--z-overlay)] outline-none shadow-heavy border-t border-border-subtle"
-          style={viewportBounds ? { maxHeight: `${viewportBounds.height}px`, bottom: `${viewportBounds.bottom}px` } : undefined}
+          className="filter-drawer-sheet bg-surface-base flex flex-col overflow-hidden rounded-t-2xl fixed left-0 right-0 z-overlay outline-none shadow-heavy border-t border-border-subtle"
+          style={viewportBounds ? {
+            "--filter-drawer-viewport-height": `${viewportBounds.height}px`,
+            "--filter-drawer-viewport-bottom": `${viewportBounds.bottom}px`,
+          } as React.CSSProperties : undefined}
         >
           {/* Swipe handle & header */}
           <div className="pt-3 pb-2 px-5 sm:px-6 shrink-0 flex flex-col cursor-grab active:cursor-grabbing select-none">

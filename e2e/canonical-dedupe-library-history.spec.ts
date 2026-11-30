@@ -61,6 +61,25 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("history removal offers a compact Undo at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
+  const options = page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true });
+  await expect(options).toBeVisible({ timeout: 15_000 });
+  await options.click();
+  await page.getByRole("menuitem", { name: "Hapus dari riwayat", exact: true }).click();
+
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Dihapus dari riwayat" });
+  const undo = toast.getByRole("button", { name: "Urungkan", exact: true });
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  await expect(toast).toBeInViewport({ ratio: 1 });
+  await expect(toast.locator("[data-description]")).toHaveCount(0);
+  expect((await toast.boundingBox())?.height).toBeLessThanOrEqual(72);
+  await expect(options).toHaveCount(0);
+  await undo.click();
+  await expect(options).toBeVisible();
+});
+
 test("verified Library works dedupe while unrelated same-title work remains separate", async ({ page }) => {
   await page.goto("/bookmark?tab=collection", { waitUntil: "domcontentloaded" });
   await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15000 });

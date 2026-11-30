@@ -145,7 +145,7 @@ export function pruneUnsupportedFilters(
 export function buildPayloadForSource(
   sourceId: string,
   mergedFilters: MergedFilterList,
-  activeFilters: { genres: string[], formats: string[], status: string, sort: string }
+  activeFilters: { genres: string[], formats: string[], status: string | string[], sort: string }
 ): Record<string, string | string[]> {
   const payload: Record<string, string | string[]> = {};
 
@@ -162,9 +162,15 @@ export function buildPayloadForSource(
     return found?.sourceValues[sourceId] ?? value;
   };
 
-  const validGenres = activeFilters.genres.filter(g => isSupported(mergedFilters.genres, g));
+  const validGenres = activeFilters.genres.flatMap((value) => {
+    const isExcluded = value.startsWith("-");
+    const genre = isExcluded ? value.slice(1) : value;
+    if (!isSupported(mergedFilters.genres, genre)) return [];
+    const providerGenre = sourceValue(mergedFilters.genres, genre);
+    return [isExcluded ? `-${providerGenre}` : providerGenre];
+  });
   if (validGenres.length > 0) {
-    payload["genre[]"] = validGenres.map((genre) => sourceValue(mergedFilters.genres, genre));
+    payload["genre[]"] = validGenres;
   }
 
   const validFormats = activeFilters.formats.filter(f => isSupported(mergedFilters.formats, f));
@@ -172,8 +178,12 @@ export function buildPayloadForSource(
     payload["format[]"] = validFormats.map((format) => sourceValue(mergedFilters.formats, format));
   }
 
-  if (isSupported(mergedFilters.statuses, activeFilters.status)) {
-    payload["status"] = sourceValue(mergedFilters.statuses, activeFilters.status);
+  const statuses = Array.isArray(activeFilters.status) ? activeFilters.status : [activeFilters.status];
+  const validStatuses = statuses.filter((status) => isSupported(mergedFilters.statuses, status));
+  if (validStatuses.length === 1) {
+    payload.status = sourceValue(mergedFilters.statuses, validStatuses[0]);
+  } else if (validStatuses.length > 1) {
+    payload.status = validStatuses.map((status) => sourceValue(mergedFilters.statuses, status));
   }
 
   if (isSupported(mergedFilters.sorts, activeFilters.sort)) {
@@ -181,4 +191,16 @@ export function buildPayloadForSource(
   }
 
   return payload;
+}
+
+export function buildPayloadsForSources(
+  sourceIds: string[],
+  mergedFilters: MergedFilterList,
+  activeFilters: { genres: string[]; formats: string[]; status: string | string[]; sort: string },
+): Record<string, Record<string, string | string[]>> {
+  return sourceIds.reduce<Record<string, Record<string, string | string[]>>>((result, sourceId) => {
+    const payload = buildPayloadForSource(sourceId, mergedFilters, activeFilters);
+    if (Object.keys(payload).length > 0) result[sourceId] = payload;
+    return result;
+  }, {});
 }

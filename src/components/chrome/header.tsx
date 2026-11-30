@@ -42,6 +42,7 @@ export interface PageHeaderProps {
   detailTitleAnchorId?: string
   /** Hero-search element observed in home mode before morphing the title into sticky search pill */
   heroSearchAnchorId?: string
+  mobileTitleAlignment?: "start" | "center"
   /** Hide desktop banner when desktop has separate editorial header (e.g. Beranda) */
   hideDesktop?: boolean
   /** Compact desktop controls and semantic heading for destination layouts. */
@@ -71,6 +72,7 @@ export function PageHeader({
   variant = "auto",
   detailTitleAnchorId,
   heroSearchAnchorId,
+  mobileTitleAlignment = "start",
   hideDesktop = false,
   desktopPresentation = "banner",
   headingOwner = "header",
@@ -149,6 +151,8 @@ export function PageHeader({
     variant === "glass" ||
     (variant === "auto" && isScrolled)
   const isTransparent = variant === "transparent" || (variant === "auto" && !isGlass)
+  const showSearchPill = Boolean(heroSearchAnchorId && heroSearchPast)
+  const centerMobileTitle = mobileTitleAlignment === "center" && !showSearchPill
 
   return (
     <>
@@ -161,10 +165,10 @@ export function PageHeader({
           className
         )}
       >
-        <div className="flex items-center justify-between w-full pointer-events-auto h-11">
-          <div className="flex items-center flex-1 min-w-0 overflow-hidden">
+        <div className={cn("items-center w-full pointer-events-auto h-11", centerMobileTitle ? "grid grid-cols-3" : "flex justify-between")}>
+          <div className={cn("flex items-center flex-1 min-w-0 overflow-hidden", centerMobileTitle && "col-start-2")}>
             <AnimatePresence initial={false}>
-              {heroSearchAnchorId && heroSearchPast ? (
+              {showSearchPill ? (
                 <motion.div
                   key="header-search-pill"
                   initial={{ opacity: 0, scale: 0.96, y: -4 }}
@@ -238,7 +242,7 @@ export function PageHeader({
                         : "opacity-100 translate-y-0"
                     )}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className={cn("flex items-center gap-2 min-w-0", centerMobileTitle && "justify-center")}>
                       <MobileTitle title={title} className="text-sm sm:text-base font-bold tracking-tight text-text-primary truncate select-none">
                         {title}
                       </MobileTitle>
@@ -262,7 +266,8 @@ export function PageHeader({
           {actions && (
             <div
               className={cn(
-                "flex items-center gap-1.5 shrink-0 ml-2",
+                "flex items-center gap-1.5 shrink-0",
+                centerMobileTitle ? "col-start-3 justify-self-end" : "ml-2",
                 mode === "detail" && !isGlass && "[&_button]:bg-scrim/60 [&_button]:hover:bg-scrim/80 [&_button]:text-on-cover [&_button]:backdrop-blur-md [&_button]:border-border-glass [&_button]:shadow-sm"
               )}
             >
