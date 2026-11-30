@@ -10,6 +10,9 @@ import { isReservedKeiyoushiId } from "@/shared/sources/keiyoushi-candidates";
 
 const CUSTOM_SOURCE_PREFIX = "yomirra:sources:custom:";
 const CUSTOM_SOURCE_INDEX = "yomirra:sources:custom:index";
+// Parser probes mirror the HTML adapter cap so admin-supplied hosts cannot
+// stream an unbounded payload into memory.
+const SOURCE_TEST_MAX_BYTES = 2 * 1024 * 1024;
 
 const inMemoryCustomSources = new Map<string, CustomSourceDefinition>();
 
@@ -328,6 +331,8 @@ export async function testCustomSourceParser(source: CustomSourceDefinition): Pr
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         },
         signal: AbortSignal.timeout(8000),
+        maxSize: SOURCE_TEST_MAX_BYTES,
+        maxRedirects: 3,
       });
 
       if (!res.ok) {
@@ -382,7 +387,11 @@ export async function testCustomSourceParser(source: CustomSourceDefinition): Pr
       const endpoint = source.endpoints?.popular || "/";
       const targetUrl = endpoint.startsWith("http") ? endpoint : `${source.baseUrl.replace(/\/$/, "")}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
 
-      const res = await safeFetch(targetUrl, { signal: AbortSignal.timeout(8000) });
+      const res = await safeFetch(targetUrl, {
+        signal: AbortSignal.timeout(8000),
+        maxSize: SOURCE_TEST_MAX_BYTES,
+        maxRedirects: 3,
+      });
       if (!res.ok) {
         throw new Error(`HTTP Error ${res.status} saat memanggil endpoint API`);
       }

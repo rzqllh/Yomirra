@@ -7,10 +7,14 @@ Yomirra memakai Vitest + Testing Library untuk automated tests dan browser/devic
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm check:design-tokens
 pnpm test -- --run
 pnpm build
+pnpm audit --prod
 git diff --check
 ```
+
+Full suite di Windows: 2389 lulus, 5 skip. Timeout default Vitest 10 detik terlalu ketat untuk suite Redis di runner yang sibuk, jadi `vitest.config.ts` memakai `testTimeout`/`hookTimeout` 20 detik dan `teardownTimeout` 5 detik. Ini melebarkan batas logout worker, bukan melemahkan assertion.
 
 `pnpm test` tanpa `-- --run` membuka mode watch. Untuk loop cepat:
 

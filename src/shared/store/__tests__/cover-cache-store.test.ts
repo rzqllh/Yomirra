@@ -104,6 +104,37 @@ describe("coverCacheStore and resolveMangaCover", () => {
     expect(setItemLocalSpy).not.toHaveBeenCalled();
   });
 
+  it("keeps the fetch timeout active until the response body is read", async () => {
+    vi.useFakeTimers();
+    try {
+      let requestSignal: AbortSignal | undefined;
+      let rejectBody: ((reason: Error) => void) | undefined;
+      vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_input, init) => {
+        requestSignal = init?.signal as AbortSignal;
+        return {
+          ok: true,
+          json: () => new Promise((_resolve, reject) => {
+            rejectBody = reject;
+            requestSignal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          }),
+        } as Response;
+      });
+
+      const result = resolveMangaCover("shinigami", "slow-body");
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(rejectBody).toBeDefined();
+      await vi.advanceTimersByTimeAsync(8000);
+      const abortedWhileReadingBody = requestSignal?.aborted;
+      rejectBody?.(new Error("test cleanup"));
+      await expect(result).resolves.toBeNull();
+      expect(abortedWhileReadingBody).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("prunes expired failed resolutions when clearExpired is invoked", () => {
     const store = useCoverCacheStore.getState();
     const keyExpired = "shinigami::expired";

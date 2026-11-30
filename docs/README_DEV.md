@@ -4,7 +4,7 @@ Panduan singkat untuk bekerja di codebase Yomirra.
 
 ## Setup
 
-Gunakan Node.js **22** dan pnpm **9** agar sesuai versi mayor CI. Belum ada pin `engines` atau `packageManager` di `package.json`; jangan menganggap versi lokal contributor sebagai persyaratan baru.
+Gunakan Node.js **22** dan pnpm **10.20.0**. `package.json` memakai `"packageManager": "pnpm@10.20.0"` dan CI memakai versi yang sama. Jika `pnpm -v` menampilkan versi lain (mis. pnpm dari Vite Plus di PATH), jalankan `corepack pnpm@10.20.0 <command>` atau `corepack enable`.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -53,8 +53,10 @@ Cache aktif menggunakan `src/server/lib/cache/redis.ts` (`ioredis`, `REDIS_URL`)
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm check:design-tokens
 pnpm test -- --run
 pnpm build
+pnpm audit --prod
 pnpm start
 ```
 

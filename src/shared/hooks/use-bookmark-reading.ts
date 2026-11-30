@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
-import { canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups, canonicalGroupPreferenceKey, canonicalGroupPreferenceAliases } from "@/shared/lib/canonical-identity";
+import { canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups, canonicalGroupPreferenceAliases } from "@/shared/lib/canonical-identity";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
@@ -29,8 +29,8 @@ function indexKomikuIIHistoryAliases(items: readonly { sourceId: string; mangaId
 
 export function useBookmarkReading() {
   const isMounted = useMounted();
+  const historyItemsState = useHistoryStore((state) => state.items);
   const getHistoryList = useHistoryStore((state) => state.getHistoryList);
-  const allHistoryItems = useHistoryStore((state) => state.items);
   const savedLibraryItems = useLibraryStore((state) => state.items);
   const explicitNsfwRefs = React.useMemo(() => new Set(
     Object.values(savedLibraryItems).filter(item => item.isNsfw === true)
@@ -49,7 +49,7 @@ export function useBookmarkReading() {
   );
 
   const rawHistoryItems = React.useMemo(() => isMounted ? getHistoryList() : [],
-    [isMounted, getHistoryList, allHistoryItems]);
+    [historyItemsState, isMounted, getHistoryList]);
   const komikuIIAliases = React.useMemo(() => indexKomikuIIHistoryAliases(rawHistoryItems), [rawHistoryItems]);
 
   let historyItems = rawHistoryItems.filter((item) => {

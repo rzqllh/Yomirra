@@ -8,7 +8,7 @@ export async function getManifestUrlFromCookie(sourceId: string): Promise<string
     
     const parsed = JSON.parse(decodeURIComponent(cookie.value));
     return parsed[sourceId];
-  } catch (error) {
+  } catch {
     return undefined;
   }
 }

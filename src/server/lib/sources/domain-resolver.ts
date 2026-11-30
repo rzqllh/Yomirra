@@ -145,6 +145,23 @@ export class DomainResolver {
    * Note: Domain resolution NEVER mutates sourceId, reading progress, or library data.
    */
   async resolveDomain(sourceId: string, role: DomainRole = "frontend"): Promise<string> {
+    return this.resolveDomainFrom(sourceId, role, false);
+  }
+
+  /**
+   * Resolves the rewrite target for an adapter baseUrl. Adapters with
+   * setBaseUrl follow the probed frontend mirror; adapters without a rewrite
+   * hook (fixed API clients) keep their curated/default domain.
+   */
+  async resolveBaseUrl(sourceId: string, canRewriteBaseUrl: boolean): Promise<string> {
+    return this.resolveDomainFrom(sourceId, "frontend", !canRewriteBaseUrl);
+  }
+
+  private async resolveDomainFrom(
+    sourceId: string,
+    role: DomainRole,
+    pinnedBaseUrl: boolean
+  ): Promise<string> {
     const normalizedId = sourceId.toLowerCase().trim();
     const config = SOURCE_DOMAINS[normalizedId];
 
@@ -163,6 +180,11 @@ export class DomainResolver {
     }
 
     const targetConfig = role === "api" && config.api ? config.api : config.frontend;
+    // Adapters without a baseUrl rewrite hook (e.g. fixed API clients) must
+    // stay on their curated/default host instead of a probed frontend mirror.
+    if (pinnedBaseUrl) {
+      return (targetConfig.defaultDomain ?? "").replace(/\/+$/, "");
+    }
 
     const cached = await this.getCachedDomain(normalizedId, role);
     if (cached && cached.status === "verified") {

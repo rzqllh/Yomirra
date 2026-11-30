@@ -101,10 +101,13 @@ export class SourceManager {
       throw new Error(`Source ${id} not found`);
     }
 
-    // D-001: Check runtime domain resolution without altering source identity
+    // D-001: Check runtime domain resolution without altering source identity.
+    // Adapters with setBaseUrl follow curated frontend mirrors; API-only adapters
+    // (e.g. asurascans) keep the endpoint their client was constructed with.
     try {
-      const resolved = await domainResolver.resolveDomain(normalizedId, "frontend");
-      if (resolved && typeof (source as any).setBaseUrl === "function" && source.baseUrl !== resolved) {
+      const canRewrite = typeof (source as any).setBaseUrl === "function";
+      const resolved = await domainResolver.resolveBaseUrl(normalizedId, canRewrite);
+      if (canRewrite && resolved && source.baseUrl !== resolved) {
         (source as any).setBaseUrl(resolved);
       }
     } catch {

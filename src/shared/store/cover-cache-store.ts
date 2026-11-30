@@ -192,11 +192,14 @@ export async function resolveMangaCover(
   // Tier 3: Bounded Upstream Fetch
   const fetchPromise = (async (): Promise<string | null> => {
     await acquireFetchSlot();
+    const url = `/api/sources/${encodeURIComponent(sourceId)}/manga/${encodeURIComponent(mangaId)}`;
+    // AbortSignal.timeout is unavailable before Safari 16; keep a manual timer.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
     try {
-      const url = `/api/sources/${encodeURIComponent(sourceId)}/manga/${encodeURIComponent(mangaId)}`;
       const res = await fetch(url, {
         headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(8000),
+        signal: controller.signal,
       });
 
       if (!res.ok) {
@@ -218,6 +221,7 @@ export async function resolveMangaCover(
       store.markFailed(sourceId, mangaId);
       return null;
     } finally {
+      clearTimeout(timeout);
       releaseFetchSlot();
       inFlightRequests.delete(key);
     }

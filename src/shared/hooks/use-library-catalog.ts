@@ -123,7 +123,7 @@ export function useLibraryCatalog() {
         setPage(1);
       }
     }
-  }, [activeSourceId, genreSignature]);
+  }, [activeSourceId, genreSignature, genreParams, excludedGenres.length, filterStore, selectedGenres, setPage]);
 
   const activeSourceMetadata = React.useMemo(
     () =>
@@ -155,7 +155,7 @@ export function useLibraryCatalog() {
       filterStore.setFilters({ query: deferredSearchInput.trim() });
       setPage(1);
     }
-  }, [deferredSearchInput, query]);
+  }, [deferredSearchInput, query, filterStore, setPage]);
 
   const { data: filtersData, isLoading: isFiltersLoading } = useQuery({
     queryKey: ["filters", activeSourceId],
@@ -231,6 +231,7 @@ export function useLibraryCatalog() {
     selectedFormats,
     selectedStatuses,
     filterStore,
+    setPage,
   ]);
 
 
@@ -309,7 +310,7 @@ export function useLibraryCatalog() {
       else if (!normalized) setPage(1);
       previousFiltersRef.current = current;
     }
-  }, [isMounted, selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort]);
+  }, [isMounted, selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
 
   const fetchCatalog = async (currentPage: number, signal: AbortSignal): Promise<{ mangas: CatalogManga[]; hasNextPage: boolean }> => {
     if (activeSourceId === "all") {
@@ -516,7 +517,7 @@ export function useLibraryCatalog() {
     params.delete("sort");
     const suffix = params.toString();
     router.replace(suffix ? `${pathname}?${suffix}` : pathname, { scroll: false });
-  }, [pathname, router, searchParams]);
+  }, [pathname, router, searchParams, setPage]);
 
   const resetFilters = () => {
     filterStore.resetFilters();
@@ -540,7 +541,7 @@ export function useLibraryCatalog() {
     selectedCollections.length +
     selectedReadingStatuses.length +
     (!["popular", "all", "popularity", "followedCount"].includes(sort) ? 1 : 0);
-  const rawMangas = data?.mangas || [];
+  const rawMangas = React.useMemo(() => data?.mangas || [], [data?.mangas]);
   const uniqueMangas = React.useMemo(() => {
     const rows = rawMangas.flatMap(manga => {
       const sourceId = activeSourceId === "all" ? manga.sourceId : activeSourceId;

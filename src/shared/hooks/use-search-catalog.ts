@@ -67,7 +67,7 @@ export function useSearchCatalog() {
     setPage(1);
     const suffix = params.toString();
     router.push(suffix ? `/search?${suffix}` : "/search");
-  }, [query, router, searchParamsString]);
+  }, [query, router, searchParamsString, setPage]);
 
   React.useEffect(() => {
     cancelPendingSearch();
@@ -698,7 +698,7 @@ export function useSearchCatalog() {
     setPage(1);
     const suffix = params.toString();
     router.replace(suffix ? `/search?${suffix}` : "/search", { scroll: false });
-  }, [parsedQuery.tags, query, router, searchParamsString]);
+  }, [parsedQuery.tags, query, router, searchParamsString, setPage]);
 
   return {
     appliedFilters: [

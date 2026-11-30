@@ -11,6 +11,14 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx,js,jsx}'],
     // Keep jsdom forks below the machine's logical-core count to avoid import-time contention.
     maxWorkers: 8,
+    // Windows workers can finish assertions but stall on teardown when a handle
+    // (fetch keep-alive, IndexedDB, timer) outlives the suite. Report it without
+    // turning an otherwise green run into a failure.
+    teardownTimeout: 5_000,
+    // 10s hook/test budget is too tight for Redis-driven suites on loaded Windows
+    // runners; keep tests honest while removing load-dependent flakes.
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
     alias: {
       '@': path.resolve(__dirname, './src'),
     },

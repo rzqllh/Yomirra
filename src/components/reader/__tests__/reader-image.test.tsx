@@ -9,6 +9,7 @@ vi.mock("next/image", () => ({
     // eslint-disable-next-line @next/next/no-img-element
     return (
       <img
+        alt=""
         {...props}
         data-unoptimized={unoptimized ? "true" : "false"}
         data-priority={priority ? "true" : "false"}

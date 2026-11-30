@@ -558,12 +558,31 @@ export async function exportEmergencyBackup(): Promise<EmergencyBackupSnapshot> 
 }
 
 // ---------------------------------------------------------------------------
+function getLocalStorageAccess(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    // Safari private mode and cross-origin iframes throw on property access.
+    return null;
+  }
+}
+
+function inaccessibleStorageError(): Error {
+  try {
+    return new DOMException("Local persistence is unavailable", "SecurityError");
+  } catch {
+    return new Error("Local persistence is unavailable");
+  }
+}
+
 // Backward-Compatible Zustand StateStorage Implementation (keyval store)
 // ---------------------------------------------------------------------------
 
 export const idbStorage: StateStorage = {
   getItem: async (name: string): Promise<string | null> => {
     if (typeof window === "undefined") return null;
+
+    const storage = getLocalStorageAccess();
 
     if (isIndexedDBSupported()) {
       try {
@@ -585,7 +604,7 @@ export const idbStorage: StateStorage = {
 
         // Check legacy localStorage for migration to IDB
         try {
-          const legacyValue = window.localStorage.getItem(name);
+          const legacyValue = storage?.getItem(name) ?? null;
           if (legacyValue !== null) {
             await new Promise<void>((resolve, reject) => {
               const tx = db.transaction(STORE_KEYVAL, "readwrite");
@@ -594,7 +613,7 @@ export const idbStorage: StateStorage = {
               req.onsuccess = () => resolve();
               req.onerror = () => reject(req.error);
             });
-            window.localStorage.removeItem(name);
+            storage?.removeItem(name);
             return legacyValue;
           }
         } catch {
@@ -607,8 +626,10 @@ export const idbStorage: StateStorage = {
       }
     }
 
+    if (!storage) return null;
+
     try {
-      return window.localStorage.getItem(name);
+      return storage.getItem(name);
     } catch {
       return null;
     }
@@ -616,6 +637,8 @@ export const idbStorage: StateStorage = {
 
   setItem: async (name: string, value: string): Promise<void> => {
     if (typeof window === "undefined") return;
+
+    const storage = getLocalStorageAccess();
 
     if (isIndexedDBSupported()) {
       try {
@@ -630,7 +653,7 @@ export const idbStorage: StateStorage = {
         });
 
         try {
-          window.localStorage.removeItem(name);
+          storage?.removeItem(name);
         } catch {
           // ignore
         }
@@ -641,7 +664,10 @@ export const idbStorage: StateStorage = {
     }
 
     try {
-      window.localStorage.setItem(name, value);
+      if (!storage) {
+        throw inaccessibleStorageError();
+      }
+      storage.setItem(name, value);
     } catch (err) {
       console.error(`[idbStorage] LocalStorage write failed for "${name}":`, err);
       throw err;
@@ -650,6 +676,8 @@ export const idbStorage: StateStorage = {
 
   removeItem: async (name: string): Promise<void> => {
     if (typeof window === "undefined") return;
+
+    const storage = getLocalStorageAccess();
 
     if (isIndexedDBSupported()) {
       try {
@@ -668,7 +696,7 @@ export const idbStorage: StateStorage = {
     }
 
     try {
-      window.localStorage.removeItem(name);
+      storage?.removeItem(name);
     } catch {
       // ignore
     }
