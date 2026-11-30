@@ -193,7 +193,7 @@ function ReaderContent({
       isMounted = false;
       createdUrls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [isDownloaded, downloadId]);
+  }, [isDownloaded, downloadId, chapterPages?.pages, initialPages]);
 
   const [isDeviceOffline, setIsDeviceOffline] = useState(false);
   useEffect(() => {

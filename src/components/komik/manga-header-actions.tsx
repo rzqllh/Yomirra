@@ -45,17 +45,29 @@ export function MangaHeaderActions({
     }
   };
 
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title,
-        url: window.location.href,
-      }).catch(console.error);
-    } else {
-      navigator.clipboard.writeText(manifestUrl || window.location.href);
+  const handleShare = async () => {
+    const url = manifestUrl || window.location.href;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title, url });
+      } catch {
+        // User cancelled the share sheet; nothing to report.
+      }
+      return;
+    }
+
+    // navigator.clipboard is secure-context only and rejects on older Safari;
+    // writeText also needs user activation, so keep the failure path quiet.
+    try {
+      if (typeof navigator.clipboard?.writeText !== "function") {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(url);
       toast.success("Tautan Disalin", {
         description: "Tautan komik berhasil disalin ke papan klip.",
       });
+    } catch {
+      toast.error("Tautan gagal disalin", { description: url });
     }
   };
 

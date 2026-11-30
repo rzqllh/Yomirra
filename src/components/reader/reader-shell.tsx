@@ -142,11 +142,11 @@ export function ReaderShell({
     if (beginNavigationIntent(href, "replace")) router.replace(href)
   }
 
-  const getResolvedCoverUrl = () => {
+  const getResolvedCoverUrl = React.useCallback(() => {
     if (coverUrl) return coverUrl;
     const existing = useLibraryStore.getState().items[`${sourceId}::${mangaId}`];
     return existing?.coverUrl || "";
-  };
+  }, [coverUrl, sourceId, mangaId]);
 
   const handleToggleBookmark = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -205,7 +205,7 @@ export function ReaderShell({
     showSuggestion();
     window.addEventListener(BOOKMARK_SUGGESTION_EVENT, showSuggestion);
     return () => window.removeEventListener(BOOKMARK_SUGGESTION_EVENT, showSuggestion);
-  }, [isMounted, isSaved, sourceId, mangaId, mangaTitle, isNsfw, toggleLibrary]);
+  }, [isMounted, isSaved, sourceId, mangaId, mangaTitle, isNsfw, toggleLibrary, getResolvedCoverUrl]);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

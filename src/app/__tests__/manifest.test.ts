@@ -35,6 +35,18 @@ describe("F10: PWA Manifest & Asset Alignment", () => {
     }
   });
 
+  it("declares icon dimensions that match actual image files", () => {
+    const data = manifest();
+    const icons = [
+      ...(data.icons || []),
+      ...(data.shortcuts || []).flatMap((shortcut) => shortcut.icons || []),
+    ];
+    for (const icon of icons) {
+      const { width, height } = getPngDimensions(icon.src);
+      expect(icon.sizes).toBe(width + "x" + height);
+    }
+  });
+
   it("references icon assets that exist on disk", () => {
     const data = manifest();
     for (const icon of data.icons || []) {

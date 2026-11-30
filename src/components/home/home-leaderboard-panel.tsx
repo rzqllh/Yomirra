@@ -28,9 +28,13 @@ export function HomeLeaderboardPanel({
   className,
 }: HomeLeaderboardPanelProps) {
   const preferencesStore = useSourcePreferencesStore();
-  const isSourceDisabled = typeof preferencesStore?.isSourceDisabled === "function"
+  const preferencesIsSourceDisabled = typeof preferencesStore?.isSourceDisabled === "function"
     ? preferencesStore.isSourceDisabled
-    : () => false;
+    : null;
+  const isSourceDisabled = React.useCallback(
+    (sourceId: string) => preferencesIsSourceDisabled?.(sourceId) ?? false,
+    [preferencesIsSourceDisabled]
+  );
 
   const availableSources = React.useMemo(() => {
     const sources = new Map<string, string>();

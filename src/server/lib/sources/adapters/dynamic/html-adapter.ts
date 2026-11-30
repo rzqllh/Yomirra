@@ -101,7 +101,7 @@ export class DynamicHtmlSourceAdapter implements MangaSource {
     return this.getPopular(page);
   }
 
-  async search(query: string, page: number): Promise<MangaPageResult> {
+  async search(query: string, _page: number): Promise<MangaPageResult> {
     const searchPath = `/?s=${encodeURIComponent(query)}`;
     const $ = await this.fetchHtml(searchPath);
     const selectors = this.definition.selectors;

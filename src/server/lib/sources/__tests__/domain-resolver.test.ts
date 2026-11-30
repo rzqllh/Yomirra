@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { domainResolver, SOURCE_DOMAINS } from "../domain-resolver";
+import { AsuraScansSource } from "../adapters/asurascans";
+import { KomikindoSource } from "../adapters/komikindo";
 
 vi.mock("@/server/lib/cache/redis", () => ({
   isRedisConfigured: false,
@@ -83,5 +85,37 @@ describe("DomainResolver (D-001)", () => {
     expect(canonicalMangaKey).toBe("komikindo::one-piece");
     expect(userReadingProgress.sourceId).toBe("komikindo");
     expect(userReadingProgress.chapterNumber).toBe(100);
+  });
+
+  describe("resolveBaseUrl adapter contract", () => {
+    it("returns a rewrite target for adapters that expose setBaseUrl", async () => {
+      await domainResolver.recordWorkingDomain("komikindo", "https://komikindo.cv", "frontend");
+      const komikindo = new KomikindoSource();
+
+      const target = await domainResolver.resolveBaseUrl("komikindo", typeof komikindo.setBaseUrl === "function");
+
+      expect(typeof komikindo.setBaseUrl).toBe("function");
+      expect(target).toBe("https://komikindo.cv");
+    });
+
+    it("keeps the curated API endpoint for adapters without setBaseUrl", async () => {
+      await domainResolver.recordWorkingDomain("asurascans", "https://asurascans.com", "frontend");
+      const asura = new AsuraScansSource();
+
+      const target = await domainResolver.resolveBaseUrl("asurascans", "setBaseUrl" in asura);
+
+      expect("setBaseUrl" in asura).toBe(false);
+      expect(asura.baseUrl).toBe("https://api.asurascans.com/api");
+      expect(target).toBe(SOURCE_DOMAINS.asurascans.frontend.defaultDomain);
+      expect(target).not.toBe(asura.baseUrl);
+    });
+
+    it("never exposes a probed frontend mirror as the pinned API base", async () => {
+      await domainResolver.recordWorkingDomain("asurascans", "https://mirror.asurascans.test", "frontend");
+
+      const target = await domainResolver.resolveBaseUrl("asurascans", false);
+
+      expect(target).toBe("https://asurascans.com");
+    });
   });
 });

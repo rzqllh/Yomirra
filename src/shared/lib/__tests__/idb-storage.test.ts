@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { idbStorage } from "../idb-storage";
+import { idbStorage, resetIDBForTesting } from "../idb-storage";
+
+function denyLocalStorage() {
+  return vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+    throw new DOMException("Access is denied for this document.", "SecurityError");
+  });
+}
 
 describe("idbStorage", () => {
   beforeEach(() => {
@@ -18,6 +24,51 @@ describe("idbStorage", () => {
       expect(localStorage.getItem("fallback-key")).toBeNull();
       expect(await idbStorage.getItem("fallback-key")).toBeNull();
     });
+  });
+
+  it("degrades reads and deletes when localStorage access is denied", async () => {
+    const denied = denyLocalStorage();
+    try {
+      await expect(idbStorage.getItem("denied-key")).resolves.toBeNull();
+      await expect(idbStorage.removeItem("denied-key")).resolves.toBeUndefined();
+    } finally {
+      denied.mockRestore();
+    }
+  });
+
+  it("rejects writes when localStorage access is denied instead of reporting success", async () => {
+    const denied = denyLocalStorage();
+    try {
+      await expect(idbStorage.setItem("denied-key", "value")).rejects.toMatchObject({
+        name: "SecurityError",
+      });
+    } finally {
+      denied.mockRestore();
+    }
+  });
+
+  it("falls back to localStorage when the IndexedDB database cannot be opened", async () => {
+    localStorage.setItem("idb-broken", "legacy-value");
+    const original = Object.getOwnPropertyDescriptor(window, "indexedDB");
+    Object.defineProperty(window, "indexedDB", {
+      configurable: true,
+      value: { open: vi.fn(() => ({ onerror: null as null | (() => void) })) },
+    });
+    resetIDBForTesting();
+    try {
+      const pending = idbStorage.getItem("idb-broken");
+      await vi.waitFor(() => {
+        const request = (window.indexedDB.open as any).mock.results[0]?.value;
+        expect(request?.onerror).toBeTypeOf("function");
+        request.onerror();
+      });
+      await expect(pending).resolves.toBe("legacy-value");
+      expect((window.indexedDB.open as any).mock.calls.length).toBe(1);
+    } finally {
+      if (original) Object.defineProperty(window, "indexedDB", original);
+      else delete (window as any).indexedDB;
+      resetIDBForTesting();
+    }
   });
 
   it("rejects a write when local persistence is unavailable instead of silently reporting success", async () => {

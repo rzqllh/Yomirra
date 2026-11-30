@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { useBookmarkReading } from "../use-bookmark-reading";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
@@ -66,6 +66,33 @@ describe("useBookmarkReading - Chapter Progress Alignment", () => {
     // The first chapter must be the latest chapter read (Chapter 43)
     expect(mangaGroup.chapters[0].chapterNumber).toBe(43);
     expect(mangaGroup.chapters[0].chapterTitle).toBe("Chapter 43");
+  });
+
+  it("updates when reading history changes after the hook mounts", () => {
+    const { result } = renderHook(() => useBookmarkReading());
+
+    expect(result.current.groupedHistory).toHaveLength(0);
+
+    act(() => {
+      useHistoryStore.setState({
+        items: {
+          "new-reading": {
+            sourceId: "shinigami",
+            mangaId: "new-series",
+            chapterId: "chapter-1",
+            chapterTitle: "Chapter 1",
+            chapterNumber: 1,
+            mangaTitle: "New Series",
+            pageIndex: 1,
+            totalPages: 20,
+            readAt: 1000,
+          },
+        },
+      });
+    });
+
+    expect(result.current.groupedHistory).toHaveLength(1);
+    expect(result.current.groupedHistory[0].mangaTitle).toBe("New Series");
   });
 
   it("handles string ISO dates and legacy timestamps without NaN sorting breakdown", () => {

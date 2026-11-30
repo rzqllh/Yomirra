@@ -2,6 +2,7 @@
   "name": "yomirra",
   "version": "2.3.1",
   "private": true,
+  "packageManager": "pnpm@10.20.0",
   "scripts": {
     "dev": "node --max-old-space-size=768 ./node_modules/next/dist/bin/next dev --webpack",
     "dev:turbo": "next dev --turbopack",
@@ -9,7 +10,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest"
+    "test": "vitest",
+    "check:design-tokens": "node scripts/check-design-tokens.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -33,7 +35,8 @@
       "@eslint/eslintrc>js-yaml": "4.3.2",
       "brace-expansion@>=1.0.0 <1.1.21": "1.1.21",
       "@tailwindcss/postcss>postcss": "8.5.23",
-      "postcss>nanoid@>=3.0.0 <3.3.18": "3.3.18"
+      "postcss>nanoid@>=3.0.0 <3.3.18": "3.3.18",
+      "fast-xml-parser@<=5.11.2": "5.12.1"
     }
   },
   "dependencies": {

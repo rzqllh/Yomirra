@@ -12,7 +12,6 @@ import {
   Trash,
   Eye,
 } from "@phosphor-icons/react";
-import { Button } from "@/components/ui/button";
 import { motion, useReducedMotion } from "motion/react";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { getReviewedWorkHref } from "@/shared/lib/reviewed-catalog";

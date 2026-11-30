@@ -105,23 +105,23 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
     setStep(nextStep);
   };
 
-  const handleNext = () => {
+  const handleComplete = React.useCallback(() => {
+    setIsReadyToExit(true);
+  }, []);
+
+  const handleNext = React.useCallback(() => {
     if (step < STEPS.length - 1) {
-      goToStep(step + 1);
+      setStep(step + 1);
     } else {
       handleComplete();
     }
-  };
+  }, [step, handleComplete]);
 
-  const handlePrev = () => {
+  const handlePrev = React.useCallback(() => {
     if (step > 0) {
-      goToStep(step - 1);
+      setStep(step - 1);
     }
-  };
-
-  const handleComplete = () => {
-    setIsReadyToExit(true);
-  };
+  }, [step]);
 
   // Keyboard navigation + focus containment
   React.useEffect(() => {
@@ -172,7 +172,7 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [step, showIOSGuide]);
+  }, [step, showIOSGuide, handleNext, handlePrev, handleComplete]);
 
   if (!isMounted) return null;
 

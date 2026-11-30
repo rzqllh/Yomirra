@@ -448,7 +448,7 @@ export function ContinuousVerticalReader({
       window.scrollTo({ top: 0, behavior: "instant" });
       setIsRestored(true);
     }
-  }, [hasHydrated, historyItem, chapterId, streamItems.length, virtualizer, isRestored,layoutWidth]);
+  }, [hasHydrated, historyItem, chapterId, streamItems.length, virtualizer, isRestored, layoutWidth, resetLoadQueue]);
 
   const isWebtoon = true;
 
