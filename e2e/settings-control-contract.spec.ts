@@ -11,9 +11,9 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(page.getByRole("checkbox", { name: "Tampilkan NSFW", exact: true })).toHaveCount(0);
   await expect(page.getByText("Masuk untuk memeriksa status usia. Login saja tidak membuka konten 18+.")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Hemat data", exact: true })).not.toBeChecked();
-  await page.locator('label[for="data-saver"]').click();
+  await page.getByRole("checkbox", { name: "Hemat data", exact: true }).check();
   await expect(page.getByRole("checkbox", { name: "Hemat data", exact: true })).toBeChecked();
-  await page.locator('label[for="check-on-start"]').click();
+  await page.getByRole("checkbox", { name: "Cek otomatis saat dibuka", exact: true }).uncheck();
   await expect(page.getByRole("button", { name: "Jeda pengecekan: 6 Jam (Default)", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: /^Bahasa utama:/ }).click();
   await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
