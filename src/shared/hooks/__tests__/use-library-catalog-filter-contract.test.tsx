@@ -1,5 +1,5 @@
 import React from "react";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLibraryCatalog } from "../use-library-catalog";
@@ -9,11 +9,20 @@ import type { SourceMetadata } from "@/shared/sources/source-types";
 import { DEFAULT_CAPABILITIES } from "@/shared/sources/source-capabilities";
 import type { FilterList } from "@/shared/sources/source-types";
 
-const navigation = vi.hoisted(() => ({ params: "source=source-a" }));
+const navigation = vi.hoisted(() => ({
+  params: "source=source-a",
+  currentParams: null as URLSearchParams | null,
+  router: { push: vi.fn(), replace: vi.fn() },
+}));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(navigation.params),
+  useSearchParams: () => {
+    if (!navigation.currentParams || navigation.currentParams.toString() !== navigation.params) {
+      navigation.currentParams = new URLSearchParams(navigation.params);
+    }
+    return navigation.currentParams;
+  },
   usePathname: () => "/library",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => navigation.router,
 }));
 vi.mock("@/shared/api-client", () => ({
   apiClient: {
@@ -51,6 +60,9 @@ function mountCatalog() {
 describe("useLibraryCatalog source filter contract", () => {
   beforeEach(() => {
     navigation.params = "source=source-a";
+    navigation.currentParams = null;
+    navigation.router.push.mockClear();
+    navigation.router.replace.mockClear();
     vi.clearAllMocks();
     useLibraryFilterStore.setState({
       selectedGenres: ["action"],
@@ -81,6 +93,26 @@ describe("useLibraryCatalog source filter contract", () => {
   });
 
   afterEach(() => queryClient.clear());
+
+  it("keeps a removed genre chip removed until the deep-link genre changes", async () => {
+    navigation.params = "source=source-a&genre=action";
+    const { result, rerender } = mountCatalog();
+    await waitFor(() => expect(apiClient.search).toHaveBeenCalled());
+
+    const chip = result.current.appliedFilters.find(({ key }) => key === "genre:action");
+    expect(chip).toBeDefined();
+    act(() => chip?.remove());
+    expect(useLibraryFilterStore.getState().selectedGenres).toEqual([]);
+    await waitFor(() => expect(result.current.appliedFilters.map(({ key }) => key)).not.toContain("genre:action"));
+
+    act(() => useLibraryFilterStore.getState().setFilters({ excludedGenres: ["action"] }));
+    await waitFor(() => expect(result.current.appliedFilters.map(({ key }) => key)).toContain("exclude:action"));
+
+    navigation.params = "source=source-a&genre=romance";
+    rerender();
+    await waitFor(() => expect(result.current.appliedFilters.map(({ key }) => key)).toContain("genre:romance"));
+    expect(result.current.appliedFilters.map(({ key }) => key)).not.toContain("exclude:action");
+  });
 
   const allSources = ["source-a", "source-b", "source-c"].map((id) => ({
     ...source,

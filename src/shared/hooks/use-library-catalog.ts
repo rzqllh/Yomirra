@@ -71,6 +71,11 @@ export function useLibraryCatalog() {
     sort: storeSort,
     query: storeQuery,
   } = filterStore;
+  const setFilters = useLibraryFilterStore((state) => state.setFilters);
+  const routeFilterStateRef = React.useRef({ selectedGenres, excludedGenres });
+  React.useEffect(() => {
+    routeFilterStateRef.current = { selectedGenres, excludedGenres };
+  }, [selectedGenres, excludedGenres]);
 
   const libraryItems = useLibraryStore(state => state.items);
   const verifiedIndex = React.useMemo(() => indexDiscoveryCatalog(groupVerifiedCatalogEntries(Object.values(libraryItems).filter(item => item.isBookmarked !== false))), [libraryItems]);
@@ -102,7 +107,7 @@ export function useLibraryCatalog() {
     if (sourceChanged) {
       previousSourceRef.current = activeSourceId;
       skipSourceFilterPageReset.current = true;
-      filterStore.setFilters({
+      setFilters({
         selectedGenres: nextGenres,
         excludedGenres: [],
         selectedFormats: [],
@@ -114,16 +119,17 @@ export function useLibraryCatalog() {
     }
 
     if (nextGenres.length > 0) {
-      const current = selectedGenres.join("|");
-      if (current !== genreSignature || excludedGenres.length > 0) {
-        filterStore.setFilters({
+      const { selectedGenres: currentGenres, excludedGenres: currentExcludedGenres } = routeFilterStateRef.current;
+      const current = currentGenres.join("|");
+      if (current !== genreSignature || currentExcludedGenres.length > 0) {
+        setFilters({
           selectedGenres: nextGenres,
           excludedGenres: [],
         });
         setPage(1);
       }
     }
-  }, [activeSourceId, genreSignature, genreParams, excludedGenres.length, filterStore, selectedGenres, setPage]);
+  }, [activeSourceId, genreSignature, genreParams, setFilters, setPage]);
 
   const activeSourceMetadata = React.useMemo(
     () =>
@@ -150,12 +156,13 @@ export function useLibraryCatalog() {
   const deferredSearchInput = React.useDeferredValue(searchInput);
 
   React.useEffect(() => {
-    if (deferredSearchInput !== query) {
-      setQuery(deferredSearchInput.trim());
-      filterStore.setFilters({ query: deferredSearchInput.trim() });
+    if (deferredSearchInput === searchInput && deferredSearchInput !== query) {
+      const nextQuery = deferredSearchInput.trim();
+      setQuery(nextQuery);
+      setFilters({ query: nextQuery });
       setPage(1);
     }
-  }, [deferredSearchInput, query, filterStore, setPage]);
+  }, [deferredSearchInput, searchInput, query, setFilters, setPage]);
 
   const { data: filtersData, isLoading: isFiltersLoading } = useQuery({
     queryKey: ["filters", activeSourceId],
@@ -243,7 +250,6 @@ export function useLibraryCatalog() {
   ];
 
   // Fallback to supported sort if current sort is not available in the new source
-  const setFilters = filterStore.setFilters;
   const normalizedSortRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (filtersData?.sorts) {
@@ -487,7 +493,9 @@ export function useLibraryCatalog() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setQuery(searchInput.trim());
+    const submittedQuery = searchInput.trim();
+    setQuery(submittedQuery);
+    setFilters({ query: submittedQuery });
     setPage(1);
   };
 

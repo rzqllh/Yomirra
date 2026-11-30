@@ -14,7 +14,7 @@ pnpm audit --prod
 git diff --check
 ```
 
-Full suite di Windows: 2389 lulus, 5 skip. Timeout default Vitest 10 detik terlalu ketat untuk suite Redis di runner yang sibuk, jadi `vitest.config.ts` memakai `testTimeout`/`hookTimeout` 20 detik dan `teardownTimeout` 5 detik. Ini melebarkan batas logout worker, bukan melemahkan assertion.
+Vitest memakai timeout bawaan. Tes `CollectionStore` yang menggunakan fake timers sekarang selalu memulihkan timer nyata di `finally`, juga saat assertion gagal. Riwayat `Timeout terminating forks worker` belum memiliki bukti akar penyebab lengkap; catat output terminasi serta konfigurasi runner pada validasi penuh, jangan naikkan timeout untuk menyamarkan kegagalan.
 
 `pnpm test` tanpa `-- --run` membuka mode watch. Untuk loop cepat:
 
@@ -34,7 +34,7 @@ E2E_PRODUCTION_BUILD=1 pnpm exec playwright test --reporter=list
 
 Perintah assignment di atas memakai Bash. Pada PowerShell, jalankan `$env:E2E_PRODUCTION_BUILD = "1"` lalu `pnpm exec playwright test --reporter=list`. Tetapkan environment sebelum build/test; hentikan server lokal lama karena konfigurasi Playwright dapat memakai ulang server yang sudah berjalan. `--with-deps` pada instalasi browser dipakai CI Linux untuk dependency OS, bukan langkah universal Windows.
 
-CI memakai Node.js 22, pnpm 9, Redis 7.2 terisolasi, dan `pnpm test -- --run --maxWorkers=2` untuk mengendalikan memori runner. Workflow mengabaikan perubahan yang hanya menyentuh Markdown/`docs/`; tidak adanya run baru pada PR dokumentasi bukan bukti kegagalan atau kelulusan aplikasi. Untuk docs-only, periksa diff, tautan relatif/anchor, akurasi perintah, dan klaim terhadap implementation; jangan menjalankan probe produksi sebagai pemeriksaan dokumentasi.
+CI memakai Node.js 22, pnpm 10.20.0, Redis 7.2 terisolasi, dan `pnpm test -- --run --maxWorkers=2` untuk mengendalikan memori runner. Workflow mengabaikan perubahan yang hanya menyentuh Markdown/`docs/`; tidak adanya run baru pada PR dokumentasi bukan bukti kegagalan atau kelulusan aplikasi. Untuk docs-only, periksa diff, tautan relatif/anchor, akurasi perintah, dan klaim terhadap implementation; jangan menjalankan probe produksi sebagai pemeriksaan dokumentasi.
 
 Suite PWA memakai service worker build production dan menanam entri raster serta SVG legacy untuk menguji jalur cache. Suite discovery memblokir service worker agar fixture API mencapai Playwright. Bukti Playwright WebKit berasal dari emulasi desktop dan mobile. Pengujian iOS fisik, BrowserStack, dan Firebase lintas perangkat memerlukan lingkungan terpisah.
 
@@ -109,6 +109,8 @@ Untuk rate limiting, cover minimal:
 - trusted proxy-chain identity agar client tidak bisa memilih bucket sendiri lewat forwarded header palsu.
 
 Untuk command-budget Redis, gunakan `src/server/lib/cache/__tests__/redis-cache.test.ts` dan `src/server/lib/sources/__tests__/domain-resolver-near-cache.test.ts` serta pengukuran real command `GET` di production. Uji hit/miss, expiry, fail-open, isolated TTL contracts, late Redis GET, invalidasi search error dan flush admin. Preview tanpa `REDIS_URL` bukan bukti kuota Redis sehat. Untuk dock, uji `src/components/app/__tests__/bottom-dock.test.tsx` dan pemeriksaan viewport 320px/360px, safe-area Safari/PWA, label aktif, serta VoiceOver.
+
+Untuk release acceptance production, authentication Firebase dua akun/perangkat, Safari fisik, PWA installed, source/CDN live, dan performance samples, ikuti [runbook validasi stabilisasi](ops/VALIDATION_RUNBOOK_2026-11.md). Catat build/SHA, waktu, perangkat/browser, cache, status dan metrik sampel. Jangan menganggap emulasi atau fixture sebagai bukti production.
 
 Uji `/api/health/live` dan `/api/health` secara terpisah. Pada lingkungan terisolasi, pastikan liveness tetap 200 saat Redis dihentikan atau belum dikonfigurasi, readiness mengembalikan 503, dan readiness pulih setelah Redis kembali tersedia. Ulangi polling dalam satu jendela 10 detik dan pastikan probe Redis dipakai ulang. Jangan gunakan polling intensif pada production.
 

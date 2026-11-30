@@ -50,8 +50,15 @@ export function MangaHeaderActions({
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title, url });
-      } catch {
-        // User cancelled the share sheet; nothing to report.
+      } catch (error) {
+        if (
+          !error ||
+          typeof error !== "object" ||
+          !("name" in error) ||
+          error.name !== "AbortError"
+        ) {
+          toast.error("Tautan gagal dibagikan", { description: url });
+        }
       }
       return;
     }

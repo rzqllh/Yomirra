@@ -25,7 +25,7 @@ refactor/filter-controller
 
 ## Setup lokal
 
-Ikuti [Developer Guide](docs/README_DEV.md) untuk Node.js 22/pnpm 9, salinan `.env`, dan konfigurasi sesuai fitur. Setelah environment lokal siap:
+Ikuti [Developer Guide](docs/README_DEV.md) untuk Node.js 22/pnpm 10.20.0, salinan `.env`, dan konfigurasi sesuai fitur. Setelah environment lokal siap:
 
 ```bash
 pnpm install --frozen-lockfile

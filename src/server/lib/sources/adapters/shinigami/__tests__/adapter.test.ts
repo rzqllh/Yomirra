@@ -163,8 +163,8 @@ describe("ShinigamiSource — reliability hardening", () => {
       });
       const chapters = await source.getChapters("series");
       expect(chapters.map(ch => ch.id)).toEqual(["a", "b"]);
-      expect(get).toHaveBeenNthCalledWith(1, "/v1/chapter/series/list", undefined);
-      expect(get).toHaveBeenNthCalledWith(2, "/v1/chapter/series/list", { cursor: "next-a" });
+      expect(get).toHaveBeenNthCalledWith(1, "/v1/chapter/series/list", { limit: 100 });
+      expect(get).toHaveBeenNthCalledWith(2, "/v1/chapter/series/list", { limit: 100, cursor: "next-a" });
     });
 
     it("rejects repeated upstream cursors instead of looping indefinitely", async () => {
@@ -172,6 +172,22 @@ describe("ShinigamiSource — reliability hardening", () => {
       get.mockResolvedValue({ data: [], meta: { has_next: true, next_cursor: "loop" } });
       await expect(source.getChapters("series")).rejects.toThrow(/cursor/);
       expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the cursor request budget bounded for very long series", async () => {
+      const { source, get } = makeAdapter();
+      get.mockImplementation(async (_path, params) => {
+        const cursor = params?.cursor;
+        const batch = typeof cursor === "string" ? Number(cursor.slice("cursor-".length)) + 1 : 1;
+        return { data: [], meta: { has_next: true, next_cursor: `cursor-${batch}` } };
+      });
+
+      await expect(source.getChapters("series")).rejects.toThrow(/safe request budget/);
+      expect(get).toHaveBeenCalledTimes(60);
+      expect(get).toHaveBeenNthCalledWith(60, "/v1/chapter/series/list", {
+        limit: 100,
+        cursor: "cursor-59",
+      });
     });
 
     it("maps chapters correctly", async () => {

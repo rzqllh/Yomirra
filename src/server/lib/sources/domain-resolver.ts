@@ -154,7 +154,11 @@ export class DomainResolver {
    * hook (fixed API clients) keep their curated/default domain.
    */
   async resolveBaseUrl(sourceId: string, canRewriteBaseUrl: boolean): Promise<string> {
-    return this.resolveDomainFrom(sourceId, "frontend", !canRewriteBaseUrl);
+    return this.resolveDomainFrom(
+      sourceId,
+      canRewriteBaseUrl ? "frontend" : "api",
+      !canRewriteBaseUrl
+    );
   }
 
   private async resolveDomainFrom(

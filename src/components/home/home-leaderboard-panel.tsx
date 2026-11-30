@@ -27,27 +27,20 @@ export function HomeLeaderboardPanel({
   seeAllHref,
   className,
 }: HomeLeaderboardPanelProps) {
-  const preferencesStore = useSourcePreferencesStore();
-  const preferencesIsSourceDisabled = typeof preferencesStore?.isSourceDisabled === "function"
-    ? preferencesStore.isSourceDisabled
-    : null;
-  const isSourceDisabled = React.useCallback(
-    (sourceId: string) => preferencesIsSourceDisabled?.(sourceId) ?? false,
-    [preferencesIsSourceDisabled]
-  );
+  const disabledSources = useSourcePreferencesStore((state) => state.disabledSources);
 
   const availableSources = React.useMemo(() => {
     const sources = new Map<string, string>();
 
     for (const item of items) {
-      if (isSourceDisabled(item.sourceId)) continue;
+      if (disabledSources.includes(item.sourceId)) continue;
       if (!sources.has(item.sourceId)) {
         sources.set(item.sourceId, item.sourceName);
       }
     }
 
     return Array.from(sources, ([id, name]) => ({ id, name }));
-  }, [items, isSourceDisabled]);
+  }, [items, disabledSources]);
 
   const [selectedSource, setSelectedSource] = React.useState<string | undefined>(
     defaultSourceId

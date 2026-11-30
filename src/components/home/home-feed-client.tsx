@@ -58,7 +58,7 @@ export function HomeFeedClient({
   const savedLibraryMap = useLibraryStore((state) => state.items);
   const perTitlePrefs = useSettingsStore((state) => state.perTitleSourcePreferences);
 
-  const { isSourceDisabled } = useSourcePreferencesStore();
+  const disabledSourceIds = useSourcePreferencesStore((state) => state.disabledSources);
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const listingViewMode = useSettingsStore((state) => state.listingViewMode);
   const { status: nsfwStatus, ids: nsfwSourceIds } = useNsfwSourceIds();
@@ -90,7 +90,7 @@ export function HomeFeedClient({
     let result = rawHistoryItems.filter((item) => {
       const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
       if (readingStatusByManga[mangaKey] === "completed") return false;
-      if (isSourceDisabled(item.sourceId)) return false;
+      if (disabledSourceIds.includes(item.sourceId)) return false;
 
       const source = dynamicSourceRegistry.get(item.sourceId);
       if (source?.status === "unavailable") return false;
@@ -170,7 +170,7 @@ export function HomeFeedClient({
               chapterId: history.chapterId,
               readAt: Number(history.readAt) || 0,
             })),
-            disabledSourceIds: bindings.filter(ref => isSourceDisabled(ref.sourceId))
+            disabledSourceIds: bindings.filter(ref => disabledSourceIds.includes(ref.sourceId))
               .map(ref => ref.sourceId),
             unavailableSourceIds: missing,
           })
@@ -192,7 +192,7 @@ export function HomeFeedClient({
     historyItemsMap,
     getContinueReadingBySource,
     readingStatusByManga,
-    isSourceDisabled,
+    disabledSourceIds,
     hideNsfw,
     nsfwStatus,
     savedLibraryMap,
@@ -202,26 +202,26 @@ export function HomeFeedClient({
 
   const filteredPopular = React.useMemo(() => {
     return unifiedPopular.filter((manga) => {
-      if (isSourceDisabled(manga.sourceId)) return false;
+      if (disabledSourceIds.includes(manga.sourceId)) return false;
       if (hideNsfw && isFromNsfwSource(manga.sourceId, (manga as any).isNsfw)) return false;
       return true;
     });
   }, [
     unifiedPopular,
-    isSourceDisabled,
+    disabledSourceIds,
     hideNsfw,
     isFromNsfwSource,
   ]);
 
   const filteredLatest = React.useMemo(() => {
     return unifiedLatest.filter((manga) => {
-      if (isSourceDisabled(manga.sourceId)) return false;
+      if (disabledSourceIds.includes(manga.sourceId)) return false;
       if (hideNsfw && isFromNsfwSource(manga.sourceId, (manga as any).isNsfw)) return false;
       return true;
     });
   }, [
     unifiedLatest,
-    isSourceDisabled,
+    disabledSourceIds,
     hideNsfw,
     isFromNsfwSource,
   ]);

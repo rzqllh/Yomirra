@@ -5,6 +5,7 @@ import { DynamicSourceManifestSchema } from "@/shared/sources/dynamic-source-reg
 import { domainResolver } from "./domain-resolver";
 import { SourceError } from "./error";
 import { isReservedKeiyoushiId } from "@/shared/sources/keiyoushi-candidates";
+import { loadExternalManifest } from "./external-manifest-cache";
 
 
 export class SourceManager {
@@ -52,11 +53,14 @@ export class SourceManager {
         if (await getCustomSourceById(normalizedId)) {
           throw new Error("SECURITY_REJECTED: Cannot use an external manifest with a registered source identity.");
         }
-        const data = await fetchDynamicSourceJson(manifestUrl, normalizedId, "external", 256 * 1024);
-        const manifest = DynamicSourceManifestSchema.parse(data);
-        if (manifest.id !== id) {
-          throw new Error(`SECURITY_REJECTED: Manifest identity mismatch. Expected ${id}, got ${manifest.id}`);
-        }
+        const manifest = await loadExternalManifest(normalizedId, manifestUrl, async () => {
+          const data = await fetchDynamicSourceJson(manifestUrl, normalizedId, "external", 256 * 1024);
+          const parsed = DynamicSourceManifestSchema.parse(data);
+          if (parsed.id !== id) {
+            throw new Error(`SECURITY_REJECTED: Manifest identity mismatch. Expected ${id}, got ${parsed.id}`);
+          }
+          return parsed;
+        });
         return new DynamicSourceAdapter(manifest, manifestUrl);
       } catch (err) {
         if (SourceError.isSourceError(err) || (err instanceof Error && err.message.startsWith("SECURITY_REJECTED"))) throw err;
