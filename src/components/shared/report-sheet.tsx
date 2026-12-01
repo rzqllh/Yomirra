@@ -161,7 +161,7 @@ export function ReportSheet({
     <Drawer.Root open={open} onOpenChange={onOpenChange} dismissible={!isSending}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-[var(--z-drawer)] bg-scrim backdrop-blur-xs" />
-        <Drawer.Content className="fixed inset-x-0 bottom-0 z-overlay flex max-h-[90dvh] flex-col rounded-t-3xl border-t border-border-subtle bg-surface-base shadow-heavy sm:max-w-md sm:mx-auto sm:border overflow-hidden outline-none">
+        <Drawer.Content className="fixed inset-x-0 bottom-0 z-overlay flex max-h-9/10 flex-col rounded-t-3xl border-t border-border-subtle bg-surface-base shadow-heavy sm:max-w-md sm:mx-auto sm:border overflow-hidden outline-none">
         {/* Handle */}
         <div className="flex shrink-0 justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
           <div className="w-9 h-1 rounded-full bg-border-default" />

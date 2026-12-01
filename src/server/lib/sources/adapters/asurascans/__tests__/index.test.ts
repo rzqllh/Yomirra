@@ -199,7 +199,14 @@ describe("AsuraScansSource Adapter", () => {
     });
 
     it("treats negative genre tokens as exclusions", async () => {
-      mockHttpClient.get.mockResolvedValueOnce(mockAsuraSeriesList);
+      // An explicit taxonomy can establish absence; an omitted taxonomy cannot.
+      const [fantasy, unknown] = mockAsuraSeriesList.data;
+      mockHttpClient.get.mockResolvedValueOnce({
+        ...mockAsuraSeriesList,
+        data: [fantasy, { ...unknown, genres: [{ id: 1, name: "Action", slug: "action" }] }, {
+          ...unknown, id: 9999, slug: "unknown-taxonomy", title: "Unknown taxonomy",
+        }],
+      });
 
       const res = await adapter.search("demon", 1, {
         "genre[]": ["-fantasy"],
