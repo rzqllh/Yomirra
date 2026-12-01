@@ -9,6 +9,7 @@ import { applyLocalCanonicalMetadata } from "@/server/lib/metadata/local-catalog
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { withCache, CACHE_TTL } from "@/server/lib/cache/redis-cache";
 import { searchSchema, sourceParamsSchema } from "@/server/lib/validation/api";
+import { hasHardCatalogFacets } from "@/shared/utils/genre-filter";
 
 export async function GET(
   request: NextRequest,
@@ -62,8 +63,12 @@ export async function GET(
       }
     });
 
+    if (hasHardCatalogFacets(filters) && source.capabilities.filters !== true) {
+      return NextResponse.json({ error: { code: "UNKNOWN", message: "Sumber ini tidak mendukung filter yang dipilih." } }, { status: 422 });
+    }
+
     const filterKey = Object.keys(filters).length > 0 
-      ? `:facets-v3:${createHash("md5").update(JSON.stringify(filters)).digest("hex").slice(0, 8)}`
+      ? `:facets-v4:${createHash("md5").update(JSON.stringify(filters)).digest("hex").slice(0, 8)}`
       : "";
     const cacheKey = contentCacheKey(source, "search", `v5:${q}:${page}${filterKey}`, readOptions);
 

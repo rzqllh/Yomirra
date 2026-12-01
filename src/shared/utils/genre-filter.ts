@@ -24,3 +24,11 @@ export function matchesGenreFilter(
     (excludeMode === "AND" ? excluded.every((tag) => keys.has(tag)) : excluded.some((tag) => keys.has(tag)));
   return includesMatch && !excludesMatch;
 }
+
+/** Sorting alone can use the provider's default order; hard facets cannot be dropped. */
+export function hasHardCatalogFacets(filters: Record<string, string | string[]>): boolean {
+  return ["genre[]", "genres", "genre", "format[]", "format", "type", "status"].some(key => {
+    const value = filters[key];
+    return (Array.isArray(value) ? value : value ? [value] : []).some(item => item.trim().length > 0);
+  });
+}

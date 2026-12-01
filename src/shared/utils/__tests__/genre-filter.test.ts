@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesGenreFilter } from "../genre-filter";
+import { hasHardCatalogFacets, matchesGenreFilter } from "../genre-filter";
 
 describe("genre filters", () => {
   it.each([
@@ -19,5 +19,15 @@ describe("genre filters", () => {
     expect(matchesGenreFilter(undefined, ["a"], [])).toBe(false);
     expect(matchesGenreFilter([], [], ["a"])).toBe(true);
     expect(matchesGenreFilter(undefined, [], [])).toBe(true);
+  });
+});
+
+describe("hard catalog facets", () => {
+  it("distinguishes selected facets from sort-only requests", () => {
+    expect(hasHardCatalogFacets({ sort: "popular" })).toBe(false);
+    expect(hasHardCatalogFacets({ "genre[]": ["-romance"] })).toBe(true);
+    expect(hasHardCatalogFacets({ "format[]": ["manga"] })).toBe(true);
+    expect(hasHardCatalogFacets({ status: "ongoing" })).toBe(true);
+    expect(hasHardCatalogFacets({ "genre[]": [] })).toBe(false);
   });
 });

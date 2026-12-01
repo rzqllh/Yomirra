@@ -158,27 +158,27 @@ export function UnifiedFilterDrawer({
     queries: isAllLibrary ? eligibleLibrarySources.map((source) => ({
       queryKey: ["filters", source.id],
       queryFn: () => apiClient.getFilters(source.id),
-      staleTime: Infinity,
+      staleTime: 15 * 60 * 1000,
     })) : [],
   });
 
   const libraryFiltersQuery = useQuery({
     queryKey: ["filters", activeSourceId],
     queryFn: () => apiClient.getFilters(activeSourceId),
-    staleTime: Infinity,
+    staleTime: 15 * 60 * 1000,
     enabled:
       context === "library" &&
       !isAllLibrary &&
       Boolean(activeSourceId) &&
       supportsLibraryProviderFilters,
   });
-  const { data: libraryFiltersData } = libraryFiltersQuery;
+  const libraryFiltersData = libraryFiltersQuery.isSuccess ? libraryFiltersQuery.data : undefined;
   const providerQueries = context === "search"
     ? searchFiltersQueries
     : isAllLibrary
       ? libraryAllFiltersQueries
       : [libraryFiltersQuery];
-  const isLoadingProviderFilters = providerQueries.some((query) => query.isLoading);
+  const isLoadingProviderFilters = providerQueries.some((query) => query.isLoading || query.isFetching);
   const hasProviderFiltersError = providerQueries.some((query) => query.isError);
 
   // Unified dynamic filters with NSFW filtering applied
@@ -189,7 +189,7 @@ export function UnifiedFilterDrawer({
       const sourceFilters = sourcesList
         .map((source, idx) => ({
           sourceId: source.id,
-          filters: queriesList[idx]?.data,
+          filters: queriesList[idx]?.isSuccess ? queriesList[idx].data : undefined,
         }))
         .filter((x) => x.filters) as { sourceId: string; filters: FilterList }[];
 
