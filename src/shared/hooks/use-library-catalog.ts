@@ -168,7 +168,7 @@ export function useLibraryCatalog() {
     }
   }, [deferredSearchInput, searchInput, query, setFilters, setPage]);
 
-  const { data: filtersData, isLoading: isFiltersLoading } = useQuery({
+  const { data: filtersData, isLoading: isFiltersLoading, isError: isFiltersError, dataUpdatedAt: filtersUpdatedAt, errorUpdatedAt: filtersErrorAt } = useQuery({
     queryKey: ["filters", activeSourceId],
     queryFn: () => apiClient.getFilters(activeSourceId),
     staleTime: 1000 * 60 * 15,
@@ -201,7 +201,8 @@ export function useLibraryCatalog() {
     const sources = eligibleSources.filter((source) => source.capabilities?.filters === true);
     return mergeFilters(
       sources.flatMap((source, index) => {
-        const filters = allSourceFilterQueries[index]?.data;
+        const query = allSourceFilterQueries[index];
+        const filters = query?.isSuccess ? query.data : undefined;
         return filters ? [{ sourceId: source.id, filters }] : [];
       }),
     );
@@ -327,16 +328,13 @@ export function useLibraryCatalog() {
     }
   }, [isMounted, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
 
-  const fetchCatalog = async (currentPage: number, signal: AbortSignal): Promise<{ mangas: CatalogManga[]; hasNextPage: boolean }> => {
+  const fetchCatalog = async (currentPage: number, signal: AbortSignal): Promise<{ mangas: CatalogManga[]; hasNextPage: boolean; partial?: boolean }> => {
     if (activeSourceId === "all") {
-      const eligibleFilterSources = eligibleSources.filter(
-        (source) => source.capabilities?.filters === true
-      );
-      if (hasCatalogFacets && allSourceFilterQueries.some((query) => query.isError)) {
+      const filterSources = eligibleSources.filter((source) => source.capabilities?.filters === true);
+      const eligibleFilterSources = filterSources.filter((_, index) => allSourceFilterQueries[index]?.isSuccess);
+      const metadataIncomplete = hasCatalogFacets && eligibleFilterSources.length < filterSources.length;
+      if (metadataIncomplete && eligibleFilterSources.length === 0) {
         throw new Error("Filter sumber belum dapat dimuat. Coba lagi setelah koneksi pulih.");
-      }
-      if (hasCatalogFacets && allSourceFilterQueries.some((query) => !query.data)) {
-        throw new Error("Metadata filter sumber belum lengkap.");
       }
       const canonicalizeSelection = (category: MergedFilter[], value: string) => {
         const normalized = value.startsWith("-") ? value.slice(1) : value;
@@ -393,7 +391,8 @@ export function useLibraryCatalog() {
             )
             .map((source) => source.id)
         : eligibleSources.map((source) => source.id);
-      if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false };
+      const partial = hasCatalogFacets && targetSourceIds.length < eligibleSources.length;
+      if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false, partial };
 
       if (query.trim() || hasCatalogFacets) {
         const res = await apiClient.searchGlobal(
@@ -413,7 +412,7 @@ export function useLibraryCatalog() {
         const results = entries.flatMap(([sourceId, group]) =>
           group.error ? [] : group.results.map(manga => ({ ...manga, sourceId }))
         );
-        return { mangas: results, hasNextPage: entries.some(([, group]) => !group.error && group.hasNextPage === true) };
+        return { mangas: results, hasNextPage: entries.some(([, group]) => !group.error && group.hasNextPage === true), partial: partial || entries.some(([, group]) => Boolean(group.error)) };
       }
 
       const latestSort = ["latest", "latestUploadedChapter"].includes(sort);
@@ -433,6 +432,7 @@ export function useLibraryCatalog() {
     }
 
     const hasFilters = selectedGenres.length > 0 || excludedGenres.length > 0 || selectedFormats.length > 0 || selectedStatuses.length > 0;
+    if (hasFilters && isFiltersError) throw new Error("Metadata filter sumber gagal dimuat.");
     const popularSort = ["popular", "all", "popularity", "followedCount"].includes(sort);
     const latestSort = ["latest", "latestUploadedChapter"].includes(sort);
     const localSort = ["alphabetical", "alphabet", "title"].includes(sort) ||
@@ -466,7 +466,7 @@ export function useLibraryCatalog() {
     });
     if (localSort) delete filters.sort;
     if (hasFilters && !filters["genre[]"] && !filters["format[]"] && !filters.status) {
-      return { mangas: [], hasNextPage: false };
+      return { mangas: [], hasNextPage: false, partial: true };
     }
 
     const res = await apiClient.search(activeSourceId, query, currentPage, filters, isNsfwFiltered, { signal });
@@ -486,7 +486,7 @@ export function useLibraryCatalog() {
       selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, page,
       isNsfwFiltered, preferredLanguages, dataSaver,
       isAllSources ? eligibleSources.map((source) => source.id) : undefined,
-      isAllSources ? allSourceMetadataKey : undefined,
+      isAllSources ? allSourceMetadataKey : hasCatalogFacets ? [filtersUpdatedAt, filtersErrorAt] : undefined,
     ],
     queryFn: ({ signal }) => fetchCatalog(page, signal),
     staleTime: 1000 * 60 * 5,
