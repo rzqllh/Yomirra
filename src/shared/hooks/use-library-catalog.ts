@@ -20,7 +20,7 @@ import type { MangaItem } from "@/shared/sources/source-types";
 import { canonicalSourceKey, groupVerifiedCatalogEntries, } from "@/shared/lib/canonical-identity";
 import { indexDiscoveryCatalog } from "@/shared/lib/reviewed-catalog";
 import { clusterCanonicalResults, type SourceBinding } from "@/shared/lib/canonical-search";
-import { buildPayloadForSource, buildPayloadsForSources, mergeFilters, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
+import { buildPayloadForSource, buildPayloadsForSources, mergeFilters, supportsGenreSelection, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
 
 type CatalogManga = MangaItem & { sourceId?: string; sourceBindings?: SourceBinding[] };
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
@@ -64,6 +64,8 @@ export function useLibraryCatalog() {
   const {
     selectedGenres,
     excludedGenres,
+    genreIncludeMode,
+    genreExcludeMode,
     selectedFormats,
     selectedStatuses,
     selectedCollections,
@@ -110,6 +112,8 @@ export function useLibraryCatalog() {
       setFilters({
         selectedGenres: nextGenres,
         excludedGenres: [],
+        genreIncludeMode: "AND",
+        genreExcludeMode: "OR",
         selectedFormats: [],
         selectedStatuses: [],
         sort: "popular",
@@ -291,10 +295,10 @@ export function useLibraryCatalog() {
   }, [storeSort, sort, pathname, router, searchParams]);
 
   // Reset page to 1 when filters change from drawer
-  const previousFiltersRef = React.useRef({ selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort });
+  const previousFiltersRef = React.useRef({ selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort });
   const filtersMountedRef = React.useRef(false);
   React.useEffect(() => {
-    const current = { selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort };
+    const current = { selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort };
     // Persisted arrays replace the server snapshot during hydration. They are
     // the initial filter state, not an edit that should discard a deep link.
     if (!isMounted || !filtersMountedRef.current) {
@@ -308,6 +312,8 @@ export function useLibraryCatalog() {
       prev.storeSort !== storeSort ||
       prev.selectedGenres !== selectedGenres ||
       prev.excludedGenres !== excludedGenres ||
+      prev.genreIncludeMode !== genreIncludeMode ||
+      prev.genreExcludeMode !== genreExcludeMode ||
       prev.selectedFormats !== selectedFormats ||
       prev.selectedStatuses !== selectedStatuses ||
       prev.selectedCollections !== selectedCollections ||
@@ -319,7 +325,7 @@ export function useLibraryCatalog() {
       else if (!normalized) setPage(1);
       previousFiltersRef.current = current;
     }
-  }, [isMounted, selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
+  }, [isMounted, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
 
   const fetchCatalog = async (currentPage: number, signal: AbortSignal): Promise<{ mangas: CatalogManga[]; hasNextPage: boolean }> => {
     if (activeSourceId === "all") {
@@ -359,6 +365,8 @@ export function useLibraryCatalog() {
       );
       const activeProviderFilters = {
         genres: requestedGenres,
+        genreIncludeMode,
+        genreExcludeMode,
         formats: requestedFormats,
         status: requestedStatuses,
         sort: canonicalSort === "latest" ? "latest" : canonicalSort,
@@ -379,7 +387,7 @@ export function useLibraryCatalog() {
       const targetSourceIds = hasCatalogFacets
         ? eligibleFilterSources
             .filter((source) =>
-              supportsSelection(allSourceMergedFilters.genres, requestedGenres, source.id) &&
+              supportsGenreSelection(source.id, allSourceMergedFilters.genres, requestedGenres, genreIncludeMode) &&
               supportsSelection(allSourceMergedFilters.formats, requestedFormats, source.id) &&
               supportsSelection(allSourceMergedFilters.statuses, requestedStatuses, source.id)
             )
@@ -450,6 +458,8 @@ export function useLibraryCatalog() {
       values.map((value) => canonicalId(activeSourceMergedFilters.genres, value));
     const filters = buildPayloadForSource(activeSourceId, activeSourceMergedFilters, {
       genres: [...mapGenres(selectedGenres), ...mapGenres(excludedGenres).map((genre) => `-${genre}`)],
+      genreIncludeMode,
+      genreExcludeMode,
       formats: selectedFormats.map((value) => canonicalId(activeSourceMergedFilters.formats, value)),
       status: selectedStatuses.map((value) => canonicalId(activeSourceMergedFilters.statuses, value)),
       sort: canonicalId(activeSourceMergedFilters.sorts, sort === "all" ? "popular" : sort),
@@ -472,7 +482,7 @@ export function useLibraryCatalog() {
     refetch,
   } = useQuery({
     queryKey: [
-      "library-v2", activeSourceId, query, sort, selectedGenres, excludedGenres,
+      "library-v2", activeSourceId, query, sort, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode,
       selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, page,
       isNsfwFiltered, preferredLanguages, dataSaver,
       isAllSources ? eligibleSources.map((source) => source.id) : undefined,
