@@ -26,4 +26,9 @@ Run five cold and five warm samples each on representative desktop Chromium and 
 
 | UTC time | deployed SHA | device/browser | test area | result | evidence link or sanitized note |
 |---|---|---|---|---|---|
-| | | | | | |
+| 2026-11-30T09:49Z | 6dfe26c5 | Desktop Chromium 1280x800 (Playwright) | Production health, alias, 14 routes | PASS | `/api/health/live`, `/api/health` (`redis: ok`), `/manifest.webmanifest`, `/sw.js`, `/api/sources`, all main pages HTTP 200; aliases `yomirra.vercel.app` & `yomirra.web.id` HTTP 200 |
+| 2026-11-30T09:50Z | 6dfe26c5 | Desktop Chromium 1280x800 (Playwright) | Live source Shinigami (944 ch) & reader CDN | PASS | `Demonic Emperor` 944 chapters (2833ms), 5 proxy images HTTP 200 `image/jpeg`, `naturalWidth: 800`, `complete: true` |
+| 2026-11-30T09:50Z | 6dfe26c5 | Desktop Chromium 1280x800 (Playwright) | Performance 5 cold + 5 warm (`/`) & catalog (`/library`) | PASS | `/` Cold median: TTFB 145ms, DCL 876ms, Load 1614ms, LCP 1484ms; Warm median: TTFB 22ms, DCL 90ms, LCP 100ms; Catalog cold DCL 230–691ms, warm DCL 69–80ms |
+| 2026-12-01T00:00Z | 6dfe26c5 | Desktop Chromium 1280x800 (Playwright) | Live sources (`mangadex`, `komiku-ii`, `asurascans`, `komiku`, `westmanga`) | PARTIAL | `mangadex` (102 ch, 23p, 200), `komiku-ii` (30 ch, 9p, 200), `asurascans` (428 ch, 21p, 200) PASS; `komiku` & `westmanga` upstream HTTP 503 |
+| 2026-11-30T23:59Z | local + fix `needsSortNormalization` | WebKit Mobile Safari & Chromium Mobile (emulated) | Repeat E2E `catalog-detail-return` (`--repeat-each=5`) | PASS | 10/10 passed (5x WebKit + 5x Chromium) with disposable WSL Redis after fixing filter-loading sort normalization race in `useLibraryCatalog` |
+| 2026-12-01T00:01Z | local + fix `needsSortNormalization` | WebKit Mobile Safari (emulated iPhone 15 Pro) | `ios27-safari-regression` & `pwa-cache-isolation` | PASS | 11/12 passed (1 skipped: BrowserStack cloud gate), offline cache isolation & Safari layout/theme/safe-area verified (emulation, not physical device) |
