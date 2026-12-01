@@ -151,7 +151,7 @@ export function LibraryResults({
     );
   }
 
-  if (mangas.length === 0) {
+  if (mangas.length === 0 && !hasNextPage && page === 1) {
     const hasActiveFilters = Boolean(
       query ||
       selectedGenres.length > 0 ||
@@ -193,6 +193,11 @@ export function LibraryResults({
   return (
     <>
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
+      {mangas.length === 0 && (
+        <p role="status" className="py-8 text-center text-sm text-text-secondary">
+          {hasNextPage ? "Belum ada hasil di halaman ini. Masih ada halaman berikutnya." : "Tidak ada hasil di halaman ini."}
+        </p>
+      )}
       <LayoutGroup id="library-listing-cards">
         <motion.div
           layout={reducedMotion ? false : true}
