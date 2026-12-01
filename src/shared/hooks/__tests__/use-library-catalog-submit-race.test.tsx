@@ -102,4 +102,28 @@ describe("useLibraryCatalog deferred search submission", () => {
 
     expect(vi.mocked(apiClient.search).mock.calls.map(([, query]) => query)).toEqual([submittedQuery]);
   });
+
+  it("waits for provider filter metadata before searching so sort normalization does not trigger a duplicate request", async () => {
+    let resolveFilters!: (value: { genres: []; formats: []; statuses: []; sorts: Array<{ id: string; name: string }> }) => void;
+    vi.mocked(apiClient.getFilters).mockImplementation(
+      () => new Promise((resolve) => { resolveFilters = resolve; })
+    );
+
+    const { result } = mountCatalog();
+    await waitFor(() => expect(apiClient.getFilters).toHaveBeenCalled());
+
+    act(() => {
+      result.current.setSearchInput("catalog-return-search");
+      result.current.setQuery("catalog-return-search");
+    });
+
+    expect(apiClient.search).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveFilters({ genres: [], formats: [], statuses: [], sorts: [{ id: "followedCount", name: "Populer" }] });
+    });
+
+    await waitFor(() => expect(apiClient.search).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(apiClient.search).mock.calls[0]?.[3]).toMatchObject({ sort: "followedCount" });
+  });
 });

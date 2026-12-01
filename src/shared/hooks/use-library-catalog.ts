@@ -250,6 +250,9 @@ export function useLibraryCatalog() {
   ];
 
   // Fallback to supported sort if current sort is not available in the new source
+  const needsSortNormalization = !isAllSources && Boolean(
+    filtersData?.sorts?.length && !filtersData.sorts.some((s) => s.id === sort),
+  );
   const normalizedSortRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (filtersData?.sorts) {
@@ -483,7 +486,7 @@ export function useLibraryCatalog() {
     enabled:
       Boolean(activeSourceId) &&
       !isDisabled &&
-      (isAllSources || !hasCatalogFacets || !isFiltersLoading) &&
+      (isAllSources || ((!supportsProviderFilters || !isFiltersLoading) && !needsSortNormalization)) &&
       (!isAllSources ||
         !hasCatalogFacets ||
         !allSourceFilterQueries.some((query) => query.isFetching)),
