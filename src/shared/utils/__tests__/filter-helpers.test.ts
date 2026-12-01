@@ -165,6 +165,18 @@ describe("filter-helpers", () => {
     expect(payloads).toEqual({ sourceA: { "genre[]": ["romance"] } });
   });
 
+  it("merges unlisted genres by published label while preserving native IDs", () => {
+    const merged = mergeFilters([
+      { sourceId: "a", filters: { genres: [{ id: "123", name: "Survival" }], formats: [], statuses: [], sorts: [] } },
+      { sourceId: "b", filters: { genres: [{ id: "survival", name: "Survival" }], formats: [], statuses: [], sorts: [] } },
+      { sourceId: "c", filters: { genres: [{ id: "abcdef12-1234-1234-1234-abcdef123456", name: "Survival" }], formats: [], statuses: [], sorts: [] } },
+    ]);
+    expect(merged.genres).toEqual([{ id: "survival", label: "Survival", supportedBy: ["a", "b", "c"], sourceValues: { a: "123", b: "survival", c: "abcdef12-1234-1234-1234-abcdef123456" } }]);
+    expect(buildPayloadsForSources(["a", "b", "c"], merged, { genres: ["survival"], formats: [], status: "", sort: "" })).toEqual({
+      a: { "genre[]": ["123"] }, b: { "genre[]": ["survival"] }, c: { "genre[]": ["abcdef12-1234-1234-1234-abcdef123456"] },
+    });
+  });
+
   it("maps excluded canonical genres to each provider's genre ID", () => {
     const merged = mergeFilters([{
       sourceId: "source-school",
