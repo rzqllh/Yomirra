@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { X } from "@phosphor-icons/react"
-import { motion, AnimatePresence, useReducedMotion } from "motion/react"
+import { motion, AnimatePresence, useReducedMotion, useDragControls } from "motion/react"
 import { cn } from "@/shared/utils/cn"
 import { IconButton } from "@/components/ui/icon-button"
 import { useMediaQuery } from "@/shared/hooks/use-media-query"
@@ -35,6 +35,8 @@ export function ReaderPanelShell({
   const reducedMotion = useReducedMotion()
   const isDesktop = useMediaQuery("(min-width: 768px)")
   const isDockedSidePanel = desktopMode === "side-panel" && isDesktop
+  const dragControls = useDragControls()
+  const canDrag = !isDesktop
   const panelRef = React.useRef<HTMLDivElement>(null)
   const previousFocusRef = React.useRef<HTMLElement | null>(null)
   const titleId = React.useId()
@@ -137,6 +139,16 @@ export function ReaderPanelShell({
             aria-modal={isDockedSidePanel ? undefined : true}
             aria-labelledby={titleId}
             tabIndex={-1}
+            drag={canDrag ? "y" : false}
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 1 }}
+            dragSnapToOrigin
+            dragMomentum={false}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 100 || (info.offset.y > 24 && info.velocity.y > 650)) onClose()
+            }}
             initial={reducedMotion ? false : { y: "100%", opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={reducedMotion ? { opacity: 1 } : { y: "100%", opacity: 0 }}
@@ -145,7 +157,15 @@ export function ReaderPanelShell({
           >
             {/* Header */}
             <div className="flex flex-col gap-3 px-5 pt-3 pb-4 shrink-0 bg-surface-base/96 backdrop-blur-xl z-10 border-b border-border-subtle">
-              <div className="mx-auto h-1 w-11 rounded-full bg-border-strong/80" />
+              <div
+                aria-hidden="true"
+                className={cn("flex min-h-8 items-center justify-center -mt-2 -mb-2", canDrag && "touch-none cursor-grab active:cursor-grabbing")}
+                onPointerDown={(event) => {
+                  if (canDrag && event.button === 0) dragControls.start(event)
+                }}
+              >
+                <div className="h-1 w-11 rounded-full bg-border-strong/80" />
+              </div>
               <div className="flex items-center justify-between">
                 <h2 id={titleId} className="text-base font-bold text-text-primary flex items-center gap-2">
                   {icon && <span className="text-accent">{icon}</span>}
