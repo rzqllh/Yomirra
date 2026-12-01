@@ -42,6 +42,7 @@ export interface SearchResultsProps {
   metadataOnly?:MetadataWork[];
   query: string;
   hasActiveFilters: boolean;
+  filterPartial?: boolean;
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   hasNextPage: boolean;
@@ -59,6 +60,7 @@ export function SearchResults({
   metadataOnly=[],
   query,
   hasActiveFilters,
+  filterPartial,
   page,
   setPage,
   hasNextPage,
@@ -123,6 +125,9 @@ export function SearchResults({
         />
       )}
 
+      {filterPartial && !isInitialLoading && !allSourcesFailed && (
+        <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>
+      )}
       {/* Content Area */}
       {isInitialLoading && searchMangas.length === 0 ? (
         <SearchResultSkeleton showControls={false} />
@@ -338,14 +343,14 @@ export function SearchResults({
               icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
               title={
                 hasActiveFilters
-                  ? "Tidak ada komik yang cocok dengan filter"
+                  ? filterPartial ? "Belum ada hasil terverifikasi" : "Tidak ada komik yang cocok dengan filter"
                   : query.length > 0
                   ? "Tidak ada komik yang ditemukan"
                   : "Tidak ada komik ditemukan"
               }
               description={
                 hasActiveFilters
-                  ? "Coba kurangi atau ubah filter."
+                  ? filterPartial ? "Sebagian sumber belum dapat menerapkan filter ini." : "Coba kurangi atau ubah filter."
                   : query.length > 0
                   ? "Coba gunakan kata kunci lain."
                   : "Pilih sumber lain untuk menampilkan komik."
