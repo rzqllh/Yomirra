@@ -5,6 +5,8 @@ interface UseSearchResetProps {
   formats: string[];
   status: string;
   sort: string;
+  genreIncludeMode?: string;
+  genreExcludeMode?: string;
   query: string;
   activeSelectedSources: string[];
   setPage: React.Dispatch<React.SetStateAction<number>>;
@@ -15,11 +17,13 @@ export function useSearchReset({
   formats,
   status,
   sort,
+  genreIncludeMode,
+  genreExcludeMode,
   query,
   activeSelectedSources,
   setPage
 }: UseSearchResetProps) {
-  const previousRefs = React.useRef({ genres, formats, status, sort, query, activeSelectedSources });
+  const previousRefs = React.useRef({ genres, formats, status, sort, genreIncludeMode, genreExcludeMode, query, activeSelectedSources });
 
   React.useEffect(() => {
     const prev = previousRefs.current;
@@ -35,6 +39,8 @@ export function useSearchReset({
       formatsChanged ||
       prev.status !== status ||
       prev.sort !== sort ||
+      prev.genreIncludeMode !== genreIncludeMode ||
+      prev.genreExcludeMode !== genreExcludeMode ||
       sourcesChanged;
 
     const queryChanged = prev.query !== query;
@@ -46,6 +52,6 @@ export function useSearchReset({
       });
     }
 
-    previousRefs.current = { genres, formats, status, sort, query, activeSelectedSources };
-  }, [genres, formats, status, sort, query, activeSelectedSources, setPage]);
+    previousRefs.current = { genres, formats, status, sort, genreIncludeMode, genreExcludeMode, query, activeSelectedSources };
+  }, [genres, formats, status, sort, genreIncludeMode, genreExcludeMode, query, activeSelectedSources, setPage]);
 }
