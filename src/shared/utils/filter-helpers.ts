@@ -188,8 +188,8 @@ export function buildPayloadForSource(
   });
   if (validGenres.length > 0) {
     payload["genre[]"] = validGenres;
-    if (activeFilters.genreIncludeMode === "OR") payload.genreIncludeMode = "OR";
-    if (activeFilters.genreExcludeMode === "AND") payload.genreExcludeMode = "AND";
+    if (activeFilters.genreIncludeMode === "OR" && validGenres.filter(value => !value.startsWith("-")).length > 1) payload.genreIncludeMode = "OR";
+    if (activeFilters.genreExcludeMode === "AND" && validGenres.filter(value => value.startsWith("-")).length > 1) payload.genreExcludeMode = "AND";
   }
 
   const validFormats = activeFilters.formats.filter(f => isSupported(mergedFilters.formats, f));
