@@ -364,6 +364,7 @@ export function useSearchCatalog() {
           hasSearchIntent &&
           !isExhausted &&
           !isUnreachable &&
+          (!hasStructuredFilters || !isFiltersLoading) &&
           isTagCompatible,
         refetchOnMount: true,
         // Exact-key cached data is retained by React Query. Never show results
@@ -668,7 +669,7 @@ export function useSearchCatalog() {
     .filter(Boolean) as { sourceId: string; error: string }[];
 
   const isInitialLoading =
-    !isMounted || isSourcesLoading ||
+    !isMounted || isSourcesLoading || (hasStructuredFilters && isFiltersLoading) ||
     (hasSearchIntent && searchQueries.some(
       (sourceQuery) =>
         sourceQuery.fetchStatus === "fetching" && !sourceQuery.data
