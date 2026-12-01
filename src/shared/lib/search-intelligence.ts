@@ -182,7 +182,9 @@ export function canonicalizeFilterValue(
 
   if (match) return { id: match.id, label: match.label };
 
-  const fallbackId = normalizeTitle(id || label)
+  // Provider IDs can be opaque (UUIDs/numbers); the published label is the
+  // shared taxonomy identity for otherwise unknown genres.
+  const fallbackId = normalizeTitle((category === "genre" ? label || id : id || label))
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "");
   const rawLabel = (label || id).trim();
@@ -372,7 +374,7 @@ export function isSourceCompatibleWithTags(
         : tag.category === "format"
           ? filters.formats
           : filters.statuses;
-    const match = list.find((item) => item.id === tag.id);
+    const match = list.find((item) => item.id.toLowerCase() === tag.id.toLowerCase());
     if (!match || !match.supportedBy.includes(sourceId)) return false;
   }
   return true;
