@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
 
   let filterKey = "";
   if (Object.keys(filters).length > 0 || Object.keys(filtersBySource).length > 0) {
-    filterKey = `:${createHash("md5").update(JSON.stringify({ filters, filtersBySource })).digest("hex").slice(0, 8)}`;
+    filterKey = `:facets-v2:${createHash("md5").update(JSON.stringify({ filters, filtersBySource })).digest("hex").slice(0, 8)}`;
   }
 
   const loadedSources: Record<string, MangaSource> = Object.create(null);
