@@ -5,6 +5,7 @@ import {
   type SearchTagCategory,
 } from "@/shared/lib/search-intelligence";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
+import type { GenreFilterMode } from "./genre-filter";
 
 const CATCH_ALL_TOKENS = new Set([
   "all",
@@ -138,6 +139,22 @@ export function pruneUnsupportedFilters(
   return currentSelected.filter(id => availableIds.has(id.toLowerCase()));
 }
 
+export interface ActiveProviderFilters {
+  genres: string[];
+  formats: string[];
+  status: string | string[];
+  sort: string;
+  genreIncludeMode?: GenreFilterMode;
+  genreExcludeMode?: GenreFilterMode;
+}
+
+export function supportsGenreSelection(sourceId: string, options: MergedFilter[], values: string[], includeMode: GenreFilterMode = "AND"): boolean {
+  const supported = (value: string) => options.some(item => item.id.toLowerCase() === value.toLowerCase() && item.supportedBy.includes(sourceId));
+  const include = values.filter(value => !value.startsWith("-"));
+  const exclude = values.filter(value => value.startsWith("-")).map(value => value.slice(1));
+  return (include.length === 0 || (includeMode === "OR" ? include.some(supported) : include.every(supported))) && exclude.every(supported);
+}
+
 /**
  * Filter payload builder.
  * Returns only filters supported by the specific source.
@@ -145,7 +162,7 @@ export function pruneUnsupportedFilters(
 export function buildPayloadForSource(
   sourceId: string,
   mergedFilters: MergedFilterList,
-  activeFilters: { genres: string[], formats: string[], status: string | string[], sort: string }
+  activeFilters: ActiveProviderFilters
 ): Record<string, string | string[]> {
   const payload: Record<string, string | string[]> = {};
 
@@ -171,6 +188,8 @@ export function buildPayloadForSource(
   });
   if (validGenres.length > 0) {
     payload["genre[]"] = validGenres;
+    if (activeFilters.genreIncludeMode === "OR") payload.genreIncludeMode = "OR";
+    if (activeFilters.genreExcludeMode === "AND") payload.genreExcludeMode = "AND";
   }
 
   const validFormats = activeFilters.formats.filter(f => isSupported(mergedFilters.formats, f));
@@ -196,7 +215,7 @@ export function buildPayloadForSource(
 export function buildPayloadsForSources(
   sourceIds: string[],
   mergedFilters: MergedFilterList,
-  activeFilters: { genres: string[]; formats: string[]; status: string | string[]; sort: string },
+  activeFilters: ActiveProviderFilters,
 ): Record<string, Record<string, string | string[]>> {
   return sourceIds.reduce<Record<string, Record<string, string | string[]>>>((result, sourceId) => {
     const payload = buildPayloadForSource(sourceId, mergedFilters, activeFilters);
