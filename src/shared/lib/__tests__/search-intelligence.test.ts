@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildHardFilterTags,
+  applySearchTagsToFilters,
+  candidateMatchesTags,
   canonicalizeFilterValue,
   parseSearchExpression,
   resolveSearchTag,
@@ -100,6 +102,20 @@ describe("search intelligence", () => {
       "genre[]": ["fantasi"],
       status: "tamat",
     });
+  });
+
+  it("carries excluded genre tags through URL parsing, provider payload and cached candidate checks", () => {
+    const merged = mergeFilters([{ sourceId: "a", filters: { genres: [{ id: "native-romance", name: "Romance" }], formats: [], statuses: [], sorts: [] } }]);
+    const parsed = parseSearchExpression("-#romance", merged);
+    const active = applySearchTagsToFilters({ genres: [], formats: [], status: "", sort: "" }, parsed.tags);
+    expect(active.genres).toEqual(["-romance"]);
+    expect(buildPayloadForSource("a", merged, active)).toEqual({ "genre[]": ["-native-romance"] });
+    const tags = buildHardFilterTags(active, merged);
+    expect(tags[0]).toMatchObject({ id: "romance", operator: "exclude" });
+    const candidate = { canonicalKey: "a::1", sourceId: "a", mangaId: "1", title: "Example" };
+    expect(candidateMatchesTags(candidate, tags)).toBe(false);
+    expect(candidateMatchesTags({ ...candidate, genres: ["Action"] }, tags)).toBe(true);
+    expect(candidateMatchesTags({ ...candidate, genres: ["Romance"] }, tags)).toBe(false);
   });
 
   it("keeps exact title matches ahead of semantic-only matches", () => {
