@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mergeFilters, pruneUnsupportedFilters, buildPayloadForSource, buildPayloadsForSources } from "../filter-helpers";
+import { mergeFilters, pruneUnsupportedFilters, buildPayloadForSource, buildPayloadsForSources, supportsGenreSelection } from "../filter-helpers";
 import type { FilterList } from "@/shared/sources/source-types";
 
 describe("filter-helpers", () => {
@@ -175,6 +175,15 @@ describe("filter-helpers", () => {
     expect(buildPayloadsForSources(["a", "b", "c"], merged, { genres: ["survival"], formats: [], status: "", sort: "" })).toEqual({
       a: { "genre[]": ["123"] }, b: { "genre[]": ["survival"] }, c: { "genre[]": ["abcdef12-1234-1234-1234-abcdef123456"] },
     });
+  });
+
+  it("allows an OR include subset but never drops unknown exclusion tags", () => {
+    const merged = mergeFilters([sourceA, sourceB]);
+    expect(supportsGenreSelection("sourceB", merged.genres, ["action", "romance"], "AND")).toBe(false);
+    expect(supportsGenreSelection("sourceB", merged.genres, ["action", "romance"], "OR")).toBe(true);
+    expect(supportsGenreSelection("sourceB", merged.genres, ["action", "-romance"], "OR")).toBe(false);
+    expect(buildPayloadForSource("sourceA", merged, { genres: ["action", "romance"], formats: [], status: "", sort: "", genreIncludeMode: "OR" })).toEqual({ "genre[]": ["action", "romance"], genreIncludeMode: "OR" });
+    expect(buildPayloadForSource("sourceA", merged, { genres: ["-action", "-romance"], formats: [], status: "", sort: "", genreExcludeMode: "AND" })).toEqual({ "genre[]": ["-action", "-romance"], genreExcludeMode: "AND" });
   });
 
   it("maps excluded canonical genres to each provider's genre ID", () => {
