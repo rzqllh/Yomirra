@@ -44,7 +44,7 @@ describe("filter-helpers", () => {
       expect(merged.genres).toHaveLength(0);
     });
 
-    it("removes catch-alls, localizes sorts while preserving upstream IDs, and prunes compound genres", () => {
+    it("removes catch-alls, localizes sorts while preserving upstream IDs, and preserves distinct compound genres", () => {
       const merged = mergeFilters([
         {
           sourceId: "src1",
@@ -91,7 +91,8 @@ describe("filter-helpers", () => {
       expect(merged.statuses.map((s) => s.id)).toEqual(["ongoing"]);
 
       const genreIds = merged.genres.map((g) => g.id);
-      expect(genreIds).not.toContain("action-adventure-fantasy");
+      expect(genreIds).toContain("action-adventure-fantasy");
+      expect(buildPayloadForSource("src1", merged, { genres: ["action-adventure-fantasy"], formats: [], status: "", sort: "" })["genre[]"]).toEqual(["action-adventure-fantasy"]);
       expect(genreIds).toContain("school");
       expect(genreIds).toContain("webtoon");
       expect(merged.genres.find((g) => g.id === "apocalypse")?.label).toBe("Apocalypse");
@@ -189,9 +190,10 @@ describe("filter-helpers", () => {
   it("keeps forward and reverse alphabetical sorting distinct", () => {
     const merged = mergeFilters([{ sourceId: "a", filters: {
       genres: [], formats: [], statuses: [],
-      sorts: [{ id: "alphabetical", name: "A-Z" }, { id: "reverse-alphabetical", name: "Z-A" }],
+      sorts: [{ id: "az", name: "A-Z" }, { id: "za", name: "Z-A" }],
     } }]);
     expect(merged.sorts.map(sort => sort.id)).toEqual(["alphabetical", "reverse-alphabetical"]);
+    expect(merged.sorts.map(sort => sort.sourceValues.a)).toEqual(["az", "za"]);
   });
 
   it("maps excluded canonical genres to each provider's genre ID", () => {

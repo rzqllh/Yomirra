@@ -1,7 +1,6 @@
 import type { FilterList, SourceFilter } from "@/shared/sources/source-types";
 import {
   canonicalizeFilterValue,
-  resolveSearchTag,
   type SearchTagCategory,
 } from "@/shared/lib/search-intelligence";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
@@ -24,20 +23,20 @@ function isCatchAllOption(id: string, label: string): boolean {
 }
 
 const SORT_ALIASES = [
-  { id: "popular", label: "Populer", terms: ["popular", "populer", "popularity"] },
-  { id: "latest", label: "Terbaru", terms: ["latest update", "latest", "update", "terbaru"] },
+  { id: "popular", label: "Populer", terms: ["popular", "populer", "popularity", "followedCount"] },
+  { id: "latest", label: "Terbaru", terms: ["latest update", "latest", "update", "terbaru", "latestUploadedChapter"] },
   { id: "rating", label: "Rating Tertinggi", terms: ["highest rating", "rating tertinggi", "rating"] },
   { id: "reverse-alphabetical", label: "Z-A", terms: ["reverse alphabetical", "reverse-alphabetical", "z-a", "za", "title desc"] },
   { id: "alphabetical", label: "A-Z", terms: ["a-z", "az", "alphabetical", "alphabet", "title asc"] },
 ];
 
 function canonicalizeSortOption(id: string, name: string): { id: string; label: string } {
-  const raw = `${id} ${name}`.toLowerCase();
-  const spaced = raw.replace(/[_-]+/g, " ");
-  const normalized = normalizeTitle(spaced);
-  const match = SORT_ALIASES.find((alias) =>
-    alias.terms.some((term) => raw.includes(term) || normalized.includes(normalizeTitle(term)))
+  // Match complete names or IDs separately. Joining them produces accidental
+  // matches (e.g. "az A-Z" contains the normalized token "z a").
+  const find = (value: string) => SORT_ALIASES.find(alias =>
+    [alias.id, alias.label, ...alias.terms].some(term => normalizeTitle(term) === normalizeTitle(value))
   );
+  const match = find(name) ?? find(id);
   if (match) return { id: match.id, label: match.label };
   return { id, label: name };
 }
@@ -108,18 +107,9 @@ export function mergeFilters(sourceFilters: { sourceId: string; filters: FilterL
 
   const toArray = (map: Map<string, MergedFilter>) => Array.from(map.values());
 
-  const allGenres = toArray(genresMap).sort((a, b) => a.label.localeCompare(b.label));
-  const genreIds = new Set(allGenres.map((genre) => genre.id.toLowerCase()));
-  const genres = allGenres.filter((genre) => {
-    const words = normalizeTitle(genre.label).split(" ").filter(Boolean);
-    if (words.length < 2) return true;
-    const resolved = words
-      .map((word) => resolveSearchTag(word))
-      .filter((tag) => tag?.category === "genre")
-      .map((tag) => tag!.id.toLowerCase());
-    const unique = Array.from(new Set(resolved));
-    return unique.length < 2 || !unique.every((id) => genreIds.has(id));
-  });
+  // A provider-published compound tag is a distinct facet unless an explicit
+  // alias proves equivalence. Never infer that it is a boolean expression.
+  const genres = toArray(genresMap).sort((a, b) => a.label.localeCompare(b.label));
   const formats = toArray(formatsMap);
   const statuses = toArray(statusesMap);
   const sorts = toArray(sortsMap);
