@@ -198,7 +198,8 @@ export function useSearchCatalog() {
 
   const dynamicFilters = React.useMemo(() => {
     const sourceFilters = filterCapableSourceIds.flatMap((sourceId, index) => {
-      const filters = filtersQueries[index]?.data;
+      const provider = filtersQueries[index];
+      const filters = provider?.isSuccess ? provider.data : undefined;
       return filters ? [{ sourceId, filters }] : [];
     });
     return mergeFilters(sourceFilters);
