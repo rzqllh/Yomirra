@@ -159,6 +159,7 @@ export function ReaderPanelShell({
             <div className="flex flex-col gap-3 px-5 pt-3 pb-4 shrink-0 bg-surface-base/96 backdrop-blur-xl z-10 border-b border-border-subtle">
               <div
                 aria-hidden="true"
+                data-testid="reader-panel-drag-handle"
                 className={cn("flex min-h-8 items-center justify-center -mt-2 -mb-2", canDrag && "touch-none cursor-grab active:cursor-grabbing")}
                 onPointerDown={(event) => {
                   if (canDrag && event.button === 0) dragControls.start(event)
