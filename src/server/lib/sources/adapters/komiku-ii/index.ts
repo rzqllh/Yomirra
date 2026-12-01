@@ -1,3 +1,4 @@
+import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 import type {
   Chapter,
   ChapterPages,
@@ -107,6 +108,7 @@ export class KomikuIISource implements MangaSource {
         .filter((item) => item && item.toLowerCase() !== "semua");
 
     const requestedGenres = values(filters?.["genre[]"] ?? filters?.genres);
+    const { includeMode, excludeMode } = getGenreFilterModes(filters);
     const includedGenres = requestedGenres.filter((genre) => !genre.startsWith("-"));
     const excludedGenres = requestedGenres
       .filter((genre) => genre.startsWith("-"))
@@ -119,10 +121,9 @@ export class KomikuIISource implements MangaSource {
 
     const applyFilters = (items: KomikuIIItem[]) =>
       items.filter((item) => {
-        const itemGenres = (item.genres ?? []).map(normalize);
-        const matchesGenres =
-          includedGenres.map(normalize).every((genre) => itemGenres.includes(genre)) &&
-          excludedGenres.map(normalize).every((genre) => !itemGenres.includes(genre));
+        const matchesGenres = matchesGenreFilter(
+          item.genres?.map(normalize), includedGenres.map(normalize), excludedGenres.map(normalize), includeMode, excludeMode,
+        );
         const matchesFormat =
           normalizedFormats.length === 0 ||
           normalizedFormats.map(normalize).includes(normalize(item.type));
