@@ -4,6 +4,7 @@ import { DynamicSourceManifest } from "@/shared/sources/dynamic-source-registry"
 
 import { safeFetch } from "../../../security/outbound-policy";
 import { SourceError } from "../../error";
+import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 
 const activeByOrigin = { registered: 0, external: 0 };
 
@@ -113,20 +114,73 @@ export class DynamicSourceAdapter implements MangaSource {
     // Replace standard params
     url = url.replace("{q}", encodeURIComponent(query)).replace("{page}", String(page));
 
+    // A filter endpoint declares taxonomy, not AND/OR semantics. Evaluate
+    // the Yomirra genre contract against published listing metadata, without
+    // requesting every title's detail or inventing provider operator params.
+    const genreInput = filters?.["genre[]"];
+    const genreValues = Array.isArray(genreInput) ? genreInput : genreInput ? [genreInput] : [];
+    const hasGenreFilter = genreValues.length > 0;
+    if (hasGenreFilter && !this.capabilities.filters) {
+      throw new SourceError("Sumber ini belum mendukung filter genre.", { code: "UNKNOWN", sourceId: this.id, stage: "search", statusCode: 422 });
+    }
+
     // Append extra filters
     if (filters && Object.keys(filters).length > 0) {
       const sp = new URLSearchParams();
       for (const [k, v] of Object.entries(filters)) {
+        if (k === "genre[]" || k === "genreIncludeMode" || k === "genreExcludeMode") continue;
         if (Array.isArray(v)) {
           v.forEach(val => sp.append(k, val));
         } else {
           sp.set(k, v);
         }
       }
-      url += (url.includes("?") ? "&" : "?") + sp.toString();
+      if (sp.size > 0) url += (url.includes("?") ? "&" : "?") + sp.toString();
     }
 
-    return this.fetchJson<MangaPageResult>(url);
+    if (!hasGenreFilter) return this.fetchJson<MangaPageResult>(url);
+
+    const [result, taxonomy] = await Promise.all([
+      this.fetchJson<MangaPageResult>(url),
+      this.getFilters(),
+    ]);
+    const normalize = (value: string) => value.trim().toLowerCase();
+    const aliases = new Map<string, Set<string>>();
+    const knownIds = new Set<string>();
+    for (const term of taxonomy.genres) {
+      knownIds.add(term.id);
+      for (const value of [term.id, term.name]) {
+        const key = normalize(value);
+        const ids = aliases.get(key) ?? new Set<string>();
+        ids.add(term.id);
+        aliases.set(key, ids);
+      }
+    }
+    const included = genreValues.filter(value => !value.startsWith("-"));
+    const excluded = genreValues.filter(value => value.startsWith("-")).map(value => value.slice(1));
+    const { includeMode, excludeMode } = getGenreFilterModes(filters);
+    if ([...included, ...excluded].some(value => !knownIds.has(value))) {
+      return { mangas: [], hasNextPage: result.hasNextPage, partial: true };
+    }
+    let partial = result.partial === true;
+    const mangas = result.mangas.filter(item => {
+      const raw = (item as { genres?: unknown }).genres;
+      if (!Array.isArray(raw) || !raw.every(value => typeof value === "string")) {
+        partial = true;
+        return false;
+      }
+      const keys: string[] = [];
+      for (const value of raw as string[]) {
+        const ids = aliases.get(normalize(value));
+        if (!ids || ids.size !== 1) {
+          partial = true;
+          return false;
+        }
+        keys.push([...ids][0]);
+      }
+      return matchesGenreFilter(keys, included, excluded, includeMode, excludeMode);
+    });
+    return { ...result, mangas, ...(partial ? { partial: true } : {}) };
   }
 
   async getDetail(mangaId: string): Promise<MangaDetail> {

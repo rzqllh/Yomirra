@@ -218,7 +218,7 @@ describe("AsuraScansSource Adapter", () => {
       });
       expect(res.mangas).toHaveLength(1);
       expect(res.mangas[0].title).toBe("The Return of the Crazy Demon");
-      expect(result.partial).toBe(true);
+      expect(res.partial).toBe(true);
     });
 
     it("search with empty query returns results without search param", async () => {
