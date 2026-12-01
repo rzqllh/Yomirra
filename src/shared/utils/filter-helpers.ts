@@ -27,8 +27,8 @@ const SORT_ALIASES = [
   { id: "popular", label: "Populer", terms: ["popular", "populer", "popularity"] },
   { id: "latest", label: "Terbaru", terms: ["latest update", "latest", "update", "terbaru"] },
   { id: "rating", label: "Rating Tertinggi", terms: ["highest rating", "rating tertinggi", "rating"] },
+  { id: "reverse-alphabetical", label: "Z-A", terms: ["reverse alphabetical", "reverse-alphabetical", "z-a", "za", "title desc"] },
   { id: "alphabetical", label: "A-Z", terms: ["a-z", "az", "alphabetical", "alphabet", "title asc"] },
-  { id: "reverse-alphabetical", label: "Z-A", terms: ["z-a", "za", "title desc"] },
 ];
 
 function canonicalizeSortOption(id: string, name: string): { id: string; label: string } {

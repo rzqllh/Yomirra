@@ -222,6 +222,16 @@ describe("useLibraryCatalog source filter contract", () => {
     expect(vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)?.[1]).toEqual(["source-a", "source-b"]);
   });
 
+  it("retains partial coverage when a requested provider has no response row", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({ selectedGenres: ["action"], excludedGenres: [], selectedFormats: [], selectedStatuses: [] });
+    vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0]]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue(sourceFilters("source-a"));
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({ resultsBySource: {} });
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
+  });
+
   it("passes the active query AbortSignal to global search requests", async () => {
     navigation.params = "source=all";
     useLibraryFilterStore.setState({

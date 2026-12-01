@@ -224,10 +224,11 @@ export function SearchResults({
             {searchMangas.some(item => item.canonicalKey?.startsWith("metadata:mangabaka:")) && (
               <p className="text-xs text-text-secondary">Pencocokan judul: <a className="text-accent underline" href="https://mangabaka.org/">MangaBaka</a> (<a className="underline" href="https://mangabaka.org/about/data-license">lisensi</a>). Hasil diadaptasi untuk katalog.</p>
             )}
-            {searchMangas.length === 0 && (
+            {searchMangas.length === 0 && (<>
               <p role="status" className="py-8 text-center text-sm text-text-secondary">
                 {hasNextPage ? "Belum ada hasil di halaman ini. Masih ada halaman berikutnya." : "Tidak ada hasil di halaman ini."}
               </p>
+        {hasNextPage && <div className="flex justify-center"><Button variant="outline" onClick={() => setPage(page + 1)}>Lanjut ke halaman berikutnya</Button></div>}</>
             )}
             <LayoutGroup id="search-listing-cards">
               <MangaGrid viewMode={listingViewMode}>

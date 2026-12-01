@@ -156,6 +156,9 @@ describe("search intelligence", () => {
       id: "school",
       label: "School",
     });
+    expect(canonicalizeFilterValue("genre", "123", "Joseï")).toEqual({ id: "josei", label: "Josei" });
+    expect(canonicalizeFilterValue("genre", "romantis", "Romantis")).toEqual({ id: "romance", label: "Romance" });
+    expect(canonicalizeFilterValue("genre", "fiksi-sains", "Fiksi Sains")).toEqual({ id: "sci-fi", label: "Sci-Fi" });
     expect(canonicalizeFilterValue("genre", "webtoons", "Webtoons")).toEqual({
       id: "webtoon",
       label: "Webtoon",

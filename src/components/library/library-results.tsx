@@ -196,10 +196,11 @@ export function LibraryResults({
     <>
       {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>}
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
-      {mangas.length === 0 && (
+      {mangas.length === 0 && (<>
         <p role="status" className="py-8 text-center text-sm text-text-secondary">
           {hasNextPage ? "Belum ada hasil di halaman ini. Masih ada halaman berikutnya." : "Tidak ada hasil di halaman ini."}
         </p>
+        {hasNextPage && <div className="flex justify-center"><Button variant="outline" onClick={() => setPage(page + 1)}>Lanjut ke halaman berikutnya</Button></div>}</>
       )}
       <LayoutGroup id="library-listing-cards">
         <motion.div

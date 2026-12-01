@@ -35,10 +35,19 @@ export function useLibraryCatalog() {
   const preferredLanguages = useSettingsStore((state) => state.preferredLanguages);
   const dataSaver = useSettingsStore((state) => state.dataSaver);
   const { data: runtimeSources, isError: isSourceRegistryError } = useQuery(sourceQueryOptions);
-  const sourceCandidates = React.useMemo(
-    () => runtimeSources ?? (isSourceRegistryError ? dynamicSourceRegistry.getAll() : []),
-    [runtimeSources, isSourceRegistryError]
-  );
+  const [localSources, setLocalSources] = React.useState<ReturnType<typeof dynamicSourceRegistry.getAll>>([]);
+  React.useEffect(() => {
+    const refresh = () => setLocalSources(dynamicSourceRegistry.getAll());
+    refresh();
+    window.addEventListener("sources_updated", refresh);
+    return () => window.removeEventListener("sources_updated", refresh);
+  }, []);
+  const sourceCandidates = React.useMemo(() => {
+    if (!runtimeSources) return isSourceRegistryError ? localSources : [];
+    return [...runtimeSources, ...localSources.filter(source =>
+      Boolean(source.manifestUrl) && !runtimeSources.some(runtime => runtime.id === source.id)
+    )];
+  }, [runtimeSources, isSourceRegistryError, localSources]);
 
   const sourceParam = searchParams.get("source");
   const genreParams = React.useMemo(
@@ -163,7 +172,7 @@ export function useLibraryCatalog() {
   const deferredSearchInput = React.useDeferredValue(searchInput);
 
   React.useEffect(() => {
-    if (deferredSearchInput === searchInput && deferredSearchInput !== query) {
+    if (deferredSearchInput === searchInput && deferredSearchInput.trim() !== query) {
       const nextQuery = deferredSearchInput.trim();
       setQuery(nextQuery);
       setFilters({ query: nextQuery });
@@ -399,17 +408,40 @@ export function useLibraryCatalog() {
       if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false, partial };
 
       if (query.trim() || hasCatalogFacets) {
-        const res = await apiClient.searchGlobal(
-          query.trim(),
-          targetSourceIds,
-          currentPage,
-          isNsfwFiltered,
-          undefined,
-          { filtersBySource, signal },
+        // Browser-only manifests use the existing validated source endpoint.
+        const localIds = targetSourceIds.filter(id =>
+          !runtimeSources?.some(source => source.id === id) &&
+          sourceCandidates.some(source => source.id === id && source.manifestUrl)
         );
-        // Read exact provider rows; old cached canonical clusters may contain
-        // title-based guesses. Preserve pagination and provider provenance.
-        const entries = Object.entries(res.resultsBySource);
+        const serverIds = targetSourceIds.filter(id => !localIds.includes(id));
+        type Group = import("@/shared/types/search").GlobalSearchResponse["resultsBySource"][string];
+        const groups: Record<string, Group> = Object.create(null);
+        const failed = (): Group => ({ results: [], error: "Sumber gagal dimuat.", partial: true });
+        for (let offset = 0; offset < serverIds.length; offset += 32) {
+          if (signal.aborted) throw signal.reason;
+          const ids = serverIds.slice(offset, offset + 32);
+          try {
+            const res = await apiClient.searchGlobal(query.trim(), ids, currentPage, isNsfwFiltered, undefined, {
+              filtersBySource: Object.fromEntries(ids.flatMap(id => filtersBySource[id] ? [[id, filtersBySource[id]]] : [])),
+              signal,
+            });
+            for (const id of ids) groups[id] = res.resultsBySource[id] ?? { results: [], partial: true };
+          } catch (error) {
+            if (signal.aborted) throw error;
+            for (const id of ids) groups[id] = failed();
+          }
+        }
+        for (const id of localIds) {
+          if (signal.aborted) throw signal.reason;
+          try {
+            const result = await apiClient.search(id, query.trim(), currentPage, filtersBySource[id] ?? {}, isNsfwFiltered, { signal });
+            groups[id] = { results: result.results, hasNextPage: result.hasNextPage, partial: result.partial };
+          } catch (error) {
+            if (signal.aborted) throw error;
+            groups[id] = failed();
+          }
+        }
+        const entries = targetSourceIds.map(id => [id, groups[id] ?? failed()] as const);
         if (entries.length > 0 && entries.every(([, group]) => group.error)) {
           throw new Error("Katalog dari sumber yang dipilih gagal dimuat.");
         }
@@ -432,7 +464,7 @@ export function useLibraryCatalog() {
       if (settled.length > 0 && settled.every(result => result.failed)) {
         throw new Error("Katalog dari sumber yang dipilih gagal dimuat.");
       }
-      return { mangas: settled.flatMap(result => result.mangas), hasNextPage: settled.some(result => result.hasNextPage) };
+      return { mangas: settled.flatMap(result => result.mangas), hasNextPage: settled.some(result => result.hasNextPage), partial: targetSourceIds.length > 6 || settled.some(result => result.failed) };
     }
 
     const hasFilters = selectedGenres.length > 0 || excludedGenres.length > 0 || selectedFormats.length > 0 || selectedStatuses.length > 0;
@@ -675,7 +707,7 @@ export function useLibraryCatalog() {
       { value: "all", label: "Semua Sumber" },
       ...eligibleSources.map((source) => ({ value: source.id, label: source.name })),
     ],
-    sourceChangeNotice,
+    sourceChangeNotice: hasCatalogFacets ? "" : sourceChangeNotice,
     changeSource: (sourceId: string) => {
       const isAllowed = sourceId === "all" || eligibleSources.some((source) => source.id === sourceId);
       if (!isAllowed || sourceId === activeSourceId) return;

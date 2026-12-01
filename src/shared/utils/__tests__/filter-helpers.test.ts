@@ -186,6 +186,14 @@ describe("filter-helpers", () => {
     expect(buildPayloadForSource("sourceA", merged, { genres: ["-action", "-romance"], formats: [], status: "", sort: "", genreExcludeMode: "AND" })).toEqual({ "genre[]": ["-action", "-romance"], genreExcludeMode: "AND" });
   });
 
+  it("keeps forward and reverse alphabetical sorting distinct", () => {
+    const merged = mergeFilters([{ sourceId: "a", filters: {
+      genres: [], formats: [], statuses: [],
+      sorts: [{ id: "alphabetical", name: "A-Z" }, { id: "reverse-alphabetical", name: "Z-A" }],
+    } }]);
+    expect(merged.sorts.map(sort => sort.id)).toEqual(["alphabetical", "reverse-alphabetical"]);
+  });
+
   it("maps excluded canonical genres to each provider's genre ID", () => {
     const merged = mergeFilters([{
       sourceId: "source-school",
