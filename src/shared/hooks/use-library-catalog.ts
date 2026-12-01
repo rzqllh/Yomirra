@@ -20,7 +20,7 @@ import type { MangaItem } from "@/shared/sources/source-types";
 import { canonicalSourceKey, groupVerifiedCatalogEntries, } from "@/shared/lib/canonical-identity";
 import { indexDiscoveryCatalog } from "@/shared/lib/reviewed-catalog";
 import { clusterCanonicalResults, type SourceBinding } from "@/shared/lib/canonical-search";
-import { buildPayloadForSource, buildPayloadsForSources, mergeFilters, supportsGenreSelection, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
+import { buildPayloadForSource, buildPayloadsForSources, mergeFilters, supportsGenreSelection, supportsAnyFacetSelection, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
 
 type CatalogManga = MangaItem & { sourceId?: string; sourceBindings?: SourceBinding[] };
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
@@ -338,12 +338,12 @@ export function useLibraryCatalog() {
       }
       const canonicalizeSelection = (category: MergedFilter[], value: string) => {
         const normalized = value.startsWith("-") ? value.slice(1) : value;
-        const match = category.find((item) =>
-          item.id.toLowerCase() === normalized.toLowerCase() ||
-          Object.values(item.sourceValues).some((sourceValue) =>
+        // Canonical selections own the all-source drawer; only legacy
+        // native values need the fallback lookup.
+        const match = category.find(item => item.id.toLowerCase() === normalized.toLowerCase()) ??
+          category.find(item => Object.values(item.sourceValues).some(sourceValue =>
             sourceValue.toLowerCase() === normalized.toLowerCase()
-          )
-        );
+          ));
         if (!match) return value;
         return value.startsWith("-") ? `-${match.id}` : match.id;
       };
@@ -369,15 +369,7 @@ export function useLibraryCatalog() {
         status: requestedStatuses,
         sort: canonicalSort === "latest" ? "latest" : canonicalSort,
       };
-      const supportsSelection = (category: MergedFilter[], values: string[], sourceId: string) =>
-        values.every((value) => {
-          const selected = value.startsWith("-") ? value.slice(1) : value;
-          return category.some((item) =>
-            item.id.toLowerCase() === selected.toLowerCase() &&
-            item.supportedBy.includes(sourceId)
-          );
-        });
-      const filtersBySource = buildPayloadsForSources(
+       const filtersBySource = buildPayloadsForSources(
         eligibleFilterSources.map((source) => source.id),
         allSourceMergedFilters,
         activeProviderFilters,
@@ -386,12 +378,21 @@ export function useLibraryCatalog() {
         ? eligibleFilterSources
             .filter((source) =>
               supportsGenreSelection(source.id, allSourceMergedFilters.genres, requestedGenres, genreIncludeMode) &&
-              supportsSelection(allSourceMergedFilters.formats, requestedFormats, source.id) &&
-              supportsSelection(allSourceMergedFilters.statuses, requestedStatuses, source.id)
+              supportsAnyFacetSelection(source.id, allSourceMergedFilters.formats, requestedFormats) &&
+              supportsAnyFacetSelection(source.id, allSourceMergedFilters.statuses, requestedStatuses)
             )
             .map((source) => source.id)
         : eligibleSources.map((source) => source.id);
-      const partial = hasCatalogFacets && targetSourceIds.length < eligibleSources.length;
+      const partial = hasCatalogFacets && (
+        targetSourceIds.length < eligibleSources.length ||
+        targetSourceIds.some(id => {
+          const payload = filtersBySource[id] ?? {};
+          const count = (value?: string | string[]) => Array.isArray(value) ? value.length : value ? 1 : 0;
+          return count(payload["genre[]"]) < requestedGenres.length ||
+            count(payload["format[]"]) < requestedFormats.length ||
+            count(payload.status) < requestedStatuses.length;
+        })
+      );
       if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false, partial };
 
       if (query.trim() || hasCatalogFacets) {
@@ -457,15 +458,19 @@ export function useLibraryCatalog() {
     const mapGenres = (values: string[]) =>
       values.map((value) => canonicalId(activeSourceMergedFilters.genres, value));
     const requestedGenres = [...mapGenres(selectedGenres), ...mapGenres(excludedGenres).map((genre) => `-${genre}`)];
-    if (!supportsGenreSelection(activeSourceId, activeSourceMergedFilters.genres, requestedGenres, genreIncludeMode)) {
+    const requestedFormats = selectedFormats.map(value => canonicalId(activeSourceMergedFilters.formats, value));
+    const requestedStatuses = selectedStatuses.map(value => canonicalId(activeSourceMergedFilters.statuses, value));
+    if (!supportsGenreSelection(activeSourceId, activeSourceMergedFilters.genres, requestedGenres, genreIncludeMode) ||
+      !supportsAnyFacetSelection(activeSourceId, activeSourceMergedFilters.formats, requestedFormats) ||
+      !supportsAnyFacetSelection(activeSourceId, activeSourceMergedFilters.statuses, requestedStatuses)) {
       return { mangas: [], hasNextPage: false, partial: true };
     }
     const filters = buildPayloadForSource(activeSourceId, activeSourceMergedFilters, {
       genres: requestedGenres,
       genreIncludeMode,
       genreExcludeMode,
-      formats: selectedFormats.map((value) => canonicalId(activeSourceMergedFilters.formats, value)),
-      status: selectedStatuses.map((value) => canonicalId(activeSourceMergedFilters.statuses, value)),
+      formats: requestedFormats,
+      status: requestedStatuses,
       sort: canonicalId(activeSourceMergedFilters.sorts, sort === "all" ? "popular" : sort),
     });
     if (localSort) delete filters.sort;
@@ -474,7 +479,11 @@ export function useLibraryCatalog() {
     }
 
     const res = await apiClient.search(activeSourceId, query, currentPage, filters, isNsfwFiltered, { signal });
-    return { mangas: res.results, hasNextPage: !!res.hasNextPage };
+    const count = (value?: string | string[]) => Array.isArray(value) ? value.length : value ? 1 : 0;
+    const partial = count(filters["genre[]"]) < requestedGenres.length ||
+      count(filters["format[]"]) < requestedFormats.length ||
+      count(filters.status) < requestedStatuses.length;
+    return { mangas: res.results, hasNextPage: !!res.hasNextPage, partial };
   };
 
   const {

@@ -118,6 +118,12 @@ describe("search intelligence", () => {
     expect(candidateMatchesTags({ ...candidate, genres: ["Romance"] }, tags)).toBe(false);
   });
 
+  it("prioritizes provider labels over colliding native slugs", () => {
+    expect(canonicalizeFilterValue("genre", "action", "Romance")).toEqual({ id: "romance", label: "Romance" });
+    const merged = mergeFilters([{ sourceId: "native", filters: { genres: [{ id: "action", name: "Romance" }], formats: [], statuses: [], sorts: [] } }]);
+    expect(buildPayloadForSource("native", merged, { genres: ["romance"], formats: [], status: "", sort: "" })).toEqual({ "genre[]": ["action"] });
+  });
+
   it("keeps exact title matches ahead of semantic-only matches", () => {
     const exact = rankHybridScore(
       "Solo Leveling",

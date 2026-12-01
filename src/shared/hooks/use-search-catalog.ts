@@ -497,7 +497,16 @@ export function useSearchCatalog() {
     [rawSearchMangas]
   );
 
-  const filterPartial = hasStructuredFilters && eligibleSourceIds.length < activeSelectedSources.length;
+  const filterPartial = hasStructuredFilters && (
+    eligibleSourceIds.length < activeSelectedSources.length ||
+    eligibleSourceIds.some(sourceId => {
+      const payload = buildPayloadForSource(sourceId, dynamicFilters, activeFilters);
+      const count = (value?: string | string[]) => Array.isArray(value) ? value.length : value ? 1 : 0;
+      return count(payload["genre[]"]) < activeFilters.genres.length ||
+        count(payload["format[]"]) < activeFilters.formats.length ||
+        count(payload.status) < (activeFilters.status ? 1 : 0);
+    })
+  );
   const sourceSearchSettled = searchQueries.every(
     (sourceQuery) => sourceQuery.data || sourceQuery.fetchStatus !== "fetching"
   );

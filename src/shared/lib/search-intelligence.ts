@@ -174,12 +174,13 @@ export function canonicalizeFilterValue(
   id: string,
   label: string
 ): { id: string; label: string } {
-  const values = [normalizeTagText(id), normalizeTagText(label)].filter(Boolean);
-  const match = TAGS.find((definition) => {
-    if (definition.category !== category) return false;
-    const aliases = [definition.id, definition.label, ...definition.aliases].map(normalizeTagText);
-    return values.some((value) => aliases.includes(value));
-  });
+  // The published label is the meaning of an opaque provider identifier.
+  // A provider slug can coincidentally equal a different canonical tag.
+  const matchValue = (value: string) => TAGS.find((definition) =>
+    definition.category === category &&
+    [definition.id, definition.label, ...definition.aliases].map(normalizeTagText).includes(normalizeTagText(value))
+  );
+  const match = (label.trim() ? matchValue(label) : undefined) ?? matchValue(id);
 
   if (match) return { id: match.id, label: match.label };
 
@@ -375,6 +376,8 @@ export function isSourceCompatibleWithTags(
   if (tags.length === 0) return true;
   let supportedInclude = false;
   let hasInclude = false;
+  let hasFormat = false;
+  let supportedFormat = false;
 
   for (const tag of tags) {
     const list =
@@ -388,9 +391,13 @@ export function isSourceCompatibleWithTags(
     if (includeMode === "OR" && tag.category === "genre" && tag.operator !== "exclude") {
       hasInclude = true;
       supportedInclude ||= supported;
+    } else if (tag.category === "format" && tag.operator !== "exclude") {
+      // Media types are alternatives, not simultaneous properties of a work.
+      hasFormat = true;
+      supportedFormat ||= supported;
     } else if (!supported) return false;
   }
-  return !hasInclude || supportedInclude;
+  return (!hasInclude || supportedInclude) && (!hasFormat || supportedFormat);
 }
 
 export function lexicalSearchScore(query: string, candidate: SearchCatalogCandidate): number {

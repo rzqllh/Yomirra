@@ -155,6 +155,13 @@ export function supportsGenreSelection(sourceId: string, options: MergedFilter[]
   return (include.length === 0 || (includeMode === "OR" ? include.some(supported) : include.every(supported))) && exclude.every(supported);
 }
 
+/** Format and release-status selections are alternatives within their facet. */
+export function supportsAnyFacetSelection(sourceId: string, options: MergedFilter[], values: string[]): boolean {
+  return values.length === 0 || values.some(value => options.some(item =>
+    item.id.toLowerCase() === value.toLowerCase() && item.supportedBy.includes(sourceId)
+  ));
+}
+
 /**
  * Filter payload builder.
  * Returns only filters supported by the specific source.

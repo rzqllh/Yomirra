@@ -198,6 +198,24 @@ describe("useLibraryCatalog source filter contract", () => {
     });
   });
 
+  it("does not silently drop an entire selected facet on a single source", async () => {
+    useLibraryFilterStore.setState({ selectedFormats: ["unsupported"], selectedStatuses: [] });
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
+    expect(apiClient.search).not.toHaveBeenCalled();
+  });
+
+  it("allows alternative formats and statuses while reporting incomplete coverage", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({ selectedGenres: [], excludedGenres: [], selectedFormats: ["manhwa", "manga"], selectedStatuses: ["ongoing", "completed"] });
+    vi.mocked(apiClient.getSources).mockResolvedValue(allSources);
+    vi.mocked(apiClient.getFilters).mockImplementation(async (sourceId) => sourceFilters(sourceId));
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({ resultsBySource: {}, results: [], hasNextPage: false } as never);
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
+    expect(vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)?.[1]).toEqual(["source-a", "source-b"]);
+  });
+
   it("passes the active query AbortSignal to global search requests", async () => {
     navigation.params = "source=all";
     useLibraryFilterStore.setState({
