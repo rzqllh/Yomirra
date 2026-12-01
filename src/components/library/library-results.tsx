@@ -54,6 +54,7 @@ export interface LibraryResultsProps {
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   hasNextPage?: boolean;
+  partial?: boolean;
   onResetFilters: () => void;
 
   // Selection mode props
@@ -83,6 +84,7 @@ export function LibraryResults({
   page,
   setPage,
   hasNextPage,
+  partial,
   onResetFilters,
   isSelectionMode,
   selectedItems,
@@ -165,8 +167,8 @@ export function LibraryResults({
       return (
         <EmptyState
           icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
-          title="Tidak ada yang cocok"
-          description="Coba kata kunci lain atau kurangi filter."
+          title={partial ? "Belum ada hasil terverifikasi" : "Tidak ada yang cocok"}
+          description={partial ? "Sebagian sumber belum dapat menerapkan filter ini." : "Coba kata kunci lain atau kurangi filter."}
           action={
             <Button onClick={onResetFilters} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
               Hapus filter
@@ -192,6 +194,7 @@ export function LibraryResults({
 
   return (
     <>
+      {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>}
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
       {mangas.length === 0 && (
         <p role="status" className="py-8 text-center text-sm text-text-secondary">
