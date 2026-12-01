@@ -74,24 +74,15 @@ export function ReaderChapterDrawer({
     const scrollToActive = () => {
       const active = activeChapterRef.current;
       const container = containerRef.current;
-      if (!active) return;
-
-      if (typeof active.scrollIntoView === "function") {
-        active.scrollIntoView({ block: "center", behavior: "smooth" });
-      } else if (container) {
-        const scrollTop = active.offsetTop - container.clientHeight / 2 + active.clientHeight / 2;
-        container.scrollTo({ top: Math.max(0, scrollTop), behavior: "smooth" });
-      }
+      if (!active || !container) return;
+      const activeRect = active.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      container.scrollTop = Math.max(0, container.scrollTop + activeRect.top - containerRect.top - (containerRect.height - activeRect.height) / 2);
     };
 
     const frame = requestAnimationFrame(scrollToActive);
-    const timer = setTimeout(scrollToActive, 250);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [isOpen, sortedChapters, currentChapterId]);
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, chapters, currentChapterId]);
 
   const headerControls = (
     <div className="space-y-2">
@@ -141,6 +132,7 @@ export function ReaderChapterDrawer({
       icon={<List size={20} weight="regular" />}
       headerControls={headerControls}
       desktopMode="bottom-dialog"
+      contentClassName="overflow-hidden"
     >
       <div ref={containerRef} className="h-full overflow-y-auto overscroll-contain pb-[var(--safe-bottom)] custom-scrollbar">
         {!chapters ? (
