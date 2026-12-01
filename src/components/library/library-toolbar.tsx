@@ -49,19 +49,19 @@ export function LibraryToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-      {onSourceChange && <div className="w-full sm:w-auto sm:max-w-56">
-        <CustomSelect label="Sumber Jelajah" value={activeSourceId} onChange={onSourceChange}
-          className="w-full" options={sourceOptions.some((item) => item.value === activeSourceId) ? sourceOptions : [{ value: activeSourceId, label: "Sumber belum tersedia" }, ...sourceOptions]} />
-      </div>}
       <SearchInput
         value={searchInput}
         onChange={onSearchInputChange}
         onSubmitAction={onSearchSubmit}
         onClear={onSearchClear}
         placeholder="Cari di Jelajah…"
-        containerClassName="flex-1 min-w-0 min-h-11 rounded-sm"
+        containerClassName="basis-full min-w-0 min-h-11 rounded-sm sm:basis-auto sm:flex-1"
       />
 
+      {onSourceChange && <div className="min-w-0 flex-1 sm:flex-none sm:max-w-56">
+        <CustomSelect label="Sumber Jelajah" value={activeSourceId} onChange={onSourceChange}
+          className="w-full" options={sourceOptions.some((item) => item.value === activeSourceId) ? sourceOptions : [{ value: activeSourceId, label: "Sumber belum tersedia" }, ...sourceOptions]} />
+      </div>}
       <ViewModeToggle className="min-h-11" />
 
       <LibraryFilterDrawer

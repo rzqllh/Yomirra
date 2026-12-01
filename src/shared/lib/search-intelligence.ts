@@ -180,7 +180,7 @@ export function canonicalizeFilterValue(
     definition.category === category &&
     [definition.id, definition.label, ...definition.aliases].map(normalizeTagText).includes(normalizeTagText(value))
   );
-  const match = (label.trim() ? matchValue(label) : undefined) ?? matchValue(id);
+  const match = matchValue(label.trim() ? label : id);
 
   if (match) return { id: match.id, label: match.label };
 

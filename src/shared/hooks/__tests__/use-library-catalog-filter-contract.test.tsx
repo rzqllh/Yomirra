@@ -108,6 +108,11 @@ describe("useLibraryCatalog source filter contract", () => {
     act(() => useLibraryFilterStore.getState().setFilters({ excludedGenres: ["action"] }));
     await waitFor(() => expect(result.current.appliedFilters.map(({ key }) => key)).toContain("exclude:action"));
 
+    navigation.params = "source=source-a&genre=action&page=3";
+    rerender();
+    await waitFor(() => expect(result.current.page).toBe(3));
+    expect(result.current.appliedFilters.map(({ key }) => key)).not.toContain("genre:action");
+
     navigation.params = "source=source-a&genre=romance";
     rerender();
     await waitFor(() => expect(result.current.appliedFilters.map(({ key }) => key)).toContain("genre:romance"));
@@ -183,8 +188,9 @@ describe("useLibraryCatalog source filter contract", () => {
       hasNextPage: false,
     } as never);
 
-    mountCatalog();
+    const { result } = mountCatalog();
     await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled());
+    expect(result.current.appliedFilters.map(item => item.label)).toEqual(["Action", "Romance", "Manhwa", "Ongoing"]);
     const [, sourceIds, , , , options] = vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)!;
     expect(sourceIds).toEqual(["source-a"]);
     expect(options).toMatchObject({

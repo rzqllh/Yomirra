@@ -453,12 +453,12 @@ export function UnifiedFilterDrawer({
       trigger={effectiveTrigger}
     >
       {isLoadingProviderFilters && (
-        <p role="status" className="px-4 py-2 text-sm text-text-secondary">
+        <p role="status" className="text-sm text-text-secondary">
           Memuat pilihan filter…
         </p>
       )}
       {hasProviderFiltersError && (
-        <p role="status" className="px-4 py-2 text-sm text-text-secondary">
+        <p role="status" className="text-sm text-text-secondary">
           Pilihan filter dari sebagian sumber gagal dimuat.
         </p>
       )}
@@ -562,13 +562,13 @@ export function UnifiedFilterDrawer({
           {/* Genre — Standardized compact auto-width wrap-chip layout across both contexts */}
           {dynamicFilters.genres.length > 0 && (
             <FilterSection title="Genre" layout="wrap" className="col-span-full">
-              <div className="basis-full space-y-2 pb-2">
+              <div className="basis-full grid gap-2 pb-2 sm:grid-cols-2">
                 <div role="group" aria-label="Logika genre disertakan" className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-text-secondary">Include</span>
+                  <span className="w-14 text-xs text-text-secondary">Include</span>
                   {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreIncludeMode === mode} variant={genreIncludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreIncludeMode(mode)} />)}
                 </div>
                 <div role="group" aria-label="Logika genre dikecualikan" className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-text-secondary">Exclude</span>
+                  <span className="w-14 text-xs text-text-secondary">Exclude</span>
                   {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreExcludeMode === mode} variant={genreExcludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreExcludeMode(mode)} />)}
                 </div>
               </div>
@@ -585,6 +585,7 @@ export function UnifiedFilterDrawer({
                       onClick={() => toggleGenre(genre.id)}
                       selected={isSelected || isExcluded}
                       variant={isExcluded ? "error-solid" : isSelected ? "accent-solid" : "default"}
+                      showCheck={isSelected && !isExcluded}
                       showMinus={isExcluded}
                       disabled={isRouteOwned}
                       title={isRouteOwned ? "Dari tag pencarian" : undefined}
@@ -601,6 +602,7 @@ export function UnifiedFilterDrawer({
                       onClick={() => toggleGenre(genre.id)}
                       selected={isInc || isExc}
                       variant={isInc ? "accent-solid" : isExc ? "error-solid" : "default"}
+                      showCheck={isInc && !isExc}
                       showMinus={isExc}
                       label={genre.label}
                     />

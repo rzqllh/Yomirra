@@ -120,6 +120,7 @@ describe("search intelligence", () => {
 
   it("prioritizes provider labels over colliding native slugs", () => {
     expect(canonicalizeFilterValue("genre", "action", "Romance")).toEqual({ id: "romance", label: "Romance" });
+    expect(canonicalizeFilterValue("genre", "action", "Survival")).toEqual({ id: "survival", label: "Survival" });
     const merged = mergeFilters([{ sourceId: "native", filters: { genres: [{ id: "action", name: "Romance" }], formats: [], statuses: [], sorts: [] } }]);
     expect(buildPayloadForSource("native", merged, { genres: ["romance"], formats: [], status: "", sort: "" })).toEqual({ "genre[]": ["action"] });
   });

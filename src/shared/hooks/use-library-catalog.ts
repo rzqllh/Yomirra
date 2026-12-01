@@ -98,6 +98,7 @@ export function useLibraryCatalog() {
 
   const genreSignature = genreParams.join("|");
   const previousSourceRef = React.useRef(activeSourceId);
+  const previousGenreRouteRef = React.useRef<string | null>(null);
   const skipSourceFilterPageReset = React.useRef(false);
 
   // Provider filter values are source-specific. Clear them when the source changes,
@@ -105,6 +106,8 @@ export function useLibraryCatalog() {
   React.useEffect(() => {
     const sourceChanged = previousSourceRef.current !== activeSourceId;
     const nextGenres = genreParams;
+    const routeGenreChanged = previousGenreRouteRef.current !== genreSignature;
+    previousGenreRouteRef.current = genreSignature;
 
     if (sourceChanged) {
       previousSourceRef.current = activeSourceId;
@@ -122,7 +125,7 @@ export function useLibraryCatalog() {
       return;
     }
 
-    if (nextGenres.length > 0) {
+    if (routeGenreChanged && nextGenres.length > 0) {
       const { selectedGenres: currentGenres, excludedGenres: currentExcludedGenres } = routeFilterStateRef.current;
       const current = currentGenres.join("|");
       if (current !== genreSignature || currentExcludedGenres.length > 0) {
@@ -561,6 +564,7 @@ export function useLibraryCatalog() {
     setPage(1);
 
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("page");
     params.delete("genre");
     params.delete("sort");
     const suffix = params.toString();
@@ -651,11 +655,17 @@ export function useLibraryCatalog() {
   }, [page]);
 
   const totalLibraryCount = Object.keys(libraryItems).length;
+  const displayedFacets = isAllSources ? allSourceMergedFilters : activeSourceMergedFilters;
+  const facetLabel = (options: MergedFilter[], id: string) =>
+    (isAllSources
+      ? options.find(item => item.id === id) ?? options.find(item => Object.values(item.sourceValues).includes(id))
+      : options.find(item => item.sourceValues[activeSourceId] === id) ?? options.find(item => item.id === id)
+    )?.label ?? id;
   const appliedFilters = [
-    ...selectedGenres.map((id) => ({ key: `genre:${id}`, label: filtersData?.genres.find((item) => item.id === id)?.name ?? "Genre dipilih", remove: () => filterStore.setFilters({ selectedGenres: selectedGenres.filter((item) => item !== id) }) })),
-    ...excludedGenres.map((id) => ({ key: `exclude:${id}`, label: `Bukan ${filtersData?.genres.find((item) => item.id === id)?.name ?? "genre terpilih"}`, remove: () => filterStore.setFilters({ excludedGenres: excludedGenres.filter((item) => item !== id) }) })),
-    ...selectedFormats.map((id) => ({ key: `format:${id}`, label: filtersData?.formats.find((item) => item.id === id)?.name ?? "Filter dipilih", remove: () => filterStore.setFilters({ selectedFormats: selectedFormats.filter((item) => item !== id) }) })),
-    ...selectedStatuses.map((id) => ({ key: `status:${id}`, label: filtersData?.statuses.find((item) => item.id === id)?.name ?? "Filter dipilih", remove: () => filterStore.setFilters({ selectedStatuses: selectedStatuses.filter((item) => item !== id) }) })),
+    ...selectedGenres.map((id) => ({ key: `genre:${id}`, label: facetLabel(displayedFacets.genres, id), remove: () => filterStore.setFilters({ selectedGenres: selectedGenres.filter((item) => item !== id) }) })),
+    ...excludedGenres.map((id) => ({ key: `exclude:${id}`, label: `Bukan ${facetLabel(displayedFacets.genres, id)}`, remove: () => filterStore.setFilters({ excludedGenres: excludedGenres.filter((item) => item !== id) }) })),
+    ...selectedFormats.map((id) => ({ key: `format:${id}`, label: facetLabel(displayedFacets.formats, id), remove: () => filterStore.setFilters({ selectedFormats: selectedFormats.filter((item) => item !== id) }) })),
+    ...selectedStatuses.map((id) => ({ key: `status:${id}`, label: facetLabel(displayedFacets.statuses, id), remove: () => filterStore.setFilters({ selectedStatuses: selectedStatuses.filter((item) => item !== id) }) })),
     ...selectedCollections.map((id) => ({ key: `collection:${id}`, label: collections.find((item) => item.id === id)?.name ?? "Koleksi dipilih", remove: () => filterStore.setFilters({ selectedCollections: selectedCollections.filter((item) => item !== id) }) })),
     ...selectedReadingStatuses.map((id) => ({ key: `reading:${id}`, label: `Status baca: ${{ reading: "Sedang dibaca", completed: "Selesai", "on-hold": "Ditunda", dropped: "Dihentikan", "plan-to-read": "Rencana baca" }[id] ?? "Dipilih"}`, remove: () => filterStore.setFilters({ selectedReadingStatuses: selectedReadingStatuses.filter((item) => item !== id) }) })),
   ];

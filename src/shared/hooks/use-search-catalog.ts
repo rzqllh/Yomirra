@@ -499,7 +499,7 @@ export function useSearchCatalog() {
 
   const filterPartial = hasStructuredFilters && (
     eligibleSourceIds.length < activeSelectedSources.length ||
-    searchQueries.some((result) => result.data?.partial === true) ||
+    searchQueries.some((result) => result.data?.partial === true || result.isError) ||
     eligibleSourceIds.some(sourceId => {
       const payload = buildPayloadForSource(sourceId, dynamicFilters, activeFilters);
       const count = (value?: string | string[]) => Array.isArray(value) ? value.length : value ? 1 : 0;
