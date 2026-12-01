@@ -154,6 +154,9 @@ export function ReaderPanelShell({
             exit={reducedMotion ? { opacity: 1 } : { y: "100%", opacity: 0 }}
             transition={reducedMotion ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.4 }}
             className={cn(containerClasses, className)}
+            onPointerDown={(event) => event.stopPropagation()}
+            onPointerMove={(event) => event.stopPropagation()}
+            onPointerUp={(event) => event.stopPropagation()}
           >
             {/* Header */}
             <div className="flex flex-col gap-3 px-5 pt-3 pb-4 shrink-0 bg-surface-base/96 backdrop-blur-xl z-10 border-b border-border-subtle">
@@ -186,7 +189,7 @@ export function ReaderPanelShell({
             </div>
 
             {/* Content Body */}
-            <div className={cn("flex-1 overflow-y-auto custom-scrollbar", contentClassName)}>
+            <div className={cn("flex-1 min-h-0 overflow-y-auto custom-scrollbar", contentClassName)}>
               {children}
             </div>
           </motion.div>
