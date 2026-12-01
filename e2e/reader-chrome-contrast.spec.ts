@@ -132,6 +132,24 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
       const tap=reader.getByRole("button",{name:"Buka kontrol menu"});
       await tap.click();await expect(header).toHaveCount(0);await expect(dock).toHaveCount(0);
       await tap.click();await expect(header).toBeVisible();await expect(dock).toBeVisible();
+      if (width === 393 && background === "black") {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await dock.getByRole("button", { name: "Daftar chapter" }).click();
+        const dialog = page.getByRole("dialog", { name: "Daftar chapter" });
+        await expect(dialog).toBeVisible();
+        const handle = dialog.getByTestId("reader-panel-drag-handle");
+        await expect(handle).toBeInViewport();
+        await expect.poll(async () => (await handle.boundingBox())?.y ?? 9999).toBeLessThan(550);
+        const box = await handle.boundingBox();
+        expect(box).not.toBeNull();
+        const x = box!.x + box!.width / 2, y = box!.y + box!.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + 130, { steps: 12 });
+        await expect.poll(async () => (await handle.boundingBox())?.y ?? 0).toBeGreaterThan(box!.y + 40);
+        await page.mouse.up();
+        await expect(dialog).toHaveCount(0);
+      }
     }else{
       const end=reader.locator("[data-reader-end-controls]");
       await expect.poll(()=>reader.locator(".reader-page-container img").first().evaluate((img:HTMLImageElement)=>[img.naturalWidth,img.naturalHeight])).toEqual([80,120]);
