@@ -167,7 +167,7 @@ export function SearchResults({
               }
             />
           </motion.div>
-        ) : metadataOnly.length > 0 && searchMangas.length === 0 ? null : activeSelectedSources.length === 0 ? (
+        ) : metadataOnly.length > 0 && searchMangas.length === 0 && !hasNextPage && page === 1 ? null : activeSelectedSources.length === 0 ? (
           <motion.div
             key="no-source"
             initial={reducedMotion ? false : { opacity: 0, y: 4 }}
@@ -195,7 +195,7 @@ export function SearchResults({
               description="Ketik judul atau kreator untuk mulai mencari."
             />
           </motion.div>
-        ) : searchMangas.length > 0 ? (
+        ) : searchMangas.length > 0 || hasNextPage || page > 1 ? (
           <motion.div
             key="results-grid"
             initial={reducedMotion ? false : { opacity: 0, y: 4 }}
@@ -218,6 +218,11 @@ export function SearchResults({
             {isInitialLoading && <p role="status" className="text-xs text-text-secondary">Memuat sumber lainnya</p>}
             {searchMangas.some(item => item.canonicalKey?.startsWith("metadata:mangabaka:")) && (
               <p className="text-xs text-text-secondary">Pencocokan judul: <a className="text-accent underline" href="https://mangabaka.org/">MangaBaka</a> (<a className="underline" href="https://mangabaka.org/about/data-license">lisensi</a>). Hasil diadaptasi untuk katalog.</p>
+            )}
+            {searchMangas.length === 0 && (
+              <p role="status" className="py-8 text-center text-sm text-text-secondary">
+                {hasNextPage ? "Belum ada hasil di halaman ini. Masih ada halaman berikutnya." : "Tidak ada hasil di halaman ini."}
+              </p>
             )}
             <LayoutGroup id="search-listing-cards">
               <MangaGrid viewMode={listingViewMode}>
