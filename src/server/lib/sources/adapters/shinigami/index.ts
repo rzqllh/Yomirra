@@ -1,3 +1,4 @@
+import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 import type {
   Chapter,
   ChapterPages,
@@ -174,6 +175,7 @@ export class ShinigamiSource implements MangaSource {
     if (cleanQuery) params.q = cleanQuery;
     
     let excludedGenres: string[] = [];
+    const { includeMode, excludeMode } = getGenreFilterModes(filters);
 
     const genreFilter: string[] = [...extractedGenres];
     const formatFilter = filters?.["format[]"] ?? filters?.format;
@@ -198,7 +200,7 @@ export class ShinigamiSource implements MangaSource {
           const items = Array.isArray(v) ? v : [v];
           const normalized = items.map(g => g.toLowerCase().replace(/\s+/g, '-'));
           genreFilter.push(...normalized);
-        } else if (k === "format[]" || k === "format" || k === "status") {
+        } else if (k === "format[]" || k === "format" || k === "status" || k === "genreIncludeMode" || k === "genreExcludeMode") {
           return;
         } else if (k === "sort") {
           // Map global "popular" to Shinigami's "popularity"
@@ -213,7 +215,9 @@ export class ShinigamiSource implements MangaSource {
     const included = genreFilter.filter((item) => !item.startsWith("-"));
     excludedGenres = genreFilter.filter((item) => item.startsWith("-")).map(item => item.slice(1));
     
-    if (included.length > 0) {
+    // Native AND is already supported. OR across multiple tags uses the
+    // existing page boundary and verified listing taxonomy instead.
+    if (included.length > 0 && (includeMode === "AND" || included.length === 1)) {
       params["genre"] = included.join(",");
       if (included.length > 1) {
         params["genre_condition"] = "and";
@@ -232,17 +236,11 @@ export class ShinigamiSource implements MangaSource {
         return statuses.has(normalizeShinigamiStatus(status).toLowerCase());
       });
     }
-    if (included.length > 0) {
-      filteredData = filteredData.filter(manga => {
-        const mangaGenres = manga.taxonomy?.Genre?.map(g => g.slug) || [];
-        return included.every(g => mangaGenres.includes(g));
-      });
-    }
-    if (excludedGenres.length > 0) {
-      filteredData = filteredData.filter(manga => {
-        const mangaGenres = manga.taxonomy?.Genre?.map(g => g.slug) || [];
-        return !mangaGenres.some(g => excludedGenres.includes(g));
-      });
+    if (included.length > 0 || excludedGenres.length > 0) {
+      filteredData = filteredData.filter(manga => matchesGenreFilter(
+        manga.taxonomy?.Genre?.map(g => g.slug.toLowerCase().trim().replace(/\s+/g, "-")),
+        included, excludedGenres, includeMode, excludeMode,
+      ));
     }
 
     return {
