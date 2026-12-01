@@ -175,7 +175,7 @@ export function useLibraryCatalog() {
     retry: 1,
     refetchOnWindowFocus: false,
     refetchOnMount: true,
-    enabled: !isDisabled && supportsProviderFilters,
+    enabled: !isAllSources && !isDisabled && supportsProviderFilters,
   });
   const activeSourceMergedFilters = React.useMemo<MergedFilterList>(
     () => filtersData && activeSourceId !== "all"
@@ -456,8 +456,12 @@ export function useLibraryCatalog() {
       options.find((item) => item.sourceValues[activeSourceId] === value)?.id ?? value;
     const mapGenres = (values: string[]) =>
       values.map((value) => canonicalId(activeSourceMergedFilters.genres, value));
+    const requestedGenres = [...mapGenres(selectedGenres), ...mapGenres(excludedGenres).map((genre) => `-${genre}`)];
+    if (!supportsGenreSelection(activeSourceId, activeSourceMergedFilters.genres, requestedGenres, genreIncludeMode)) {
+      return { mangas: [], hasNextPage: false, partial: true };
+    }
     const filters = buildPayloadForSource(activeSourceId, activeSourceMergedFilters, {
-      genres: [...mapGenres(selectedGenres), ...mapGenres(excludedGenres).map((genre) => `-${genre}`)],
+      genres: requestedGenres,
       genreIncludeMode,
       genreExcludeMode,
       formats: selectedFormats.map((value) => canonicalId(activeSourceMergedFilters.formats, value)),
