@@ -14,6 +14,7 @@ import { apiClient } from "@/shared/api-client";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { mergeFilters, type MergedFilterList } from "@/shared/utils/filter-helpers";
 import { parseSearchExpression } from "@/shared/lib/search-intelligence";
+import type { GenreFilterMode } from "@/shared/utils/genre-filter";
 import type { FilterList, SourceMetadata } from "@/shared/sources/source-types";
 import { isDiscoverySourceSystemEligible, isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
@@ -75,6 +76,8 @@ export function UnifiedFilterDrawer({
   // Local state for buffered filter edits
   const [selectedGenres, setSelectedGenres] = React.useState<string[]>([]);
   const [excludedGenres, setExcludedGenres] = React.useState<string[]>([]);
+  const [genreIncludeMode, setGenreIncludeMode] = React.useState<GenreFilterMode>("AND");
+  const [genreExcludeMode, setGenreExcludeMode] = React.useState<GenreFilterMode>("OR");
   const [selectedStatus, setSelectedStatus] = React.useState<string[]>([]);
   const [selectedSort, setSelectedSort] = React.useState<string>("popular");
   const [selectedFormats, setSelectedFormats] = React.useState<string[]>([]);
@@ -260,8 +263,13 @@ export function UnifiedFilterDrawer({
   const syncFromStore = () => {
     if (context === "search") {
       setSelectedGenres(
-        Array.from(new Set([...searchStore.genres, ...searchTagIntent.genres]))
+        Array.from(new Set([...searchStore.genres.filter(id => !id.startsWith("-")), ...searchTagIntent.genres])).filter(id => !searchTagIntent.excludedGenres.includes(id))
       );
+      setExcludedGenres(Array.from(new Set([
+        ...searchStore.genres.filter(id => id.startsWith("-")).map(id => id.slice(1)), ...searchTagIntent.excludedGenres,
+      ])).filter(id => !searchTagIntent.genres.includes(id)));
+      setGenreIncludeMode(searchStore.genreIncludeMode);
+      setGenreExcludeMode(searchStore.genreExcludeMode);
       setSelectedFormats(
         Array.from(new Set([...(searchStore.formats || []), ...searchTagIntent.formats]))
       );
@@ -276,6 +284,8 @@ export function UnifiedFilterDrawer({
     } else {
       setSelectedGenres(libraryStore.selectedGenres || []);
       setExcludedGenres(libraryStore.excludedGenres || []);
+      setGenreIncludeMode(libraryStore.genreIncludeMode);
+      setGenreExcludeMode(libraryStore.genreExcludeMode);
       setSelectedFormats(libraryStore.selectedFormats || []);
       setSelectedStatus(libraryStore.selectedStatuses || []);
       setSelectedCollections(libraryStore.selectedCollections || []);
@@ -285,20 +295,14 @@ export function UnifiedFilterDrawer({
   };
 
   const toggleGenre = (genreId: string) => {
-    if (context === "search") {
-      setSelectedGenres((prev) =>
-        prev.includes(genreId) ? prev.filter((g) => g !== genreId) : [...prev, genreId]
-      );
+    if (context === "search" && (searchTagIntent.genres.includes(genreId) || searchTagIntent.excludedGenres.includes(genreId))) return;
+    if (selectedGenres.includes(genreId)) {
+      setSelectedGenres((prev) => prev.filter((g) => g !== genreId));
+      setExcludedGenres((prev) => [...prev, genreId]);
+    } else if (excludedGenres.includes(genreId)) {
+      setExcludedGenres((prev) => prev.filter((g) => g !== genreId));
     } else {
-      // Library supports tri-state (include -> exclude -> off)
-      if (selectedGenres.includes(genreId)) {
-        setSelectedGenres((prev) => prev.filter((g) => g !== genreId));
-        setExcludedGenres((prev) => [...prev, genreId]);
-      } else if (excludedGenres.includes(genreId)) {
-        setExcludedGenres((prev) => prev.filter((g) => g !== genreId));
-      } else {
-        setSelectedGenres((prev) => [...prev, genreId]);
-      }
+      setSelectedGenres((prev) => [...prev, genreId]);
     }
   };
 
@@ -348,7 +352,9 @@ export function UnifiedFilterDrawer({
           : selectedStatusValue;
 
       searchStore.applyFilters({
-        genres: persistedGenres,
+        genres: [...persistedGenres, ...excludedGenres.filter(id => !searchTagIntent.excludedGenres.includes(id) || searchStore.genres.includes(`-${id}`)).map(id => `-${id}`)],
+        genreIncludeMode,
+        genreExcludeMode,
         formats: persistedFormats,
         status: persistedStatus,
         sort: selectedSort,
@@ -357,6 +363,8 @@ export function UnifiedFilterDrawer({
       libraryStore.setFilters({
         selectedGenres,
         excludedGenres,
+        genreIncludeMode,
+        genreExcludeMode,
         selectedFormats,
         selectedStatuses: selectedStatus,
         selectedCollections,
@@ -369,6 +377,8 @@ export function UnifiedFilterDrawer({
   const handleReset = () => {
     setSelectedGenres([]);
     setExcludedGenres([]);
+    setGenreIncludeMode("AND");
+    setGenreExcludeMode("OR");
     setSelectedFormats([]);
     setSelectedStatus([]);
     setSelectedCollections([]);
@@ -381,6 +391,8 @@ export function UnifiedFilterDrawer({
       libraryStore.setFilters({
         selectedGenres: [],
         excludedGenres: [],
+        genreIncludeMode: "AND",
+        genreExcludeMode: "OR",
         selectedFormats: [],
         selectedStatuses: [],
         selectedCollections: [],
@@ -393,7 +405,7 @@ export function UnifiedFilterDrawer({
   };
 
   const searchActiveCount = new Set([
-    ...searchStore.genres.map((id) => `genre:+:${id}`),
+    ...searchStore.genres.map((id) => id.startsWith("-") ? `genre:-:${id.slice(1)}` : `genre:+:${id}`),
     ...searchTagIntent.genres.map((id) => `genre:+:${id}`),
     ...searchTagIntent.excludedGenres.map((id) => `genre:-:${id}`),
     ...(searchStore.formats || []).map((id) => `format:+:${id}`),
@@ -550,27 +562,33 @@ export function UnifiedFilterDrawer({
           {/* Genre — Standardized compact auto-width wrap-chip layout across both contexts */}
           {dynamicFilters.genres.length > 0 && (
             <FilterSection title="Genre" layout="wrap" className="col-span-full">
+              <div className="basis-full space-y-2 pb-2">
+                <div role="group" aria-label="Logika genre disertakan" className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-text-secondary">Include</span>
+                  {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreIncludeMode === mode} variant={genreIncludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreIncludeMode(mode)} />)}
+                </div>
+                <div role="group" aria-label="Logika genre dikecualikan" className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-text-secondary">Exclude</span>
+                  {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreExcludeMode === mode} variant={genreExcludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreExcludeMode(mode)} />)}
+                </div>
+              </div>
               {dynamicFilters.genres.map((genre: any) => {
                 if (context === "search") {
                   const isRouteExcluded =
                     searchTagIntent.excludedGenres.includes(genre.id);
                   const isSelected = selectedGenres.includes(genre.id);
+                  const isExcluded = excludedGenres.includes(genre.id) || isRouteExcluded;
+                  const isRouteOwned = isRouteExcluded || searchTagIntent.genres.includes(genre.id);
                   return (
                     <FilterChip
                       key={genre.id}
                       onClick={() => toggleGenre(genre.id)}
-                      selected={isSelected || isRouteExcluded}
-                      variant={
-                        isRouteExcluded
-                          ? "error-solid"
-                          : isSelected
-                            ? "accent-solid"
-                            : "default"
-                      }
-                      showMinus={isRouteExcluded}
-                      disabled={isRouteExcluded}
-                      title={isRouteExcluded ? "Dari tag pencarian" : undefined}
-                      className={isRouteExcluded ? "cursor-not-allowed opacity-80 active:scale-100" : undefined}
+                      selected={isSelected || isExcluded}
+                      variant={isExcluded ? "error-solid" : isSelected ? "accent-solid" : "default"}
+                      showMinus={isExcluded}
+                      disabled={isRouteOwned}
+                      title={isRouteOwned ? "Dari tag pencarian" : undefined}
+                      className={isRouteOwned ? "cursor-not-allowed opacity-80 active:scale-100" : undefined}
                       label={genre.label}
                     />
                   );
