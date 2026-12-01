@@ -147,6 +147,11 @@ export class AsuraScansSource implements MangaSource {
 
     const res = await this.client.get<AsuraSeriesListResponse>("/series", params);
     let items = Array.isArray(res?.data) ? res.data : [];
+    const partial = items.some(item =>
+      (requestedGenres.length > 0 && !Array.isArray(item.genres)) ||
+      (normalizedFormats.length > 0 && !item.type) ||
+      (requestedStatuses.length > 0 && !item.status)
+    );
 
     const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
     if (includedGenres.length > 0 || excludedGenres.length > 0) {
@@ -172,6 +177,7 @@ export class AsuraScansSource implements MangaSource {
     return {
       mangas: items.map(normalizeAsuraMangaItem),
       hasNextPage: Boolean(res?.meta?.has_more),
+      ...(partial ? { partial: true } : {}),
     };
   }
 

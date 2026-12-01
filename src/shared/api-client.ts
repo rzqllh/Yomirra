@@ -20,6 +20,7 @@ export interface SearchResponse {
   page: number;
   results: MangaItem[];
   hasNextPage?: boolean;
+  partial?: boolean;
 }
 
 interface CatalogRequestOptions {
@@ -141,12 +142,13 @@ class ApiClient {
 
     url = this.appendManifest(url, sourceId);
 
-    return this.fetchSource<{mangas?: MangaItem[], results?: MangaItem[], hasNextPage?: boolean}>(sourceId, url, { signal: options?.signal }).then(data => ({
+    return this.fetchSource<{mangas?: MangaItem[], results?: MangaItem[], hasNextPage?: boolean, partial?: boolean}>(sourceId, url, { signal: options?.signal }).then(data => ({
       sourceId,
       query,
       page,
       results: data.mangas || data.results || [],
-      hasNextPage: data.hasNextPage
+      hasNextPage: data.hasNextPage,
+      ...(data.partial ? { partial: true } : {}),
     })) as Promise<SearchResponse>;
   }
 

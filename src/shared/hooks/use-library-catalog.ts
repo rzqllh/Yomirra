@@ -413,7 +413,7 @@ export function useLibraryCatalog() {
         const results = entries.flatMap(([sourceId, group]) =>
           group.error ? [] : group.results.map(manga => ({ ...manga, sourceId }))
         );
-        return { mangas: results, hasNextPage: entries.some(([, group]) => !group.error && group.hasNextPage === true), partial: partial || entries.some(([, group]) => Boolean(group.error)) };
+        return { mangas: results, hasNextPage: entries.some(([, group]) => !group.error && group.hasNextPage === true), partial: partial || entries.some(([, group]) => Boolean(group.error || group.partial)) };
       }
 
       const latestSort = ["latest", "latestUploadedChapter"].includes(sort);
@@ -483,7 +483,7 @@ export function useLibraryCatalog() {
     const partial = count(filters["genre[]"]) < requestedGenres.length ||
       count(filters["format[]"]) < requestedFormats.length ||
       count(filters.status) < requestedStatuses.length;
-    return { mangas: res.results, hasNextPage: !!res.hasNextPage, partial };
+    return { mangas: res.results, hasNextPage: !!res.hasNextPage, partial: partial || res.partial === true };
   };
 
   const {

@@ -141,6 +141,7 @@ export async function GET(req: NextRequest) {
             results[sourceId] = {
               results: searchResult.mangas.filter((item: import("@/shared/sources/source-types").MangaItem) => isContentVisible(item, readOptions.hideNsfw !== false)),
               hasNextPage: searchResult.hasNextPage,
+              ...(searchResult.partial ? { partial: true } : {}),
             };
           } catch (error: unknown) {
             const classified = SourceError.classify(error, sourceId, "search");

@@ -119,6 +119,12 @@ export class KomikuIISource implements MangaSource {
     const requestedStatuses = values(filters?.status);
     const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
 
+    const isPartial = (items: KomikuIIItem[]) => items.some(item =>
+      (requestedGenres.length > 0 && !Array.isArray(item.genres)) ||
+      (normalizedFormats.length > 0 && !item.type) ||
+      (requestedStatuses.length > 0 && !item.status)
+    );
+
     const applyFilters = (items: KomikuIIItem[]) =>
       items.filter((item) => {
         const matchesGenres = matchesGenreFilter(
@@ -142,10 +148,12 @@ export class KomikuIISource implements MangaSource {
         q: trimmedQuery,
       });
 
-      const items = applyFilters(Array.isArray(res) ? res : []);
+      const rawItems = Array.isArray(res) ? res : [];
+      const items = applyFilters(rawItems);
       return {
         mangas: items.map(normalizeKomikuIIMangaItem),
         hasNextPage: false,
+        ...(isPartial(rawItems) ? { partial: true } : {}),
       };
     }
 
@@ -166,6 +174,7 @@ export class KomikuIISource implements MangaSource {
     return {
       mangas: items.map(normalizeKomikuIIMangaItem),
       hasNextPage,
+      ...(isPartial(rawItems) ? { partial: true } : {}),
     };
   }
 

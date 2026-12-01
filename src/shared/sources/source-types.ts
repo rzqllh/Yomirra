@@ -36,6 +36,8 @@ export interface SourceMetadata {
 export interface MangaPageResult {
   mangas: MangaItem[];
   hasNextPage: boolean;
+  /** Some upstream rows could not be evaluated against the selected facets. */
+  partial?: boolean;
 }
 
 /** External catalog identifiers, never a reading provider or chapter ID. */

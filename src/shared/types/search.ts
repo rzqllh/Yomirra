@@ -5,6 +5,7 @@ export interface GlobalSearchResponse {
   resultsBySource: Record<string, {
     results: MangaItem[];
     hasNextPage?: boolean;
+    partial?: boolean;
     error?: string;
     errorCode?: SourceErrorCode;
   }>;

@@ -206,6 +206,11 @@ export class DoujinDesuSource implements MangaSource {
 
     const items = await this.fetchDecrypted<DoujinMangaItem[]>("/manga", params);
     let mangaList = Array.isArray(items) ? [...items] : [];
+    const partial = mangaList.some(item =>
+      ((includedGenres.length > 1 || excludedGenres.length > 0) && !Array.isArray(item.manga_genres)) ||
+      (statuses.length > 0 && !item.status) ||
+      (formats.length > 0 && !item.type)
+    );
 
     if (includedGenres.length > 1 || excludedGenres.length > 0) {
       const normalizedIncludes = includedGenres.map((value) =>
@@ -252,6 +257,7 @@ export class DoujinDesuSource implements MangaSource {
     return {
       mangas,
       hasNextPage: items.length >= 20,
+      ...(partial ? { partial: true } : {}),
     };
   }
 

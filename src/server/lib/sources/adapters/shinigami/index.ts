@@ -227,6 +227,10 @@ export class ShinigamiSource implements MangaSource {
     const res = await this.client.get<ShinigamiMangaListResponse>("/v1/manga/list", params);
     
     let filteredData = Array.isArray(res?.data) ? res.data : [];
+    const partial = filteredData.some(manga =>
+      ((included.length > 0 || excludedGenres.length > 0) && !Array.isArray(manga.taxonomy?.Genre)) ||
+      (statuses.size > 1 && manga.status == null)
+    );
     if (statuses.size > 1) {
       // Shinigami applies a single status upstream. Keep its original page boundary.
       filteredData = filteredData.filter((manga) => {
@@ -246,6 +250,7 @@ export class ShinigamiSource implements MangaSource {
     return {
       mangas: filteredData.map(normalizeMangaItem),
       hasNextPage: hasNext(res?.meta),
+      ...(partial ? { partial: true } : {}),
     };
   }
 
