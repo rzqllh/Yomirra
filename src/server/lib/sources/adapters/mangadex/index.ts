@@ -1,3 +1,4 @@
+import { getGenreFilterModes } from "@/shared/utils/genre-filter";
 import type {
   Chapter,
   ChapterPages,
@@ -226,8 +227,15 @@ export class MangaDexSource implements MangaSource {
           }
         });
         
-        if (included.length > 0) params["includedTags[]"] = included;
-        if (excluded.length > 0) params["excludedTags[]"] = excluded;
+        const modes = getGenreFilterModes(filters);
+        if (included.length > 0) {
+          params["includedTags[]"] = included;
+          if (modes.includeMode === "OR") params.includedTagsMode = "OR";
+        }
+        if (excluded.length > 0) {
+          params["excludedTags[]"] = excluded;
+          if (modes.excludeMode === "AND") params.excludedTagsMode = "AND";
+        }
       }
       
       const statusInput = filters["status"];
