@@ -1,16 +1,10 @@
 "use client";
 
 import * as React from "react";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
+import { Drawer } from "vaul";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Spinner, Flag, PaperPlaneRight } from "@phosphor-icons/react";
+import { Spinner, Flag, PaperPlaneRight, X } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 import type { ReportType, UserReportPayload } from "@/shared/types/report";
 import { ReportTurnstile } from "@/components/shared/report-turnstile";
@@ -164,29 +158,31 @@ export function ReportSheet({
     context === "chapter" ? "chapter ini" : "sumber ini";
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="rounded-t-3xl sm:max-w-md sm:mx-auto sm:border sm:rounded-b-none p-0 overflow-hidden"
-      >
+    <Drawer.Root open={open} onOpenChange={onOpenChange} dismissible={!isSending}>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-[var(--z-drawer)] bg-scrim backdrop-blur-xs" />
+        <Drawer.Content className="fixed inset-x-0 bottom-0 z-overlay flex max-h-[90dvh] flex-col rounded-t-3xl border-t border-border-subtle bg-surface-base shadow-heavy sm:max-w-md sm:mx-auto sm:border overflow-hidden outline-none">
         {/* Handle */}
-        <div className="flex justify-center pt-3 pb-1">
+        <div className="flex shrink-0 justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
           <div className="w-9 h-1 rounded-full bg-border-default" />
         </div>
 
-        <div className="px-6 pb-6">
-          <SheetHeader className="mb-5 text-left">
-            <SheetTitle className="text-lg flex items-center gap-2">
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-6 pb-[calc(1.5rem+var(--safe-bottom))]">
+          <div className="mb-5 space-y-2 text-left">
+            <div className="flex items-center justify-between gap-2">
+            <Drawer.Title className="text-lg font-semibold text-text-primary flex items-center gap-2">
               <Flag size={20} className="text-semantic-error shrink-0" weight="regular" />
               Laporkan Kendala
-            </SheetTitle>
-            <SheetDescription className="text-sm leading-snug">
+            </Drawer.Title>
+            <Drawer.Close asChild><Button variant="ghost" size="icon" aria-label="Tutup" disabled={isSending}><X size={16} /></Button></Drawer.Close>
+            </div>
+            <Drawer.Description className="text-sm text-text-secondary leading-snug">
               {subject
                 ? <>Kendala di <strong className="text-text-primary">{subject}</strong></>
                 : <>Pilih jenis masalah di {contextLabel}</>
               }
-            </SheetDescription>
-          </SheetHeader>
+            </Drawer.Description>
+          </div>
 
           {/* Template grid */}
           <div className="grid grid-cols-2 gap-2 mb-4">
@@ -262,7 +258,8 @@ export function ReportSheet({
             </Button>
           </div>
         </div>
-      </SheetContent>
-    </Sheet>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
   );
 }
