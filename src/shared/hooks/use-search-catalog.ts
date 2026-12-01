@@ -496,6 +496,7 @@ export function useSearchCatalog() {
     [rawSearchMangas]
   );
 
+  const filterPartial = hasStructuredFilters && eligibleSourceIds.length < activeSelectedSources.length;
   const sourceSearchSettled = searchQueries.every(
     (sourceQuery) => sourceQuery.data || sourceQuery.fetchStatus !== "fetching"
   );
@@ -525,7 +526,7 @@ export function useSearchCatalog() {
     enabled:
       hasSearchIntent &&
       sourceSearchSettled &&
-      (!hasStructuredFilters || (!isFiltersLoading && genreIncludeMode === "AND" && genreExcludeMode === "OR")) &&
+      !hasStructuredFilters &&
       (Boolean(parsedQuery.textQuery) || hardFilterTags.length > 0),
     retry: false,
     staleTime: 5 * 60 * 1000,
@@ -737,6 +738,7 @@ export function useSearchCatalog() {
     isInitialLoading,
     allSourcesFailed,
     hasActiveFilters,
+    filterPartial,
     hasSearchIntent,
     handleSearchSubmit,
     resetFilterRouteIntent,
