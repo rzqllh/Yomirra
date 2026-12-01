@@ -166,6 +166,8 @@ export function useSearchCatalog() {
   const formats = searchFilterStore.formats;
   const status = searchFilterStore.status;
   const sort = searchFilterStore.sort;
+  const genreIncludeMode = searchFilterStore.genreIncludeMode;
+  const genreExcludeMode = searchFilterStore.genreExcludeMode;
 
   const filterCapableSourceIds = React.useMemo(
     () =>
@@ -219,10 +221,10 @@ export function useSearchCatalog() {
   const activeFilters = React.useMemo(
     () =>
       applySearchTagsToFilters(
-        { genres, formats, status, sort },
+        { genres, formats, status, sort, genreIncludeMode, genreExcludeMode },
         parsedQuery.tags
       ),
-    [genres, formats, status, sort, parsedQuery.tags]
+    [genres, formats, status, sort, genreIncludeMode, genreExcludeMode, parsedQuery.tags]
   );
 
   const hardFilterTags = React.useMemo(
@@ -254,6 +256,8 @@ export function useSearchCatalog() {
     formats,
     status,
     sort,
+    genreIncludeMode,
+    genreExcludeMode,
     query,
     setPage,
   });
@@ -269,11 +273,12 @@ export function useSearchCatalog() {
           isSourceCompatibleWithTags(
             sourceId,
             hardFilterTags,
-            dynamicFilters
+            dynamicFilters,
+            genreIncludeMode
           )
         );
       }),
-    [activeSelectedSources, searchableSources, hardFilterTags, dynamicFilters]
+    [activeSelectedSources, searchableSources, hardFilterTags, dynamicFilters, genreIncludeMode]
   );
 
   const queryClient = useQueryClient();
@@ -286,7 +291,8 @@ export function useSearchCatalog() {
       const isTagCompatible = isSourceCompatibleWithTags(
         sourceId,
         hardFilterTags,
-        dynamicFilters
+        dynamicFilters,
+        genreIncludeMode
       );
       const payload = buildPayloadForSource(
         sourceId,
@@ -388,7 +394,8 @@ export function useSearchCatalog() {
       const isTagCompatible = isSourceCompatibleWithTags(
         sourceId,
         hardFilterTags,
-        dynamicFilters
+        dynamicFilters,
+        genreIncludeMode
       );
 
       if (!isTagCompatible) {
@@ -427,6 +434,7 @@ export function useSearchCatalog() {
     searchableSources,
     hardFilterTags,
     dynamicFilters,
+    genreIncludeMode,
     searchQueries,
   ]);
 
@@ -495,7 +503,7 @@ export function useSearchCatalog() {
     .map((candidate) => candidate.canonicalKey)
     .join("|");
   const tagSignature = hardFilterTags
-    .map((tag) => `${tag.category}:${tag.id}`)
+    .map((tag) => `${tag.category}:${tag.operator ?? "include"}:${tag.id}`)
     .join("|");
 
   const intelligenceQuery = useQuery({
@@ -503,6 +511,8 @@ export function useSearchCatalog() {
       "searchIntelligence",
       parsedQuery.textQuery,
       tagSignature,
+      genreIncludeMode,
+      genreExcludeMode,
       candidateSignature,
       hideNsfw,
     ],
@@ -515,6 +525,7 @@ export function useSearchCatalog() {
     enabled:
       hasSearchIntent &&
       sourceSearchSettled &&
+      (!hasStructuredFilters || (!isFiltersLoading && genreIncludeMode === "AND" && genreExcludeMode === "OR")) &&
       (Boolean(parsedQuery.textQuery) || hardFilterTags.length > 0),
     retry: false,
     staleTime: 5 * 60 * 1000,
@@ -703,7 +714,7 @@ export function useSearchCatalog() {
 
   return {
     appliedFilters: [
-      ...genres.map((id) => ({ key: `genre:${id}`, label: dynamicFilters.genres.find((item) => item.id === id)?.label ?? id,
+      ...genres.map((id) => ({ key: `genre:${id}`, label: `${id.startsWith("-") ? "Bukan " : ""}${dynamicFilters.genres.find((item) => item.id === (id.startsWith("-") ? id.slice(1) : id))?.label ?? (id.startsWith("-") ? id.slice(1) : id)}`,
         remove: () => searchFilterStore.applyFilters({ genres: genres.filter((item) => item !== id), formats, status, sort }) })),
       ...formats.map((id) => ({ key: `format:${id}`, label: dynamicFilters.formats.find((item) => item.id === id)?.label ?? id,
         remove: () => searchFilterStore.applyFilters({ genres, formats: formats.filter((item) => item !== id), status, sort }) })),
