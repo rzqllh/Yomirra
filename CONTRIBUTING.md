@@ -69,7 +69,7 @@ Adapter harus:
 
 - mengembalikan type Yomirra yang sudah dinormalisasi;
 - punya stable manga/chapter IDs;
-- memetakan filter canonical ke parameter source;
+- memetakan filter canonical ke parameter source sesuai [kontrak filter katalog](docs/CATALOG_FILTERS.md), mempertahankan hard-filter intent dan melaporkan metadata yang belum diketahui;
 - gagal secara terisolasi tanpa memutus source lain;
 - tidak menyimpan credential/cookie private;
 - punya focused tests untuk parsing, pagination, filter, dan failure penting.
@@ -81,8 +81,10 @@ Untuk perubahan broad atau release-sensitive:
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm check:design-tokens
 pnpm test -- --run
 pnpm build
+pnpm audit --prod
 git diff --check
 ```
 

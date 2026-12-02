@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Filter katalog dan interaksi drawer (2026-12-02)
+
+- Cari dan Jelajah: genre tiga keadaan (include, exclude, netral), operator Include AND/OR dan Exclude AND/OR independen, label pilihan aktif, dan reset eksplisit.
+- Pertahankan intent hard filter saat metadata sumber berubah. Normalisasi label dan ID native tanpa membuang tag gabungan yang berbeda; laporkan cakupan parsial untuk facet atau sumber yang belum dapat dipastikan.
+- Pertahankan pilihan filter saat pindah halaman; halaman upstream yang kosong tetap dapat dinavigasi bila halaman berikutnya tersedia. Ini bukan jaminan setiap halaman penuh atau seluruh katalog telah diindeks.
+- Prioritaskan search bar pada toolbar, rapikan jarak dan safe area filter drawer, serta gunakan drag handle pada drawer chapter/settings Reader.
+- Remediasi dependency transitif `websocket-driver` 0.8.1, `websocket-extensions` 0.3.0, dan `minimatch` 11.0.8 tanpa menonaktifkan audit.
+- [PR #183](https://github.com/rzqllh/Yomirra/pull/183) telah digabung ke main; [CI untuk head teruji](https://github.com/rzqllh/Yomirra/actions/runs/46784412683) lulus. Cakupan live masih terbatas; lihat [kontrak dan matriks filter](docs/CATALOG_FILTERS.md). Independent QA dan verifikasi production bukan bagian dari klaim kelulusan CI ini.
+
 ## Unreleased — Library dan navigasi katalog
 
 - Satukan bookmark yang terverifikasi sebagai judul yang sama. Pertahankan tautan lama, koleksi, pilihan sumber utama, dan progres tiap sumber.

@@ -12,7 +12,7 @@ Yomirra adalah *web-first comic reader interface* modern yang dirancang untuk me
 |---|---|
 | **Platform Target** | Web Browser Modern & PWA Standalone (Cross-Platform: Windows, macOS, Linux, Android, iOS) |
 | **Runtime Engine** | Next.js (React 19), TypeScript, Web Workers, Serwist Service Worker |
-| **Penyimpanan Data** | LocalStorage, IndexedDB / Cache Storage (Client), Upstash Redis (Server Caching) |
+| **Penyimpanan Data** | LocalStorage, IndexedDB / Cache Storage (Client), Redis via ioredis (server cache; Upstash REST helper terpisah) |
 | **Integrasi Sumber** | API Sumber Terpusat, Dynamic Manifest Terisolasi (tanpa eksekusi kode arbitrer di perangkat client) |
 | **Penyimpanan Gambar Offline** | Cache Storage API (PWA Standalone) / Unduhan Berkas ZIP (Browser Biasa) |
 | **Sinkronisasi Data** | Cloud Sync berbasis akun opsional + Ekspor/Pulihkan JSON Lokal |
@@ -27,7 +27,8 @@ Yomirra adalah *web-first comic reader interface* modern yang dirancang untuk me
 |---|---|---|
 | **Pencarian Global Lintas Sumber** | **Tersedia** | Menjalankan kueri pencarian konkuren ke seluruh sumber aktif dengan pembatalan request (*AbortController*). |
 | **Sticky Search & Morphing** | **Tersedia** | Transisi halus *spring morphing* 200ms saat search bar Beranda ter-scroll keluar layar, baik di Desktop (`TopNav`) maupun Mobile (`PageHeader`). |
-| **Pencarian Sumber Tunggal** | **Tersedia** | Navigasi katalog per sumber dengan dukungan paginasi, filter genre, tipe (Manga/Manhwa/Manhua), dan status rilis. |
+| **Pencarian Sumber Tunggal** | **Tersedia** | Paginasi dan pencarian per sumber; filter mengikuti capability dan metadata provider. |
+| **Genre include/exclude dan AND/OR** | **Tersedia dengan batasan sumber** | Tiga keadaan chip dan dua operator independen pada Cari/Jelajah. Hasil parsial dan halaman kosong upstream dimungkinkan; [matriks sumber](CATALOG_FILTERS.md#cakupan-provider) bukan klaim semua source lulus. |
 | **Penyaringan Tag & Judul Alternatif** | **Tersedia** | Mendukung awalan `#tag` untuk filter spesifik dan indexing nama judul alternatif. |
 | **Jadwal Rilis Mingguan** | **Tersedia** | Visualisasi kalender rilis chapter mingguan berbasis metadata hari pembaruan. |
 | **Peringkat & Editorial Spotlight** | **Tersedia** | Carousel editorial spotlight dengan auto-advance, indikator aksesibel, dan leaderboard komik terpopuler. |
@@ -54,7 +55,7 @@ Yomirra adalah *web-first comic reader interface* modern yang dirancang untuk me
 | **Mode Webtoon (Continuous Vertical)** | **Tersedia** | Rendering vertikal mulus dengan lazy loading gambar via `IntersectionObserver` dan penyesuaian jarak antar-halaman. |
 | **Mode Berhalaman (LTR & RTL)** | **Tersedia** | Transisi halaman horisontal dengan navigasi sentuh, keyboard, atau tombol dock. |
 | **Navigasi Drawer Chapter Cepat** | **Tersedia** | Drawer daftar chapter langsung melompat (*auto-scroll*) ke chapter yang sedang atau terakhir dibaca saat dibuka. |
-| **Kontrol Reader Otomatis (Proximity & Scroll)** | **Tersedia** | Kontrol dock muncul otomatis saat scroll naik, kursor mouse mendekati tepi atas/bawah layar pada Desktop, atau tombol navigasi keyboard ditekan. |
+| **Kontrol Reader (Tap & Scroll Hide)** | **Tersedia** | Kontrak: tap tengah untuk toggle, scroll bermakna menyembunyikan kontrol; kontrol akhir chapter menekan dock bawah secara independen dari header. Lihat [DESIGN](DESIGN.md#reader-overlay-intent-owner-clarification). |
 | **Scrubber Halaman Interaktif** | **Tersedia** | PWA/Web scrubber slider responsif untuk melompat langsung ke halaman target. |
 | **Pengaturan Tampilan Khusus per Judul** | **Tersedia** | Preferensi arah baca dan zoom dapat dikunci khusus untuk judul tertentu atau berlaku global. |
 | **Tema Latar Belakang Pembaca** | **Tersedia** | Pilihan latar belakang OLED Pure Black, Washi Dark, Netral, dan Terang. |

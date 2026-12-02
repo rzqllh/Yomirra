@@ -43,7 +43,8 @@ Suite PWA memakai service worker build production dan menanam entri raster serta
 Prioritaskan boundary yang kalau rusak dapat merusak data atau banyak feature:
 
 - source parsing/normalization;
-- pagination/filter mapping;
+- pagination/filter mapping, termasuk halaman 1–3 dengan halaman kosong di tengah;
+- tri-state genre dan truth table Include/Exclude AND/OR, native ID collision, compound tag, unknown taxonomy, partial coverage, dan intent filter yang tidak dipangkas otomatis;
 - canonical matching dan source recovery;
 - search tag/filter behavior;
 - validation dan request signing;
@@ -95,7 +96,7 @@ Cover setidaknya:
 - malformed/empty response;
 - bounded retry bila ada.
 
-Live source health adalah verification layer yang berbeda.
+Live source health adalah verification layer yang berbeda. Catat provider, operator, nomor halaman, kondisi metadata, dan cakupan sampel. Diagnostic yang berhasil mengumpulkan hasil tidak berarti setiap sumber lulus. [Catalog Filters](CATALOG_FILTERS.md) memisahkan fixture evidence, live sample, dan unverified provider. Physical iOS/PWA checks remain owner-managed; jangan menjadikannya bukti otomatis.
 
 ## Security boundaries
 

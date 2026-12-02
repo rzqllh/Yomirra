@@ -66,10 +66,11 @@ Kembalikan:
 {
   mangas: MangaItem[];
   hasNextPage: boolean;
+  partial?: boolean;
 }
 ```
 
-Gunakan pagination metadata upstream bila tersedia.
+Gunakan pagination metadata upstream bila tersedia. Jangan menghitung `hasNextPage` dari jumlah baris setelah filter lokal: halaman kosong dapat memiliki halaman berikutnya. Laporkan `partial` jika taxonomy yang dibutuhkan tidak tersedia. Jangan menjalankan pemindaian katalog tak terbatas.
 
 ## Search filters
 
@@ -77,16 +78,18 @@ Canonical keys:
 
 ```text
 genre[]
+genreIncludeMode
+genreExcludeMode
 format[]
 status
 sort
 ```
 
-`getFilters()` hanya mengiklankan value yang benar-benar didukung source.
+`getFilters()` mengembalikan facet provider, dengan ID native yang stabil. `mergeFilters` menyimpan canonical label, `supportedBy`, dan `sourceValues`; compound tag tetap terpisah kecuali ada alias eksplisit. Capability tidak menjamin semua operator tersedia. Lihat [Catalog Filters](CATALOG_FILTERS.md).
 
 `search()` memetakan canonical value ke parameter upstream. Untuk explicit hard filter, jangan mengabaikan filter lalu mengembalikan hasil longgar.
 
-Jika upstream tidak mendukung filter tertentu tetapi metadata result cukup untuk local enforcement, lakukan filtering deterministik setelah response. Jika tidak bisa menjamin filter, capability/value tersebut jangan diiklankan.
+Jika upstream tidak mendukung operator tertentu tetapi metadata result cukup, gunakan `matchesGenreFilter` untuk enforcement deterministik pada halaman upstream. Default include AND dan exclude OR; exclusion memakai prefiks `-` pada nilai `genre[]`. Metadata genre yang tidak diketahui tidak membuktikan inclusion maupun exclusion; tandai `partial` atau tolak filter yang tidak dapat dievaluasi. Jangan mengubah capability tanpa bukti.
 
 ## Chapters
 

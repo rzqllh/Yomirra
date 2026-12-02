@@ -30,6 +30,14 @@ _Avoid_: Pencarian Library
 Ruang pribadi pengguna pada rute `/bookmark` untuk judul tersimpan, riwayat, dan koleksinya, terpisah dari katalog penjelajahan.
 _Avoid_: Jelajah, katalog umum
 
+**Facet katalog**:
+Pilihan genre, format, atau status rilis dari metadata sumber yang dinormalisasi. Nilai canonical tidak menggantikan ID asli sumber. Genre dapat netral, include, atau exclude.
+_Avoid_: Status baca, koleksi pribadi
+
+**Hasil parsial**:
+Hasil dari cakupan yang dapat diperiksa, ketika satu atau beberapa sumber/facet tidak dapat dipenuhi atau diverifikasi. Bukan bukti tidak ada karya yang cocok di seluruh katalog.
+_Avoid_: Hasil lengkap, zero-match global
+
 ## Identitas dan keadaan membaca
 
 **Identitas Judul Tersimpan (SavedTitleId)**:
