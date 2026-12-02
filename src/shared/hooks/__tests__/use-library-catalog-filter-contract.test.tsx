@@ -204,6 +204,16 @@ describe("useLibraryCatalog source filter contract", () => {
     });
   });
 
+  it("preserves a selected genre for a source without filter capability", async () => {
+    vi.mocked(apiClient.getSources).mockResolvedValue([{ ...source, capabilities: { ...source.capabilities, filters: false } }]);
+    useLibraryFilterStore.setState({ selectedGenres: ["action"], excludedGenres: [], selectedFormats: [], selectedStatuses: [], query: "" });
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
+    expect(useLibraryFilterStore.getState().selectedGenres).toEqual(["action"]);
+    expect(apiClient.search).not.toHaveBeenCalled();
+    expect(apiClient.getPopular).not.toHaveBeenCalled();
+  });
+
   it("does not silently drop an entire selected facet on a single source", async () => {
     useLibraryFilterStore.setState({ selectedFormats: ["unsupported"], selectedStatuses: [] });
     const { result } = mountCatalog();

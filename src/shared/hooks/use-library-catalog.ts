@@ -229,35 +229,8 @@ export function useLibraryCatalog() {
     [eligibleSources, allSourceFilterQueries],
   );
 
-  React.useEffect(() => {
-    if (!activeSourceMetadata || supportsProviderFilters) return;
-    if (
-      selectedGenres.length === 0 &&
-      excludedGenres.length === 0 &&
-      selectedFormats.length === 0 &&
-      selectedStatuses.length === 0
-    ) {
-      return;
-    }
-
-    filterStore.setFilters({
-      selectedGenres: [],
-      excludedGenres: [],
-      selectedFormats: [],
-      selectedStatuses: [],
-    });
-    setPage(1);
-  }, [
-    activeSourceMetadata,
-    supportsProviderFilters,
-    selectedGenres,
-    excludedGenres,
-    selectedFormats,
-    selectedStatuses,
-    filterStore,
-    setPage,
-  ]);
-
+  // Preserve a selected facet even when the current source cannot serve it.
+  // fetchCatalog reports incomplete coverage rather than showing unfiltered rows.
 
   const DYNAMIC_SORTS = filtersData?.sorts?.length ? filtersData.sorts : [
     { id: "popular", name: "Populer" },
