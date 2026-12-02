@@ -85,6 +85,7 @@ export function LibraryPageView() {
           page={catalog.page}
           setPage={catalog.setPage}
           hasNextPage={catalog.data?.hasNextPage}
+          partial={catalog.data?.partial}
           onResetFilters={catalog.resetFilters}
         />
       </PageContainer>

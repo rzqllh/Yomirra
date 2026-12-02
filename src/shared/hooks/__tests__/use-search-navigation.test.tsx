@@ -161,6 +161,25 @@ describe("search URL navigation", () => {
     }
   });
 
+  it("keeps selected facets when the provider cannot establish them", async () => {
+    vi.useRealTimers();
+    navigation.params = "";
+    useSearchFilterStore.setState({ genres: ["action"], formats: [], status: "", sort: "popular" });
+    vi.mocked(apiClient.getSources).mockResolvedValue([{
+      id: "source-a", name: "Source A", isEnabled: true, isInstalled: true,
+      isNsfw: false, isDynamic: false, status: "online",
+      capabilities: { search: true, popular: true, latest: true, detail: true, chapters: true, pages: true, filters: true },
+    }]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue({ genres: [], formats: [], statuses: [], sorts: [] });
+    const { result } = mountSearch();
+    await waitFor(() => expect(result.current.activeSelectedSources).toEqual(["source-a"]));
+    await waitFor(() => expect(result.current.isInitialLoading).toBe(false));
+    expect(useSearchFilterStore.getState().genres).toEqual(["action"]);
+    expect(result.current.filterPartial).toBe(true);
+    expect(apiClient.search).not.toHaveBeenCalled();
+    expect(apiClient.getPopular).not.toHaveBeenCalled();
+  });
+
   it("loads the default popular catalog when the query is empty", async () => {
     vi.useRealTimers();
     navigation.params = "";

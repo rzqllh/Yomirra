@@ -123,6 +123,23 @@ test("Search filter applies the dynamically loaded Manga facet to its source req
   await expect(drawer).toHaveCount(0);
 });
 
+for (const path of ["/library?source=komiku&genre=action", "/search?q=%23action"]) {
+  test(`filtered empty page keeps next-page navigation in ${path}`, async ({ page }) => {
+    await page.route("**/api/sources/komiku/search?**", async route => {
+      const url = new URL(route.request().url());
+      const first = url.searchParams.get("page") === "1";
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: {
+        mangas: first ? [] : [{ id: "matching", title: "Matching action fixture", coverUrl: "", contentRating: "safe" }],
+        hasNextPage: first,
+      } }) });
+    });
+    await page.goto(path);
+    await expect(page.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.")).toBeVisible({ timeout: 15000 });
+    await page.locator("[aria-label=\"Ke halaman berikutnya\"]").click();
+    await expect(page.getByText("Matching action fixture", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  });
+}
+
 test("native provider sorts settle without a render loop and reach the request", async ({ page }) => {
   test.setTimeout(60_000);
   const errors: string[] = [];

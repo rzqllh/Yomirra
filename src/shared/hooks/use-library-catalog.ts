@@ -20,7 +20,7 @@ import type { MangaItem } from "@/shared/sources/source-types";
 import { canonicalSourceKey, groupVerifiedCatalogEntries, } from "@/shared/lib/canonical-identity";
 import { indexDiscoveryCatalog } from "@/shared/lib/reviewed-catalog";
 import { clusterCanonicalResults, type SourceBinding } from "@/shared/lib/canonical-search";
-import { buildPayloadForSource, buildPayloadsForSources, mergeFilters, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
+import { buildPayloadForSource, buildPayloadsForSources, mergeFilters, supportsGenreSelection, supportsAnyFacetSelection, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
 
 type CatalogManga = MangaItem & { sourceId?: string; sourceBindings?: SourceBinding[] };
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
@@ -35,10 +35,19 @@ export function useLibraryCatalog() {
   const preferredLanguages = useSettingsStore((state) => state.preferredLanguages);
   const dataSaver = useSettingsStore((state) => state.dataSaver);
   const { data: runtimeSources, isError: isSourceRegistryError } = useQuery(sourceQueryOptions);
-  const sourceCandidates = React.useMemo(
-    () => runtimeSources ?? (isSourceRegistryError ? dynamicSourceRegistry.getAll() : []),
-    [runtimeSources, isSourceRegistryError]
-  );
+  const [localSources, setLocalSources] = React.useState<ReturnType<typeof dynamicSourceRegistry.getAll>>([]);
+  React.useEffect(() => {
+    const refresh = () => setLocalSources(dynamicSourceRegistry.getAll());
+    refresh();
+    window.addEventListener("sources_updated", refresh);
+    return () => window.removeEventListener("sources_updated", refresh);
+  }, []);
+  const sourceCandidates = React.useMemo(() => {
+    if (!runtimeSources) return isSourceRegistryError ? localSources : [];
+    return [...runtimeSources, ...localSources.filter(source =>
+      Boolean(source.manifestUrl) && !runtimeSources.some(runtime => runtime.id === source.id)
+    )];
+  }, [runtimeSources, isSourceRegistryError, localSources]);
 
   const sourceParam = searchParams.get("source");
   const genreParams = React.useMemo(
@@ -64,6 +73,8 @@ export function useLibraryCatalog() {
   const {
     selectedGenres,
     excludedGenres,
+    genreIncludeMode,
+    genreExcludeMode,
     selectedFormats,
     selectedStatuses,
     selectedCollections,
@@ -96,6 +107,7 @@ export function useLibraryCatalog() {
 
   const genreSignature = genreParams.join("|");
   const previousSourceRef = React.useRef(activeSourceId);
+  const previousGenreRouteRef = React.useRef<string | null>(null);
   const skipSourceFilterPageReset = React.useRef(false);
 
   // Provider filter values are source-specific. Clear them when the source changes,
@@ -103,6 +115,8 @@ export function useLibraryCatalog() {
   React.useEffect(() => {
     const sourceChanged = previousSourceRef.current !== activeSourceId;
     const nextGenres = genreParams;
+    const routeGenreChanged = previousGenreRouteRef.current !== genreSignature;
+    previousGenreRouteRef.current = genreSignature;
 
     if (sourceChanged) {
       previousSourceRef.current = activeSourceId;
@@ -110,6 +124,8 @@ export function useLibraryCatalog() {
       setFilters({
         selectedGenres: nextGenres,
         excludedGenres: [],
+        genreIncludeMode: "AND",
+        genreExcludeMode: "OR",
         selectedFormats: [],
         selectedStatuses: [],
         sort: "popular",
@@ -118,7 +134,7 @@ export function useLibraryCatalog() {
       return;
     }
 
-    if (nextGenres.length > 0) {
+    if (routeGenreChanged && nextGenres.length > 0) {
       const { selectedGenres: currentGenres, excludedGenres: currentExcludedGenres } = routeFilterStateRef.current;
       const current = currentGenres.join("|");
       if (current !== genreSignature || currentExcludedGenres.length > 0) {
@@ -156,7 +172,7 @@ export function useLibraryCatalog() {
   const deferredSearchInput = React.useDeferredValue(searchInput);
 
   React.useEffect(() => {
-    if (deferredSearchInput === searchInput && deferredSearchInput !== query) {
+    if (deferredSearchInput === searchInput && deferredSearchInput.trim() !== query) {
       const nextQuery = deferredSearchInput.trim();
       setQuery(nextQuery);
       setFilters({ query: nextQuery });
@@ -164,14 +180,14 @@ export function useLibraryCatalog() {
     }
   }, [deferredSearchInput, searchInput, query, setFilters, setPage]);
 
-  const { data: filtersData, isLoading: isFiltersLoading } = useQuery({
+  const { data: filtersData, isLoading: isFiltersLoading, isError: isFiltersError, dataUpdatedAt: filtersUpdatedAt, errorUpdatedAt: filtersErrorAt } = useQuery({
     queryKey: ["filters", activeSourceId],
     queryFn: () => apiClient.getFilters(activeSourceId),
     staleTime: 1000 * 60 * 15,
     retry: 1,
     refetchOnWindowFocus: false,
     refetchOnMount: true,
-    enabled: !isDisabled && supportsProviderFilters,
+    enabled: !isAllSources && !isDisabled && supportsProviderFilters,
   });
   const activeSourceMergedFilters = React.useMemo<MergedFilterList>(
     () => filtersData && activeSourceId !== "all"
@@ -197,7 +213,8 @@ export function useLibraryCatalog() {
     const sources = eligibleSources.filter((source) => source.capabilities?.filters === true);
     return mergeFilters(
       sources.flatMap((source, index) => {
-        const filters = allSourceFilterQueries[index]?.data;
+        const query = allSourceFilterQueries[index];
+        const filters = query?.isSuccess ? query.data : undefined;
         return filters ? [{ sourceId: source.id, filters }] : [];
       }),
     );
@@ -212,35 +229,8 @@ export function useLibraryCatalog() {
     [eligibleSources, allSourceFilterQueries],
   );
 
-  React.useEffect(() => {
-    if (!activeSourceMetadata || supportsProviderFilters) return;
-    if (
-      selectedGenres.length === 0 &&
-      excludedGenres.length === 0 &&
-      selectedFormats.length === 0 &&
-      selectedStatuses.length === 0
-    ) {
-      return;
-    }
-
-    filterStore.setFilters({
-      selectedGenres: [],
-      excludedGenres: [],
-      selectedFormats: [],
-      selectedStatuses: [],
-    });
-    setPage(1);
-  }, [
-    activeSourceMetadata,
-    supportsProviderFilters,
-    selectedGenres,
-    excludedGenres,
-    selectedFormats,
-    selectedStatuses,
-    filterStore,
-    setPage,
-  ]);
-
+  // Preserve a selected facet even when the current source cannot serve it.
+  // fetchCatalog reports incomplete coverage rather than showing unfiltered rows.
 
   const DYNAMIC_SORTS = filtersData?.sorts?.length ? filtersData.sorts : [
     { id: "popular", name: "Populer" },
@@ -291,10 +281,10 @@ export function useLibraryCatalog() {
   }, [storeSort, sort, pathname, router, searchParams]);
 
   // Reset page to 1 when filters change from drawer
-  const previousFiltersRef = React.useRef({ selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort });
+  const previousFiltersRef = React.useRef({ selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort });
   const filtersMountedRef = React.useRef(false);
   React.useEffect(() => {
-    const current = { selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort };
+    const current = { selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort };
     // Persisted arrays replace the server snapshot during hydration. They are
     // the initial filter state, not an edit that should discard a deep link.
     if (!isMounted || !filtersMountedRef.current) {
@@ -308,6 +298,8 @@ export function useLibraryCatalog() {
       prev.storeSort !== storeSort ||
       prev.selectedGenres !== selectedGenres ||
       prev.excludedGenres !== excludedGenres ||
+      prev.genreIncludeMode !== genreIncludeMode ||
+      prev.genreExcludeMode !== genreExcludeMode ||
       prev.selectedFormats !== selectedFormats ||
       prev.selectedStatuses !== selectedStatuses ||
       prev.selectedCollections !== selectedCollections ||
@@ -319,27 +311,24 @@ export function useLibraryCatalog() {
       else if (!normalized) setPage(1);
       previousFiltersRef.current = current;
     }
-  }, [isMounted, selectedGenres, excludedGenres, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
+  }, [isMounted, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
 
-  const fetchCatalog = async (currentPage: number, signal: AbortSignal): Promise<{ mangas: CatalogManga[]; hasNextPage: boolean }> => {
+  const fetchCatalog = async (currentPage: number, signal: AbortSignal): Promise<{ mangas: CatalogManga[]; hasNextPage: boolean; partial?: boolean }> => {
     if (activeSourceId === "all") {
-      const eligibleFilterSources = eligibleSources.filter(
-        (source) => source.capabilities?.filters === true
-      );
-      if (hasCatalogFacets && allSourceFilterQueries.some((query) => query.isError)) {
+      const filterSources = eligibleSources.filter((source) => source.capabilities?.filters === true);
+      const eligibleFilterSources = filterSources.filter((_, index) => allSourceFilterQueries[index]?.isSuccess);
+      const metadataIncomplete = hasCatalogFacets && eligibleFilterSources.length < filterSources.length;
+      if (metadataIncomplete && eligibleFilterSources.length === 0) {
         throw new Error("Filter sumber belum dapat dimuat. Coba lagi setelah koneksi pulih.");
-      }
-      if (hasCatalogFacets && allSourceFilterQueries.some((query) => !query.data)) {
-        throw new Error("Metadata filter sumber belum lengkap.");
       }
       const canonicalizeSelection = (category: MergedFilter[], value: string) => {
         const normalized = value.startsWith("-") ? value.slice(1) : value;
-        const match = category.find((item) =>
-          item.id.toLowerCase() === normalized.toLowerCase() ||
-          Object.values(item.sourceValues).some((sourceValue) =>
+        // Canonical selections own the all-source drawer; only legacy
+        // native values need the fallback lookup.
+        const match = category.find(item => item.id.toLowerCase() === normalized.toLowerCase()) ??
+          category.find(item => Object.values(item.sourceValues).some(sourceValue =>
             sourceValue.toLowerCase() === normalized.toLowerCase()
-          )
-        );
+          ));
         if (!match) return value;
         return value.startsWith("-") ? `-${match.id}` : match.id;
       };
@@ -359,19 +348,13 @@ export function useLibraryCatalog() {
       );
       const activeProviderFilters = {
         genres: requestedGenres,
+        genreIncludeMode,
+        genreExcludeMode,
         formats: requestedFormats,
         status: requestedStatuses,
         sort: canonicalSort === "latest" ? "latest" : canonicalSort,
       };
-      const supportsSelection = (category: MergedFilter[], values: string[], sourceId: string) =>
-        values.every((value) => {
-          const selected = value.startsWith("-") ? value.slice(1) : value;
-          return category.some((item) =>
-            item.id.toLowerCase() === selected.toLowerCase() &&
-            item.supportedBy.includes(sourceId)
-          );
-        });
-      const filtersBySource = buildPayloadsForSources(
+       const filtersBySource = buildPayloadsForSources(
         eligibleFilterSources.map((source) => source.id),
         allSourceMergedFilters,
         activeProviderFilters,
@@ -379,33 +362,66 @@ export function useLibraryCatalog() {
       const targetSourceIds = hasCatalogFacets
         ? eligibleFilterSources
             .filter((source) =>
-              supportsSelection(allSourceMergedFilters.genres, requestedGenres, source.id) &&
-              supportsSelection(allSourceMergedFilters.formats, requestedFormats, source.id) &&
-              supportsSelection(allSourceMergedFilters.statuses, requestedStatuses, source.id)
+              supportsGenreSelection(source.id, allSourceMergedFilters.genres, requestedGenres, genreIncludeMode) &&
+              supportsAnyFacetSelection(source.id, allSourceMergedFilters.formats, requestedFormats) &&
+              supportsAnyFacetSelection(source.id, allSourceMergedFilters.statuses, requestedStatuses)
             )
             .map((source) => source.id)
         : eligibleSources.map((source) => source.id);
-      if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false };
+      const partial = hasCatalogFacets && (
+        targetSourceIds.length < eligibleSources.length ||
+        targetSourceIds.some(id => {
+          const payload = filtersBySource[id] ?? {};
+          const count = (value?: string | string[]) => Array.isArray(value) ? value.length : value ? 1 : 0;
+          return count(payload["genre[]"]) < requestedGenres.length ||
+            count(payload["format[]"]) < requestedFormats.length ||
+            count(payload.status) < requestedStatuses.length;
+        })
+      );
+      if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false, partial };
 
       if (query.trim() || hasCatalogFacets) {
-        const res = await apiClient.searchGlobal(
-          query.trim(),
-          targetSourceIds,
-          currentPage,
-          isNsfwFiltered,
-          undefined,
-          { filtersBySource, signal },
+        // Browser-only manifests use the existing validated source endpoint.
+        const localIds = targetSourceIds.filter(id =>
+          !runtimeSources?.some(source => source.id === id) &&
+          sourceCandidates.some(source => source.id === id && source.manifestUrl)
         );
-        // Read exact provider rows; old cached canonical clusters may contain
-        // title-based guesses. Preserve pagination and provider provenance.
-        const entries = Object.entries(res.resultsBySource);
+        const serverIds = targetSourceIds.filter(id => !localIds.includes(id));
+        type Group = import("@/shared/types/search").GlobalSearchResponse["resultsBySource"][string];
+        const groups: Record<string, Group> = Object.create(null);
+        const failed = (): Group => ({ results: [], error: "Sumber gagal dimuat.", partial: true });
+        for (let offset = 0; offset < serverIds.length; offset += 32) {
+          if (signal.aborted) throw signal.reason;
+          const ids = serverIds.slice(offset, offset + 32);
+          try {
+            const res = await apiClient.searchGlobal(query.trim(), ids, currentPage, isNsfwFiltered, undefined, {
+              filtersBySource: Object.fromEntries(ids.flatMap(id => filtersBySource[id] ? [[id, filtersBySource[id]]] : [])),
+              signal,
+            });
+            for (const id of ids) groups[id] = res.resultsBySource[id] ?? { results: [], partial: true };
+          } catch (error) {
+            if (signal.aborted) throw error;
+            for (const id of ids) groups[id] = failed();
+          }
+        }
+        for (const id of localIds) {
+          if (signal.aborted) throw signal.reason;
+          try {
+            const result = await apiClient.search(id, query.trim(), currentPage, filtersBySource[id] ?? {}, isNsfwFiltered, { signal });
+            groups[id] = { results: result.results, hasNextPage: result.hasNextPage, partial: result.partial };
+          } catch (error) {
+            if (signal.aborted) throw error;
+            groups[id] = failed();
+          }
+        }
+        const entries = targetSourceIds.map(id => [id, groups[id] ?? failed()] as const);
         if (entries.length > 0 && entries.every(([, group]) => group.error)) {
           throw new Error("Katalog dari sumber yang dipilih gagal dimuat.");
         }
         const results = entries.flatMap(([sourceId, group]) =>
           group.error ? [] : group.results.map(manga => ({ ...manga, sourceId }))
         );
-        return { mangas: results, hasNextPage: entries.some(([, group]) => !group.error && group.hasNextPage === true) };
+        return { mangas: results, hasNextPage: entries.some(([, group]) => !group.error && group.hasNextPage === true), partial: partial || entries.some(([, group]) => Boolean(group.error || group.partial)) };
       }
 
       const latestSort = ["latest", "latestUploadedChapter"].includes(sort);
@@ -421,10 +437,11 @@ export function useLibraryCatalog() {
       if (settled.length > 0 && settled.every(result => result.failed)) {
         throw new Error("Katalog dari sumber yang dipilih gagal dimuat.");
       }
-      return { mangas: settled.flatMap(result => result.mangas), hasNextPage: settled.some(result => result.hasNextPage) };
+      return { mangas: settled.flatMap(result => result.mangas), hasNextPage: settled.some(result => result.hasNextPage), partial: targetSourceIds.length > 6 || settled.some(result => result.failed) };
     }
 
     const hasFilters = selectedGenres.length > 0 || excludedGenres.length > 0 || selectedFormats.length > 0 || selectedStatuses.length > 0;
+    if (hasFilters && isFiltersError) throw new Error("Metadata filter sumber gagal dimuat.");
     const popularSort = ["popular", "all", "popularity", "followedCount"].includes(sort);
     const latestSort = ["latest", "latestUploadedChapter"].includes(sort);
     const localSort = ["alphabetical", "alphabet", "title"].includes(sort) ||
@@ -448,19 +465,33 @@ export function useLibraryCatalog() {
       options.find((item) => item.sourceValues[activeSourceId] === value)?.id ?? value;
     const mapGenres = (values: string[]) =>
       values.map((value) => canonicalId(activeSourceMergedFilters.genres, value));
+    const requestedGenres = [...mapGenres(selectedGenres), ...mapGenres(excludedGenres).map((genre) => `-${genre}`)];
+    const requestedFormats = selectedFormats.map(value => canonicalId(activeSourceMergedFilters.formats, value));
+    const requestedStatuses = selectedStatuses.map(value => canonicalId(activeSourceMergedFilters.statuses, value));
+    if (!supportsGenreSelection(activeSourceId, activeSourceMergedFilters.genres, requestedGenres, genreIncludeMode) ||
+      !supportsAnyFacetSelection(activeSourceId, activeSourceMergedFilters.formats, requestedFormats) ||
+      !supportsAnyFacetSelection(activeSourceId, activeSourceMergedFilters.statuses, requestedStatuses)) {
+      return { mangas: [], hasNextPage: false, partial: true };
+    }
     const filters = buildPayloadForSource(activeSourceId, activeSourceMergedFilters, {
-      genres: [...mapGenres(selectedGenres), ...mapGenres(excludedGenres).map((genre) => `-${genre}`)],
-      formats: selectedFormats.map((value) => canonicalId(activeSourceMergedFilters.formats, value)),
-      status: selectedStatuses.map((value) => canonicalId(activeSourceMergedFilters.statuses, value)),
+      genres: requestedGenres,
+      genreIncludeMode,
+      genreExcludeMode,
+      formats: requestedFormats,
+      status: requestedStatuses,
       sort: canonicalId(activeSourceMergedFilters.sorts, sort === "all" ? "popular" : sort),
     });
     if (localSort) delete filters.sort;
     if (hasFilters && !filters["genre[]"] && !filters["format[]"] && !filters.status) {
-      return { mangas: [], hasNextPage: false };
+      return { mangas: [], hasNextPage: false, partial: true };
     }
 
     const res = await apiClient.search(activeSourceId, query, currentPage, filters, isNsfwFiltered, { signal });
-    return { mangas: res.results, hasNextPage: !!res.hasNextPage };
+    const count = (value?: string | string[]) => Array.isArray(value) ? value.length : value ? 1 : 0;
+    const partial = count(filters["genre[]"]) < requestedGenres.length ||
+      count(filters["format[]"]) < requestedFormats.length ||
+      count(filters.status) < requestedStatuses.length;
+    return { mangas: res.results, hasNextPage: !!res.hasNextPage, partial: partial || res.partial === true };
   };
 
   const {
@@ -472,11 +503,11 @@ export function useLibraryCatalog() {
     refetch,
   } = useQuery({
     queryKey: [
-      "library-v2", activeSourceId, query, sort, selectedGenres, excludedGenres,
+      "library-v2", activeSourceId, query, sort, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode,
       selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, page,
       isNsfwFiltered, preferredLanguages, dataSaver,
       isAllSources ? eligibleSources.map((source) => source.id) : undefined,
-      isAllSources ? allSourceMetadataKey : undefined,
+      isAllSources ? allSourceMetadataKey : hasCatalogFacets ? [filtersUpdatedAt, filtersErrorAt] : undefined,
     ],
     queryFn: ({ signal }) => fetchCatalog(page, signal),
     staleTime: 1000 * 60 * 5,
@@ -538,6 +569,7 @@ export function useLibraryCatalog() {
     setPage(1);
 
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("page");
     params.delete("genre");
     params.delete("sort");
     const suffix = params.toString();
@@ -628,11 +660,17 @@ export function useLibraryCatalog() {
   }, [page]);
 
   const totalLibraryCount = Object.keys(libraryItems).length;
+  const displayedFacets = isAllSources ? allSourceMergedFilters : activeSourceMergedFilters;
+  const facetLabel = (options: MergedFilter[], id: string) =>
+    (isAllSources
+      ? options.find(item => item.id === id) ?? options.find(item => Object.values(item.sourceValues).includes(id))
+      : options.find(item => item.sourceValues[activeSourceId] === id) ?? options.find(item => item.id === id)
+    )?.label ?? id;
   const appliedFilters = [
-    ...selectedGenres.map((id) => ({ key: `genre:${id}`, label: filtersData?.genres.find((item) => item.id === id)?.name ?? "Genre dipilih", remove: () => filterStore.setFilters({ selectedGenres: selectedGenres.filter((item) => item !== id) }) })),
-    ...excludedGenres.map((id) => ({ key: `exclude:${id}`, label: `Bukan ${filtersData?.genres.find((item) => item.id === id)?.name ?? "genre terpilih"}`, remove: () => filterStore.setFilters({ excludedGenres: excludedGenres.filter((item) => item !== id) }) })),
-    ...selectedFormats.map((id) => ({ key: `format:${id}`, label: filtersData?.formats.find((item) => item.id === id)?.name ?? "Filter dipilih", remove: () => filterStore.setFilters({ selectedFormats: selectedFormats.filter((item) => item !== id) }) })),
-    ...selectedStatuses.map((id) => ({ key: `status:${id}`, label: filtersData?.statuses.find((item) => item.id === id)?.name ?? "Filter dipilih", remove: () => filterStore.setFilters({ selectedStatuses: selectedStatuses.filter((item) => item !== id) }) })),
+    ...selectedGenres.map((id) => ({ key: `genre:${id}`, label: facetLabel(displayedFacets.genres, id), remove: () => filterStore.setFilters({ selectedGenres: selectedGenres.filter((item) => item !== id) }) })),
+    ...excludedGenres.map((id) => ({ key: `exclude:${id}`, label: `Bukan ${facetLabel(displayedFacets.genres, id)}`, remove: () => filterStore.setFilters({ excludedGenres: excludedGenres.filter((item) => item !== id) }) })),
+    ...selectedFormats.map((id) => ({ key: `format:${id}`, label: facetLabel(displayedFacets.formats, id), remove: () => filterStore.setFilters({ selectedFormats: selectedFormats.filter((item) => item !== id) }) })),
+    ...selectedStatuses.map((id) => ({ key: `status:${id}`, label: facetLabel(displayedFacets.statuses, id), remove: () => filterStore.setFilters({ selectedStatuses: selectedStatuses.filter((item) => item !== id) }) })),
     ...selectedCollections.map((id) => ({ key: `collection:${id}`, label: collections.find((item) => item.id === id)?.name ?? "Koleksi dipilih", remove: () => filterStore.setFilters({ selectedCollections: selectedCollections.filter((item) => item !== id) }) })),
     ...selectedReadingStatuses.map((id) => ({ key: `reading:${id}`, label: `Status baca: ${{ reading: "Sedang dibaca", completed: "Selesai", "on-hold": "Ditunda", dropped: "Dihentikan", "plan-to-read": "Rencana baca" }[id] ?? "Dipilih"}`, remove: () => filterStore.setFilters({ selectedReadingStatuses: selectedReadingStatuses.filter((item) => item !== id) }) })),
   ];
@@ -642,7 +680,7 @@ export function useLibraryCatalog() {
       { value: "all", label: "Semua Sumber" },
       ...eligibleSources.map((source) => ({ value: source.id, label: source.name })),
     ],
-    sourceChangeNotice,
+    sourceChangeNotice: hasCatalogFacets ? "" : sourceChangeNotice,
     changeSource: (sourceId: string) => {
       const isAllowed = sourceId === "all" || eligibleSources.some((source) => source.id === sourceId);
       if (!isAllowed || sourceId === activeSourceId) return;

@@ -1,3 +1,4 @@
+import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 import type {
   Chapter,
   ChapterPages,
@@ -107,6 +108,7 @@ export class KomikuIISource implements MangaSource {
         .filter((item) => item && item.toLowerCase() !== "semua");
 
     const requestedGenres = values(filters?.["genre[]"] ?? filters?.genres);
+    const { includeMode, excludeMode } = getGenreFilterModes(filters);
     const includedGenres = requestedGenres.filter((genre) => !genre.startsWith("-"));
     const excludedGenres = requestedGenres
       .filter((genre) => genre.startsWith("-"))
@@ -117,12 +119,17 @@ export class KomikuIISource implements MangaSource {
     const requestedStatuses = values(filters?.status);
     const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
 
+    const isPartial = (items: KomikuIIItem[]) => items.some(item =>
+      (requestedGenres.length > 0 && !Array.isArray(item.genres)) ||
+      (normalizedFormats.length > 0 && !item.type) ||
+      (requestedStatuses.length > 0 && !item.status)
+    );
+
     const applyFilters = (items: KomikuIIItem[]) =>
       items.filter((item) => {
-        const itemGenres = (item.genres ?? []).map(normalize);
-        const matchesGenres =
-          includedGenres.map(normalize).every((genre) => itemGenres.includes(genre)) &&
-          excludedGenres.map(normalize).every((genre) => !itemGenres.includes(genre));
+        const matchesGenres = matchesGenreFilter(
+          item.genres?.map(normalize), includedGenres.map(normalize), excludedGenres.map(normalize), includeMode, excludeMode,
+        );
         const matchesFormat =
           normalizedFormats.length === 0 ||
           normalizedFormats.map(normalize).includes(normalize(item.type));
@@ -141,10 +148,12 @@ export class KomikuIISource implements MangaSource {
         q: trimmedQuery,
       });
 
-      const items = applyFilters(Array.isArray(res) ? res : []);
+      const rawItems = Array.isArray(res) ? res : [];
+      const items = applyFilters(rawItems);
       return {
         mangas: items.map(normalizeKomikuIIMangaItem),
         hasNextPage: false,
+        ...(isPartial(rawItems) ? { partial: true } : {}),
       };
     }
 
@@ -165,6 +174,7 @@ export class KomikuIISource implements MangaSource {
     return {
       mangas: items.map(normalizeKomikuIIMangaItem),
       hasNextPage,
+      ...(isPartial(rawItems) ? { partial: true } : {}),
     };
   }
 

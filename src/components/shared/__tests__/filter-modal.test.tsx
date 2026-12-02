@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { UnifiedFilterDrawer, isNsfwGenre } from "../unified-filter-drawer";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
@@ -80,6 +80,8 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
       hasCustomizedSources: false,
       selectedSources: null,
       genres: [],
+      genreIncludeMode: "AND",
+      genreExcludeMode: "OR",
       formats: [],
       status: "",
       sort: "popular",
@@ -96,6 +98,22 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     expect(isNsfwGenre({ id: "yuri", label: "Yuri" })).toBe(true);
     expect(isNsfwGenre({ id: "action", label: "Action" })).toBe(false);
     expect(isNsfwGenre({ id: "comedy", label: "Comedy" })).toBe(false);
+  });
+
+  it("cycles Cari genres and persists independent operator choices on Apply", async () => {
+    render(<UnifiedFilterDrawer context="search" />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Action" }));
+    fireEvent.click(screen.getByRole("button", { name: "Action, disertakan" }));
+    const excluded = screen.getByRole("button", { name: "Action, dikecualikan" });
+    fireEvent.click(excluded);
+    expect(screen.getByRole("button", { name: "Action" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Action" }));
+    fireEvent.click(screen.getByRole("button", { name: "Action, disertakan" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Logika genre disertakan" })).getByRole("button", { name: "OR" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Logika genre dikecualikan" })).getByRole("button", { name: "AND" }));
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    expect(useSearchFilterStore.getState()).toMatchObject({ genres: ["-action"], genreIncludeMode: "OR", genreExcludeMode: "AND" });
   });
 
   it("reflects positive URL tag intent without persisting it to the search store", async () => {

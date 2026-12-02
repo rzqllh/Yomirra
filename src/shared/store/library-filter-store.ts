@@ -1,9 +1,12 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import type { GenreFilterMode } from "@/shared/utils/genre-filter";
 
 interface LibraryFilterState {
   selectedGenres: string[];
   excludedGenres: string[];
+  genreIncludeMode: GenreFilterMode;
+  genreExcludeMode: GenreFilterMode;
   selectedFormats: string[];
   selectedStatuses: string[];
   selectedCollections: string[];
@@ -31,6 +34,8 @@ export const useLibraryFilterStore = create<LibraryFilterState>()(
     (set) => ({
       selectedGenres: [],
       excludedGenres: [],
+      genreIncludeMode: "AND",
+      genreExcludeMode: "OR",
       selectedFormats: [],
       selectedStatuses: [],
       selectedCollections: [],
@@ -43,6 +48,8 @@ export const useLibraryFilterStore = create<LibraryFilterState>()(
       resetFilters: () => set({
         selectedGenres: [],
         excludedGenres: [],
+        genreIncludeMode: "AND",
+        genreExcludeMode: "OR",
         selectedFormats: [],
         selectedStatuses: [],
         selectedCollections: [],

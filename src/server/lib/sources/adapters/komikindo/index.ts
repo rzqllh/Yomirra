@@ -10,6 +10,7 @@ import type {
 import { HttpClient } from "../base/http-client";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { getKomikindoFilters } from "./filter-cache";
+import { SourceError } from "@/server/lib/sources/error";
 
 export class KomikindoSource implements MangaSource {
   id = "komikindo";
@@ -102,6 +103,11 @@ export class KomikindoSource implements MangaSource {
 
   async search(query: string, page: number, filters?: Record<string, string | string[]>): Promise<MangaPageResult> {
     const params: Record<string, any> = { s: query || "" };
+    const genreInput = filters?.["genre[]"];
+    const genres = Array.isArray(genreInput) ? genreInput : genreInput ? [genreInput] : [];
+    if (genres.some(value => value.startsWith("-")) || (filters?.genreIncludeMode === "OR" && genres.length > 1)) {
+      throw new SourceError("Sumber ini belum mendukung operator genre yang dipilih.", { code: "UNKNOWN", sourceId: this.id, stage: "search", statusCode: 422 });
+    }
 
     if (filters && Object.keys(filters).length > 0) {
       Object.entries(filters).forEach(([k, v]) => {
@@ -113,8 +119,14 @@ export class KomikindoSource implements MangaSource {
         } else if (k === "genre[]") {
           // Komikindo uses genre[] as array of strings
           const items = Array.isArray(v) ? v : [v];
-          // Komikindo genres in URL are usually lowercase, like 'action'
-          params["genre[]"] = items.map(g => g.toLowerCase().replace(/\s+/g, '-'));
+          // Use the exact IDs from the provider form, not guessed slugs.
+          params["genre[]"] = items;
+        } else if (k === "format[]" || k === "format") {
+          const items = Array.isArray(v) ? v : [v];
+          if (items.length !== 1) throw new SourceError("Sumber ini belum mendukung beberapa tipe sekaligus.", { code: "UNKNOWN", sourceId: this.id, stage: "search", statusCode: 422 });
+          params.type = items[0];
+        } else if (k === "genreIncludeMode" || k === "genreExcludeMode") {
+          return;
         } else {
           params[k] = Array.isArray(v) ? v.join(",") : v;
         }

@@ -1,3 +1,4 @@
+import { getGenreFilterModes } from "@/shared/utils/genre-filter";
 import type {
   Chapter,
   ChapterPages,
@@ -226,8 +227,15 @@ export class MangaDexSource implements MangaSource {
           }
         });
         
-        if (included.length > 0) params["includedTags[]"] = included;
-        if (excluded.length > 0) params["excludedTags[]"] = excluded;
+        const modes = getGenreFilterModes(filters);
+        if (included.length > 0) {
+          params["includedTags[]"] = included;
+          if (modes.includeMode === "OR") params.includedTagsMode = "OR";
+        }
+        if (excluded.length > 0) {
+          params["excludedTags[]"] = excluded;
+          if (modes.excludeMode === "AND") params.excludedTagsMode = "AND";
+        }
       }
       
       const statusInput = filters["status"];
@@ -263,8 +271,11 @@ export class MangaDexSource implements MangaSource {
 
     const res = await this.request<MangaDexMangaListResponse>("/manga", params);
 
+    const formatInput = filters?.["format[]"] ?? filters?.format;
+    const formats = Array.isArray(formatInput) ? formatInput : formatInput ? [formatInput] : [];
+    const filtered = formats.length ? res.data.filter(manga => manga.attributes.tags.some(tag => tag.attributes.group === "format" && formats.includes(tag.id))) : res.data;
     return {
-      mangas: res.data.map(normalizeMangaItem).filter((item) => isContentVisible(item, options.hideNsfw !== false)),
+      mangas: filtered.map(normalizeMangaItem).filter((item) => isContentVisible(item, options.hideNsfw !== false)),
       hasNextPage: offset + res.data.length < res.total,
     };
   }

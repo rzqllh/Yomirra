@@ -234,7 +234,7 @@ export function FilterDrawerShell({
           } as React.CSSProperties : undefined}
         >
           {/* Swipe handle & header */}
-          <div className="pt-3 pb-2 px-5 sm:px-6 shrink-0 flex flex-col cursor-grab active:cursor-grabbing select-none">
+          <div className="pt-3 pb-2 px-4 sm:px-6 shrink-0 flex flex-col cursor-grab active:cursor-grabbing select-none">
             <div className="mx-auto w-12 h-1.5 shrink-0 rounded-full bg-border-strong/70 hover:bg-border-strong transition-colors mb-3" />
 
             <div className="flex items-center justify-between">
@@ -254,19 +254,18 @@ export function FilterDrawerShell({
 
           {/* Smooth scrollable filter options */}
           <div
-            data-vaul-no-drag
-            className="px-5 sm:px-6 py-3.5 min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin] touch-pan-y relative z-0"
+            className="px-4 sm:px-6 py-3 min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin] touch-pan-y relative z-0"
             style={{ WebkitOverflowScrolling: "touch" }}
           >
-            <div className="space-y-5 pb-6">
+            <div className="space-y-5 pb-3">
               {children}
             </div>
           </div>
 
           {/* Sticky action footer with unclipped safe padding */}
           <div
-            className="px-5 pt-3.5 bg-surface-base/98 backdrop-blur-xl border-t border-border-subtle shrink-0 relative z-10"
-            style={{ paddingBottom: "calc(1.25rem + var(--safe-bottom))" }}
+            className="px-4 sm:px-6 pt-3 bg-surface-base/98 backdrop-blur-xl border-t border-border-subtle shrink-0 relative z-10"
+            style={{ paddingBottom: "calc(0.75rem + var(--safe-bottom))" }}
           >
             <div className="flex items-center gap-3 w-full">
               <Button

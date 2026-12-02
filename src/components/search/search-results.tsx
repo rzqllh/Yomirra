@@ -42,6 +42,7 @@ export interface SearchResultsProps {
   metadataOnly?:MetadataWork[];
   query: string;
   hasActiveFilters: boolean;
+  filterPartial?: boolean;
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   hasNextPage: boolean;
@@ -59,6 +60,7 @@ export function SearchResults({
   metadataOnly=[],
   query,
   hasActiveFilters,
+  filterPartial,
   page,
   setPage,
   hasNextPage,
@@ -123,6 +125,9 @@ export function SearchResults({
         />
       )}
 
+      {filterPartial && !isInitialLoading && !allSourcesFailed && (
+        <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>
+      )}
       {/* Content Area */}
       {isInitialLoading && searchMangas.length === 0 ? (
         <SearchResultSkeleton showControls={false} />
@@ -167,7 +172,7 @@ export function SearchResults({
               }
             />
           </motion.div>
-        ) : metadataOnly.length > 0 && searchMangas.length === 0 ? null : activeSelectedSources.length === 0 ? (
+        ) : metadataOnly.length > 0 && searchMangas.length === 0 && !hasNextPage && page === 1 ? null : activeSelectedSources.length === 0 ? (
           <motion.div
             key="no-source"
             initial={reducedMotion ? false : { opacity: 0, y: 4 }}
@@ -195,7 +200,7 @@ export function SearchResults({
               description="Ketik judul atau kreator untuk mulai mencari."
             />
           </motion.div>
-        ) : searchMangas.length > 0 ? (
+        ) : searchMangas.length > 0 || hasNextPage || page > 1 ? (
           <motion.div
             key="results-grid"
             initial={reducedMotion ? false : { opacity: 0, y: 4 }}
@@ -218,6 +223,12 @@ export function SearchResults({
             {isInitialLoading && <p role="status" className="text-xs text-text-secondary">Memuat sumber lainnya</p>}
             {searchMangas.some(item => item.canonicalKey?.startsWith("metadata:mangabaka:")) && (
               <p className="text-xs text-text-secondary">Pencocokan judul: <a className="text-accent underline" href="https://mangabaka.org/">MangaBaka</a> (<a className="underline" href="https://mangabaka.org/about/data-license">lisensi</a>). Hasil diadaptasi untuk katalog.</p>
+            )}
+            {searchMangas.length === 0 && (<>
+              <p role="status" className="py-8 text-center text-sm text-text-secondary">
+                {hasNextPage ? "Belum ada hasil di halaman ini. Masih ada halaman berikutnya." : "Tidak ada hasil di halaman ini."}
+              </p>
+        {hasNextPage && <div className="flex justify-center"><Button variant="outline" onClick={() => setPage(page + 1)}>Lanjut ke halaman berikutnya</Button></div>}</>
             )}
             <LayoutGroup id="search-listing-cards">
               <MangaGrid viewMode={listingViewMode}>
@@ -333,14 +344,14 @@ export function SearchResults({
               icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
               title={
                 hasActiveFilters
-                  ? "Tidak ada komik yang cocok dengan filter"
+                  ? filterPartial ? "Belum ada hasil terverifikasi" : "Tidak ada komik yang cocok dengan filter"
                   : query.length > 0
                   ? "Tidak ada komik yang ditemukan"
                   : "Tidak ada komik ditemukan"
               }
               description={
                 hasActiveFilters
-                  ? "Coba kurangi atau ubah filter."
+                  ? filterPartial ? "Sebagian sumber belum dapat menerapkan filter ini." : "Coba kurangi atau ubah filter."
                   : query.length > 0
                   ? "Coba gunakan kata kunci lain."
                   : "Pilih sumber lain untuk menampilkan komik."

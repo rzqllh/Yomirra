@@ -61,7 +61,7 @@ describe("KomikindoSource", () => {
     });
 
     it.each([
-      ["format", { "format[]": ["Manga"], sort: "popular" }, { s: "", "format[]": "Manga", order: "popular" }],
+      ["format", { "format[]": ["Manga"], sort: "popular" }, { s: "", type: "Manga", order: "popular" }],
       ["status", { status: "ongoing", sort: "latest" }, { s: "", status: "ongoing", order: "update" }],
     ])(
       "preserves a %s filter on the empty-query listing route",

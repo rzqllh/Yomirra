@@ -46,6 +46,7 @@ const tagSchema = z.object({
   label: z.string().max(100),
   category: z.enum(["genre", "format", "status"]),
   confidence: z.number().min(0).max(1),
+  operator: z.enum(["include", "exclude"]).optional(),
 });
 
 const bodySchema = z.object({

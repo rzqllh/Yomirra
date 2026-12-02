@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { GenreFilterMode } from "@/shared/utils/genre-filter";
 
 export interface SearchFilterState {
   hasCustomizedSources: boolean;
@@ -8,11 +9,13 @@ export interface SearchFilterState {
   toggleSource: (sourceId: string, candidateSourceIds?: string[]) => void;
 
   genres: string[];
+  genreIncludeMode: GenreFilterMode;
+  genreExcludeMode: GenreFilterMode;
   formats: string[];
   status: string;
   sort: string;
 
-  applyFilters: (filters: { genres: string[]; formats?: string[]; status: string; sort: string }) => void;
+  applyFilters: (filters: { genres: string[]; formats?: string[]; status: string; sort: string; genreIncludeMode?: GenreFilterMode; genreExcludeMode?: GenreFilterMode }) => void;
   pruneFilters: (
     availableGenres: string[],
     availableFormats: string[],
@@ -49,6 +52,8 @@ export const useSearchFilterStore = create<SearchFilterState>()(
         }),
 
       genres: [],
+      genreIncludeMode: "AND",
+      genreExcludeMode: "OR",
       formats: [],
       status: "",
       sort: "popular",
@@ -59,10 +64,12 @@ export const useSearchFilterStore = create<SearchFilterState>()(
           formats: filters.formats || [],
           status: filters.status,
           sort: filters.sort,
+          ...(filters.genreIncludeMode ? { genreIncludeMode: filters.genreIncludeMode } : {}),
+          ...(filters.genreExcludeMode ? { genreExcludeMode: filters.genreExcludeMode } : {}),
         }),
       pruneFilters: (availableGenres, availableFormats, availableStatuses, availableSorts) =>
         set((state) => {
-          const newGenres = state.genres.filter((g) => availableGenres.includes(g));
+          const newGenres = state.genres.filter((g) => availableGenres.includes(g.startsWith("-") ? g.slice(1) : g));
           const newFormats = (state.formats || []).filter((f) => availableFormats.includes(f));
           const newStatus = availableStatuses.includes(state.status) ? state.status : "";
           const newSort = availableSorts.includes(state.sort) ? state.sort : "popular";
@@ -78,7 +85,7 @@ export const useSearchFilterStore = create<SearchFilterState>()(
           }
           return state;
         }),
-      resetFilters: () => set({ genres: [], formats: [], status: "", sort: "popular" }),
+      resetFilters: () => set({ genres: [], formats: [], status: "", sort: "popular", genreIncludeMode: "AND", genreExcludeMode: "OR" }),
     }),
     {
       name: "yomirra-search-filters",

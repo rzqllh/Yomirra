@@ -11,7 +11,6 @@ import { apiClient } from "@/shared/api-client";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
-import { useSearchPruning } from "@/shared/hooks/use-search-pruning";
 import { useSearchReset } from "@/shared/hooks/use-search-reset";
 import {
   mergeFilters,
@@ -166,6 +165,8 @@ export function useSearchCatalog() {
   const formats = searchFilterStore.formats;
   const status = searchFilterStore.status;
   const sort = searchFilterStore.sort;
+  const genreIncludeMode = searchFilterStore.genreIncludeMode;
+  const genreExcludeMode = searchFilterStore.genreExcludeMode;
 
   const filterCapableSourceIds = React.useMemo(
     () =>
@@ -189,27 +190,18 @@ export function useSearchCatalog() {
   const isFiltersLoading = filtersQueries.some(
     (filterQuery) => filterQuery.isLoading || filterQuery.isFetching
   );
-  const hasFiltersError = filtersQueries.some((filterQuery) => filterQuery.isError);
-  const isCapabilitiesLoaded =
-    filtersQueries.filter((filterQuery) => filterQuery.isSuccess).length ===
-    filterCapableSourceIds.length;
-
   const dynamicFilters = React.useMemo(() => {
     const sourceFilters = filterCapableSourceIds.flatMap((sourceId, index) => {
-      const filters = filtersQueries[index]?.data;
+      const provider = filtersQueries[index];
+      const filters = provider?.isSuccess ? provider.data : undefined;
       return filters ? [{ sourceId, filters }] : [];
     });
     return mergeFilters(sourceFilters);
   }, [filterCapableSourceIds, filtersQueries]);
 
-  useSearchPruning({
-    activeSelectedSources,
-    isStillLoading: isFiltersLoading,
-    hasError: hasFiltersError,
-    isCapabilitiesLoaded,
-    dynamicFilters,
-    pruneFilters: searchFilterStore.pruneFilters,
-  });
+  // A missing facet is not consent to broaden the search. Keep explicit
+  // selections until the user changes them; the compatibility gate below
+  // excludes providers that cannot establish the requested constraint.
 
   const parsedQuery = React.useMemo(
     () => parseSearchExpression(query, dynamicFilters),
@@ -219,10 +211,10 @@ export function useSearchCatalog() {
   const activeFilters = React.useMemo(
     () =>
       applySearchTagsToFilters(
-        { genres, formats, status, sort },
+        { genres, formats, status, sort, genreIncludeMode, genreExcludeMode },
         parsedQuery.tags
       ),
-    [genres, formats, status, sort, parsedQuery.tags]
+    [genres, formats, status, sort, genreIncludeMode, genreExcludeMode, parsedQuery.tags]
   );
 
   const hardFilterTags = React.useMemo(
@@ -254,8 +246,11 @@ export function useSearchCatalog() {
     formats,
     status,
     sort,
+    genreIncludeMode,
+    genreExcludeMode,
     query,
     setPage,
+    ready: isMounted && !isSourcesLoading,
   });
 
   const eligibleSourceIds = React.useMemo(
@@ -269,11 +264,12 @@ export function useSearchCatalog() {
           isSourceCompatibleWithTags(
             sourceId,
             hardFilterTags,
-            dynamicFilters
+            dynamicFilters,
+            genreIncludeMode
           )
         );
       }),
-    [activeSelectedSources, searchableSources, hardFilterTags, dynamicFilters]
+    [activeSelectedSources, searchableSources, hardFilterTags, dynamicFilters, genreIncludeMode]
   );
 
   const queryClient = useQueryClient();
@@ -286,7 +282,8 @@ export function useSearchCatalog() {
       const isTagCompatible = isSourceCompatibleWithTags(
         sourceId,
         hardFilterTags,
-        dynamicFilters
+        dynamicFilters,
+        genreIncludeMode
       );
       const payload = buildPayloadForSource(
         sourceId,
@@ -300,7 +297,7 @@ export function useSearchCatalog() {
 
       let isExhausted = false;
       for (let previousPage = 1; previousPage < page; previousPage++) {
-        const previous = queryClient.getQueryData<{ hasNextPage?: boolean }>([
+        const previous = queryClient.getQueryData<{ hasNextPage?: boolean; partial?: boolean }>([
           "searchSource",
           sourceId,
           requestMode,
@@ -311,7 +308,7 @@ export function useSearchCatalog() {
           preferredLanguages,
           dataSaver,
         ]);
-        if (previous?.hasNextPage === false) {
+        if (previous?.hasNextPage === false && previous.partial !== true) {
           isExhausted = true;
           break;
         }
@@ -347,6 +344,7 @@ export function useSearchCatalog() {
                 page,
                 results: catalogResult.mangas || [],
                 hasNextPage: catalogResult.hasNextPage,
+                partial: catalogResult.partial,
               };
             }
           }
@@ -364,6 +362,7 @@ export function useSearchCatalog() {
           hasSearchIntent &&
           !isExhausted &&
           !isUnreachable &&
+          (!hasStructuredFilters || !isFiltersLoading) &&
           isTagCompatible,
         refetchOnMount: true,
         // Exact-key cached data is retained by React Query. Never show results
@@ -387,7 +386,8 @@ export function useSearchCatalog() {
       const isTagCompatible = isSourceCompatibleWithTags(
         sourceId,
         hardFilterTags,
-        dynamicFilters
+        dynamicFilters,
+        genreIncludeMode
       );
 
       if (!isTagCompatible) {
@@ -426,6 +426,7 @@ export function useSearchCatalog() {
     searchableSources,
     hardFilterTags,
     dynamicFilters,
+    genreIncludeMode,
     searchQueries,
   ]);
 
@@ -487,6 +488,17 @@ export function useSearchCatalog() {
     [rawSearchMangas]
   );
 
+  const filterPartial = hasStructuredFilters && (
+    eligibleSourceIds.length < activeSelectedSources.length ||
+    searchQueries.some((result) => result.data?.partial === true || result.isError) ||
+    eligibleSourceIds.some(sourceId => {
+      const payload = buildPayloadForSource(sourceId, dynamicFilters, activeFilters);
+      const count = (value?: string | string[]) => Array.isArray(value) ? value.length : value ? 1 : 0;
+      return count(payload["genre[]"]) < activeFilters.genres.length ||
+        count(payload["format[]"]) < activeFilters.formats.length ||
+        count(payload.status) < (activeFilters.status ? 1 : 0);
+    })
+  );
   const sourceSearchSettled = searchQueries.every(
     (sourceQuery) => sourceQuery.data || sourceQuery.fetchStatus !== "fetching"
   );
@@ -494,7 +506,7 @@ export function useSearchCatalog() {
     .map((candidate) => candidate.canonicalKey)
     .join("|");
   const tagSignature = hardFilterTags
-    .map((tag) => `${tag.category}:${tag.id}`)
+    .map((tag) => `${tag.category}:${tag.operator ?? "include"}:${tag.id}`)
     .join("|");
 
   const intelligenceQuery = useQuery({
@@ -502,6 +514,8 @@ export function useSearchCatalog() {
       "searchIntelligence",
       parsedQuery.textQuery,
       tagSignature,
+      genreIncludeMode,
+      genreExcludeMode,
       candidateSignature,
       hideNsfw,
     ],
@@ -514,6 +528,7 @@ export function useSearchCatalog() {
     enabled:
       hasSearchIntent &&
       sourceSearchSettled &&
+      !hasStructuredFilters &&
       (Boolean(parsedQuery.textQuery) || hardFilterTags.length > 0),
     retry: false,
     staleTime: 5 * 60 * 1000,
@@ -668,7 +683,7 @@ export function useSearchCatalog() {
     .filter(Boolean) as { sourceId: string; error: string }[];
 
   const isInitialLoading =
-    !isMounted || isSourcesLoading ||
+    !isMounted || isSourcesLoading || (hasStructuredFilters && isFiltersLoading) ||
     (hasSearchIntent && searchQueries.some(
       (sourceQuery) =>
         sourceQuery.fetchStatus === "fetching" && !sourceQuery.data
@@ -702,7 +717,7 @@ export function useSearchCatalog() {
 
   return {
     appliedFilters: [
-      ...genres.map((id) => ({ key: `genre:${id}`, label: dynamicFilters.genres.find((item) => item.id === id)?.label ?? id,
+      ...genres.map((id) => ({ key: `genre:${id}`, label: `${id.startsWith("-") ? "Bukan " : ""}${dynamicFilters.genres.find((item) => item.id === (id.startsWith("-") ? id.slice(1) : id))?.label ?? (id.startsWith("-") ? id.slice(1) : id)}`,
         remove: () => searchFilterStore.applyFilters({ genres: genres.filter((item) => item !== id), formats, status, sort }) })),
       ...formats.map((id) => ({ key: `format:${id}`, label: dynamicFilters.formats.find((item) => item.id === id)?.label ?? id,
         remove: () => searchFilterStore.applyFilters({ genres, formats: formats.filter((item) => item !== id), status, sort }) })),
@@ -725,6 +740,7 @@ export function useSearchCatalog() {
     isInitialLoading,
     allSourcesFailed,
     hasActiveFilters,
+    filterPartial,
     hasSearchIntent,
     handleSearchSubmit,
     resetFilterRouteIntent,

@@ -1,3 +1,4 @@
+import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 import type {
   Chapter,
   ChapterPages,
@@ -181,6 +182,7 @@ export class DoujinDesuSource implements MangaSource {
     const trimmed = (query || "").trim();
 
     const genreValues = getFilterValues(filters, "genre[]");
+    const { includeMode, excludeMode } = getGenreFilterModes(filters);
     const includedGenres = genreValues.filter((value) => !value.startsWith("-"));
     const excludedGenres = genreValues
       .filter((value) => value.startsWith("-"))
@@ -198,11 +200,17 @@ export class DoujinDesuSource implements MangaSource {
     };
 
     if (trimmed.length > 0) params.search = trimmed;
-    if (includedGenres[0]) params.genre = includedGenres[0];
+    const nativeInclude = includedGenres.length === 1 || includeMode === "AND";
+    if (includedGenres[0] && nativeInclude) params.genre = includedGenres[0];
     if (sort === "latest" || sort === "update") params.sort = "latest_chapter";
 
     const items = await this.fetchDecrypted<DoujinMangaItem[]>("/manga", params);
     let mangaList = Array.isArray(items) ? [...items] : [];
+    const partial = mangaList.some(item =>
+      ((includedGenres.length > 1 || excludedGenres.length > 0) && !Array.isArray(item.manga_genres)) ||
+      (statuses.length > 0 && !item.status) ||
+      (formats.length > 0 && !item.type)
+    );
 
     if (includedGenres.length > 1 || excludedGenres.length > 0) {
       const normalizedIncludes = includedGenres.map((value) =>
@@ -213,12 +221,10 @@ export class DoujinDesuSource implements MangaSource {
       );
 
       mangaList = mangaList.filter((item) => {
-        const genreKeys = getItemGenreKeys(item);
-        const includesMatch =
-          normalizedIncludes.length <= 1 ||
-          normalizedIncludes.every((value) => genreKeys.includes(value));
-        const excludesMatch = normalizedExcludes.every((value) => !genreKeys.includes(value));
-        return includesMatch && excludesMatch;
+        const genreKeys = item.manga_genres ? getItemGenreKeys(item) : undefined;
+        // A single native inclusion is already established by the provider.
+        const remainingIncludes = nativeInclude && normalizedIncludes.length === 1 ? [] : normalizedIncludes;
+        return matchesGenreFilter(genreKeys, remainingIncludes, normalizedExcludes, includeMode, excludeMode);
       });
     }
 
@@ -251,6 +257,7 @@ export class DoujinDesuSource implements MangaSource {
     return {
       mangas,
       hasNextPage: items.length >= 20,
+      ...(partial ? { partial: true } : {}),
     };
   }
 

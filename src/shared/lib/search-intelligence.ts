@@ -1,5 +1,6 @@
 import { normalizeTitle } from "./title-matcher";
 import type { MergedFilterList } from "@/shared/utils/filter-helpers";
+import type { GenreFilterMode } from "@/shared/utils/genre-filter";
 
 export type SearchTagCategory = "genre" | "format" | "status";
 
@@ -86,9 +87,10 @@ const TAGS: SearchTagDefinition[] = [
   { id: "martial-arts", label: "Martial Arts", category: "genre", aliases: ["martialarts", "martial-arts", "beladiri", "bela-diri"] },
   { id: "mystery", label: "Mystery", category: "genre", aliases: ["mystery", "misteri"] },
   { id: "psychological", label: "Psychological", category: "genre", aliases: ["psychological", "psikologis"] },
-  { id: "romance", label: "Romance", category: "genre", aliases: ["romance", "romansa"] },
+  { id: "romance", label: "Romance", category: "genre", aliases: ["romance", "romansa", "romantis"] },
+  { id: "josei", label: "Josei", category: "genre", aliases: ["josei", "joseï"] },
   { id: "school", label: "School", category: "genre", aliases: ["school", "school-life", "schoollife", "sekolah"] },
-  { id: "sci-fi", label: "Sci-Fi", category: "genre", aliases: ["scifi", "sci-fi", "sciencefiction", "fiksiilmiah"] },
+  { id: "sci-fi", label: "Sci-Fi", category: "genre", aliases: ["scifi", "sci-fi", "sciencefiction", "fiksiilmiah", "fiksi sains"] },
   { id: "slice-of-life", label: "Slice of Life", category: "genre", aliases: ["sliceoflife", "slice-of-life", "sol", "kehidupanseharihari"] },
   { id: "sports", label: "Sports", category: "genre", aliases: ["sports", "sport", "olahraga"] },
   { id: "supernatural", label: "Supernatural", category: "genre", aliases: ["supernatural", "supranatural"] },
@@ -173,16 +175,19 @@ export function canonicalizeFilterValue(
   id: string,
   label: string
 ): { id: string; label: string } {
-  const values = [normalizeTagText(id), normalizeTagText(label)].filter(Boolean);
-  const match = TAGS.find((definition) => {
-    if (definition.category !== category) return false;
-    const aliases = [definition.id, definition.label, ...definition.aliases].map(normalizeTagText);
-    return values.some((value) => aliases.includes(value));
-  });
+  // The published label is the meaning of an opaque provider identifier.
+  // A provider slug can coincidentally equal a different canonical tag.
+  const matchValue = (value: string) => TAGS.find((definition) =>
+    definition.category === category &&
+    [definition.id, definition.label, ...definition.aliases].map(normalizeTagText).includes(normalizeTagText(value))
+  );
+  const match = matchValue(label.trim() ? label : id);
 
   if (match) return { id: match.id, label: match.label };
 
-  const fallbackId = normalizeTitle(id || label)
+  // Provider IDs can be opaque (UUIDs/numbers); the published label is the
+  // shared taxonomy identity for otherwise unknown genres.
+  const fallbackId = normalizeTitle((category === "genre" ? label || id : id || label))
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "");
   const rawLabel = (label || id).trim();
@@ -292,7 +297,7 @@ export function parseSearchExpression(
 }
 
 export function applySearchTagsToFilters(
-  base: { genres: string[]; formats: string[]; status: string; sort: string },
+  base: { genres: string[]; formats: string[]; status: string; sort: string; genreIncludeMode?: GenreFilterMode; genreExcludeMode?: GenreFilterMode },
   tags: ResolvedSearchTag[]
 ) {
   const genres = new Set(base.genres);
@@ -300,8 +305,12 @@ export function applySearchTagsToFilters(
   let status = base.status;
 
   for (const tag of tags) {
+    if (tag.category === "genre") {
+      const excluded = tag.operator === "exclude";
+      genres.delete(excluded ? tag.id : `-${tag.id}`);
+      genres.add(excluded ? `-${tag.id}` : tag.id);
+    }
     if (tag.operator === "exclude") continue;
-    if (tag.category === "genre") genres.add(tag.id);
     if (tag.category === "format") formats.add(tag.id);
     if (tag.category === "status") status = tag.id;
   }
@@ -311,6 +320,8 @@ export function applySearchTagsToFilters(
     formats: Array.from(formats),
     status,
     sort: base.sort,
+    ...(base.genreIncludeMode ? { genreIncludeMode: base.genreIncludeMode } : {}),
+    ...(base.genreExcludeMode ? { genreExcludeMode: base.genreExcludeMode } : {}),
   };
 }
 
@@ -329,13 +340,12 @@ export function buildHardFilterTags(
   };
 
   const tags: ResolvedSearchTag[] = [
-    ...active.genres.map((id) => ({
-      raw: `#${id}`,
-      id,
-      label: labelFor("genre", id),
-      category: "genre" as const,
-      confidence: 1,
-    })),
+    ...active.genres.map((value) => {
+      const excluded = value.startsWith("-");
+      const id = excluded ? value.slice(1) : value;
+      return { raw: `${excluded ? "-" : ""}#${id}`, id, label: labelFor("genre", id), category: "genre" as const, confidence: 1,
+        operator: excluded ? "exclude" as const : "include" as const };
+    }),
     ...active.formats.map((id) => ({
       raw: `#${id}`,
       id,
@@ -361,9 +371,14 @@ export function buildHardFilterTags(
 export function isSourceCompatibleWithTags(
   sourceId: string,
   tags: ResolvedSearchTag[],
-  filters: MergedFilterList
+  filters: MergedFilterList,
+  includeMode: GenreFilterMode = "AND"
 ): boolean {
   if (tags.length === 0) return true;
+  let supportedInclude = false;
+  let hasInclude = false;
+  let hasFormat = false;
+  let supportedFormat = false;
 
   for (const tag of tags) {
     const list =
@@ -372,10 +387,18 @@ export function isSourceCompatibleWithTags(
         : tag.category === "format"
           ? filters.formats
           : filters.statuses;
-    const match = list.find((item) => item.id === tag.id);
-    if (!match || !match.supportedBy.includes(sourceId)) return false;
+    const match = list.find((item) => item.id.toLowerCase() === tag.id.toLowerCase());
+    const supported = Boolean(match?.supportedBy.includes(sourceId));
+    if (includeMode === "OR" && tag.category === "genre" && tag.operator !== "exclude") {
+      hasInclude = true;
+      supportedInclude ||= supported;
+    } else if (tag.category === "format" && tag.operator !== "exclude") {
+      // Media types are alternatives, not simultaneous properties of a work.
+      hasFormat = true;
+      supportedFormat ||= supported;
+    } else if (!supported) return false;
   }
-  return true;
+  return (!hasInclude || supportedInclude) && (!hasFormat || supportedFormat);
 }
 
 export function lexicalSearchScore(query: string, candidate: SearchCatalogCandidate): number {
@@ -435,7 +458,8 @@ export function candidateMatchesTags(
     const isExclude = tag.operator === "exclude";
 
     if (tag.category === "genre") {
-      const genres = (candidate.genres ?? []).map(normalizeTagText);
+      if (!candidate.genres) return false;
+      const genres = candidate.genres.map(normalizeTagText);
       const hasGenre =
         genres.includes(normalizeTagText(tag.id)) ||
         genres.includes(normalizeTagText(tag.label));

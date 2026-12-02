@@ -1,10 +1,10 @@
 import type { FilterList, SourceFilter } from "@/shared/sources/source-types";
 import {
   canonicalizeFilterValue,
-  resolveSearchTag,
   type SearchTagCategory,
 } from "@/shared/lib/search-intelligence";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
+import type { GenreFilterMode } from "./genre-filter";
 
 const CATCH_ALL_TOKENS = new Set([
   "all",
@@ -23,20 +23,20 @@ function isCatchAllOption(id: string, label: string): boolean {
 }
 
 const SORT_ALIASES = [
-  { id: "popular", label: "Populer", terms: ["popular", "populer", "popularity"] },
-  { id: "latest", label: "Terbaru", terms: ["latest update", "latest", "update", "terbaru"] },
+  { id: "popular", label: "Populer", terms: ["popular", "populer", "popularity", "followedCount"] },
+  { id: "latest", label: "Terbaru", terms: ["latest update", "latest", "update", "terbaru", "latestUploadedChapter"] },
   { id: "rating", label: "Rating Tertinggi", terms: ["highest rating", "rating tertinggi", "rating"] },
+  { id: "reverse-alphabetical", label: "Z-A", terms: ["reverse alphabetical", "reverse-alphabetical", "z-a", "za", "title desc"] },
   { id: "alphabetical", label: "A-Z", terms: ["a-z", "az", "alphabetical", "alphabet", "title asc"] },
-  { id: "reverse-alphabetical", label: "Z-A", terms: ["z-a", "za", "title desc"] },
 ];
 
 function canonicalizeSortOption(id: string, name: string): { id: string; label: string } {
-  const raw = `${id} ${name}`.toLowerCase();
-  const spaced = raw.replace(/[_-]+/g, " ");
-  const normalized = normalizeTitle(spaced);
-  const match = SORT_ALIASES.find((alias) =>
-    alias.terms.some((term) => raw.includes(term) || normalized.includes(normalizeTitle(term)))
+  // Match complete names or IDs separately. Joining them produces accidental
+  // matches (e.g. "az A-Z" contains the normalized token "z a").
+  const find = (value: string) => SORT_ALIASES.find(alias =>
+    [alias.id, alias.label, ...alias.terms].some(term => normalizeTitle(term) === normalizeTitle(value))
   );
+  const match = find(name) ?? find(id);
   if (match) return { id: match.id, label: match.label };
   return { id, label: name };
 }
@@ -107,18 +107,9 @@ export function mergeFilters(sourceFilters: { sourceId: string; filters: FilterL
 
   const toArray = (map: Map<string, MergedFilter>) => Array.from(map.values());
 
-  const allGenres = toArray(genresMap).sort((a, b) => a.label.localeCompare(b.label));
-  const genreIds = new Set(allGenres.map((genre) => genre.id.toLowerCase()));
-  const genres = allGenres.filter((genre) => {
-    const words = normalizeTitle(genre.label).split(" ").filter(Boolean);
-    if (words.length < 2) return true;
-    const resolved = words
-      .map((word) => resolveSearchTag(word))
-      .filter((tag) => tag?.category === "genre")
-      .map((tag) => tag!.id.toLowerCase());
-    const unique = Array.from(new Set(resolved));
-    return unique.length < 2 || !unique.every((id) => genreIds.has(id));
-  });
+  // A provider-published compound tag is a distinct facet unless an explicit
+  // alias proves equivalence. Never infer that it is a boolean expression.
+  const genres = toArray(genresMap).sort((a, b) => a.label.localeCompare(b.label));
   const formats = toArray(formatsMap);
   const statuses = toArray(statusesMap);
   const sorts = toArray(sortsMap);
@@ -138,6 +129,29 @@ export function pruneUnsupportedFilters(
   return currentSelected.filter(id => availableIds.has(id.toLowerCase()));
 }
 
+export interface ActiveProviderFilters {
+  genres: string[];
+  formats: string[];
+  status: string | string[];
+  sort: string;
+  genreIncludeMode?: GenreFilterMode;
+  genreExcludeMode?: GenreFilterMode;
+}
+
+export function supportsGenreSelection(sourceId: string, options: MergedFilter[], values: string[], includeMode: GenreFilterMode = "AND"): boolean {
+  const supported = (value: string) => options.some(item => item.id.toLowerCase() === value.toLowerCase() && item.supportedBy.includes(sourceId));
+  const include = values.filter(value => !value.startsWith("-"));
+  const exclude = values.filter(value => value.startsWith("-")).map(value => value.slice(1));
+  return (include.length === 0 || (includeMode === "OR" ? include.some(supported) : include.every(supported))) && exclude.every(supported);
+}
+
+/** Format and release-status selections are alternatives within their facet. */
+export function supportsAnyFacetSelection(sourceId: string, options: MergedFilter[], values: string[]): boolean {
+  return values.length === 0 || values.some(value => options.some(item =>
+    item.id.toLowerCase() === value.toLowerCase() && item.supportedBy.includes(sourceId)
+  ));
+}
+
 /**
  * Filter payload builder.
  * Returns only filters supported by the specific source.
@@ -145,7 +159,7 @@ export function pruneUnsupportedFilters(
 export function buildPayloadForSource(
   sourceId: string,
   mergedFilters: MergedFilterList,
-  activeFilters: { genres: string[], formats: string[], status: string | string[], sort: string }
+  activeFilters: ActiveProviderFilters
 ): Record<string, string | string[]> {
   const payload: Record<string, string | string[]> = {};
 
@@ -171,6 +185,8 @@ export function buildPayloadForSource(
   });
   if (validGenres.length > 0) {
     payload["genre[]"] = validGenres;
+    if (activeFilters.genreIncludeMode === "OR" && validGenres.filter(value => !value.startsWith("-")).length > 1) payload.genreIncludeMode = "OR";
+    if (activeFilters.genreExcludeMode === "AND" && validGenres.filter(value => value.startsWith("-")).length > 1) payload.genreExcludeMode = "AND";
   }
 
   const validFormats = activeFilters.formats.filter(f => isSupported(mergedFilters.formats, f));
@@ -196,7 +212,7 @@ export function buildPayloadForSource(
 export function buildPayloadsForSources(
   sourceIds: string[],
   mergedFilters: MergedFilterList,
-  activeFilters: { genres: string[]; formats: string[]; status: string | string[]; sort: string },
+  activeFilters: ActiveProviderFilters,
 ): Record<string, Record<string, string | string[]>> {
   return sourceIds.reduce<Record<string, Record<string, string | string[]>>>((result, sourceId) => {
     const payload = buildPayloadForSource(sourceId, mergedFilters, activeFilters);

@@ -51,6 +51,7 @@ export function SearchPageView() {
           metadataOnly={search.metadataOnly}
           query={search.query}
           hasActiveFilters={search.hasActiveFilters}
+          filterPartial={search.filterPartial}
           page={search.page}
           setPage={search.setPage}
           hasNextPage={search.hasNextPage}

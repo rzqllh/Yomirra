@@ -26,7 +26,8 @@ export function SearchToolbar({
   onResetRouteIntent,
 }: SearchToolbarProps) {
   return (
-    <div className="flex gap-2.5 items-center">
+    <div className="flex flex-wrap gap-2 items-center">
+      <div className="basis-full min-w-0 sm:basis-auto sm:flex-1">
       <SearchTagInput
         value={localQuery}
         onChange={onQueryChange}
@@ -34,6 +35,8 @@ export function SearchToolbar({
         onClear={onQueryClear}
         filters={filters}
       />
+      </div>
+      <div className="flex-1 sm:hidden" />
       <ViewModeToggle className="min-h-11" />
       <SearchFilterDrawer
         committedQuery={committedQuery}

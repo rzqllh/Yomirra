@@ -108,6 +108,11 @@ describe("useLibraryCatalog source filter contract", () => {
     act(() => useLibraryFilterStore.getState().setFilters({ excludedGenres: ["action"] }));
     await waitFor(() => expect(result.current.appliedFilters.map(({ key }) => key)).toContain("exclude:action"));
 
+    navigation.params = "source=source-a&genre=action&page=3";
+    rerender();
+    await waitFor(() => expect(result.current.page).toBe(3));
+    expect(result.current.appliedFilters.map(({ key }) => key)).not.toContain("genre:action");
+
     navigation.params = "source=source-a&genre=romance";
     rerender();
     await waitFor(() => expect(result.current.appliedFilters.map(({ key }) => key)).toContain("genre:romance"));
@@ -183,8 +188,9 @@ describe("useLibraryCatalog source filter contract", () => {
       hasNextPage: false,
     } as never);
 
-    mountCatalog();
+    const { result } = mountCatalog();
     await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled());
+    expect(result.current.appliedFilters.map(item => item.label)).toEqual(["Action", "Romance", "Manhwa", "Ongoing"]);
     const [, sourceIds, , , , options] = vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)!;
     expect(sourceIds).toEqual(["source-a"]);
     expect(options).toMatchObject({
@@ -196,6 +202,78 @@ describe("useLibraryCatalog source filter contract", () => {
         },
       },
     });
+  });
+
+  it("preserves a selected genre for a source without filter capability", async () => {
+    vi.mocked(apiClient.getSources).mockResolvedValue([{ ...source, capabilities: { ...source.capabilities, filters: false } }]);
+    useLibraryFilterStore.setState({ selectedGenres: ["action"], excludedGenres: [], selectedFormats: [], selectedStatuses: [], query: "" });
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
+    expect(useLibraryFilterStore.getState().selectedGenres).toEqual(["action"]);
+    expect(apiClient.search).not.toHaveBeenCalled();
+    expect(apiClient.getPopular).not.toHaveBeenCalled();
+  });
+
+  it("does not silently drop an entire selected facet on a single source", async () => {
+    useLibraryFilterStore.setState({ selectedFormats: ["unsupported"], selectedStatuses: [] });
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
+    expect(apiClient.search).not.toHaveBeenCalled();
+  });
+
+  it("allows alternative formats and statuses while reporting incomplete coverage", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({ selectedGenres: [], excludedGenres: [], selectedFormats: ["manhwa", "manga"], selectedStatuses: ["ongoing", "completed"] });
+    vi.mocked(apiClient.getSources).mockResolvedValue(allSources);
+    vi.mocked(apiClient.getFilters).mockImplementation(async (sourceId) => sourceFilters(sourceId));
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({ resultsBySource: {}, results: [], hasNextPage: false } as never);
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
+    expect(vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)?.[1]).toEqual(["source-a", "source-b"]);
+  });
+
+  it("keeps the same filter across a sparse page and a later matching page", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({
+      selectedGenres: ["action"], excludedGenres: [], selectedFormats: [], selectedStatuses: [], query: "",
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0]]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue(sourceFilters("source-a"));
+    vi.mocked(apiClient.searchGlobal).mockImplementation(async (_query, _ids, page = 1) => ({
+      resultsBySource: {
+        "source-a": {
+          results: page === 2 ? [] : [{ id: `work-${page}`, title: `Work ${page}`, coverUrl: "", isNsfw: false }],
+          hasNextPage: page < 3,
+        },
+      },
+    }));
+    const { result, rerender } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.mangas.map(item => item.id)).toEqual(["work-1"]));
+    navigation.params = "source=all&page=2";
+    rerender();
+    await waitFor(() => expect(result.current.page).toBe(2));
+    await waitFor(() => expect(result.current.data?.mangas).toEqual([]));
+    expect(result.current.data?.hasNextPage).toBe(true);
+    navigation.params = "source=all&page=3";
+    rerender();
+    await waitFor(() => expect(result.current.data?.mangas.map(item => item.id)).toEqual(["work-3"]));
+    expect(result.current.page).toBe(3);
+    expect(result.current.data?.hasNextPage).toBe(false);
+    expect(result.current.appliedFilters.map(item => item.label)).toContain("Action");
+    expect(vi.mocked(apiClient.searchGlobal).mock.calls.map(call => call[2])).toEqual([1, 2, 3]);
+    expect(vi.mocked(apiClient.searchGlobal).mock.calls.every(call =>
+      call[5]?.filtersBySource?.["source-a"]?.["genre[]"]?.[0] === "aksi"
+    )).toBe(true);
+  });
+
+  it("retains partial coverage when a requested provider has no response row", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({ selectedGenres: ["action"], excludedGenres: [], selectedFormats: [], selectedStatuses: [] });
+    vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0]]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue(sourceFilters("source-a"));
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({ resultsBySource: {} });
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.partial).toBe(true));
   });
 
   it("passes the active query AbortSignal to global search requests", async () => {

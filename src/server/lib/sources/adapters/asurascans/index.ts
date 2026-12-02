@@ -1,3 +1,4 @@
+import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 import { SourceError } from "../../error";
 import type {
   Chapter,
@@ -120,6 +121,7 @@ export class AsuraScansSource implements MangaSource {
         .filter((item) => item && item.toLowerCase() !== "all");
 
     const requestedGenres = values(filters?.["genre[]"] ?? filters?.genres);
+    const { includeMode, excludeMode } = getGenreFilterModes(filters);
     const includedGenres = requestedGenres.filter((genre) => !genre.startsWith("-"));
     const excludedGenres = requestedGenres
       .filter((genre) => genre.startsWith("-"))
@@ -134,7 +136,7 @@ export class AsuraScansSource implements MangaSource {
     };
 
     if (trimmedQuery.length > 0) params.search = trimmedQuery;
-    if (includedGenres.length > 0) params.genres = includedGenres.join(",");
+    if (includedGenres.length > 0 && (includeMode === "AND" || includedGenres.length === 1)) params.genres = includedGenres.join(",");
     if (normalizedFormats.length === 1) params.type = normalizedFormats[0];
     if (requestedStatuses.length === 1) params.status = requestedStatuses[0];
 
@@ -145,20 +147,22 @@ export class AsuraScansSource implements MangaSource {
 
     const res = await this.client.get<AsuraSeriesListResponse>("/series", params);
     let items = Array.isArray(res?.data) ? res.data : [];
+    const partial = items.some(item =>
+      (requestedGenres.length > 0 && !Array.isArray(item.genres)) ||
+      (normalizedFormats.length > 0 && !item.type) ||
+      (requestedStatuses.length > 0 && !item.status)
+    );
 
     const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
     if (includedGenres.length > 0 || excludedGenres.length > 0) {
       const required = includedGenres.map(normalize);
       const excluded = excludedGenres.map(normalize);
       items = items.filter((item) => {
-        const itemGenres = (item.genres ?? []).flatMap((genre) => [
+        const itemGenres = item.genres?.flatMap((genre) => [
           normalize(genre.slug),
           normalize(genre.name),
         ]);
-        return (
-          required.every((genre) => itemGenres.includes(genre)) &&
-          excluded.every((genre) => !itemGenres.includes(genre))
-        );
+        return matchesGenreFilter(itemGenres, required, excluded, includeMode, excludeMode);
       });
     }
     if (normalizedFormats.length > 0) {
@@ -173,6 +177,7 @@ export class AsuraScansSource implements MangaSource {
     return {
       mangas: items.map(normalizeAsuraMangaItem),
       hasNextPage: Boolean(res?.meta?.has_more),
+      ...(partial ? { partial: true } : {}),
     };
   }
 

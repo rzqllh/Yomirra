@@ -59,6 +59,19 @@ describe('useSearchReset', () => {
     expect(getCurrentPage()).toBe(1);
   });
 
+  it('preserves a restored page while source registry initializes', () => {
+    const { setPage, getCurrentPage } = createMockSetPage(3);
+    const { rerender } = renderHook(
+      (props) => useSearchReset({ ...props, setPage }),
+      { initialProps: { ...defaultProps, activeSelectedSources: [] as string[], ready: false } }
+    );
+    rerender({ ...defaultProps, ready: true });
+    expect(getCurrentPage()).toBe(3);
+    expect(setPage).not.toHaveBeenCalled();
+    rerender({ ...defaultProps, ready: true, genres: ['romance'] });
+    expect(getCurrentPage()).toBe(1);
+  });
+
   it('perubahan source ketika page lebih dari 1 mereset tepat satu kali', () => {
     const { setPage, getCurrentPage, setCurrentPage } = createMockSetPage(1);
 

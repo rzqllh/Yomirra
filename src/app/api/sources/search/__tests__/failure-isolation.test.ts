@@ -191,6 +191,22 @@ describe("Global Search Failure Isolation", () => {
     }, expect.any(Object));
   });
 
+  it("never returns unfiltered rows as matches for unsupported source facets", async () => {
+    const search = vi.fn().mockResolvedValue({ mangas: [{ id: "unfiltered", title: "Unfiltered" }], hasNextPage: false });
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue({
+      id: "source-without-facets", isEnabled: true, isInstalled: true, isNsfw: false,
+      capabilities: { search: true, filters: false }, search,
+    } as any);
+    const res = await GET(new NextRequest(
+      "http://localhost:3000/api/sources/search?q=&sources=source-without-facets&page=1&genre%5B%5D=action",
+    ));
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.resultsBySource["source-without-facets"]).toMatchObject({
+      results: [], partial: true, error: expect.any(String),
+    });
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed per-source facets before loading a provider", async () => {
     const getSource = vi.spyOn(sourceManager, "getSource");
     const invalid = encodeURIComponent(JSON.stringify({ mangadex: { "genre[]": ["romance", 1] } }));

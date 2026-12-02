@@ -16,6 +16,7 @@ import { getReviewedCatalogIndex } from "@/shared/lib/reviewed-catalog";
 import { buildTrustedCatalogCandidate, upsertSearchCatalogRecords } from "@/server/lib/search/semantic-catalog";
 import type { MangaSource } from "@/shared/sources/source-types";
 import type { GlobalSearchResponse } from "@/shared/types/search";
+import { hasHardCatalogFacets } from "@/shared/utils/genre-filter";
 
 export type { GlobalSearchResponse };
 
@@ -85,7 +86,7 @@ export async function GET(req: NextRequest) {
 
   let filterKey = "";
   if (Object.keys(filters).length > 0 || Object.keys(filtersBySource).length > 0) {
-    filterKey = `:${createHash("md5").update(JSON.stringify({ filters, filtersBySource })).digest("hex").slice(0, 8)}`;
+    filterKey = `:facets-v4:${createHash("md5").update(JSON.stringify({ filters, filtersBySource })).digest("hex").slice(0, 8)}`;
   }
 
   const loadedSources: Record<string, MangaSource> = Object.create(null);
@@ -135,12 +136,17 @@ export async function GET(req: NextRequest) {
                 results[sourceId] = { results: [], error: "Search not supported by source", errorCode: "UNKNOWN" };
                 return;
               }
+              if (hasHardCatalogFacets(activeFilters) && source.capabilities.filters !== true) {
+                results[sourceId] = { results: [], partial: true, error: "Sumber ini tidak mendukung filter yang dipilih.", errorCode: "UNKNOWN" };
+                return;
+              }
               const supportedFilters = Object.keys(activeFilters).length > 0 && source.capabilities.filters ? activeFilters : undefined;
               searchResult = await loadSourceUpstream(sourceId, "search", null, () => source.search(queryStr, page, supportedFilters, readOptions), source.cacheFingerprint);
             }
             results[sourceId] = {
               results: searchResult.mangas.filter((item: import("@/shared/sources/source-types").MangaItem) => isContentVisible(item, readOptions.hideNsfw !== false)),
               hasNextPage: searchResult.hasNextPage,
+              ...(searchResult.partial ? { partial: true } : {}),
             };
           } catch (error: unknown) {
             const classified = SourceError.classify(error, sourceId, "search");
