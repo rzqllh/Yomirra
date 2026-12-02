@@ -232,6 +232,40 @@ describe("useLibraryCatalog source filter contract", () => {
     expect(vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)?.[1]).toEqual(["source-a", "source-b"]);
   });
 
+  it("keeps the same filter across a sparse page and a later matching page", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({
+      selectedGenres: ["action"], excludedGenres: [], selectedFormats: [], selectedStatuses: [], query: "",
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0]]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue(sourceFilters("source-a"));
+    vi.mocked(apiClient.searchGlobal).mockImplementation(async (_query, _ids, page) => ({
+      resultsBySource: {
+        "source-a": {
+          results: page === 2 ? [] : [{ id: `work-${page}`, title: `Work ${page}`, coverUrl: "", isNsfw: false }],
+          hasNextPage: page < 3,
+        },
+      },
+    }));
+    const { result, rerender } = mountCatalog();
+    await waitFor(() => expect(result.current.data?.mangas.map(item => item.id)).toEqual(["work-1"]));
+    navigation.params = "source=all&page=2";
+    rerender();
+    await waitFor(() => expect(result.current.page).toBe(2));
+    await waitFor(() => expect(result.current.data?.mangas).toEqual([]));
+    expect(result.current.data?.hasNextPage).toBe(true);
+    navigation.params = "source=all&page=3";
+    rerender();
+    await waitFor(() => expect(result.current.data?.mangas.map(item => item.id)).toEqual(["work-3"]));
+    expect(result.current.page).toBe(3);
+    expect(result.current.data?.hasNextPage).toBe(false);
+    expect(result.current.appliedFilters.map(item => item.label)).toContain("Action");
+    expect(vi.mocked(apiClient.searchGlobal).mock.calls.map(call => call[2])).toEqual([1, 2, 3]);
+    expect(vi.mocked(apiClient.searchGlobal).mock.calls.every(call =>
+      call[5]?.filtersBySource?.["source-a"]?.["genre[]"]?.[0] === "aksi"
+    )).toBe(true);
+  });
+
   it("retains partial coverage when a requested provider has no response row", async () => {
     navigation.params = "source=all";
     useLibraryFilterStore.setState({ selectedGenres: ["action"], excludedGenres: [], selectedFormats: [], selectedStatuses: [] });

@@ -63,7 +63,7 @@ describe('useSearchReset', () => {
     const { setPage, getCurrentPage } = createMockSetPage(3);
     const { rerender } = renderHook(
       (props) => useSearchReset({ ...props, setPage }),
-      { initialProps: { ...defaultProps, activeSelectedSources: [], ready: false } }
+      { initialProps: { ...defaultProps, activeSelectedSources: [] as string[], ready: false } }
     );
     rerender({ ...defaultProps, ready: true });
     expect(getCurrentPage()).toBe(3);
