@@ -736,9 +736,9 @@ Format chips may include:
 
 Do not hard-code formats as presentation if the underlying source metadata cannot support them reliably. Unknown remains a valid metadata state.
 
-Cari and Jelajah use the same filter-drawer shell. On mobile the drawer opens at a compact half-height snap point and expands toward full height when the user scrolls or drags upward.
+Cari and Jelajah use the same Vaul filter-drawer shell. On mobile it is a dismissible bottom sheet sized against the visual viewport, with a drag handle, scrollable options and a safe-area action footer. On desktop it can render in an inline panel. Prioritize the search field above secondary controls on narrow screens; keep the header, body and footer horizontally aligned.
 
-Provider-specific duplicate labels, catch-all values, and compound genre aliases should be normalized before presentation. Keep the provider's raw value only for the outgoing adapter payload.
+Normalize verified equivalent labels and catch-all values before presentation. Do not collapse distinct provider-published compound genres. Keep the provider's raw value for mapping outgoing payloads. Genre chips must distinguish neutral, included (check) and excluded (minus), with independent Include/Exclude AND/OR selectors; do not rely on color alone. Preserve active filter labels and make empty pages navigable when upstream reports a next page.
 
 ## Cards
 

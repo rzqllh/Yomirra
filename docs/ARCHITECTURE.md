@@ -101,7 +101,7 @@ query
 → UI
 ```
 
-Jika explicit filter tidak bisa dipenuhi source, source tersebut tidak boleh di-query secara longgar seolah filter tidak ada.
+Jika explicit hard filter tidak bisa dipenuhi source, source tersebut tidak boleh di-query secara longgar seolah filter tidak ada. Facet canonical dipetakan ke ID asli, dengan operator include/exclude terpisah. Adapter native atau predicate lokal pada halaman upstream mempertahankan intent, dan `partial` menyatakan cakupan yang tidak lengkap. Pagination berbasis upstream dapat memiliki halaman kosong. Jelajah memakai source-scoped request untuk manifest lokal dan global request untuk registry server. Detail kontrak dan cakupan adapter ada di [CATALOG_FILTERS.md](CATALOG_FILTERS.md).
 
 ### Search catalog
 

@@ -146,12 +146,14 @@ Canonical filter keys:
 
 ```text
 genre[]
+genreIncludeMode
+genreExcludeMode
 format[]
 status
 sort
 ```
 
-Adapter bertanggung jawab memetakan canonical value ke parameter upstream.
+`genre[]` membawa ID native hasil mapping, dengan awalan `-` untuk exclusion. Mode default Include AND dan Exclude OR; mode non-default dikirim bila relevan. `format[]` dan status alternatif mengikuti dukungan sumber. `FilterList` berisi `genres`, `formats`, `statuses`, `sorts`; setiap pilihan memiliki `id` dan `name`. `MangaPageResult` berisi `mangas`, `hasNextPage`, dan `partial?`; global search menyimpan hasil, error, pagination, dan partial per sumber. Lihat [kontrak filter](CATALOG_FILTERS.md).
 
 ## Search catalog
 

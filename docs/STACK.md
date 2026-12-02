@@ -72,6 +72,10 @@ Gunakan `motion/react`, bukan dependency animation paralel.
 - Testing Library React `^16.3.2`
 - Vite React plugin `^6.0.1`
 
+## Toolchain dan dependency transitif
+
+CI memakai Node.js 22 dan pnpm 10.20.0 (`packageManager`). Versi tepat dan override mengikuti `pnpm-lock.yaml` dan `package.json`. Patch #183 memperbarui `websocket-driver` ke 0.8.1, `websocket-extensions` ke 0.3.0, dan `minimatch` ke 11.0.8; gate audit production tetap berlaku.
+
 ## Commands
 
 ```bash

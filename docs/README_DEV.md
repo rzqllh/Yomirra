@@ -150,8 +150,11 @@ Global Search:
 - berjalan ke source yang installed/available;
 - tidak mengikuti toggle source untuk Library/Populer;
 - dapat menggabungkan hasil menjadi canonical title;
-- memakai tag/filter canonical;
+- memakai tag/filter canonical dengan ID native per sumber, genre include/exclude AND/OR, dan indikasi partial coverage;
+- tidak menghapus hard filter saat metadata sumber berubah; pagination tetap mengikuti query dan filter;
 - tetap berfungsi tanpa Gemini.
+
+Lihat [Catalog Filters](CATALOG_FILTERS.md) untuk payload, batasan adapter dan evidence.
 
 Semantic ranking bersifat optional dan server-side.
 

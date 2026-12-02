@@ -17,6 +17,26 @@ Panduan ini mengikuti fitur di repository. Tampilan dan ketersediaan sumber dapa
 
 Gunakan **Kembali** di halaman detail untuk menuju katalog asal. Jika data katalog masih tersedia di tab dan pengaturannya sama, pencarian, filter, halaman, dan posisi scroll dapat dipulihkan.
 
+## Menyaring katalog dengan genre
+
+1. Buka **Cari** atau **Jelajah**. Pilih sumber atau cakupan Semua Sumber sesuai kebutuhan.
+2. Buka **Filter**. Pada genre, ketuk sekali untuk menyertakan, dua kali untuk mengecualikan, dan ketiga kali untuk kembali netral. Tanda centang dan minus membedakan pilihan. Pilih format atau status rilis jika tersedia.
+3. Tentukan operator **Include** dan **Exclude** secara terpisah. Default-nya Include AND dan Exclude OR.
+4. Tekan **Terapkan Filter**. Nama filter aktif terlihat di katalog; gunakan tombol hapus pada chip atau Reset untuk mengubah pilihan.
+
+| Operator | Contoh Action dan Fantasy |
+| --- | --- |
+| Include AND | Keduanya harus ada. |
+| Include OR | Minimal salah satu harus ada. |
+| Exclude AND | Judul ditolak jika keduanya ada bersama. |
+| Exclude OR | Judul ditolak jika salah satu ada. |
+
+Di Cari, tag `#` yang dikenali dalam query juga menjadi bagian dari filter; edit query untuk mengubah tag yang berasal dari teks. Pilihan genre mengikuti metadata sumber dan pengaturan visibilitas konten. Tidak semua sumber mendukung setiap filter atau operator.
+
+Jika muncul **Hasil parsial**, sebagian sumber atau facet belum dapat dipastikan. Halaman kosong tidak selalu berarti semua judul sudah habis: gunakan halaman berikutnya jika tersedia, atau kembali ke halaman sebelumnya. Ubah filter hanya jika memang ingin memperluas hasil. Lihat [FAQ filter](TROUBLESHOOTING.md#filter-genre-atau-halaman-kosong).
+
+Pada layar kecil, search bar diprioritaskan di atas kontrol lain. Drawer filter dapat digulir dan ditutup dengan gestur; di desktop dapat tampil sebagai panel. Pada Reader, daftar chapter dan pengaturan memiliki drag handle untuk menutup panel mobile. Dukungan gestur bergantung pada browser.
+
 ## Pilih sumber dan bahasa
 
 Buka **Sumber** untuk melihat layanan dan preferensi penjelajahan. Toggle penjelajahan mengubah Beranda, Jelajah, dan Populer. Cari global tetap mencari di sumber yang tersedia, termasuk sumber yang toggle penjelajahannya dimatikan.

@@ -8,7 +8,9 @@ Mulai dari [README proyek](../README.md) untuk gambaran produk. Pilih panduan be
 
 | Tujuan | Panduan |
 | --- | --- |
-| Cari judul, baca, simpan, pindah sumber, atau pasang PWA | [Panduan pembaca](USER_GUIDE.md) · [Pemulihan sumber judul tersimpan](USER_GUIDE.md#saat-sumber-berhenti-bekerja) |
+| Mulai membaca, cari judul, atau simpan bacaan | [Panduan pembaca](USER_GUIDE.md) |
+| Genre, AND/OR, hasil parsial, dan pagination | [Penyaringan katalog](USER_GUIDE.md#menyaring-katalog-dengan-genre) · [FAQ filter](TROUBLESHOOTING.md#filter-genre-atau-halaman-kosong) |
+| Pindah sumber judul tersimpan atau pasang PWA | [Pemulihan sumber](USER_GUIDE.md#saat-sumber-berhenti-bekerja) · [PWA dan offline](USER_GUIDE.md#unduhan-pemasangan-pwa-dan-offline) |
 | Sumber/gambar gagal, offline bermasalah, atau perlu melaporkan bug | [Bantuan dan FAQ](TROUBLESHOOTING.md) |
 | Pindah perangkat, ekspor/pulihkan, atau memahami cloud sync | [Data bacaan dan cadangan](READING_DATA.md) |
 | Laporkan kerentanan atau masalah hak konten | [Security](../SECURITY.md) · [Hak konten](CONTENT_RIGHTS_REPORTING.md) |
@@ -19,6 +21,7 @@ Mulai dari [Developer Guide](README_DEV.md), [Contributing](../CONTRIBUTING.md),
 
 - [Architecture](ARCHITECTURE.md) — runtime, client/server boundary, sumber, cache, dan state.
 - [Adding a Source](ADDING_A_SOURCE.md) — adapter, manifest, normalisasi, dan pengujian sumber.
+- [Catalog Filters](CATALOG_FILTERS.md) — kontrak canonical, operator, pagination, cakupan provider, dan bukti patch terbaru.
 - [Identity](IDENTITY.md) — identitas judul, linked source, riwayat, dan migrasi.
 - [Schema](SCHEMA.md) — types, store, persistence, dan kontrak API.
 - [Stack](STACK.md) — dependency dan perannya.
@@ -31,7 +34,7 @@ Mulai dari [Developer Guide](README_DEV.md), [Contributing](../CONTRIBUTING.md),
 
 [Architecture: cache dan Redis](ARCHITECTURE.md#9-cache-dan-redis) menjelaskan liveness versus readiness. [Testing](TESTING.md) memuat pemeriksaan Redis, sumber, browser, dan perangkat. [Runbook validasi stabilisasi](ops/VALIDATION_RUNBOOK_2026-11.md) memuat prosedur production dan acceptance fisik/lintas perangkat. Ikuti instruksi environment terisolasi sebelum menjalankan pemeriksaan yang melakukan mutasi.
 
-Folder `ops/`, `handoff/`, `internal/`, dan catatan bertanggal menyimpan bukti atau konteks pekerjaan tertentu. Status insiden, draft PR, dan gate di dalamnya adalah catatan pada waktunya, bukan status layanan saat ini atau panduan pembaca. Bukti baru dicatat terpisah; riwayat tidak dihapus untuk membuat status terlihat hijau.
+Folder `ops/`, `handoff/`, `internal/`, paket `Yomirra_UX_Remediation_Execution_Pack_v2_2026-11-09/`, tracker, dan catatan bertanggal menyimpan bukti atau konteks pekerjaan tertentu. Paket historis, usulan, dan handoff tidak menggantikan panduan aktif di atas; untuk patch katalog gunakan [CATALOG_FILTERS.md](CATALOG_FILTERS.md). Status insiden, draft PR, dan gate di dalamnya adalah catatan pada waktunya, bukan status layanan saat ini atau panduan pembaca. Bukti baru dicatat terpisah; riwayat tidak dihapus untuk membuat status terlihat hijau.
 
 ## Source of truth
 

@@ -14,6 +14,18 @@ Jika judul tersimpan kehilangan sumber, gunakan [pemulihan sumber](USER_GUIDE.md
 
 Jika detail judul tersimpan terbuka tetapi chapter terbaru kosong, buka daftar chapter pada sumber yang tersedia. Indikator terbaru bergantung pada data chapter dari sumber yang cocok dengan judul.
 
+## Filter genre atau halaman kosong
+
+| Gejala | Langkah diagnosis |
+| --- | --- |
+| Genre tidak muncul | Periksa sumber yang dipilih, apakah metadata filter selesai dimuat, dan pengaturan visibilitas konten. Genre berbeda antar sumber. |
+| Filter aktif tetapi tidak ada hasil | Periksa tanda include/exclude, mode AND/OR, format/status, dan tag di query. Jangan anggap filter yang tidak didukung sebagai hasil lengkap. |
+| Halaman 2 atau 3 kosong | Jika navigasi berikutnya tersedia, coba lanjutkan; penyaringan sebagian adapter dilakukan atas satu halaman upstream. Jika halaman sudah habis, kembali ke halaman sebelumnya. |
+| Hasil parsial | Coba ulang setelah sumber pulih atau pilih sumber lain. Keterangan ini berarti cakupan belum lengkap, bukan bahwa seluruh katalog kosong. |
+| Filter berubah sendiri atau drawer sulit digeser | Catat halaman Cari/Jelajah, sumber, filter/operator, nomor halaman, orientasi layar, dan apakah tab atau PWA. Reproduksi tanpa menghapus data pribadi. |
+
+Untuk membedakan gangguan sumber dari bug aplikasi, uji judul lain pada sumber yang sama, lalu bandingkan dengan sumber lain yang tersedia. Coba ulang sekali setelah koneksi pulih; hindari permintaan berulang cepat. Lihat [cara memakai filter](USER_GUIDE.md#menyaring-katalog-dengan-genre) dan [melaporkan bug](#melaporkan-bug).
+
 ## Gambar Reader kosong atau chapter salah
 
 Periksa chapter lain pada sumber yang sama. Jika hanya satu chapter gagal, masalah dapat berasal dari gambar atau data chapter sumber. Jika seluruh sumber gagal, periksa statusnya. Muat ulang sekali saat online; hindari reset data sebagai langkah pertama.

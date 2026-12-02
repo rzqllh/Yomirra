@@ -9,7 +9,7 @@ Yomirra dikembangkan secara aktif. Katalog, bahasa, kelengkapan chapter, dan ket
 ## Mulai membaca
 
 1. Cari judul melalui Beranda atau Cari. Coba judul alternatif atau `#tag` untuk mempersempit hasil.
-2. Pilih sumber yang tersedia, buka detail komik, lalu pilih chapter.
+2. Pilih sumber yang tersedia atau gunakan [filter genre](docs/USER_GUIDE.md#menyaring-katalog-dengan-genre). Buka detail komik, lalu pilih chapter.
 3. Simpan judul agar muncul di **Library** (bacaan pribadi). Kunjungi **Lanjut Baca** di Beranda untuk meneruskan progres yang tersimpan.
 4. Buka **Pengaturan** untuk tema, prioritas bahasa, serta ekspor cadangan. Akun bersifat opsional untuk sinkronisasi yang didukung.
 
@@ -17,7 +17,7 @@ Yomirra dikembangkan secara aktif. Katalog, bahasa, kelengkapan chapter, dan ket
 
 | Kebutuhan | Yang tersedia | Batas yang perlu diketahui |
 | --- | --- | --- |
-| Menemukan bacaan | Pencarian lintas sumber, judul alternatif, tag/filter, discovery, dan rekomendasi tanpa AI | Hasil dan filter mengikuti kemampuan sumber; kecocokan judul dapat ambigu |
+| Menemukan bacaan | Pencarian lintas sumber, judul alternatif, tag/filter, discovery, dan rekomendasi tanpa AI | Genre include/exclude dan operator AND/OR mengikuti kemampuan sumber; cakupan hasil dapat parsial |
 | Mengatur koleksi | **Library → Tersimpan** menyatukan bookmark yang terverifikasi sebagai judul yang sama. Library juga memuat riwayat, koleksi buatan sendiri, dan Smart Collections | Progres chapter tetap dicatat per sumber |
 | Melanjutkan bacaan | Progres halaman, navigator chapter, arah vertikal/LTR/RTL, preferensi per judul atau semua komik | Perbedaan penomoran chapter antar sumber dapat memerlukan pilihan manual |
 | Memulihkan sumber | Status layanan, penanda gangguan sementara, dan pencarian sumber alternatif | Tidak menjamin judul tersedia atau progres dapat dipetakan otomatis |
@@ -38,7 +38,7 @@ Untuk kerentanan, ikuti [Security Policy](SECURITY.md). Untuk dugaan masalah hak
 
 ## Menjalankan secara lokal
 
-Gunakan Node.js **22** dan pnpm **9** untuk mengikuti versi mayor di CI. Repository belum menetapkan `engines` atau `packageManager`; dependency mengikuti [package.json](package.json) dan lockfile.
+Gunakan Node.js **22** dan pnpm **10.20.0**, sesuai CI dan `packageManager` di [package.json](package.json). Dependency yang terpasang mengikuti `pnpm-lock.yaml`.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -57,8 +57,10 @@ Pemeriksaan kode:
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm check:design-tokens
 pnpm test -- --run
 pnpm build
+pnpm audit --prod
 ```
 
 Lihat [Contributing](CONTRIBUTING.md), [Adding a Source](docs/ADDING_A_SOURCE.md), dan [peta dokumentasi](docs/README.md) untuk pekerjaan berikutnya.

@@ -94,12 +94,13 @@ Cari dan Jelajah berbagi presentation shell, bukan business logic.
 `FilterDrawerShell` memiliki:
 
 - Vaul root/overlay/content;
-- compact initial snap point;
-- expansion saat user scroll/drag;
+- mobile bottom sheet dengan visual viewport sizing dan drag handle;
+- area opsi scrollable yang terpisah dari header/footer;
+- panel desktop pada portal bila tersedia;
 - header/reset/apply;
 - safe-area footer.
 
-Source capabilities dan selected filters tetap milik feature controller.
+`UnifiedFilterDrawer` mengelola draft filter bersama, termasuk genre tiga keadaan, operator independen, Apply/Reset, dan label pilihan. Source capabilities serta query/pagination tetap milik feature controller. Toolbar mendahulukan search bar; drawer dan chip mengikuti token desain serta safe area.
 
 ## Manga presentation
 
@@ -170,7 +171,7 @@ Smart Collections bukan persisted collection dan harus tetap terpisah dari `coll
 
 Ia memakai Motion, bukan Vaul, karena interaction/responsive contract berbeda dari filter drawer.
 
-Chapter navigator dan settings drawer menyimpan business state masing-masing.
+Chapter navigator dan settings drawer menyimpan business state masing-masing. Pada mobile, `ReaderPanelShell` memakai drag controls pada handle untuk dismiss; konten tetap dapat digulir terpisah. Desktop mempertahankan mode dialog atau side panel.
 
 ## Component ownership
 
