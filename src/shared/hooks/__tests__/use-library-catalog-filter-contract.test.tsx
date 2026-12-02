@@ -239,7 +239,7 @@ describe("useLibraryCatalog source filter contract", () => {
     });
     vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0]]);
     vi.mocked(apiClient.getFilters).mockResolvedValue(sourceFilters("source-a"));
-    vi.mocked(apiClient.searchGlobal).mockImplementation(async (_query, _ids, page) => ({
+    vi.mocked(apiClient.searchGlobal).mockImplementation(async (_query, _ids, page = 1) => ({
       resultsBySource: {
         "source-a": {
           results: page === 2 ? [] : [{ id: `work-${page}`, title: `Work ${page}`, coverUrl: "", isNsfw: false }],
