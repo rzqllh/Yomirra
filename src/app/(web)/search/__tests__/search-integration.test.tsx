@@ -36,7 +36,7 @@ vi.mock('@/shared/sources/dynamic-source-registry', () => ({
   }
 }));
 
-// Mock Drawer to prove it doesn't need to be open to prune
+// Mock Drawer to verify active constraints are enforced even while closed
 vi.mock('@/components/search/search-filter-drawer', () => ({
   SearchFilterDrawer: () => <div data-testid="drawer-stub" data-state="closed" />
 }));
@@ -77,7 +77,7 @@ describe('Search Page Integration', () => {
     });
   });
 
-  it('orchestrates pruning, resets, and preserves valid filters even when drawer is closed', async () => {
+  it('preserves explicit hard constraints even when no provider supports all of them', async () => {
     // Both sources return capability
     (apiClient.getFilters as any).mockImplementation(async (sourceId: string) => {
       if (sourceId === 'sourceA') {
@@ -97,15 +97,21 @@ describe('Search Page Integration', () => {
       </QueryClientProvider>
     );
 
-    // Wait for queries to resolve and pruning to occur
     await waitFor(() => {
-      const state = useSearchFilterStore.getState();
-      // "invalid" should be removed, "action" should remain
-      expect(state.genres).toEqual(['action']);
+      expect(apiClient.getFilters).toHaveBeenCalledWith('sourceA');
+      expect(apiClient.getFilters).toHaveBeenCalledWith('sourceB');
+      expect(screen.getByText(/Hasil parsial:/)).toBeDefined();
     });
-
-    // Verify pruning happened without drawer interaction (drawer is mocked closed)
+    expect(useSearchFilterStore.getState().genres).toEqual(['action', 'invalid']);
+    expect(apiClient.search).not.toHaveBeenCalled();
+    expect(apiClient.searchGlobal).not.toHaveBeenCalled();
     expect(screen.getByTestId('drawer-stub').getAttribute('data-state')).toBe('closed');
+
+    // Only an explicit user edit can broaden the search.
+    act(() => useSearchFilterStore.setState({ genres: ['action'] }));
+    await waitFor(() => {
+      expect(apiClient.search).toHaveBeenCalledWith('sourceA', 'test', 1, { 'genre[]': ['action'] }, false, { signal: expect.anything() });
+    });
   });
 
   it('prevents pruning when partial loading or error occurs', async () => {
