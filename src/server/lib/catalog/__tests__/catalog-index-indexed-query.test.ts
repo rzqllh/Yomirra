@@ -278,7 +278,7 @@ function buildLargeV3Fixture(dbPath: string): CatalogSnapshot {
       spec.externalId,
       spec.title,
       normalizeTitle(spec.title),
-      JSON.stringify([spec.title, ...aliases, ...authors].map(normalizeTitle)),
+      JSON.stringify({ title: [normalizeTitle(spec.title)], aliases: aliases.map(normalizeTitle), authors: authors.map(normalizeTitle) }),
       JSON.stringify(aliases),
       JSON.stringify(authors),
       spec.format,
@@ -767,6 +767,45 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
     expect(hranaStats.maxRowsReturnedInSingleStatement).toBeLessThan(150);
     expect(hranaStats.totalRowsReturned).toBeLessThan(300);
     expect(hranaStats.capturedSql.some((sql) => /\bdescription\b/i.test(sql))).toBe(false);
+  });
+
+  it("serves broad exact matches past the fuzzy budget and rejects oversized unprojected snapshots", async () => {
+    const broadPath = join(dir, "broad-v3.sqlite");
+    buildLargeV3Fixture(broadPath);
+    const { DatabaseSync } = getSqlite();
+    const db = new DatabaseSync(broadPath);
+    db.exec(`
+      WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < 8001)
+      INSERT INTO works (work_id, provider, title, normalized_title, search_text_json,
+        aliases_json, authors_json, format, status, content_rating, is_nsfw, updated_at, snapshot_id)
+      SELECT printf('broad:%05d', n), 'fixture', 'Orchard xx', 'orchard xx',
+        '{"title":["orchard xx"],"aliases":[],"authors":[]}',
+        '[]', '[]', 'manga', 'unknown', 'safe', 0, '2026-11-01', (SELECT snapshot_id FROM coverage_manifest)
+      FROM seq
+    `);
+    db.exec("UPDATE coverage_manifest SET works_count = (SELECT COUNT(*) FROM works)");
+    db.close();
+    const local = new CatalogIndex({ dbPath: broadPath });
+    const server = await startLoopbackHranaServer(broadPath);
+    try {
+      const hosted = new CatalogIndex({
+        tursoSlot: { origin: server.origin, token: server.token, snapshot: oracleSnapshot.snapshotId },
+      });
+      for (const index of [local, hosted]) {
+        const exact = await index.query({ q: "xx", page: 2, pageSize: 3 });
+        expect(exact.available).toBe(true);
+        if (!exact.available) continue;
+        expect(exact.result.totalMatched).toBe(8001);
+        expect(exact.result.items.map((row) => row.workId)).toEqual(["broad:00004", "broad:00005", "broad:00006"]);
+        expect(exact.result.facets.formats).toContainEqual({ id: "manga", label: "Manga", count: 8001 });
+      }
+    } finally {
+      await server.close();
+    }
+    const historical = new DatabaseSync(broadPath);
+    historical.exec("UPDATE works SET search_text_json = NULL");
+    historical.close();
+    await expect(local.getStatus()).resolves.toMatchObject({ available: false, reason: "unsupported-schema-version" });
   });
 
   it("finds substring title, alias, and author text matches outside old 250/500 limits while enforcing safe-mode", async () => {

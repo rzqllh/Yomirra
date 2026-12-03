@@ -294,6 +294,8 @@ export function useLibraryCatalog() {
     () =>
       adaptSearchFiltersToCatalogQuery({
         surface: "jelajah",
+        genreMode: genreIncludeMode === "OR" ? "or" : "and",
+        genreExcludeMode: genreExcludeMode === "AND" ? "and" : "or",
         q: query,
         activeSourceId,
         selectedSources: isAllSources
@@ -317,6 +319,8 @@ export function useLibraryCatalog() {
       activeSourceId,
       isAllSources,
       eligibleSources,
+      genreIncludeMode,
+      genreExcludeMode,
       selectedGenres,
       excludedGenres,
       selectedFormats,

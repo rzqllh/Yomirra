@@ -905,19 +905,47 @@ function buildWorkHasBindingFragment(
 
 const MAX_LEXICAL_CANDIDATES = 8_000;
 
+function buildProjectedLexicalScore(schema: DiscoveredSchema, query: string): SqlFragment {
+  const normalized = normalizeTitle(query);
+  if (!normalized || !schema.workCols.has("search_text_json")) return { sql: "0.0", args: [] };
+  const tokens = normalized.split(" ");
+  const fields = [
+    ["title", 1, 0.92, 0.84, 0.78],
+    ["aliases", 0.97, 0.89, 0.8, 0.74],
+    ["authors", 0.94, 0.87, 0.78, 0.72],
+  ] as const;
+  const args: SqlScalar[] = [];
+  const sql = fields.map(([field, exact, prefix, contains, token]) => {
+    args.push(normalized, normalized, normalized);
+    const tokenClause = tokens.length > 1
+      ? `WHEN ${tokens.map(() => "INSTR(term.value, ?) > 0").join(" AND ")} THEN ${token}`
+      : "";
+    if (tokenClause) args.push(...tokens);
+    return `COALESCE((SELECT MAX(CASE WHEN term.value = ? THEN ${exact}
+      WHEN INSTR(term.value, ?) = 1 THEN ${prefix} WHEN INSTR(term.value, ?) > 0 THEN ${contains}
+      ${tokenClause} ELSE 0.0 END)
+      FROM json_each(w."search_text_json", '$.${field}') term), 0.0)`;
+  });
+  return { sql: `CASE WHEN json_valid(w."search_text_json") THEN MAX(${sql.join(", ")}) ELSE 0.0 END`, args };
+}
+
 async function scoreLexicalMatches(
   ctx: IndexedCatalogQueryContext,
   schema: DiscoveredSchema,
   query: string,
+  scope: SqlFragment,
+  projectedScore: SqlFragment,
 ): Promise<string | null> {
   const normalized = normalizeTitle(query);
   if (!normalized) return "{}";
   const codePoints = Array.from(normalized);
   const terms = new Set([normalized.split(" ").reduce((a, b) => a.length >= b.length ? a : b)]);
-  if (normalized.length >= 5) {
-    // An accepted edit distance leaves at least one of k + 1 disjoint query
-    // segments intact. Use a conservative integer bound for UTF-16 distance.
-    const segments = Math.ceil((normalized.length / 0.84) * 0.16) + 1;
+  const maxComparableLength = Math.floor((normalized.length * 100) / 84);
+  const maxEdits = Math.floor((maxComparableLength * 16) / 100);
+  const canMatchFuzzy = normalized.length >= 5 && maxEdits > 0;
+  if (canMatchFuzzy) {
+    // At least one of k + 1 disjoint query segments survives k UTF-16 edits.
+    const segments = maxEdits + 1;
     for (let i = 0; i < segments; i += 1) {
       const segment = codePoints.slice(
         Math.floor(i * codePoints.length / segments),
@@ -932,21 +960,21 @@ async function scoreLexicalMatches(
     const projection = 'w."search_text_json"';
     const pieces = [...terms];
     clauses.push({
-      sql: `CASE WHEN ${projection} IS NULL OR NOT json_valid(${projection}) THEN 1
-        WHEN json_type(${projection}) <> 'array' THEN 1 ELSE EXISTS (
-        SELECT 1 FROM json_each(${projection}) term WHERE ${pieces.map(() => "INSTR(term.value, ?) > 0").join(" OR ")}
-      ) END`,
-      args: pieces,
+      sql: `CASE WHEN NOT json_valid(${projection}) THEN 1
+        WHEN json_type(${projection}, '$.title') IS NOT 'array' THEN 1
+        ${!canMatchFuzzy ? "ELSE 0" : `ELSE (${pieces.map(() => `INSTR(${projection}, ?) > 0`).join(" OR ")}) AND (${projectedScore.sql}) = 0`}
+        END`,
+      args: !canMatchFuzzy ? [] : [...pieces, ...projectedScore.args],
     });
   }
   const col = (name: string | null) => name ? `w.${quoteIdent(name)}` : "NULL";
   if (clauses.length > 0 && schema.lookupTable && schema.lookupHasKeyAndWorkId) {
     clauses[0] = orFragments([clauses[0], {
-      sql: `w.${quoteIdent(schema.workIdCol)} IN (SELECT work_id FROM ${quoteIdent(schema.lookupTable)} WHERE (key >= ? AND key < ?) OR (key >= ? AND key < ?))`,
+      sql: `w."search_text_json" IS NULL AND w.${quoteIdent(schema.workIdCol)} IN (SELECT work_id FROM ${quoteIdent(schema.lookupTable)} WHERE (key >= ? AND key < ?) OR (key >= ? AND key < ?))`,
       args: [`title:${normalized}`, `title:${normalized}\uffff`, `author:${normalized}`, `author:${normalized}\uffff`],
     }]);
   }
-  const where = andFragments(clauses);
+  const where = andFragments([scope, ...clauses]);
   const [candidates] = await ctx.executor.executeBatch([{
     sql: `SELECT ${col(schema.workIdCol)} AS id, ${col(schema.titleCol)} AS title,
       ${col(schema.aliasesCol)} AS aliases, ${col(schema.authorsCol)} AS authors,
@@ -1428,6 +1456,7 @@ function buildOrderByFragment(
   params: {
     sort: CatalogSort;
     lexicalScores: string | null;
+    projectedScore: SqlFragment;
     preferAvailable: boolean;
     onlyAvailable: boolean;
     scopedBindingFilter: SqlFragment;
@@ -1446,8 +1475,8 @@ function buildOrderByFragment(
   const latestExpr = buildLatestChapterMsExpr(schema, params.scopedBindingFilter);
 
   if (params.sort === "relevance" && params.lexicalScores) {
-    clauses.push(`json_extract(?, '$.' || json_quote(CAST(w.${quoteIdent(schema.workIdCol)} AS TEXT))) DESC`);
-    args.push(params.lexicalScores);
+    clauses.push(`MAX((${params.projectedScore.sql}), COALESCE(json_extract(?, '$.' || json_quote(CAST(w.${quoteIdent(schema.workIdCol)} AS TEXT))), 0.0)) DESC`);
+    args.push(...params.projectedScore.args, params.lexicalScores);
   } else if (params.sort === "latest") {
     clauses.push(`(CASE WHEN (${latestExpr.sql}) IS NULL THEN 0 ELSE 1 END) DESC`);
     args.push(...latestExpr.args);
@@ -1746,6 +1775,18 @@ export async function inspectIndexedCatalogStatus(
   if (capabilityError) {
     return { available: false, reason: capabilityError };
   }
+  const schema = discovered.schema;
+  const unsupportedLexicalProjection = schema.workCols.has("search_text_json")
+    ? `WHERE CASE WHEN json_valid("search_text_json")
+        THEN json_type("search_text_json", '$.title') IS NOT 'array' ELSE 1 END`
+    : "";
+  const [unprojected] = await ctx.executor.executeBatch([{
+    sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} ${unsupportedLexicalProjection}
+      LIMIT 1 OFFSET ${MAX_LEXICAL_CANDIDATES}`,
+    maxRows: 1,
+    expectedCols: ["missing"],
+  }]);
+  if (unprojected.length > 0) return { available: false, reason: "unsupported-schema-version" };
   return {
     available: true,
     source: ctx.source,
@@ -1838,19 +1879,19 @@ export async function executeIndexedCatalogQuery(
   ]);
   const workHasScopedBinding = buildWorkHasBindingFragment(schema, scopedBindingFilter);
   const workIsAvailableFrag = buildWorkHasBindingFragment(schema, availBindingFilter);
-  const lexicalScores = q ? await scoreLexicalMatches(ctx, schema, q) : null;
-  if (q && lexicalScores === null) return { available: false, reason: "provider-error" };
-  const textSearchFrag: SqlFragment = {
-    sql: `w.${quoteIdent(schema.workIdCol)} IN (SELECT key FROM json_each(?))`,
-    args: [lexicalScores ?? "{}"],
-  };
-
-  const baseScopeWhere = andFragments([
+  const workScope = andFragments([
     hideNsfw ? workSafeFrag : null,
     requestedSources.length > 0 || requestedLanguages.length > 0 ? workHasScopedBinding : null,
     onlyAvailable ? workIsAvailableFrag : null,
-    q ? textSearchFrag : null,
   ]);
+  const projectedScore = buildProjectedLexicalScore(schema, q);
+  const matchScores = (scores: string): SqlFragment => ({
+    sql: `((${projectedScore.sql}) > 0 OR w.${quoteIdent(schema.workIdCol)} IN (SELECT key FROM json_each(?)))`,
+    args: [...projectedScore.args, scores],
+  });
+  const lexicalScores = q ? await scoreLexicalMatches(ctx, schema, q, workScope, projectedScore) : null;
+  if (q && lexicalScores === null) return { available: false, reason: "provider-error" };
+  const baseScopeWhere = andFragments([workScope, lexicalScores ? matchScores(lexicalScores) : null]);
 
   // Roundtrip 3: Base-scoped coverage facets (BEFORE taxonomy filters & BEFORE pagination!)
   const facetSpecs: SqlQuerySpec[] = [];
@@ -2082,6 +2123,7 @@ export async function executeIndexedCatalogQuery(
   const orderByFrag = buildOrderByFragment(schema, {
     sort,
     lexicalScores,
+    projectedScore,
     preferAvailable,
     onlyAvailable,
     scopedBindingFilter,
@@ -2271,12 +2313,14 @@ export async function executeIndexedCatalogQuery(
           hideNsfw: requestedSources.length === 0,
         });
         const adultHasBinding = buildWorkHasBindingFragment(schema, adultBindingFilter);
-        const adultWhere = andFragments([
+        const adultScope = andFragments([
           { sql: `NOT (${workSafeFrag.sql})`, args: workSafeFrag.args },
           requestedSources.length > 0 || requestedLanguages.length > 0 ? adultHasBinding : null,
-          q ? textSearchFrag : null,
           adultTaxPreds.matched,
         ]);
+        const adultScores = q ? await scoreLexicalMatches(ctx, schema, q, adultScope, projectedScore) : null;
+        if (q && adultScores === null) return { available: false, reason: "provider-error" };
+        const adultWhere = andFragments([adultScope, adultScores ? matchScores(adultScores) : null]);
         adultDiagIdx = diagSpecs.length;
         diagSpecs.push({
           sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${adultWhere.sql}`,
@@ -2287,15 +2331,17 @@ export async function executeIndexedCatalogQuery(
       }
 
       if (onlyAvailable) {
-        const unavailWhere = andFragments([
+        const unavailScope = andFragments([
           hideNsfw ? workSafeFrag : null,
           requestedSources.length > 0 || requestedLanguages.length > 0
             ? workHasScopedBinding
             : null,
-          q ? textSearchFrag : null,
           taxonomyPreds.matched,
           { sql: `NOT (${workIsAvailableFrag.sql})`, args: workIsAvailableFrag.args },
         ]);
+        const unavailableScores = q ? await scoreLexicalMatches(ctx, schema, q, unavailScope, projectedScore) : null;
+        if (q && unavailableScores === null) return { available: false, reason: "provider-error" };
+        const unavailWhere = andFragments([unavailScope, unavailableScores ? matchScores(unavailableScores) : null]);
         availDiagIdx = diagSpecs.length;
         diagSpecs.push({
           sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${unavailWhere.sql}`,

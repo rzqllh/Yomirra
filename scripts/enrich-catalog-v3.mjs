@@ -1,3 +1,4 @@
+import { migrateV3Schema, backfillCatalogSearchText } from "../src/server/lib/catalog/schema-v3.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { link, realpath, unlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -63,6 +64,8 @@ async function enrich(source, out, cohort) {
 
     await backup(source, temporary);
     staged = openCatalogV3Database(temporary);
+    migrateV3Schema(staged);
+    backfillCatalogSearchText(staged);
     const existingWork = staged.prepare(`SELECT provider, updated_at, latest_chapter_at, snapshot_id,
       content_rating, format, status, aliases_json, authors_json, taxonomy_known, synopsis_verified, cover_url,
       popular_score, chapter_count FROM works WHERE work_id = ?`);

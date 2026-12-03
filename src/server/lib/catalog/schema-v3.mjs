@@ -5,6 +5,48 @@
 
 import { normalizeTitle } from "../../../shared/lib/normalize-title.mjs";
 
+export function serializeCatalogSearchText(title, aliases, authors) {
+  return JSON.stringify({
+    title: [normalizeTitle(title)],
+    aliases: aliases.map(normalizeTitle),
+    authors: authors.map(normalizeTitle),
+  });
+}
+
+function readSearchArray(raw) {
+  if (typeof raw !== "string") return [];
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : [];
+  } catch {
+    return raw.startsWith("[") ? [] : raw.split(",");
+  }
+}
+
+export function backfillCatalogSearchText(db) {
+  const select = db.prepare(`SELECT work_id, title, aliases_json, authors_json
+    FROM works WHERE work_id > ? AND CASE WHEN json_valid(search_text_json)
+      THEN json_type(search_text_json, '$.title') IS NOT 'array' ELSE 1 END
+    ORDER BY work_id LIMIT 500`);
+  const update = db.prepare("UPDATE works SET search_text_json = ? WHERE work_id = ?");
+  let after = "";
+  db.exec("BEGIN");
+  try {
+    while (true) {
+      const rows = select.all(after);
+      if (!rows.length) break;
+      for (const row of rows) {
+        update.run(serializeCatalogSearchText(row.title, readSearchArray(row.aliases_json), readSearchArray(row.authors_json)), row.work_id);
+      }
+      after = rows.at(-1).work_id;
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 export const SCHEMA_V3_VERSION = 3;
 
 export const V3_TABLE_STATEMENTS = Object.freeze([

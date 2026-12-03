@@ -1,3 +1,4 @@
+import { serializeCatalogSearchText } from "./schema-v3.mjs";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import type { ComicFormat } from "@/shared/lib/metadata-catalog";
 import type { MangaItem } from "@/shared/sources/source-types";
@@ -596,7 +597,7 @@ export function applyIncrementalSyncBatch(
         w.externalId ?? null,
         w.title,
         resolveNormalizedWorkTitle(w),
-        ...(hasSearchProjection ? [JSON.stringify([w.title, ...(w.aliases ?? []), ...(w.authors ?? [])].map(normalizeTitle).filter(Boolean))] : []),
+        ...(hasSearchProjection ? [serializeCatalogSearchText(w.title, w.aliases ?? [], w.authors ?? [])] : []),
         aliasesJson,
         authorsJson,
         w.format,

@@ -1,3 +1,4 @@
+import { serializeCatalogSearchText } from "../src/server/lib/catalog/schema-v3.mjs";
 // Build a Unified Catalog v3 SQLite database from an existing v2 canonical snapshot.
 // Strictly read-only on source; never modifies data/canonical/candidate-20261127/catalog.sqlite.
 // Excludes unproven row.description unless verifiedFirstPartyDescription === true (G-SEC-05).
@@ -232,7 +233,7 @@ export async function buildCatalogV3(options = {}) {
         work.externalId,
         work.title,
         normalizedTitle,
-        JSON.stringify([work.title, ...work.aliases, ...(work.authors ?? [])].map(normalizeTitle).filter(Boolean)),
+        serializeCatalogSearchText(work.title, work.aliases, work.authors ?? []),
         JSON.stringify(work.aliases),
         JSON.stringify(work.authors ?? []),
         work.format,

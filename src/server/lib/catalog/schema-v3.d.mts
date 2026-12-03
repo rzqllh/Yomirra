@@ -1,3 +1,6 @@
+export function serializeCatalogSearchText(title: string, aliases: readonly string[], authors: readonly string[]): string;
+export function backfillCatalogSearchText(db: V3SqliteMigrator): void;
+
 export const SCHEMA_V3_VERSION: 3;
 
 export const V3_TABLE_STATEMENTS: readonly string[];
