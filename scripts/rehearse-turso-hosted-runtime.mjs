@@ -1,12 +1,28 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { createServer } from "vite";
 import { readBoundedResponseJson } from "../src/server/lib/security/read-bounded-json.ts";
 
 const database = "yomirra-catalog-76aa8abcf1d9-557b061677e8";
-const run = "yv3pilot_28bd1ba8585c";
+const { values } = parseArgs({ options: { "pilot-evidence": { type: "string" }, out: { type: "string" } } });
+let pilot = null;
+if (values["pilot-evidence"] !== undefined) {
+  assert(values["pilot-evidence"].trim(), "Pilot evidence path is required");
+  pilot = JSON.parse(await readFile(resolve(values["pilot-evidence"]), "utf8"));
+  assert(pilot && typeof pilot === "object" && !Array.isArray(pilot), "Expected a hosted pilot evidence object");
+  assert(pilot.database === database && /^yv3pilot_[a-f0-9]{12}$/.test(pilot.run));
+  assert(pilot.namespaceIsolation === "writes restricted to pilot tables" && pilot.pointer?.rolledBack === true);
+  assert(Number.isSafeInteger(pilot.coverage?.confirmedBindings) && pilot.coverage.confirmedBindings > 0 &&
+    pilot.coverage.confirmedBindings <= 24, "Pilot evidence must contain verified readable bindings");
+  assert.equal(pilot.workCounts?.slotA, 128);
+  assert.equal(pilot.workCounts?.slotB, 160 + pilot.coverage.confirmedBindings);
+}
+const run = pilot?.run ?? "yv3pilot_28bd1ba8585c";
+const standbyCount = pilot?.workCounts.slotB ?? 160;
+const readableCount = pilot?.coverage.confirmedBindings ?? 0;
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const endpoint = new URL((process.env.YOMIRRA_TURSO_STAGING_URL ?? process.env.YOMIRRA_TURSO_URL).replace(/^libsql:/, "https:"));
 assert(endpoint.origin === endpoint.href.slice(0, -1) && endpoint.protocol === "https:" && !endpoint.port &&
@@ -121,7 +137,27 @@ try {
   assert.deepEqual(cached, before);
   assert.equal(state.reads, 1);
   offset += 30_001;
-  const after = await query(standby, 160);
+  const after = await query(standby, standbyCount);
+  const consumerQueries = [];
+  if (readableCount) {
+    let title = "";
+    let workId = "";
+    for (const [surface, sort] of [["beranda", "popular"], ["populer", "popular"], ["jelajah", "latest"], ["cari", "relevance"]]) {
+      const started = performance.now();
+      const result = await index.query({ surface, sort, ...(surface === "cari" ? { q: title } : {}),
+        onlyAvailable: true, sources: ["mangadex"], pageSize: 10 });
+      if (adapterError) throw adapterError;
+      assert(result.available && result.snapshotId === standby.snapshot);
+      assert(result.result.items.length > 0 && result.result.items.every((item) => item.primaryBinding?.sourceId === "mangadex"));
+      if (surface === "jelajah") {
+        ({ title, workId } = result.result.items[0]);
+        assert(title.trim() && workId, "Jelajah must identify the work used by Cari");
+      }
+      if (surface === "cari") assert(result.result.items.some((item) => item.workId === workId));
+      if (surface !== "cari") assert.equal(result.result.totalMatched, readableCount);
+      consumerQueries.push({ surface, matches: result.result.totalMatched, elapsedMs: Math.round(performance.now() - started) });
+    }
+  }
   state.pointer = primary.snapshot;
   offset += 30_001;
   const restored = await query(primary, 128);
@@ -132,14 +168,14 @@ try {
   assert.deepEqual(await index.query(), { available: false, reason: "not-configured" });
   assert.deepEqual(requests, beforeInvalid);
   assert.equal(state.reads, 4);
-  assert.equal(state.reservations, 4);
+  assert.equal(state.reservations, 4 + consumerQueries.length);
   const evidence = { database, run, timestamp: new Date().toISOString(),
     runtime: "CatalogIndex.query with configured runtime provider and pointer resolver",
     adapter: "two synthetic origins forwarded to existing hosted pilot namespaces via read-only credential",
     pointer: "in-process Redis fixture; actual runtime positive cache TTL exercised with injected clock",
     nativeHostedDualSlot: "BLOCKED: runtime rejects same-origin slots; no authorized second v3 origin",
-    before, cached, after, restored, unknownPointerRejected: true, requests, providerWriteCounters: writes };
-  await writeFile("artifacts/assessment-2026-12-01/evidence/followup-turso-runtime-dual-slot.json",
+    before, cached, after, restored, consumerQueries, unknownPointerRejected: true, requests, providerWriteCounters: writes };
+  await writeFile(values.out ?? "artifacts/assessment-2026-12-01/evidence/followup-turso-runtime-dual-slot.json",
     `${JSON.stringify(evidence, null, 2)}\n`);
   console.log(JSON.stringify(evidence));
 } finally {
