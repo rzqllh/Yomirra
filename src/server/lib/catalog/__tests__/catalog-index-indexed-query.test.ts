@@ -798,6 +798,11 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
         expect(exact.result.totalMatched).toBe(8001);
         expect(exact.result.items.map((row) => row.workId)).toEqual(["broad:00004", "broad:00005", "broad:00006"]);
         expect(exact.result.facets.formats).toContainEqual({ id: "manga", label: "Manga", count: 8001 });
+        const author = await index.query({ q: "author", pageSize: 3 });
+        expect(author.available).toBe(true);
+        if (author.available) {
+          expect(author.result.totalMatched).toBe(runCatalogQuery(oracleSnapshot, { q: "author" }).totalMatched);
+        }
       }
     } finally {
       await server.close();

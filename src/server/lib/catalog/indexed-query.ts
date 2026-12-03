@@ -962,9 +962,21 @@ async function scoreLexicalMatches(
     clauses.push({
       sql: `CASE WHEN NOT json_valid(${projection}) THEN 1
         WHEN json_type(${projection}, '$.title') IS NOT 'array' THEN 1
-        ${!canMatchFuzzy ? "ELSE 0" : `ELSE (${pieces.map(() => `INSTR(${projection}, ?) > 0`).join(" OR ")}) AND (${projectedScore.sql}) = 0`}
+        ${!canMatchFuzzy ? "ELSE 0" : `ELSE EXISTS (
+          SELECT 1 FROM json_each(${projection}) field JOIN json_each(field.value) term
+          WHERE field.key IN ('title', 'aliases', 'authors') AND term.type = 'text'
+            AND LENGTH(term.value) <= ?
+            AND CASE WHEN LENGTH(CAST(term.value AS BLOB)) = LENGTH(term.value)
+              THEN LENGTH(term.value) ELSE 2 * LENGTH(term.value) END >= ?
+            AND (${pieces.map(() => "INSTR(term.value, ?) > 0").join(" OR ")})
+        ) AND (${projectedScore.sql}) = 0`}
         END`,
-      args: !canMatchFuzzy ? [] : [...pieces, ...projectedScore.args],
+      args: !canMatchFuzzy ? [] : [
+        maxComparableLength,
+        Math.ceil((normalized.length * 84) / 100),
+        ...pieces,
+        ...projectedScore.args,
+      ],
     });
   }
   const col = (name: string | null) => name ? `w.${quoteIdent(name)}` : "NULL";
