@@ -19,9 +19,12 @@ assert(origin.protocol === "https:" && !origin.port && !origin.username && !orig
   new RegExp(`^${database}(?:-[a-z0-9]+)?(?:\\.[a-z0-9-]+)+\\.turso\\.io$`).test(origin.hostname),
   "Configured target is outside the authorized staging database");
 const token = process.env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN;
+const readerToken = process.env.YOMIRRA_TURSO_STAGING_READ_TOKEN;
 assert(token, "Staging write credential is required");
-const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString());
-assert.equal(claims.a, "rw", "Use a staging write credential");
+assert(readerToken, "Separate staging read credential is required");
+const scope = (value) => JSON.parse(Buffer.from(value.split(".")[1] ?? "", "base64url").toString()).a;
+assert.equal(scope(token), "rw", "Use a staging write credential");
+assert.equal(scope(readerToken), "ro", "Catalog reads require a read-only staging credential");
 
 const tableNames = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
 const tablePattern = new RegExp(`\\b(${tableNames.join("|")})\\b`, "g");
@@ -36,12 +39,12 @@ function encode(value) {
   return { type: "float", value };
 }
 
-async function pipeline(specs, signal = AbortSignal.timeout(8_000)) {
+async function pipeline(specs, signal = AbortSignal.timeout(8_000), credential = token) {
   const requests = specs.map(({ sql, args = [] }) => ({ type: "execute", stmt: { sql, args: args.map(encode) } }));
   count.requests++;
   const response = await fetch(new URL("/v2/pipeline", origin), {
     method: "POST", redirect: "error", signal,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
     body: JSON.stringify({ requests: [...requests, { type: "close" }] }),
   });
   assert(response.ok, `Hosted staging HTTP ${response.status}`);
@@ -135,7 +138,7 @@ async function verifySlot(slot, size) {
 }
 
 async function selected() {
-  const [{ rows }] = await pipeline([{ sql: `SELECT snapshot FROM ${pointer} WHERE id=1`, maxRows: 1 }]);
+  const [{ rows }] = await pipeline([{ sql: `SELECT snapshot FROM ${pointer} WHERE id=1`, maxRows: 1 }], undefined, readerToken);
   return rows[0]?.snapshot;
 }
 
@@ -167,7 +170,7 @@ try {
             ...(spec.sql.includes("FROM sqlite_master") ? { args: [slot.prefix] } : {}),
           }));
           assert(mapped.every((spec) => /^(?:SELECT|WITH|PRAGMA)\b/.test(spec.sql)));
-          return (await pipeline(mapped, signal)).map(({ rows }) => rows);
+          return (await pipeline(mapped, signal, readerToken)).map(({ rows }) => rows);
         },
       },
     }, request);
@@ -192,16 +195,16 @@ try {
   ]);
   const before = await query(slotA, { sort: "title", page: 2, pageSize: 10 });
   assert.equal(before.matched, 128);
-  await switchSlot(slotA, slotB);
   let after;
   let exact;
   try {
+    await switchSlot(slotA, slotB);
     after = await query(slotB, { sort: "title", page: 2, pageSize: 10 });
     assert.equal(after.matched, 160);
     exact = await query(slotB, { q: sample[155].title, pageSize: 5 });
     assert(exact.matched > 0);
   } finally {
-    await switchSlot(slotB, slotA);
+    if (await selected() === slotB.snapshot) await switchSlot(slotB, slotA);
   }
   const rolledBack = await query(slotA, { sort: "title", page: 2, pageSize: 10 });
   assert.equal(rolledBack.matched, before.matched);
@@ -215,7 +218,7 @@ try {
     sql: "SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()", maxRows: 1,
   }]);
   const evidence = { database, run, namespaceIsolation: "writes restricted to pilot tables", slotFingerprints,
-    workCounts: { slotA: 128, slotB: 160 },
+    workCounts: { slotA: 128, slotB: 160 }, hostedQueryCredential: "read-only",
     retainedMetadata: "MangaBaka canonical fields with license and source hash",
     coverage: { confirmedBindings: 0, chapters: 0, completeTaxonomy: 0, verifiedSynopses: 0 },
     writes: { initialA, initialB, deltaB, replayB },
