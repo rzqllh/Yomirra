@@ -944,18 +944,19 @@ function buildProjectedLexicalScore(schema: DiscoveredSchema, query: string): Sq
   const weight = (title: number, alias: number, author: number) =>
     `CASE term.path WHEN '$.title' THEN ${title} WHEN '$.aliases' THEN ${alias} ELSE ${author} END`;
   const tokenClause = tokens.length > 1
-    ? `WHEN ${tokens.map(() => "INSTR(term.value, ?) > 0").join(" AND ")} THEN ${weight(0.78, 0.74, 0.72)}`
-    : "";
+    ? `CASE WHEN ${tokens.map(() => "INSTR(term.value, ?) > 0").join(" AND ")}
+        THEN ${weight(0.78, 0.74, 0.72)} ELSE 0.0 END`
+    : "0.0";
   return {
     sql: `CASE WHEN ${projectionContains(longestToken)} AND (${projectedTextShape}) THEN COALESCE((
-      SELECT MAX(CASE WHEN term.value = ? THEN ${weight(1, 0.97, 0.94)}
-        WHEN INSTR(term.value, ?) = 1 THEN ${weight(0.92, 0.89, 0.87)}
-        WHEN INSTR(term.value, ?) > 0 THEN ${weight(0.84, 0.8, 0.78)}
-        ${tokenClause} ELSE 0.0 END)
+      SELECT MAX(CASE INSTR(term.value, ?)
+        WHEN 1 THEN CASE WHEN term.value = ? THEN ${weight(1, 0.97, 0.94)} ELSE ${weight(0.92, 0.89, 0.87)} END
+        WHEN 0 THEN ${tokenClause}
+        ELSE ${weight(0.84, 0.8, 0.78)} END)
       FROM json_tree(w."search_text_json") term
       WHERE term.type = 'text' AND term.path IN ('$.title', '$.aliases', '$.authors')
     ), 0.0) ELSE 0.0 END`,
-    args: [longestToken, normalized, normalized, normalized, ...(tokenClause ? tokens : [])],
+    args: [longestToken, normalized, normalized, ...(tokens.length > 1 ? tokens : [])],
   };
 }
 
