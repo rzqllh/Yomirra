@@ -86,6 +86,8 @@ Saat katalog aktif, drawer Jelajah dan Cari memakai facet dan jumlah dari respon
 
 ## 5. Search flow
 
+Mode katalog aktif menerima permintaan `recommend:` atau `rekomendasi:` untuk rekomendasi genre. Klasifikasi berjalan lokal dengan contoh Indonesia dan Inggris dari repositori. Kueri yang ambigu atau memiliki filter eksplisit tetap memakai jalur pencarian biasa. Hasil rekomendasi bergantung pada taksonomi katalog yang diketahui. Kueri dan data bacaan tidak dikirim ke model eksternal.
+
 Cari global bersifat multi-source dan independen dari toggle sumber di Jelajah/Populer.
 
 ```text
