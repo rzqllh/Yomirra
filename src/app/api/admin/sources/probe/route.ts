@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
+import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { probeSource, getSourceHealthMatrix } from "@/server/lib/sources/admin-source-service";
 import { logger } from "@/shared/logger";
 
@@ -18,7 +19,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    let body: { sourceId?: unknown } = {};
+    if (req.body) {
+      const parsedBody = await readBoundedJson(req, 4 * 1024);
+      if (!parsedBody.ok && parsedBody.status === 413) {
+        return NextResponse.json({ error: "Payload terlalu besar" }, { status: 413 });
+      }
+      if (parsedBody.ok && parsedBody.data && typeof parsedBody.data === "object" && !Array.isArray(parsedBody.data)) {
+        body = parsedBody.data as { sourceId?: unknown };
+      }
+    }
     const { sourceId } = body;
 
     // Single source probe

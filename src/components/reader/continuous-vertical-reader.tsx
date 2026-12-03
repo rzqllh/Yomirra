@@ -1,10 +1,9 @@
-import { noteCompletedChapter } from "@/shared/lib/bookmark-suggestion";
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useScroll, useMotionValueEvent } from "motion/react"
 import { useReaderStore, useEffectiveReaderPreferences } from "@/shared/store/reader-store"
 import { useSettingsStore } from "@/shared/store/settings-store"
-import { useHistoryStore } from "@/shared/store/history-store"
 import { PageItem } from "@/shared/types/source"
 import { getMangaDetailHref } from "@/shared/lib/routes"
 import { getReaderChapterHref } from "./reader-navigation"
@@ -16,15 +15,17 @@ import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { useWindowVirtualizer } from "@tanstack/react-virtual"
 import { useReaderScroll } from "@/shared/hooks/use-reader-scroll"
-
-
-import { useReadingTimer } from "@/shared/hooks/use-reading-timer"
+import {
+  resolvePageIndexFromSlot,
+  resolveRestoredSessionTarget,
+  resolveSlotFromPageIndex,
+  useReaderSession,
+} from "@/shared/hooks/use-reader-session"
 import { CaretLeft, CaretRight, Flag, BookOpen } from "@phosphor-icons/react"
 import { ReportSheet } from "@/components/shared/report-sheet"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/shared/utils/cn"
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent"
-import { canCompleteChapter } from "@/shared/lib/chapter-completion"
 import {
   advanceReaderReveal,
   getReaderLookAheadWindow,
@@ -49,6 +50,44 @@ interface ContinuousVerticalReaderProps {
   returnTo?: string;
 }
 
+function VirtualPageRow({
+  virtualIndex,
+  pageIndex,
+  start,
+  pageGap,
+  onRegisterElement,
+  children,
+}: {
+  virtualIndex: number;
+  pageIndex: number;
+  start: number;
+  pageGap: number;
+  onRegisterElement: (virtualIndex: number, el: HTMLDivElement | null) => void;
+  children: React.ReactNode;
+}) {
+  const refCallback = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      onRegisterElement(virtualIndex, el);
+    },
+    [onRegisterElement, virtualIndex],
+  );
+
+  return (
+    <div
+      data-index={virtualIndex}
+      data-page-index={pageIndex}
+      ref={refCallback}
+      className="absolute top-0 left-0 w-full"
+      style={{
+        transform: `translateY(${start}px)`,
+        paddingBottom: `${pageGap}px`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function ContinuousVerticalReader({
   sourceId,
   mangaId,
@@ -63,22 +102,17 @@ export function ContinuousVerticalReader({
   onRefreshChapter,
   returnTo,
 }: ContinuousVerticalReaderProps) {
-  const [activePage, setActivePage] = React.useState(0);
-  const setPageNavigation = useReaderStore(state => state.setPageNavigation);
   const toggleOverlay = useReaderStore(state => state.toggleOverlay);
   const router = useRouter()
   const detailHref = getMangaDetailHref(sourceId, mangaId, returnTo)
   const preferences = useEffectiveReaderPreferences(sourceId, mangaId)
   const { dataSaver } = useSettingsStore()
   const isDownloaded = useDownloadStore(state => state.isDownloaded(sourceId, mangaId, chapterId))
-  const saveProgress = useHistoryStore(state => state.saveProgress)
-  const markChapterProgress = useHistoryStore(state => state.markChapterProgress)
-  const hasHydrated = useHistoryStore(state => state._hasHydrated)
-  const historyItem = useHistoryStore(state => {
-    const id = `${sourceId}::${mangaId}::${chapterId}`;
-    return state.items[id] || state.getLatestForManga(sourceId, mangaId);
-  })
   const [isRestored, setIsRestored] = React.useState(false)
+  const isRestoredRef = React.useRef(isRestored);
+  React.useEffect(() => {
+    isRestoredRef.current = isRestored;
+  }, [isRestored]);
   const [isReportOpen, setIsReportOpen] = React.useState(false)
   const [reportPageIndex, setReportPageIndex] = React.useState<number | undefined>(undefined)
 
@@ -124,73 +158,88 @@ export function ContinuousVerticalReader({
 
   const queryClient = useQueryClient()
 
-  useReadingTimer()
-
   const [currentPages, setCurrentPages] = React.useState<PageItem[]>(pages);
   React.useEffect(() => {
     setCurrentPages(pages);
   }, [pages]);
 
-  const [failedPageIndices, setFailedPageIndices] = React.useState<Set<number>>(new Set());
-  const [decodeVersion, setDecodeVersion] = React.useState(0);
-  const settledPageIndicesRef = React.useRef<Set<number>>(new Set());
-  const loadedPositionsRef = React.useRef<Set<number>>(new Set());
-  // Revalidate decodes whenever source page URLs are refreshed.
+  const {
+    navigationKey,
+    totalPages,
+    lastPageIndex,
+    historyItem,
+    isStoreReady,
+    saveProgress,
+    failedPageIndices,
+    decodeVersion,
+    resetLoadedPositions,
+    markPageLoaded,
+    markPageFailed,
+    completeChapter,
+    recordNaturalEndReached,
+    publishPageNavigation,
+  } = useReaderSession({
+    sourceId,
+    mangaId,
+    chapterId,
+    pages: currentPages,
+    nextChapterId,
+  });
+
+  const [activePageIndex, setActivePageIndex] = React.useState<number>(
+    () => pages[0]?.index ?? 0
+  );
   React.useEffect(() => {
-    loadedPositionsRef.current = new Set();
-  }, [pages]);
+    if (currentPages.length === 0) return;
+    if (!currentPages.some((page) => page.index === activePageIndex)) {
+      setActivePageIndex(currentPages[0].index);
+    }
+  }, [currentPages, activePageIndex]);
+
+  const activeSlot = React.useMemo(
+    () => resolveSlotFromPageIndex(currentPages, activePageIndex),
+    [currentPages, activePageIndex]
+  );
+
+  const settledPositionsRef = React.useRef<Set<number>>(new Set());
   const [queueStartIndex, setQueueStartIndex] = React.useState(0);
   const [revealedThrough, setRevealedThrough] = React.useState(-1);
   const lookAheadWindow = React.useMemo(
-    () => getReaderLookAheadWindow(preferences.preloadIntensity, dataSaver, currentPages.length),
-    [preferences.preloadIntensity, dataSaver, currentPages.length]
+    () => getReaderLookAheadWindow(preferences.preloadIntensity, dataSaver, totalPages),
+    [preferences.preloadIntensity, dataSaver, totalPages]
   );
 
   const resetLoadQueue = React.useCallback((startIndex = 0) => {
-    settledPageIndicesRef.current = new Set();
-    loadedPositionsRef.current = new Set();
+    settledPositionsRef.current = new Set();
+    resetLoadedPositions();
     setQueueStartIndex(startIndex);
     setRevealedThrough(startIndex - 1);
-  }, []);
+  }, [resetLoadedPositions]);
 
   React.useEffect(() => {
     resetLoadQueue(0);
   }, [chapterId, resetLoadQueue]);
 
-  const markPageSettled = React.useCallback((virtualIndex: number) => {
-    settledPageIndicesRef.current.add(virtualIndex);
+  const markPositionSettled = React.useCallback((virtualIndex: number) => {
+    settledPositionsRef.current.add(virtualIndex);
     setRevealedThrough((current) =>
       advanceReaderReveal(
-        settledPageIndicesRef.current,
+        settledPositionsRef.current,
         current,
-        currentPages.length
+        totalPages
       )
     );
-  }, [currentPages.length]);
+  }, [totalPages]);
 
   const handleImageLoad = React.useCallback((pageIndex: number, virtualIndex: number) => {
-    loadedPositionsRef.current.add(virtualIndex);
-    setFailedPageIndices((prev) => {
-      if (!prev.has(pageIndex)) return prev;
-      const next = new Set(prev);
-      next.delete(pageIndex);
-      return next;
-    });
-    setDecodeVersion((v) => v + 1);
-    markPageSettled(virtualIndex);
-  }, [markPageSettled]);
+    markPageLoaded(pageIndex, virtualIndex);
+    markPositionSettled(virtualIndex);
+  }, [markPageLoaded, markPositionSettled]);
 
   const handlePermanentFailure = React.useCallback((pageIndex: number, virtualIndex: number) => {
-    loadedPositionsRef.current.delete(virtualIndex);
-    setFailedPageIndices((prev) => {
-      if (prev.has(pageIndex)) return prev;
-      const next = new Set(prev);
-      next.add(pageIndex);
-      return next;
-    });
-    setDecodeVersion((v) => v + 1);
-    markPageSettled(virtualIndex);
-  }, [markPageSettled]);
+    markPageFailed(pageIndex, virtualIndex);
+    markPositionSettled(virtualIndex);
+  }, [markPageFailed, markPositionSettled]);
 
   const streamItems = React.useMemo<StreamItem[]>(() => {
     return currentPages.map(p => ({
@@ -278,8 +327,29 @@ export function ContinuousVerticalReader({
   }, [isRestored, firstMountedIndex, revealedThrough]);
 
   const [scrollProgress, setScrollProgress] = React.useState(0);
-  const hasMarkedCompletionRef = React.useRef<string | null>(null);
   const [reachedComicEnd, setReachedComicEnd] = React.useState(false);
+  const comicEndSentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const pageObserverRef = React.useRef<IntersectionObserver | null>(null);
+  const observedRowElementsRef = React.useRef<Map<number, HTMLDivElement>>(new Map());
+  const virtualizerRef = React.useRef(virtualizer);
+
+  React.useEffect(() => {
+    virtualizerRef.current = virtualizer;
+  }, [virtualizer]);
+
+  const registerRowElement = React.useCallback((virtualIndex: number, el: HTMLDivElement | null) => {
+    const prev = observedRowElementsRef.current.get(virtualIndex);
+    if (prev && prev !== el) {
+      pageObserverRef.current?.unobserve(prev);
+    }
+    if (el) {
+      observedRowElementsRef.current.set(virtualIndex, el);
+      pageObserverRef.current?.observe(el);
+      virtualizerRef.current.measureElement(el);
+    } else {
+      observedRowElementsRef.current.delete(virtualIndex);
+    }
+  }, []);
 
   React.useEffect(() => {
     setReachedComicEnd(false);
@@ -311,94 +381,139 @@ export function ContinuousVerticalReader({
     window.scrollTo({ top: targetY, behavior: "smooth" });
   }, []);
 
+  const { scrollYProgress } = useScroll();
+  useMotionValueEvent(scrollYProgress, "change", (latest) => {
+    setScrollProgress(Math.min(100, Math.max(0, latest * 100)));
+  });
+
   React.useEffect(() => {
-    let animationFrameId: number;
-    const onScrollOrResize = () => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!isRestoredRef.current) return;
+        let bestPageIndex: number | null = null;
+        let bestDistance = Infinity;
+        const viewportMid = typeof window !== "undefined" ? window.innerHeight / 2 : 0;
+
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const rawPageIndex = entry.target.getAttribute("data-page-index");
+          if (rawPageIndex === null) continue;
+          const parsed = Number(rawPageIndex);
+          if (Number.isNaN(parsed)) continue;
+          const rect = entry.boundingClientRect;
+          const distance = rect
+            ? Math.abs(rect.top + rect.height / 2 - viewportMid)
+            : 0;
+          if (bestPageIndex === null || distance < bestDistance) {
+            bestPageIndex = parsed;
+            bestDistance = distance;
+          }
+        }
+
+        if (bestPageIndex !== null) {
+          setActivePageIndex(bestPageIndex);
+        }
+      },
+      { rootMargin: "-45% 0px -45% 0px", threshold: 0 }
+    );
+    pageObserverRef.current = observer;
+    observedRowElementsRef.current.forEach((el) => observer.observe(el));
+    return () => {
+      observer.disconnect();
+      pageObserverRef.current = null;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const sentinel = comicEndSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") {
       if (checkComicEndReached()) {
         setReachedComicEnd(true);
       }
-      cancelAnimationFrame(animationFrameId);
-      animationFrameId = requestAnimationFrame(() => {
-        setScrollProgress(calculateScrollProgress());
-      });
-    };
+      return;
+    }
 
-    window.addEventListener("scroll", onScrollOrResize, { passive: true });
-    window.addEventListener("resize", onScrollOrResize, { passive: true });
-    onScrollOrResize();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const lastEntry = entries[entries.length - 1];
+        if (!lastEntry) return;
+        if (lastEntry.isIntersecting) {
+          setReachedComicEnd(true);
+          return;
+        }
+        const viewportBottom =
+          lastEntry.rootBounds?.bottom ??
+          (typeof window !== "undefined" ? window.innerHeight : 0);
+        const hasMeasuredRect =
+          Boolean(lastEntry.boundingClientRect) &&
+          (lastEntry.boundingClientRect.height > 0 ||
+            lastEntry.boundingClientRect.top !== 0);
+        const isPastEnd = hasMeasuredRect
+          ? lastEntry.boundingClientRect.bottom <= viewportBottom + 48
+          : false;
+        setReachedComicEnd(isPastEnd);
+      },
+      { rootMargin: "0px 0px 48px 0px", threshold: 0 }
+    );
 
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-      window.removeEventListener("scroll", onScrollOrResize);
-      window.removeEventListener("resize", onScrollOrResize);
-    };
-  }, [calculateScrollProgress, checkComicEndReached, currentPages.length, isRestored]);
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [checkComicEndReached, chapterId, isRestored, currentPages.length]);
 
   const totalVirtualSize = virtualizer.getTotalSize();
   React.useEffect(() => {
     setScrollProgress(calculateScrollProgress());
-    if (checkComicEndReached()) {
+    if (typeof IntersectionObserver === "undefined" && checkComicEndReached()) {
       setReachedComicEnd(true);
     }
   }, [totalVirtualSize, calculateScrollProgress, checkComicEndReached]);
 
-  const navigationKey = `${sourceId}::${mangaId}::${chapterId}`;
-  const seekPage = React.useCallback((index: number) => {
-    const target = Math.max(0, Math.min(index, currentPages.length - 1));
-    setQueueStartIndex(target);
-    setRevealedThrough(target - 1);
-    virtualizer.scrollToIndex(target, { align: "start" });
-    setActivePage(target);
-  }, [virtualizer, currentPages.length]);
+  const seekPage = React.useCallback((slotIndex: number) => {
+    if (currentPages.length === 0) return;
+    const targetSlot = Math.max(0, Math.min(slotIndex, currentPages.length - 1));
+    const targetPageIndex = resolvePageIndexFromSlot(currentPages, targetSlot);
+    setQueueStartIndex(targetSlot);
+    setRevealedThrough(targetSlot - 1);
+    virtualizer.scrollToIndex(targetSlot, { align: "start" });
+    setActivePageIndex(targetPageIndex);
+  }, [virtualizer, currentPages]);
+
   React.useEffect(() => {
-    setPageNavigation({
+    publishPageNavigation({
       key: navigationKey,
-      index: activePage,
-      total: currentPages.length,
+      index: activeSlot,
+      total: totalPages,
       seek: seekPage,
       mode: "continuous",
       progress: scrollProgress,
       seekProgress,
     });
-  }, [navigationKey, activePage, currentPages.length, seekPage, scrollProgress, seekProgress, setPageNavigation]);
-  React.useEffect(() => () => {
-    if (useReaderStore.getState().pageNavigation?.key === navigationKey) setPageNavigation(null);
-  }, [navigationKey, setPageNavigation]);
+  }, [publishPageNavigation, navigationKey, activeSlot, totalPages, seekPage, scrollProgress, seekProgress]);
+
   React.useEffect(() => {
     if (!isRestored) return;
 
     const isAtEnd = currentPages.length > 1
-      ? activePage === currentPages.length - 1 && reachedComicEnd
+      ? activePageIndex === lastPageIndex && reachedComicEnd
       : reachedComicEnd;
 
-    if (isAtEnd && canCompleteChapter(currentPages, loadedPositionsRef.current, failedPageIndices)) {
-      if (hasMarkedCompletionRef.current !== chapterId) {
-        hasMarkedCompletionRef.current = chapterId;
-        noteCompletedChapter(sourceId, mangaId, chapterId);
-        if (!nextChapterId) {
-          markChapterProgress(sourceId, mangaId, chapterId, currentPages.length - 1, currentPages.length, 100);
-        }
-      }
+    if (isAtEnd) {
+      recordNaturalEndReached();
     }
   }, [
     isRestored,
-    activePage,
+    activePageIndex,
+    lastPageIndex,
     reachedComicEnd,
     decodeVersion,
     revealedThrough,
     totalVirtualSize,
-    currentPages,
-    failedPageIndices,
-    sourceId,
-    mangaId,
-    chapterId,
-    nextChapterId,
-    markChapterProgress,
+    currentPages.length,
+    recordNaturalEndReached,
   ]);
 
   const handleImageError = React.useCallback(() => { }, []);
-
-
 
   useReaderScroll({
     streamItems,
@@ -410,45 +525,47 @@ export function ContinuousVerticalReader({
     saveProgress,
     queryClient,
     isReadyToTrack: isRestored,
-    onPageChange: setActivePage,
+    onPageChange: setActivePageIndex,
   });
 
   React.useEffect(() => {
     if (isRestored) return;
-
-    const isStoreReady =
-      hasHydrated ||
-      (useHistoryStore.persist?.hasHydrated ? useHistoryStore.persist.hasHydrated() : false) ||
-      !!historyItem;
-
     if (!isStoreReady) return;
 
-    const saved = historyItem;
-    if (saved && saved.chapterId === chapterId && typeof saved.pageIndex === "number" && saved.pageIndex > 0) {
+    const restored = resolveRestoredSessionTarget(
+      historyItem,
+      chapterId,
+      currentPages
+    );
+
+    if (restored.hasSavedPosition && restored.slotIndex > 0) {
       // Only indexed resume needs measured geometry. A new chapter or
       // page zero must restore immediately, even while layout is unavailable.
-      if(layoutWidth<=0)return;
-      const targetIndex = Math.min(saved.pageIndex, Math.max(0, streamItems.length - 1));
+      if (layoutWidth <= 0) return;
 
-      resetLoadQueue(targetIndex);
-      virtualizer.scrollToIndex(targetIndex, { align: "start" });
+      resetLoadQueue(restored.slotIndex);
+      setActivePageIndex(restored.pageIndex);
+      virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
 
       requestAnimationFrame(() => {
-        virtualizer.scrollToIndex(targetIndex, { align: "start" });
+        virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
         setIsRestored(true);
       });
 
-      toast(`Lanjut dari gambar ${targetIndex + 1}`, {
+      toast(`Lanjut dari gambar ${restored.slotIndex + 1}`, {
         id: "resume-reading",
         duration: 2000,
         position: "top-center",
         icon: <BookOpen size={15} weight="fill" className="text-accent shrink-0" />,
       });
     } else {
-      window.scrollTo({ top: 0, behavior: "instant" });
+      setActivePageIndex(restored.pageIndex);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
       setIsRestored(true);
     }
-  }, [hasHydrated, historyItem, chapterId, streamItems.length, virtualizer, isRestored, layoutWidth, resetLoadQueue]);
+  }, [isStoreReady, historyItem, chapterId, currentPages, virtualizer, isRestored, layoutWidth, resetLoadQueue]);
 
   const isWebtoon = true;
 
@@ -491,15 +608,12 @@ export function ContinuousVerticalReader({
     const href = getReaderChapterHref(sourceId, mangaId, nextChapterId);
     if (!beginNavigationIntent(href, "replace")) return;
 
-    if (isRestored && canCompleteChapter(currentPages, loadedPositionsRef.current, failedPageIndices)) {
-      markChapterProgress(sourceId, mangaId, chapterId, currentPages.length - 1, currentPages.length, 100);
-      noteCompletedChapter(sourceId, mangaId, chapterId);
+    if (isRestored) {
+      completeChapter();
     }
 
-
     router.replace(href);
-  }, [nextChapterId, mangaId, sourceId, chapterId, router,
-      isRestored, currentPages, failedPageIndices, markChapterProgress]);
+  }, [nextChapterId, mangaId, sourceId, router, isRestored, completeChapter]);
 
   const handleReport = React.useCallback((pageIdx?: number) => {
     setReportPageIndex(typeof pageIdx === "number" ? pageIdx : undefined);
@@ -537,18 +651,13 @@ export function ContinuousVerticalReader({
             lookAheadWindow
           );
           return (
-            <div
+            <VirtualPageRow
               key={virtualRow.key}
-              data-index={virtualRow.index}
-              ref={virtualizer.measureElement}
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: '100%',
-                transform: `translateY(${virtualRow.start}px)`,
-                paddingBottom: `${pageGap}px`
-              }}
+              virtualIndex={virtualRow.index}
+              pageIndex={item.pageIndex}
+              start={virtualRow.start}
+              pageGap={pageGap}
+              onRegisterElement={registerRowElement}
             >
               <ReaderImage
                 qualityRef={{sourceId,mangaId,chapterId:item.chapterId}}
@@ -581,10 +690,17 @@ export function ContinuousVerticalReader({
                 pageWidth={item.width}
                 pageHeight={item.height}
               />
-            </div>
+            </VirtualPageRow>
           );
         })}
       </div>
+
+      <div
+        ref={comicEndSentinelRef}
+        data-reader-comic-end
+        aria-hidden="true"
+        className="h-px w-full pointer-events-none"
+      />
 
       <div className="w-full max-w-4xl h-14 bg-gradient-to-b from-transparent via-black/20 to-transparent pointer-events-none -mt-4 relative z-10" />
 
@@ -650,9 +766,8 @@ export function ContinuousVerticalReader({
                   replace
                   prefetch={false}
                   onClick={() => {
-                    if (isRestored && canCompleteChapter(currentPages, loadedPositionsRef.current, failedPageIndices)) {
-                      markChapterProgress(sourceId, mangaId, chapterId, currentPages.length - 1, currentPages.length, 100);
-                      noteCompletedChapter(sourceId, mangaId, chapterId);
+                    if (isRestored) {
+                      completeChapter();
                     }
                   }}
                 >

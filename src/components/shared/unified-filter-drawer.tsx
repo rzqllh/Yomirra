@@ -12,8 +12,9 @@ import { useCollectionStore } from "@/shared/store/collection-store";
 import { useQuery, useQueries } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
-import { mergeFilters, type MergedFilterList } from "@/shared/utils/filter-helpers";
-import { parseSearchExpression } from "@/shared/lib/search-intelligence";
+import { mergeFilters, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
+import { canonicalizeFilterValue, parseSearchExpression, type SearchTagCategory } from "@/shared/lib/search-intelligence";
+import type { CatalogFacets } from "@/shared/catalog/catalog-query-engine";
 import type { GenreFilterMode } from "@/shared/utils/genre-filter";
 import type { FilterList, SourceMetadata } from "@/shared/sources/source-types";
 import { isDiscoverySourceSystemEligible, isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
@@ -45,6 +46,8 @@ const LOCAL_READING_STATUSES = [
   { id: "plan-to-read", label: "Akan Dibaca" },
 ];
 
+const formatFacetCount = new Intl.NumberFormat("id-ID");
+
 export interface UnifiedFilterDrawerProps {
   context: "search" | "library";
   activeSourceId?: string;
@@ -52,6 +55,10 @@ export interface UnifiedFilterDrawerProps {
   onResetRouteIntent?: () => void;
   trigger?: React.ReactNode;
   children?: React.ReactNode;
+  catalogFacets?: CatalogFacets | null;
+  catalogSnapshotId?: string | null;
+  isCatalogFacetsLoading?: boolean;
+  allowLegacyFilterFallback?: boolean;
 }
 
 export function UnifiedFilterDrawer({
@@ -61,6 +68,10 @@ export function UnifiedFilterDrawer({
   onResetRouteIntent,
   trigger,
   children,
+  catalogFacets = null,
+  catalogSnapshotId = null,
+  isCatalogFacetsLoading = false,
+  allowLegacyFilterFallback = true,
 }: UnifiedFilterDrawerProps) {
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const disabledSources = useSourcePreferencesStore((state) => state.disabledSources);
@@ -85,16 +96,23 @@ export function UnifiedFilterDrawer({
   const [selectedReadingStatuses, setSelectedReadingStatuses] = React.useState<string[]>([]);
   const [localSources, setLocalSources] = React.useState<SourceMetadata[]>([]);
 
+  const shouldLoadLegacyFilters = allowLegacyFilterFallback;
+  const activeFacets = !shouldLoadLegacyFilters && catalogSnapshotId ? catalogFacets : null;
+
   // Dynamic sources and filters for search context
   React.useEffect(() => {
+    if (!shouldLoadLegacyFilters || typeof window === "undefined") return;
     const loadLocal = () => setLocalSources(dynamicSourceRegistry.getAll());
     loadLocal();
     const handleUpdate = () => loadLocal();
     window.addEventListener("sources_updated", handleUpdate);
     return () => window.removeEventListener("sources_updated", handleUpdate);
-  }, []);
+  }, [shouldLoadLegacyFilters]);
 
-  const { data: sourcesData } = useQuery(sourceQueryOptions);
+  const { data: sourcesData } = useQuery({
+    ...sourceQueryOptions,
+    enabled: shouldLoadLegacyFilters,
+  });
 
   const allSources = React.useMemo(() => {
     const sources = [...(sourcesData || [])];
@@ -129,7 +147,7 @@ export function UnifiedFilterDrawer({
   );
 
   const searchFiltersQueries = useQueries({
-    queries: (context === "search" ? filterSourcesToFetch : []).map((source) => ({
+    queries: (context === "search" && shouldLoadLegacyFilters ? filterSourcesToFetch : []).map((source) => ({
       queryKey: ["sourceFilters", source.id],
       queryFn: () => apiClient.getFilters(source.id),
       staleTime: 5 * 60 * 1000,
@@ -155,18 +173,19 @@ export function UnifiedFilterDrawer({
   }, [allSources, disabledSet, hideNsfw]);
 
   const libraryAllFiltersQueries = useQueries({
-    queries: isAllLibrary ? eligibleLibrarySources.map((source) => ({
-      queryKey: ["filters", source.id],
+    queries: isAllLibrary && shouldLoadLegacyFilters ? eligibleLibrarySources.map((source) => ({
+      queryKey: ["sourceFilters", source.id],
       queryFn: () => apiClient.getFilters(source.id),
       staleTime: 15 * 60 * 1000,
     })) : [],
   });
 
   const libraryFiltersQuery = useQuery({
-    queryKey: ["filters", activeSourceId],
+    queryKey: ["sourceFilters", activeSourceId],
     queryFn: () => apiClient.getFilters(activeSourceId),
     staleTime: 15 * 60 * 1000,
     enabled:
+      shouldLoadLegacyFilters &&
       context === "library" &&
       !isAllLibrary &&
       Boolean(activeSourceId) &&
@@ -178,11 +197,47 @@ export function UnifiedFilterDrawer({
     : isAllLibrary
       ? libraryAllFiltersQueries
       : [libraryFiltersQuery];
-  const isLoadingProviderFilters = providerQueries.some((query) => query.isLoading || query.isFetching);
-  const hasProviderFiltersError = providerQueries.some((query) => query.isError);
+  const isLoadingProviderFilters = shouldLoadLegacyFilters
+    ? providerQueries.some((query) => query.isLoading || query.isFetching)
+    : Boolean(isCatalogFacetsLoading);
+  const hasProviderFiltersError = shouldLoadLegacyFilters
+    ? providerQueries.some((query) => query.isError)
+    : false;
 
   // Unified dynamic filters with NSFW filtering applied
   const dynamicFilters = React.useMemo<MergedFilterList>(() => {
+    if (!shouldLoadLegacyFilters) {
+      if (!activeFacets) {
+        return { sorts: [], formats: [], statuses: [], genres: [] };
+      }
+      const mapCatalogFacetOptions = (options: CatalogFacets["genres"]) =>
+        options.map((opt) => ({
+          id: opt.id,
+          label: opt.label,
+          supportedBy: [],
+          sourceValues: {},
+        }));
+      const mappedGenres = mapCatalogFacetOptions(activeFacets.genres);
+      return {
+        genres: hideNsfw ? mappedGenres.filter((g) => !isNsfwGenre(g)) : mappedGenres,
+        formats: mapCatalogFacetOptions(activeFacets.formats),
+        statuses: mapCatalogFacetOptions(activeFacets.statuses),
+        sorts:
+          context === "search"
+            ? [
+                { id: "popular", label: "Populer", supportedBy: [], sourceValues: {} },
+                { id: "latest", label: "Terbaru", supportedBy: [], sourceValues: {} },
+                { id: "title", label: "A-Z", supportedBy: [], sourceValues: {} },
+                { id: "relevance", label: "Relevan", supportedBy: [], sourceValues: {} },
+              ]
+            : [
+                { id: "popular", label: "Populer", supportedBy: [], sourceValues: {} },
+                { id: "latest", label: "Terbaru", supportedBy: [], sourceValues: {} },
+                { id: "alphabetical", label: "A-Z", supportedBy: [], sourceValues: {} },
+              ],
+      };
+    }
+
     if (context === "search" || isAllLibrary) {
       const sourcesList = context === "search" ? filterSourcesToFetch : eligibleLibrarySources;
       const queriesList = context === "search" ? searchFiltersQueries : libraryAllFiltersQueries;
@@ -220,7 +275,7 @@ export function UnifiedFilterDrawer({
       sorts: withProviderIds(merged.sorts),
       formats: withProviderIds(merged.formats),
     };
-  }, [context, isAllLibrary, filterSourcesToFetch, searchFiltersQueries, eligibleLibrarySources, libraryAllFiltersQueries, libraryFiltersData, hideNsfw, activeSourceId]);
+  }, [shouldLoadLegacyFilters, activeFacets, context, isAllLibrary, filterSourcesToFetch, searchFiltersQueries, eligibleLibrarySources, libraryAllFiltersQueries, libraryFiltersData, hideNsfw, activeSourceId]);
 
   const searchTagIntent = React.useMemo(() => {
     if (context !== "search" || !searchQuery.trim()) {
@@ -266,7 +321,8 @@ export function UnifiedFilterDrawer({
         Array.from(new Set([...searchStore.genres.filter(id => !id.startsWith("-")), ...searchTagIntent.genres])).filter(id => !searchTagIntent.excludedGenres.includes(id))
       );
       setExcludedGenres(Array.from(new Set([
-        ...searchStore.genres.filter(id => id.startsWith("-")).map(id => id.slice(1)), ...searchTagIntent.excludedGenres,
+        ...searchStore.genres.filter(id => id.startsWith("-")).map(id => id.slice(1)),
+        ...searchStore.excludedGenres, ...searchTagIntent.excludedGenres,
       ])).filter(id => !searchTagIntent.genres.includes(id)));
       setGenreIncludeMode(searchStore.genreIncludeMode);
       setGenreExcludeMode(searchStore.genreExcludeMode);
@@ -274,11 +330,10 @@ export function UnifiedFilterDrawer({
         Array.from(new Set([...(searchStore.formats || []), ...searchTagIntent.formats]))
       );
       setSelectedStatus(
-        searchTagIntent.status
-          ? [searchTagIntent.status]
-          : searchStore.status
-            ? [searchStore.status]
-            : []
+        Array.from(new Set([
+          ...(searchStore.statuses.length > 0 ? searchStore.statuses : searchStore.status ? [searchStore.status] : []),
+          ...(searchTagIntent.status ? [searchTagIntent.status] : []),
+        ]))
       );
       setSelectedSort(searchStore.sort || "popular");
     } else {
@@ -313,13 +368,9 @@ export function UnifiedFilterDrawer({
   };
 
   const toggleStatus = (statusId: string) => {
-    if (context === "search") {
-      setSelectedStatus((prev) => (prev.includes(statusId) ? [] : [statusId]));
-    } else {
-      setSelectedStatus((prev) =>
-        prev.includes(statusId) ? prev.filter((s) => s !== statusId) : [...prev, statusId]
-      );
-    }
+    setSelectedStatus((prev) =>
+      prev.includes(statusId) ? prev.filter((s) => s !== statusId) : [...prev, statusId]
+    );
   };
 
   const toggleCollection = (colId: string) => {
@@ -344,19 +395,21 @@ export function UnifiedFilterDrawer({
           !searchTagIntent.formats.includes(id) ||
           (searchStore.formats || []).includes(id)
       );
-      const selectedStatusValue = selectedStatus[0] || "";
-      const persistedStatus =
-        selectedStatusValue === searchTagIntent.status &&
-        searchStore.status !== searchTagIntent.status
-          ? searchStore.status
-          : selectedStatusValue;
+      const persistedStatuses = selectedStatus.filter(
+        (id) => id !== searchTagIntent.status || searchStore.statuses.includes(id) || searchStore.status === id
+      );
 
       searchStore.applyFilters({
-        genres: [...persistedGenres, ...excludedGenres.filter(id => !searchTagIntent.excludedGenres.includes(id) || searchStore.genres.includes(`-${id}`)).map(id => `-${id}`)],
+        genres: persistedGenres,
+        excludedGenres: excludedGenres.filter((id) =>
+          !searchTagIntent.excludedGenres.includes(id) ||
+          searchStore.excludedGenres.includes(id) || searchStore.genres.includes(`-${id}`)
+        ),
         genreIncludeMode,
         genreExcludeMode,
         formats: persistedFormats,
-        status: persistedStatus,
+        status: persistedStatuses[0] ?? "",
+        statuses: persistedStatuses,
         sort: selectedSort,
       });
     } else {
@@ -431,11 +484,29 @@ export function UnifiedFilterDrawer({
         (libraryStore.selectedReadingStatuses?.length || 0) +
         (libraryStore.sort !== "popular" && libraryStore.sort ? 1 : 0);
 
+  function withSelected(options: MergedFilter[], category: SearchTagCategory, ids: string[]): MergedFilter[] {
+    if (!activeFacets) return options;
+    const present = new Set(options.map(({ id }) => id));
+    return [...options, ...[...new Set(ids)].filter((id) => !present.has(id)).flatMap((id) => {
+      const { label } = canonicalizeFilterValue(category, id, id);
+      if (category === "genre" && hideNsfw && isNsfwGenre({ id, label })) return [];
+      return [{ id, label, sourceValues: {}, supportedBy: [] }];
+    })];
+  }
+
+  function facetLabel(category: keyof CatalogFacets, option: MergedFilter): string {
+    const count = activeFacets?.[category].find(({ id }) => id === option.id)?.count;
+    return count === undefined ? option.label : `${option.label} (${formatFacetCount.format(count)})`;
+  }
+
+  const visibleGenres = withSelected(dynamicFilters.genres, "genre", [...selectedGenres, ...excludedGenres, ...searchTagIntent.genres, ...searchTagIntent.excludedGenres]);
+  const visibleFormats = withSelected(dynamicFilters.formats, "format", [...selectedFormats, ...searchTagIntent.excludedFormats]);
+  const visibleStatuses = withSelected(dynamicFilters.statuses, "status", [...selectedStatus, ...searchTagIntent.excludedStatuses]);
   const hasProviderFilter =
     dynamicFilters.sorts.length > 0 ||
-    dynamicFilters.formats.length > 0 ||
-    dynamicFilters.statuses.length > 0 ||
-    dynamicFilters.genres.length > 0;
+    visibleFormats.length > 0 ||
+    visibleStatuses.length > 0 ||
+    visibleGenres.length > 0;
   const hasLocalLibraryFilter =
     context === "library" &&
     (collections.length > 0 || LOCAL_READING_STATUSES.length > 0);
@@ -496,9 +567,9 @@ export function UnifiedFilterDrawer({
           )}
 
           {/* Tipe / Format */}
-          {dynamicFilters.formats.length > 0 && (
+          {visibleFormats.length > 0 && (
             <FilterSection title="Tipe Komik">
-              {dynamicFilters.formats.map((format: any) => {
+              {visibleFormats.map((format) => {
                 const isRouteExcluded =
                   context === "search" &&
                   searchTagIntent.excludedFormats.includes(format.id);
@@ -520,7 +591,7 @@ export function UnifiedFilterDrawer({
                     disabled={isRouteExcluded}
                     title={isRouteExcluded ? "Dari tag pencarian" : undefined}
                     className={isRouteExcluded ? "cursor-not-allowed opacity-80 active:scale-100" : undefined}
-                    label={format.label}
+                    label={facetLabel("formats", format)}
                   />
                 );
               })}
@@ -528,9 +599,9 @@ export function UnifiedFilterDrawer({
           )}
 
           {/* Status Rilis — UNIFIED section title for both search and library */}
-          {dynamicFilters.statuses.length > 0 && (
+          {visibleStatuses.length > 0 && (
             <FilterSection title="Status Rilis">
-              {dynamicFilters.statuses.map((status: any) => {
+              {visibleStatuses.map((status) => {
                 const isRouteExcluded =
                   context === "search" &&
                   searchTagIntent.excludedStatuses.includes(status.id);
@@ -552,7 +623,7 @@ export function UnifiedFilterDrawer({
                     disabled={isRouteExcluded}
                     title={isRouteExcluded ? "Dari tag pencarian" : undefined}
                     className={isRouteExcluded ? "cursor-not-allowed opacity-80 active:scale-100" : undefined}
-                    label={status.label}
+                    label={facetLabel("statuses", status)}
                   />
                 );
               })}
@@ -560,7 +631,7 @@ export function UnifiedFilterDrawer({
           )}
 
           {/* Genre — Standardized compact auto-width wrap-chip layout across both contexts */}
-          {dynamicFilters.genres.length > 0 && (
+          {visibleGenres.length > 0 && (
             <FilterSection title="Genre" layout="wrap" className="col-span-full">
               <div className="basis-full grid gap-2 pb-2 sm:grid-cols-2">
                 <div role="group" aria-label="Logika genre disertakan" className="flex flex-wrap items-center gap-2">
@@ -572,7 +643,7 @@ export function UnifiedFilterDrawer({
                   {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreExcludeMode === mode} variant={genreExcludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreExcludeMode(mode)} />)}
                 </div>
               </div>
-              {dynamicFilters.genres.map((genre: any) => {
+              {visibleGenres.map((genre) => {
                 if (context === "search") {
                   const isRouteExcluded =
                     searchTagIntent.excludedGenres.includes(genre.id);
@@ -590,7 +661,7 @@ export function UnifiedFilterDrawer({
                       disabled={isRouteOwned}
                       title={isRouteOwned ? "Dari tag pencarian" : undefined}
                       className={isRouteOwned ? "cursor-not-allowed opacity-80 active:scale-100" : undefined}
-                      label={genre.label}
+                      label={facetLabel("genres", genre)}
                     />
                   );
                 } else {
@@ -604,7 +675,7 @@ export function UnifiedFilterDrawer({
                       variant={isInc ? "accent-solid" : isExc ? "error-solid" : "default"}
                       showCheck={isInc && !isExc}
                       showMinus={isExc}
-                      label={genre.label}
+                      label={facetLabel("genres", genre)}
                     />
                   );
                 }

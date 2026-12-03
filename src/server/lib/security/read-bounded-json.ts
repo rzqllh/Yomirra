@@ -31,3 +31,48 @@ export async function readBoundedJson(request: Request, maxBytes: number): Promi
     reader.releaseLock();
   }
 }
+
+export async function readBoundedText(
+  response: Pick<Response, "headers" | "body">,
+  maxBytes: number,
+): Promise<string> {
+  const rawLength = response.headers.get("content-length");
+  if (rawLength !== null && rawLength.trim() !== "") {
+    const declaredBytes = Number(rawLength);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error("Response body exceeds limit");
+    }
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error("Response body exceeds limit");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function readBoundedResponseJson<T = unknown>(
+  response: Pick<Response, "headers" | "body">,
+  maxBytes: number,
+): Promise<T> {
+  const text = await readBoundedText(response, maxBytes);
+  return JSON.parse(text) as T;
+}

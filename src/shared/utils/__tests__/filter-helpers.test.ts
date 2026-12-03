@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { mergeFilters, pruneUnsupportedFilters, buildPayloadForSource, buildPayloadsForSources, supportsGenreSelection } from "../filter-helpers";
+import {
+  mergeFilters,
+  pruneUnsupportedFilters,
+  buildPayloadForSource,
+  buildPayloadsForSources,
+  evaluateSourceFilterSupport,
+  supportsGenreSelection,
+} from "../filter-helpers";
 import type { FilterList } from "@/shared/sources/source-types";
 
 describe("filter-helpers", () => {
@@ -44,7 +51,7 @@ describe("filter-helpers", () => {
       expect(merged.genres).toHaveLength(0);
     });
 
-    it("removes catch-alls, localizes sorts while preserving upstream IDs, and preserves distinct compound genres", () => {
+    it("removes catch-alls, localizes sorts while preserving upstream IDs and aliases, and preserves multi-word genres", () => {
       const merged = mergeFilters([
         {
           sourceId: "src1",
@@ -52,9 +59,15 @@ describe("filter-helpers", () => {
             genres: [
               { id: "action", name: "Action" },
               { id: "adventure", name: "Adventure" },
-              { id: "fantasy", name: "Fantasy" },
               { id: "action-adventure-fantasy", name: "Action Adventure Fantasy" },
+              { id: "fantasy", name: "Fantasy" },
+              { id: "historical", name: "Historical" },
+              { id: "romance", name: "Romance" },
+              { id: "historical-romance", name: "Historical Romance" },
+              { id: "martial-arts", name: "Martial Arts" },
+              { id: "sci-fi", name: "Sci-Fi" },
               { id: "school-life", name: "School Life" },
+              { id: "school", name: "School" },
               { id: "webtoons", name: "Webtoons" },
               { id: "apocalypse", name: "apocalypse" },
             ],
@@ -93,8 +106,15 @@ describe("filter-helpers", () => {
       const genreIds = merged.genres.map((g) => g.id);
       expect(genreIds).toContain("action-adventure-fantasy");
       expect(buildPayloadForSource("src1", merged, { genres: ["action-adventure-fantasy"], formats: [], status: "", sort: "" })["genre[]"]).toEqual(["action-adventure-fantasy"]);
+      expect(genreIds).toContain("historical-romance");
+      expect(genreIds).toContain("martial-arts");
+      expect(genreIds).toContain("sci-fi");
       expect(genreIds).toContain("school");
       expect(genreIds).toContain("webtoon");
+      expect(merged.genres.find((g) => g.id === "school")?.sourceValueAliases?.src1).toEqual([
+        "school-life",
+        "school",
+      ]);
       expect(merged.genres.find((g) => g.id === "apocalypse")?.label).toBe("Apocalypse");
 
       expect(merged.sorts.map((s) => [s.id, s.label])).toEqual([
@@ -109,7 +129,7 @@ describe("filter-helpers", () => {
         status: "",
         sort: "latest",
       });
-      expect(payload1["genre[]"]).toEqual(["school-life"]);
+      expect(payload1["genre[]"]).toEqual(["school"]);
       expect(payload1["sort"]).toBe("update");
 
       const payload2 = buildPayloadForSource("src2", merged, {
@@ -172,7 +192,7 @@ describe("filter-helpers", () => {
       { sourceId: "b", filters: { genres: [{ id: "survival", name: "Survival" }], formats: [], statuses: [], sorts: [] } },
       { sourceId: "c", filters: { genres: [{ id: "abcdef12-1234-1234-1234-abcdef123456", name: "Survival" }], formats: [], statuses: [], sorts: [] } },
     ]);
-    expect(merged.genres).toEqual([{ id: "survival", label: "Survival", supportedBy: ["a", "b", "c"], sourceValues: { a: "123", b: "survival", c: "abcdef12-1234-1234-1234-abcdef123456" } }]);
+    expect(merged.genres).toMatchObject([{ id: "survival", label: "Survival", supportedBy: ["a", "b", "c"], sourceValues: { a: "123", b: "survival", c: "abcdef12-1234-1234-1234-abcdef123456" } }]);
     expect(buildPayloadsForSources(["a", "b", "c"], merged, { genres: ["survival"], formats: [], status: "", sort: "" })).toEqual({
       a: { "genre[]": ["123"] }, b: { "genre[]": ["survival"] }, c: { "genre[]": ["abcdef12-1234-1234-1234-abcdef123456"] },
     });
@@ -250,5 +270,115 @@ describe("filter-helpers", () => {
       status: "",
       sort: "",
     })).toEqual({ "genre[]": ["comedy", "-funny"] });
+  });
+
+  describe("evaluateSourceFilterSupport", () => {
+    it("reports unsupported when a source does not declare filter capability", () => {
+      const support = evaluateSourceFilterSupport({
+        sourceId: "komiku",
+        capabilities: { search: true, filters: false },
+        activeFilters: { genres: ["action"] },
+      });
+
+      expect(support.status).toBe("unsupported");
+      expect(support.mode).toBe("none");
+      expect(support.reasons).toContain("filters-unsupported");
+    });
+
+    it("distinguishes native vs local-filtered execution across query and browse modes", () => {
+      const merged = mergeFilters([
+        {
+          sourceId: "komiku-ii",
+          filters: {
+            genres: [{ id: "Harem", name: "Harem" }, { id: "Action", name: "Action" }],
+            formats: [{ id: "Manhwa", name: "Manhwa" }],
+            statuses: [{ id: "Ongoing", name: "Ongoing" }],
+            sorts: [],
+          },
+        },
+        {
+          sourceId: "shinigami",
+          filters: {
+            genres: [{ id: "action", name: "Action" }, { id: "harem", name: "Harem" }],
+            formats: [{ id: "manhwa", name: "Manhwa" }],
+            statuses: [{ id: "ongoing", name: "Ongoing" }, { id: "completed", name: "Completed" }],
+            sorts: [{ id: "popular", name: "Populer" }],
+          },
+        },
+      ]);
+
+      const komikuBrowseFormat = evaluateSourceFilterSupport({
+        sourceId: "komiku-ii",
+        capabilities: { search: true, filters: true },
+        mergedFilters: merged,
+        query: "",
+        activeFilters: { formats: ["manhwa"] },
+      });
+      expect(komikuBrowseFormat.status).toBe("supported");
+      expect(komikuBrowseFormat.mode).toBe("native");
+
+      const komikuBrowseGenre = evaluateSourceFilterSupport({
+        sourceId: "komiku-ii",
+        capabilities: { search: true, filters: true },
+        mergedFilters: merged,
+        query: "",
+        activeFilters: { genres: ["harem"] },
+      });
+      expect(komikuBrowseGenre.status).toBe("partial");
+      expect(komikuBrowseGenre.mode).toBe("local-filtered");
+      expect(komikuBrowseGenre.localFiltered).toBe(true);
+
+      const komikuQueryFormat = evaluateSourceFilterSupport({
+        sourceId: "komiku-ii",
+        capabilities: { search: true, filters: true },
+        mergedFilters: merged,
+        query: "solo",
+        activeFilters: { formats: ["manhwa"] },
+      });
+      expect(komikuQueryFormat.status).toBe("partial");
+      expect(komikuQueryFormat.mode).toBe("local-filtered");
+
+      const shinigamiExclude = evaluateSourceFilterSupport({
+        sourceId: "shinigami",
+        capabilities: { search: true, filters: true },
+        mergedFilters: merged,
+        query: "solo",
+        activeFilters: { genres: ["action"], excludedGenres: ["harem"], status: "ongoing" },
+      });
+      expect(shinigamiExclude.status).toBe("partial");
+      expect(shinigamiExclude.mode).toBe("mixed");
+      expect(shinigamiExclude.nativeSupported).toBe(true);
+      expect(shinigamiExclude.localFiltered).toBe(true);
+    });
+
+    it("derives facet execution modes from explicit capabilities.filterSupport for custom sources", () => {
+      const support = evaluateSourceFilterSupport({
+        sourceId: "custom-adapter",
+        capabilities: {
+          search: true,
+          filters: true,
+          filterSupport: {
+            genres: "native",
+            excludeGenres: "native",
+            formats: "none",
+            statuses: "native",
+            multiStatus: false,
+            emptyQueryWithFilters: true,
+          },
+        },
+        activeFilters: {
+          genres: ["action"],
+          excludedGenres: ["harem"],
+          formats: ["manhwa"],
+          status: ["ongoing", "completed"],
+        },
+      });
+
+      expect(support.status).toBe("partial");
+      expect(support.mode).toBe("mixed");
+      expect(support.unsupportedSelections).toEqual(["format:manhwa"]);
+      expect(support.localFilteredSelections).toEqual(["status:ongoing", "status:completed"]);
+      expect(support.reasons).toEqual(["format-filter-unwired", "multi-status-local-filter"]);
+    });
   });
 });

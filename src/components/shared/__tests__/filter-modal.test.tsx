@@ -113,7 +113,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Logika genre disertakan" })).getByRole("button", { name: "OR" }));
     fireEvent.click(within(screen.getByRole("group", { name: "Logika genre dikecualikan" })).getByRole("button", { name: "AND" }));
     fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
-    expect(useSearchFilterStore.getState()).toMatchObject({ genres: ["-action"], genreIncludeMode: "OR", genreExcludeMode: "AND" });
+    expect(useSearchFilterStore.getState()).toMatchObject({ excludedGenres: ["action"], genreIncludeMode: "OR", genreExcludeMode: "AND" });
   });
 
   it("reflects positive URL tag intent without persisting it to the search store", async () => {
@@ -359,5 +359,128 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
       expect(apiClient.getFilters).toHaveBeenCalledWith("active-src");
     });
     expect(apiClient.getFilters).not.toHaveBeenCalledWith("disabled-src");
+  });
+
+  it("does not call legacy getFilters or getSources while Unified Catalog is pending", async () => {
+    const { apiClient } = await import("@/shared/api-client");
+
+    render(
+      <UnifiedFilterDrawer
+        context="search"
+        catalogFacets={null}
+        catalogSnapshotId={null}
+        isCatalogFacetsLoading={true}
+        allowLegacyFilterFallback={false}
+      />,
+      { wrapper }
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+
+    expect(await screen.findByText("Memuat pilihan filter…")).toBeDefined();
+    expect(apiClient.getSources).not.toHaveBeenCalled();
+    expect(apiClient.getFilters).not.toHaveBeenCalled();
+  });
+
+  it("uses active CatalogFacets including 0-count options, NSFW gating, exclusions, and reset without legacy calls", async () => {
+    const { apiClient } = await import("@/shared/api-client");
+    useSettingsStore.setState({ hideNsfw: true });
+
+    render(
+      <UnifiedFilterDrawer
+        context="library"
+        activeSourceId="all"
+        catalogFacets={{
+          genres: [
+            { id: "action", label: "Action", count: 5 },
+            { id: "romance", label: "Romance", count: 0 },
+            { id: "ecchi", label: "Ecchi", count: 2 },
+          ],
+          formats: [{ id: "manhwa", label: "Manhwa", count: 0 }],
+          statuses: [{ id: "ongoing", label: "Ongoing", count: 3 }],
+        }}
+        catalogSnapshotId="snap-1"
+        isCatalogFacetsLoading={false}
+        allowLegacyFilterFallback={false}
+      />,
+      { wrapper }
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+
+    expect(await screen.findByText("Action (5)")).toBeDefined();
+    expect(screen.getByText("Romance (0)")).toBeDefined();
+    expect(screen.getByText("Manhwa (0)")).toBeDefined();
+    expect(screen.getByText("Ongoing (3)")).toBeDefined();
+    expect(screen.queryByText(/Ecchi/)).toBeNull();
+    expect(apiClient.getSources).not.toHaveBeenCalled();
+    expect(apiClient.getFilters).not.toHaveBeenCalled();
+
+    // Tri-state genre: include -> exclude
+    const romanceChip = screen.getByRole("button", { name: "Romance (0)" });
+    fireEvent.click(romanceChip);
+    fireEvent.click(screen.getByRole("button", { name: "Romance (0), disertakan" }));
+    expect(screen.getByRole("button", { name: "Romance (0), dikecualikan" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    expect(useLibraryFilterStore.getState().excludedGenres).toEqual(["romance"]);
+
+    // Reset clears selections/exclusions
+    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset" }));
+    expect(useLibraryFilterStore.getState().excludedGenres).toEqual([]);
+  });
+
+  it("does not mix stale facets across pagination when snapshot changes or reloads", async () => {
+    const { apiClient } = await import("@/shared/api-client");
+
+    const { rerender } = render(
+      <UnifiedFilterDrawer
+        context="search"
+        catalogFacets={{
+          genres: [{ id: "action", label: "Action", count: 4 }],
+          formats: [],
+          statuses: [],
+        }}
+        catalogSnapshotId="snap-page-1"
+        isCatalogFacetsLoading={false}
+        allowLegacyFilterFallback={false}
+      />,
+      { wrapper }
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    expect(await screen.findByText("Action (4)")).toBeDefined();
+
+    // Pagination loading state: no stale snap-page-1 facets or legacy filters
+    rerender(
+      <UnifiedFilterDrawer
+        context="search"
+        catalogFacets={null}
+        catalogSnapshotId={null}
+        isCatalogFacetsLoading={true}
+        allowLegacyFilterFallback={false}
+      />
+    );
+    expect(screen.queryByText("Action (4)")).toBeNull();
+    expect(screen.getByText("Memuat pilihan filter…")).toBeDefined();
+
+    // Page 2 snapshot arrives with new facets
+    rerender(
+      <UnifiedFilterDrawer
+        context="search"
+        catalogFacets={{
+          genres: [{ id: "fantasy", label: "Fantasy", count: 0 }],
+          formats: [],
+          statuses: [],
+        }}
+        catalogSnapshotId="snap-page-2"
+        isCatalogFacetsLoading={false}
+        allowLegacyFilterFallback={false}
+      />
+    );
+    expect(await screen.findByText("Fantasy (0)")).toBeDefined();
+    expect(screen.queryByText("Action (4)")).toBeNull();
+    expect(apiClient.getFilters).not.toHaveBeenCalled();
   });
 });

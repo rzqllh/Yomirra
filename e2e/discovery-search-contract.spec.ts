@@ -140,6 +140,64 @@ for (const path of ["/library?source=komiku&genre=action", "/search?q=%23action"
   });
 }
 
+test("active Jelajah uses snapshot facet counts and keeps exclusions through pagination and reset", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  let legacyFilterRequests = 0;
+  const errors: string[] = [];
+  page.on("request", (request) => {
+    if (/^\/api\/sources\/[^/]+\/filters$/.test(new URL(request.url()).pathname)) legacyFilterRequests += 1;
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/site/config", (route) => route.fulfill({ json: { unifiedCatalogMode: "active" } }));
+  await page.route("**/api/catalog/query?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const pageNumber = Number(params.get("page") ?? "1");
+    const excluded = params.get("excludedGenres") === "action";
+    return route.fulfill({ json: {
+      mode: "active", enabled: true, available: true, snapshotId: "fixture-active-catalog",
+      page: pageNumber, pageSize: 24, totalMatched: excluded ? 25 : 31,
+      hasNextPage: pageNumber === 1, emptyReason: null, items: [],
+      facets: { genres: [{ id: "action", label: "Action", count: 6 }, { id: "fantasy", label: "Fantasy", count: 0 }], formats: [], statuses: [] },
+    } });
+  });
+
+  await page.goto("/library?source=komiku", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15_000 });
+  const trigger = page.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ });
+  await trigger.click();
+  const drawer = page.getByRole("dialog", { name: "Filter Jelajah", exact: true });
+  const action = drawer.getByRole("button", { name: /^Action \(6\)/ });
+  await expect(action).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Fantasy (0)" })).toBeVisible();
+  await action.focus();
+  await action.press("Space");
+  await expect(action).toHaveAttribute("aria-pressed", "true");
+  await action.press("Space");
+  await expect(action).toHaveAccessibleName("Action (6), dikecualikan");
+
+  const changed = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/catalog/query" && url.searchParams.get("excludedGenres") === "action";
+  });
+  await drawer.getByRole("button", { name: "Terapkan Filter" }).click();
+  await changed;
+  await expect(drawer).toHaveCount(0);
+  const nextPage = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/catalog/query" && url.searchParams.get("page") === "2" && url.searchParams.get("excludedGenres") === "action";
+  });
+  await page.getByRole("button", { name: "Halaman berikutnya" }).click();
+  await nextPage;
+  await trigger.click();
+  const excluded = drawer.getByRole("button", { name: "Action (6), dikecualikan" });
+  await expect(excluded).toBeVisible();
+  await drawer.getByRole("button", { name: "Reset" }).click();
+  await expect(drawer.getByRole("button", { name: "Action (6)", exact: true })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.has("page")).toBe(false);
+  expect(legacyFilterRequests).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test("native provider sorts settle without a render loop and reach the request", async ({ page }) => {
   test.setTimeout(60_000);
   const errors: string[] = [];

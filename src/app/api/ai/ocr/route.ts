@@ -1,4 +1,5 @@
 import { AI_IMAGE_BODY_LIMIT, withAiRequest } from "@/server/lib/ai/request-admission";
+import { requireAuthorizedAiAccess } from "@/server/lib/ai/public-ai-gate";
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { performPageOCR } from "@/server/lib/ai/ocr-service";
@@ -9,6 +10,11 @@ export async function POST(req: NextRequest) {
   const rateLimit = await checkRateLimitPolicy(req, "publicAi");
   if (!rateLimit.success) {
     return createRateLimitRejection(rateLimit);
+  }
+
+  const access = await requireAuthorizedAiAccess(req);
+  if (!access.allowed) {
+    return access.response;
   }
 
   return withAiRequest(req, AI_IMAGE_BODY_LIMIT, async (body) => {

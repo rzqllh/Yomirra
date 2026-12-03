@@ -102,7 +102,7 @@ describe("background source health probe locking", () => {
       1, "yomirra:lock:sources:health:probe", mocks.set.mock.calls[0][1],
     );
     expect(mocks.setex).toHaveBeenCalledExactlyOnceWith(
-      "yomirra:sources:health:v7", 600, expect.any(String),
+      "yomirra:sources:health:v7", 900, expect.any(String),
     );
     expect(getInMemoryCachedPayload()).toMatchObject({ data: {}, meta: { cached: true, stale: false } });
   });
@@ -132,7 +132,7 @@ describe("background source health probe locking", () => {
       .toEqual([true, ...Array(19).fill(false)]);
     reject(new Error("provider unavailable"));
     expect(await triggerBackgroundProbe()).toBe(false);
-    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30_000);
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
     try {
       await vi.waitFor(async () => expect(await triggerBackgroundProbe()).toBe(true));
     } finally {
@@ -191,7 +191,7 @@ describe("background source health probe locking", () => {
     try {
       expect(await triggerBackgroundProbe()).toBe(false);
       expect(mocks.probe).toHaveBeenCalledTimes(1);
-      now.mockReturnValue(clock + 601_000);
+      now.mockReturnValue(clock + 901_000);
       expect(await triggerBackgroundProbe()).toBe(true);
       expect(mocks.probe).toHaveBeenCalledTimes(2);
     } finally {

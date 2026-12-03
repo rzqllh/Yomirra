@@ -80,4 +80,15 @@ describe("Admin Site Config Route", () => {
     // Ensure raw operational internals or credentials are not exposed
     expect(JSON.stringify(json)).not.toContain("redis://");
   });
+
+  it("PATCH rejects oversized site config bodies with 413 before persisting", async () => {
+    const req = new NextRequest("http://localhost/api/admin/site/config", {
+      method: "PATCH",
+      body: JSON.stringify({ announcement: { message: "x".repeat(65_536) } }),
+    });
+
+    const res = await PATCH(req);
+    expect(res.status).toBe(413);
+    expect(siteConfigService.updateSiteConfig).not.toHaveBeenCalled();
+  });
 });

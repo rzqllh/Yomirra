@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
+import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
 import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
 import { logger } from "@/shared/logger";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
@@ -49,6 +50,17 @@ export async function GET(request: NextRequest) {
   const limited = <T extends Response>(response: T) =>
     applyRateLimitHeaders(response, rateLimit);
 
+  let parsedImageUrl: URL | null = null;
+  try {
+    parsedImageUrl = new URL(url);
+  } catch {
+    parsedImageUrl = null;
+  }
+  const hostname = parsedImageUrl?.hostname.toLowerCase() ?? "";
+  const isEphemeralHost = hostname === "mangadex.network" || hostname.endsWith(".mangadex.network");
+  const hasAdultCookie = Boolean(request.cookies?.has(ADULT_SESSION_COOKIE));
+  const isPrivateResponse = isEphemeralHost || hasAdultCookie;
+
   if (activeImages >= MAX_ACTIVE_IMAGES) {
     return limited(new NextResponse("Image proxy busy", {
       status: 503,
@@ -85,28 +97,45 @@ export async function GET(request: NextRequest) {
         try {
           const parsed = new URL(url);
           if (parsed.protocol === "https:" && ALLOWED_DIRECT_CDN_HOSTS.has(parsed.hostname)) {
-            return limited(NextResponse.redirect(url, 307));
+            const redirect = NextResponse.redirect(url, 307);
+            if (isPrivateResponse) {
+              redirect.headers.set("Cache-Control", hasAdultCookie ? "private, no-store" : "private, max-age=300");
+              return limited(redirect);
+            }
+            redirect.headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800");
+            redirect.headers.set("CDN-Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+            return redirect;
           }
         } catch {
           // ignore parsing error and fall through
         }
       }
-      return limited(new NextResponse("Failed to fetch image", { status: response.status }));
+      return limited(new NextResponse("Failed to fetch image", {
+        status: response.status,
+        headers: { "Cache-Control": "private, no-store" },
+      }));
     }
 
     const contentType = rasterImageContentType(response);
     if (!contentType) {
       await response.body?.cancel();
-      return limited(new NextResponse("Invalid content type", { status: 400 }));
+      return limited(new NextResponse("Invalid content type", {
+        status: 400,
+        headers: { "Cache-Control": "private, no-store" },
+      }));
     }
 
     const responseHeaders = new Headers({
       "Content-Type": contentType,
       "Content-Security-Policy": "sandbox; default-src 'none'",
       "X-Content-Type-Options": "nosniff",
-      // Admission and rate-limit headers are per client.
-      "Cache-Control": "private, max-age=86400",
+      "Cache-Control": isPrivateResponse
+        ? (hasAdultCookie ? "private, no-store" : "private, max-age=300")
+        : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
     });
+    if (!isPrivateResponse) {
+      responseHeaders.set("CDN-Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+    }
 
     let body: ReadableStream<Uint8Array> | null = null;
     if (response.body) {
@@ -115,13 +144,17 @@ export async function GET(request: NextRequest) {
       streamOwnsSlot = true;
       body = readable;
     }
-    return limited(new NextResponse(body, {
+    const imageResponse = new NextResponse(body, {
       status: 200,
       headers: responseHeaders,
-    }));
+    });
+    return isPrivateResponse ? limited(imageResponse) : imageResponse;
   } catch (error) {
     logger.error("Image proxy error", { errorType: error instanceof Error ? error.name : "Unknown" });
-    return limited(new NextResponse("Internal Server Error", { status: 500 }));
+    return limited(new NextResponse("Internal Server Error", {
+      status: 500,
+      headers: { "Cache-Control": "private, no-store" },
+    }));
   } finally {
     if (!streamOwnsSlot) release();
   }

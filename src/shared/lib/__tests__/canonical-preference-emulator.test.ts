@@ -77,4 +77,13 @@ describe.skipIf(!enabled)("canonical preferences against isolated Firebase Auth 
     session.current=a;
     expect((await readCanonicalPreferredSources(uid)).foreign).toBeUndefined();
   },30000);
+  it("allows an owner 40-key preference document and rejects a 41-key document under firestore.rules",async()=>{
+    const makeKeys=(count:number)=>Object.fromEntries(Array.from({length:count},(_,idx)=>[`k${String(idx+1).padStart(2,"0")}`,idx+1]));
+    const boundedRef=doc(a.db,"users",uid,"preferences","boundedDoc");
+    const oversizedRef=doc(a.db,"users",uid,"preferences","oversizedDoc");
+    await expect(setDoc(boundedRef,makeKeys(40))).resolves.toBeUndefined();
+    const snap=await getDocFromServer(boundedRef);
+    expect(Object.keys(snap.data()??{})).toHaveLength(40);
+    await expect(setDoc(oversizedRef,makeKeys(41))).rejects.toMatchObject({code:"permission-denied"});
+  },30000);
 });

@@ -5,6 +5,11 @@ const mocks = vi.hoisted(() => ({
   getRecent: vi.fn(),
   getRecord: vi.fn(),
   embed: vi.fn(),
+  getSiteConfig: vi.fn(),
+}));
+
+vi.mock("@/server/lib/site/site-config-service", () => ({
+  getSiteConfig: mocks.getSiteConfig,
 }));
 
 vi.mock("../semantic-catalog", () => ({
@@ -20,6 +25,7 @@ vi.mock("../gemini-embeddings", () => ({
   isSemanticEmbeddingConfigured: () => true,
 }));
 
+import { buildCatalogText } from "@/shared/lib/search-intelligence";
 import {
   findRelatedSearchTitles,
   rankSearchIntelligence,
@@ -31,6 +37,9 @@ describe("search intelligence trust boundary", () => {
     mocks.getRecent.mockResolvedValue([]);
     mocks.getRecord.mockResolvedValue(null);
     mocks.embed.mockResolvedValue([1, 0]);
+    mocks.getSiteConfig.mockResolvedValue({
+      features: { semanticSearchEnabled: false },
+    });
   });
 
   it("does not persist client-supplied ranking candidates", async () => {
@@ -111,5 +120,61 @@ describe("search intelligence trust boundary", () => {
     // Ragnarok shares title similarity, format (Manhwa), and genres (Action, Fantasy)
     expect(results).toHaveLength(1);
     expect(results[0].canonicalKey).toBe("canonical:ragnarok");
+  });
+
+  it("blocks related-title embeddings when semanticSearchEnabled is false or config fails", async () => {
+    const otherRecord = {
+      canonicalKey: "canonical:other",
+      sourceId: "shinigami",
+      mangaId: "other-id",
+      title: "Solo Leveling: Ragnarok",
+      author: "Chugong",
+      format: "Manhwa",
+      genres: ["Action", "Fantasy"],
+    };
+    mocks.getRecent.mockResolvedValue([
+      {
+        ...otherRecord,
+        embedding: [1, 0],
+        embeddingTextHash: `hash:${buildCatalogText(otherRecord)}`,
+      },
+    ]);
+
+    await findRelatedSearchTitles(
+      {
+        canonicalKey: "canonical:target",
+        sourceId: "shinigami",
+        mangaId: "target-id",
+        title: "Solo Leveling",
+      },
+      5
+    );
+    expect(mocks.embed).not.toHaveBeenCalled();
+
+    mocks.getSiteConfig.mockRejectedValueOnce(new Error("Redis unavailable"));
+    await findRelatedSearchTitles(
+      {
+        canonicalKey: "canonical:target",
+        sourceId: "shinigami",
+        mangaId: "target-id",
+        title: "Solo Leveling",
+      },
+      5
+    );
+    expect(mocks.embed).not.toHaveBeenCalled();
+
+    mocks.getSiteConfig.mockResolvedValueOnce({
+      features: { semanticSearchEnabled: true },
+    });
+    await findRelatedSearchTitles(
+      {
+        canonicalKey: "canonical:target",
+        sourceId: "shinigami",
+        mangaId: "target-id",
+        title: "Solo Leveling",
+      },
+      5
+    );
+    expect(mocks.embed).toHaveBeenCalledTimes(1);
   });
 });

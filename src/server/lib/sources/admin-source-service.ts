@@ -361,15 +361,26 @@ export async function flushSourceCache(sourceId?: string): Promise<{ success: bo
   }
 
   try {
-    const pattern = sourceId ? `source:${sourceId}:*` : "source:*";
-    const deletedCount = await deleteMatchedRedisKeys(pattern);
+    const normalizedId = sourceId?.toLowerCase().trim();
+    const patterns = normalizedId
+      ? [
+          `source:${normalizedId}:*`,
+          `source:dynamic:*:${normalizedId}:*`,
+          "source:dynamic:v2:*",
+          "global:search:v4:*",
+        ]
+      : ["source:*", "global:search:v4:*"];
+    let deletedCount = 0;
+    for (const pattern of patterns) {
+      deletedCount += await deleteMatchedRedisKeys(pattern);
+    }
     clearNearCache();
 
     return {
       success: true,
       flushedCount: deletedCount,
       deletedCount: deletedCount,
-      message: `Berhasil membersihkan ${deletedCount} cache key untuk ${sourceId || "semua source"}`,
+      message: `Berhasil membersihkan ${deletedCount} cache key untuk ${normalizedId || "semua source"}`,
     };
   } catch (error: any) {
     logger.error("Failed to flush source cache", { error });

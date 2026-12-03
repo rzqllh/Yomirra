@@ -14,7 +14,7 @@ export interface AppFeatureFlags {
 }
 
 const DEFAULT_FLAGS: AppFeatureFlags = {
-  enableAiSearchIntelligence: true,
+  enableAiSearchIntelligence: false,
   enableCustomSources: true,
   enableCommunityReports: true,
   enableAdvancedReaderGestures: true,

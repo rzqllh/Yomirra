@@ -17,9 +17,17 @@ export interface ReaderPageNavigation {
   seekProgress?: (percent: number) => void;
 }
 
+export interface ReaderChapterCompletionHandler {
+  key: string;
+  tryComplete: () => void;
+}
+
 interface ReaderState {
   pageNavigation: ReaderPageNavigation | null;
   setPageNavigation: (navigation: ReaderPageNavigation | null) => void;
+  chapterCompletionHandler: ReaderChapterCompletionHandler | null;
+  setChapterCompletionHandler: (handler: ReaderChapterCompletionHandler | null) => void;
+  clearChapterCompletionHandler: (key: string) => void;
   preferences: ReaderPreferences;
   updatePreferences: (prefs: Partial<ReaderPreferences>) => void;
   perTitlePreferences: Record<string, Partial<ReaderPreferences>>;
@@ -54,6 +62,14 @@ export const useReaderStore = create<ReaderState>()(
       preferences: defaultPreferences,
       pageNavigation: null,
       setPageNavigation: (pageNavigation) => set({ pageNavigation }),
+      chapterCompletionHandler: null,
+      setChapterCompletionHandler: (chapterCompletionHandler) => set({ chapterCompletionHandler }),
+      clearChapterCompletionHandler: (key) =>
+        set((state) =>
+          state.chapterCompletionHandler?.key === key
+            ? { chapterCompletionHandler: null }
+            : state
+        ),
       updatePreferences: (newPrefs) =>
         set((state) => ({
           preferences: { ...state.preferences, ...newPrefs },

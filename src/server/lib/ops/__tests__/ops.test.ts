@@ -455,6 +455,19 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
         })
       );
     });
+
+    it("rejects oversized webhook payloads with 413 after secret check", async () => {
+      const req = new Request("http://localhost/api/ops/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "x-telegram-bot-api-secret-token": "mock-webhook-secret",
+        },
+        body: JSON.stringify({ message: { chat: { id: 123456 }, text: "x".repeat(65_536) } }),
+      });
+
+      const res = await handleWebhook(req);
+      expect(res.status).toBe(413);
+    });
   });
 
   describe("Scheduled Ops Endpoints Authentication", () => {
@@ -463,6 +476,15 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
         method: "POST", body: JSON.stringify({ sourceId: "shinigami", newStatus: "down" }),
       }));
       expect(res.status).toBe(401);
+    });
+
+    it("rejects oversized observability alert payloads cleanly with 413", async () => {
+      const res = await handleObservabilityAlert(new Request("http://localhost/api/observability/alert", {
+        method: "POST",
+        headers: { authorization: "Bearer mock-cron-secret", "content-type": "application/json" },
+        body: JSON.stringify({ sourceId: "shinigami", newStatus: "down", message: "x".repeat(20_000) }),
+      }));
+      expect(res.status).toBe(413);
     });
 
     it("rejects deploy notifications when no deployment secret is configured", async () => {

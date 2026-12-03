@@ -53,7 +53,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     pinnedManga: [],
   },
   features: {
-    semanticSearchEnabled: true,
+    semanticSearchEnabled: false,
     sourceFallbackAutoSwitch: true,
     telegramAlertsEnabled: true,
     dataSaverDefault: false,

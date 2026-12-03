@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
+import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { 
   getCustomSources, 
   saveCustomSource, 
@@ -44,7 +45,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const parsedBody = await readBoundedJson(req, 32 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        { error: parsedBody.status === 413 ? "Payload konfigurasi terlalu besar" : "Body permintaan tidak valid" },
+        { status: parsedBody.status }
+      );
+    }
+    const body = parsedBody.data;
     const parsed = CustomSourceSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

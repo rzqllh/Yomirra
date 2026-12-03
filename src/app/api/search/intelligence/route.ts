@@ -10,7 +10,7 @@ import { isTursoCatalogEnabled, lookupTursoCatalog } from "@/server/lib/metadata
 
 export const dynamic = "force-dynamic";
 
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_BODY_BYTES = 256 * 1024;
 
 const bindingSchema = z.object({
   sourceId: z.string().min(1).max(80),

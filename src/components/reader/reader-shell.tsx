@@ -518,7 +518,14 @@ export function ReaderShell({
                       e.stopPropagation();
                       if (nextChapterId) {
                         const href = getReaderChapterHref(sourceId, mangaId, nextChapterId);
-                        if (beginNavigationIntent(href, "replace")) router.replace(href);
+                        if (beginNavigationIntent(href, "replace")) {
+                          const completionKey = `${sourceId}::${mangaId}::${currentChapterId ?? ""}`;
+                          const chapterCompletionHandler = useReaderStore.getState().chapterCompletionHandler;
+                          if (currentChapterId && chapterCompletionHandler?.key === completionKey) {
+                            chapterCompletionHandler.tryComplete();
+                          }
+                          router.replace(href);
+                        }
                       }
                     }}
                   >

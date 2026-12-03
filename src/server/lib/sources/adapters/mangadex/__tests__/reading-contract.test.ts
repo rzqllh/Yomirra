@@ -101,4 +101,26 @@ describe("MangaDex safe catalog and actual reading contract", () => {
     request.mockImplementation(async (path) => path.endsWith("/feed") ? { data: [chapter("repeat")], total: 10 } : { data: manga() } as never);
     await expect(source.getChapters("work")).rejects.toMatchObject({ code: "SCHEMA_CHANGED" });
   });
+
+  it("enforces strict Q13 when upstream manga tags are missing on include and exclude filters", async () => {
+    const missingTagsManga = manga("safe");
+    (missingTagsManga.attributes as { tags?: unknown }).tags = undefined;
+    const knownTagManga = manga("safe");
+    knownTagManga.id = "known";
+    knownTagManga.attributes.tags = [
+      { id: "tag-action", type: "tag", attributes: { group: "genre", name: { en: "Action" } } },
+    ];
+
+    const request = vi.fn(async () => ({
+      data: [missingTagsManga, knownTagManga],
+      total: 2,
+    }));
+    const source = new MangaDexSource(request as typeof mdFetch);
+
+    const included = await source.search("", 1, { "genre[]": ["tag-action"] });
+    expect(included.mangas.map((m) => m.id)).toEqual(["known"]);
+
+    const excluded = await source.search("", 1, { "genre[]": ["-tag-harem"] });
+    expect(excluded.mangas.map((m) => m.id)).toEqual(["known"]);
+  });
 });

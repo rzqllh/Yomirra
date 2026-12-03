@@ -66,10 +66,41 @@ describe("read request policy boundaries", () => {
     await expect(loadReadableSourcePages(item, "work", "c", { hideNsfw: false })).resolves.toMatchObject({ chapterId: "c" });
   });
 
-  it("never revives stale MangaDex image URLs and passes the expected parent identity", async () => {
-    const item = source({ id: "mangadex" });
+  it("never revives stale ephemeral page URLs and passes the expected parent identity", async () => {
+    const item = source({
+      id: "ephemeral-cdn",
+      capabilities: {
+        popular: true,
+        latest: true,
+        search: true,
+        detail: true,
+        chapters: true,
+        pages: true,
+        ephemeralPageUrls: true,
+      },
+    });
     await loadSourcePages(item, "work", "c");
     expect(withCache).toHaveBeenLastCalledWith(expect.any(String), expect.any(Function), 300, { allowStaleOnError: false });
     expect(item.getPages).toHaveBeenCalledWith("c", { mangaId: "work" });
+  });
+
+  it("verifies parent directly without listing chapters when directParentVerification is enabled", async () => {
+    const item = source({
+      id: "direct-parent-provider",
+      capabilities: {
+        popular: true,
+        latest: true,
+        search: true,
+        detail: true,
+        chapters: true,
+        pages: true,
+        directParentVerification: true,
+      },
+      getDetail: vi.fn(async () => ({ id: "work", title: "Work", coverUrl: "" }) as Awaited<ReturnType<MangaSource["getDetail"]>>),
+    });
+
+    await expect(loadReadableSourcePages(item, "work", "unlisted-chapter")).resolves.toMatchObject({ chapterId: "c" });
+    expect(item.getChapters).not.toHaveBeenCalled();
+    expect(item.getPages).toHaveBeenCalledWith("unlisted-chapter", { mangaId: "work" });
   });
 });

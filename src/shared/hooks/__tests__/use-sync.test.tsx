@@ -108,6 +108,8 @@ describe("useSync cloud correctness", () => {
     }));
     localStorage.removeItem("yomirra-libraryV2-migrated:user-a");
     localStorage.removeItem("yomirra-libraryV2-migrated:user-b");
+    localStorage.removeItem("yomirra-library-legacy-empty:user-a");
+    localStorage.removeItem("yomirra-library-legacy-empty:user-b");
     localStorage.setItem("yomirra-libraryV2-migrated", "true");
     useLibraryStore.setState({ items: {} });
     useHistoryStore.setState({ items: {} });
@@ -899,6 +901,59 @@ describe("useSync cloud correctness", () => {
     const { result } = renderHook(() => useSync({ autoSync: false }));
     await act(async () => { await result.current.runFullSync(); });
     expect(mocks.writes.filter(write => write.path.includes("/history/"))).toHaveLength(0);
+  });
+
+  it("skips legacy library scan on subsequent syncs once migration and empty legacy scan are confirmed", async () => {
+    mocks.snapshots.set("users/user-a/libraryV2", snapshot([
+      ["saved-title", libraryItem()],
+    ]));
+    mocks.snapshots.set("users/user-a/library", snapshot([]));
+    const { result } = renderHook(() => useSync({ autoSync: false }));
+
+    await act(async () => { await result.current.runFullSync(); });
+    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "users/user-a/library" }),
+    );
+    expect(localStorage.getItem("yomirra-libraryV2-migrated:user-a")).toBe("true");
+    expect(localStorage.getItem("yomirra-library-legacy-empty:user-a")).toBe("true");
+
+    mocks.firestore.getDocs.mockClear();
+    await act(async () => { await result.current.runFullSync(); });
+    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "users/user-a/libraryV2" }),
+    );
+    expect(mocks.firestore.getDocs).not.toHaveBeenCalledWith(
+      expect.objectContaining({ path: "users/user-a/library" }),
+    );
+  });
+
+  it("still scans legacy library when migration is unconfirmed or legacy collection is non-empty", async () => {
+    mocks.snapshots.set("users/user-a/libraryV2", snapshot([
+      ["canonical", { ...libraryItem(), id: "canonical" }],
+    ]));
+    mocks.snapshots.set("users/user-a/library", snapshot([
+      ["fresh", { ...libraryItem(), id: "fresh", mangaId: "fresh" }],
+    ]));
+    // Even if empty marker was stale, unmigrated account must still scan legacy
+    localStorage.setItem("yomirra-library-legacy-empty:user-a", "true");
+    const { result } = renderHook(() => useSync({ autoSync: false }));
+
+    await act(async () => { await result.current.runFullSync(); });
+    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "users/user-a/library" }),
+    );
+    expect(localStorage.getItem("yomirra-libraryV2-migrated:user-a")).toBe("true");
+    expect(mocks.writes).toContainEqual(expect.objectContaining({ path: "users/user-a/libraryV2/fresh" }));
+
+    // Non-empty legacy scan must NOT persist empty marker
+    localStorage.removeItem("yomirra-library-legacy-empty:user-a");
+    mocks.writes.length = 0;
+    mocks.firestore.getDocs.mockClear();
+    await act(async () => { await result.current.runFullSync(); });
+    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "users/user-a/library" }),
+    );
+    expect(localStorage.getItem("yomirra-library-legacy-empty:user-a")).toBeNull();
   });
 
 });

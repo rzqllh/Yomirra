@@ -29,6 +29,15 @@ function record(value: unknown): JsonRecord | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : undefined;
 }
 
+type VerifiedMetadataWork = MetadataWork & { verifiedFirstPartyDescription?: boolean };
+
+function sanitizeMetadataDescription<T extends MetadataWork>(work: T): T {
+  const verified = (work as VerifiedMetadataWork).verifiedFirstPartyDescription === true;
+  if (verified || !("description" in work)) return work;
+  const { description: _unverifiedDescription, ...safeWork } = work;
+  return safeWork as T;
+}
+
 export function parseMangaBakaWork(value: unknown, allRatings = false): MetadataWork | null {
   // Live v2 full records provide titles and authors. Keep API parsing strict;
   // the v1 title fallback is only for the offline dump importer.
@@ -94,13 +103,13 @@ export async function matchMangaBakaWorks(query: string, allRatings = false, ext
   const local=findLocalMetadataWorks({titles:[q],externalWorkIds:ids});
   if(local!==null) {
     if(local.length>MAX_MATCHES || (!allRatings && local.some(work=>work.contentRating!=="safe")))return [];
-    return local;
+    return local.map(sanitizeMetadataDescription);
   }
   if(isTursoCatalogEnabled()){
     const remote=await lookupTursoCatalog(q,ids);
     // Optional metadata outage never creates a second unbudgeted request.
     if(!remote||remote.works.length>MAX_MATCHES||(!allRatings&&remote.works.some(w=>w.contentRating!=="safe")))return [];
-    return remote.works;
+    return remote.works.map(sanitizeMetadataDescription);
   }
   // Documented ID endpoints are preferable to fuzzy title lookups. An
   // unresolved or contradictory tracker never falls back to title matching.
@@ -149,11 +158,14 @@ export async function matchMangaBakaWorks(query: string, allRatings = false, ext
 export async function getPublicMetadataWork(id:number):Promise<MetadataWork|null>{
   if(!isMangaBakaEnabled()||!Number.isSafeInteger(id)||id<=0)return null;
   const local=getLocalMetadataWork(id);
-  if(local)return local;
-  if(isTursoCatalogEnabled())return getTursoMetadataWork(id);
+  if(local)return sanitizeMetadataDescription(local);
+  if(isTursoCatalogEnabled()){
+    const remote=await getTursoMetadataWork(id);
+    return remote?sanitizeMetadataDescription(remote):null;
+  }
   try{return await withCache("metadata:mangabaka:v5:detail:"+id,async()=>{
     const work=parseMangaBakaWork(await request(`/v2/series/${id}?schema=full`));
-    return work?.externalId===id?work:null;
+    return work?.externalId===id?sanitizeMetadataDescription(work):null;
   },CACHE_TTL_SECONDS,{allowStaleOnError:false});}catch{return null;}
 }
 

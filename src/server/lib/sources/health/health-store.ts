@@ -70,19 +70,6 @@ export class SourceHealthStore {
     // Save in memory
     this.memorySnapshots.set(sourceId, updatedSnapshot);
 
-    // Save in Redis if available
-    if (isRedisConfigured && isRedisCommandAllowed()) {
-      try {
-        await redis.setex(
-          `${SNAPSHOT_KEY_PREFIX}${sourceId}`,
-          SNAPSHOT_TTL_SECONDS,
-          JSON.stringify(updatedSnapshot)
-        );
-      } catch (err) {
-        logger.warn("Failed to persist source health snapshot to Redis", { sourceId, error: err });
-      }
-    }
-
     // Record probe sample in rolling history
     const sample: SourceProbeSample = {
       sourceId,
@@ -98,14 +85,30 @@ export class SourceHealthStore {
     const updatedHistory = [sample, ...existingHistory].slice(0, MAX_HISTORY_SAMPLES);
     this.memoryHistory.set(sourceId, updatedHistory);
 
+    // Persist snapshot and rolling sample in one Redis pipeline roundtrip when available
     if (isRedisConfigured && isRedisCommandAllowed()) {
+      const snapshotKey = `${SNAPSHOT_KEY_PREFIX}${sourceId}`;
+      const historyKey = `${HISTORY_KEY_PREFIX}${sourceId}`;
+      const serializedSnapshot = JSON.stringify(updatedSnapshot);
+      const serializedSample = JSON.stringify(sample);
       try {
-        const historyKey = `${HISTORY_KEY_PREFIX}${sourceId}`;
-        await redis.lpush(historyKey, JSON.stringify(sample));
-        await redis.ltrim(historyKey, 0, MAX_HISTORY_SAMPLES - 1);
-        await redis.expire(historyKey, HISTORY_TTL_SECONDS);
+        if (typeof redis.pipeline === "function") {
+          const pipeline = redis.pipeline();
+          pipeline.setex(snapshotKey, SNAPSHOT_TTL_SECONDS, serializedSnapshot);
+          pipeline.lpush(historyKey, serializedSample);
+          pipeline.ltrim(historyKey, 0, MAX_HISTORY_SAMPLES - 1);
+          pipeline.expire(historyKey, HISTORY_TTL_SECONDS);
+          const results = await pipeline.exec();
+          const failed = results?.find(([err]) => Boolean(err));
+          if (failed?.[0]) throw failed[0];
+        } else {
+          await redis.setex(snapshotKey, SNAPSHOT_TTL_SECONDS, serializedSnapshot);
+          await redis.lpush(historyKey, serializedSample);
+          await redis.ltrim(historyKey, 0, MAX_HISTORY_SAMPLES - 1);
+          await redis.expire(historyKey, HISTORY_TTL_SECONDS);
+        }
       } catch (err) {
-        logger.warn("Failed to persist source health probe sample to Redis", { sourceId, error: err });
+        logger.warn("Failed to persist source health snapshot and history to Redis", { sourceId, error: err });
       }
     }
 
@@ -196,30 +199,30 @@ export class SourceHealthStore {
     return result;
   }
 
-  async getRollingStats(sourceId: string, windowHours: number = 24): Promise<SourceRollingStats> {
-    const normalizedId = sourceId.toLowerCase().trim();
-    let samples: SourceProbeSample[] = [];
-
-    if (isRedisConfigured && isRedisCommandAllowed()) {
+  private parseSamples(rawItems: unknown): SourceProbeSample[] {
+    if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+    const samples: SourceProbeSample[] = [];
+    for (const item of rawItems) {
+      if (!item) continue;
       try {
-        const rawItems = await redis.lrange(`${HISTORY_KEY_PREFIX}${normalizedId}`, 0, MAX_HISTORY_SAMPLES - 1);
-        if (rawItems && rawItems.length > 0) {
-          samples = rawItems.map((item) => (typeof item === "string" ? JSON.parse(item) : item) as SourceProbeSample);
-        }
-      } catch (err) {
-        logger.warn("Failed to read source health history from Redis, falling back to memory", {
-          sourceId: normalizedId,
-          error: err,
-        });
+        samples.push((typeof item === "string" ? JSON.parse(item) : item) as SourceProbeSample);
+      } catch {
+        // Ignore malformed probe entries rather than failing stats for the whole source.
       }
     }
+    return samples;
+  }
 
-    if (samples.length === 0) {
-      samples = this.memoryHistory.get(normalizedId) || [];
-    }
-
-    const windowStart = Date.now() - windowHours * 60 * 60 * 1000;
-    const validSamples = samples.filter((s) => s.timestamp >= windowStart && s.timestamp <= Date.now() && s.status !== "UNKNOWN" && s.status !== "RATE_LIMITED");
+  private computeRollingStats(
+    normalizedId: string,
+    samples: SourceProbeSample[],
+    windowHours: number,
+  ): SourceRollingStats {
+    const now = Date.now();
+    const windowStart = now - windowHours * 60 * 60 * 1000;
+    const validSamples = samples.filter(
+      (s) => s.timestamp >= windowStart && s.timestamp <= now && s.status !== "UNKNOWN" && s.status !== "RATE_LIMITED"
+    );
 
     const totalSamples = validSamples.length;
     const hasSufficientData = totalSamples >= 3;
@@ -259,6 +262,69 @@ export class SourceHealthStore {
       lastCheckedAt,
       hasSufficientData,
     };
+  }
+
+  async getRollingStats(sourceId: string, windowHours: number = 24): Promise<SourceRollingStats> {
+    const normalizedId = sourceId.toLowerCase().trim();
+    let samples: SourceProbeSample[] = [];
+
+    if (isRedisConfigured && isRedisCommandAllowed()) {
+      try {
+        const rawItems = await redis.lrange(`${HISTORY_KEY_PREFIX}${normalizedId}`, 0, MAX_HISTORY_SAMPLES - 1);
+        samples = this.parseSamples(rawItems);
+      } catch (err) {
+        logger.warn("Failed to read source health history from Redis, falling back to memory", {
+          sourceId: normalizedId,
+          error: err,
+        });
+      }
+    }
+
+    if (samples.length === 0) {
+      samples = this.memoryHistory.get(normalizedId) || [];
+    }
+
+    return this.computeRollingStats(normalizedId, samples, windowHours);
+  }
+
+  async getAllRollingStats(
+    sourceIds: string[],
+    windowHours: number = 24,
+  ): Promise<Record<string, SourceRollingStats>> {
+    const normalizedIds = Array.from(new Set(sourceIds.map((id) => id.toLowerCase().trim()).filter(Boolean)));
+    const result: Record<string, SourceRollingStats> = Object.create(null);
+    if (normalizedIds.length === 0) return result;
+
+    const samplesBySource = new Map<string, SourceProbeSample[]>();
+    if (isRedisConfigured && isRedisCommandAllowed() && typeof redis.pipeline === "function") {
+      try {
+        const pipeline = redis.pipeline();
+        for (const id of normalizedIds) {
+          pipeline.lrange(`${HISTORY_KEY_PREFIX}${id}`, 0, MAX_HISTORY_SAMPLES - 1);
+        }
+        const responses = await pipeline.exec();
+        if (Array.isArray(responses)) {
+          normalizedIds.forEach((id, index) => {
+            const entry = responses[index];
+            if (entry && !entry[0]) {
+              const parsed = this.parseSamples(entry[1]);
+              if (parsed.length > 0) samplesBySource.set(id, parsed);
+            }
+          });
+        }
+      } catch (err) {
+        logger.warn("Failed to batch-read source health history from Redis, falling back to memory", {
+          error: err,
+        });
+      }
+    }
+
+    for (const id of normalizedIds) {
+      const samples = samplesBySource.get(id) ?? this.memoryHistory.get(id) ?? [];
+      result[id] = this.computeRollingStats(id, samples, windowHours);
+    }
+
+    return result;
   }
 
   async clear(): Promise<void> {

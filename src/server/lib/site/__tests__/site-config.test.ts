@@ -41,7 +41,7 @@ describe("Site Config Service", () => {
 
     const config = await getSiteConfig();
     expect(config.announcement.enabled).toBe(false);
-    expect(config.features.semanticSearchEnabled).toBe(true);
+    expect(config.features.semanticSearchEnabled).toBe(false);
     expect(mockRedisGet).toHaveBeenCalledWith("yomirra:site:config");
   });
 
@@ -84,7 +84,7 @@ describe("Site Config Service", () => {
     const config = await getSiteConfig();
     expect(config.announcement.enabled).toBe(true);
     expect(config.announcement.message).toBe("Scheduled maintenance tonight");
-    expect(config.features.semanticSearchEnabled).toBe(true); // default maintained
+    expect(config.features.semanticSearchEnabled).toBe(false); // default maintained
   });
 
   it("should update and persist config to Redis when configured", async () => {

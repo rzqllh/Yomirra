@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
+import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import {
   applyRateLimitHeaders,
   checkRateLimitPolicy,
@@ -65,8 +66,15 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const key = body?.key;
+    const parsedBody = await readBoundedJson(req, 4 * 1024);
+    if (!parsedBody.ok || !parsedBody.data || typeof parsedBody.data !== "object" || Array.isArray(parsedBody.data)) {
+      const response = NextResponse.json(
+        { error: !parsedBody.ok && parsedBody.status === 413 ? "Payload terlalu besar" : "Body permintaan tidak valid" },
+        { status: parsedBody.ok ? 400 : parsedBody.status }
+      );
+      return noStore(applyRateLimitHeaders(response, rateLimit));
+    }
+    const key = (parsedBody.data as { key?: unknown }).key;
 
     if (!key || typeof key !== "string") {
       const response = NextResponse.json(

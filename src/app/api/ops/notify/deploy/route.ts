@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/env";
+import { secretsEqual } from "@/server/lib/auth/admin-auth";
+import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
 import { sourceRegistry } from "@/shared/sources/source-registry";
@@ -8,14 +10,26 @@ import { redis } from "@/server/lib/cache/redis";
 
 export async function POST(req: Request) {
   const authHeader = req.headers.get("authorization");
-  if (!env.VERCEL_DEPLOY_SECRET || authHeader !== `Bearer ${env.VERCEL_DEPLOY_SECRET}`) {
+  if (!env.VERCEL_DEPLOY_SECRET || !authHeader || !secretsEqual(authHeader, `Bearer ${env.VERCEL_DEPLOY_SECRET}`)) {
     logger.warn("Unauthorized attempt to trigger deploy notify");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
-    const commitHash = body.commit || process.env.VERCEL_GIT_COMMIT_SHA || "unknown";
+    let body: Record<string, unknown> = {};
+    if (req.body) {
+      const parsedBody = await readBoundedJson(req, 16 * 1024);
+      if (!parsedBody.ok && parsedBody.status === 413) {
+        return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+      }
+      if (parsedBody.ok && parsedBody.data && typeof parsedBody.data === "object" && !Array.isArray(parsedBody.data)) {
+        body = parsedBody.data as Record<string, unknown>;
+      }
+    }
+    const commitHash =
+      typeof body.commit === "string" && body.commit
+        ? body.commit
+        : process.env.VERCEL_GIT_COMMIT_SHA || "unknown";
     const environment = process.env.NODE_ENV || "production";
     const url = env.NEXT_PUBLIC_APP_URL;
 

@@ -281,4 +281,29 @@ describe("Admin Auth Verification Helper", () => {
     expect(result.isAdmin).toBe(false);
     expect(result.error).toBe("not_admin");
   });
+
+  it("logs a production warning once when falling back without ADMIN_SESSION_SECRET", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    process.env.ADMIN_KEY = "shared-admin-key";
+    const { logger } = await import("@/shared/logger");
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+
+    const { createAdminSessionToken, verifyAdminSessionToken } = await import("../admin-auth");
+    const first = createAdminSessionToken("admin-key");
+    const second = createAdminSessionToken("admin-key");
+
+    expect(first).toBeTruthy();
+    expect(verifyAdminSessionToken(second!).isAdmin).toBe(true);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy.mock.calls[0][0]).toContain("ADMIN_SESSION_SECRET");
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("shared-admin-key");
+    warnSpy.mockRestore();
+  });
+
+  it("compares different-length secrets accurately with secretsEqual", async () => {
+    const { secretsEqual } = await import("../admin-auth");
+    expect(secretsEqual("abc", "abc")).toBe(true);
+    expect(secretsEqual("abc", "abcd")).toBe(false);
+    expect(secretsEqual("abc", "abd")).toBe(false);
+  });
 });

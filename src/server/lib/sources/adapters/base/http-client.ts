@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { safeFetch } from "../../../security/outbound-policy";
 
 export class UpstreamHttpError extends Error {
@@ -24,6 +25,7 @@ export interface HttpClientConfig {
 
 export class HttpClient {
   private baseUrl: string;
+  private readonly baseUrlStorage = new AsyncLocalStorage<string>();
   private defaultHeaders: Record<string, string>;
   private timeoutMs: number;
   private allowedHosts?: string[];
@@ -49,16 +51,20 @@ export class HttpClient {
   }
 
   getBaseUrl(): string {
-    return this.baseUrl;
+    return this.baseUrlStorage.getStore() ?? this.baseUrl;
   }
 
   setBaseUrl(url: string): void {
     this.baseUrl = url;
   }
 
+  withScopedBaseUrl<T>(url: string, fn: () => T): T {
+    return this.baseUrlStorage.run(url, fn);
+  }
+
   getConfig(): Readonly<HttpClientConfig> {
     return Object.freeze({
-      baseUrl: this.baseUrl,
+      baseUrl: this.getBaseUrl(),
       defaultHeaders: { ...this.defaultHeaders },
       timeoutMs: this.timeoutMs,
       allowedHosts: this.allowedHosts ? [...this.allowedHosts] : undefined,
@@ -90,7 +96,7 @@ export class HttpClient {
   }
 
   private buildUrl(path: string, params?: Record<string, string | number | boolean | string[]>): string {
-    let url = path.startsWith("http") ? path : `${this.baseUrl}${path}`;
+    let url = path.startsWith("http") ? path : `${this.getBaseUrl()}${path}`;
     if (params) {
       const searchParams = new URLSearchParams();
       Object.entries(params).forEach(([k, v]) => {

@@ -59,7 +59,13 @@ Gunakan JSON hasil ekspor Yomirra, bukan ZIP chapter atau cadangan aplikasi lain
 
 **Perlu akun?** Tidak untuk membaca dan menyimpan data lokal. Akun diperlukan untuk sinkronisasi cloud yang didukung.
 
+**Kenapa endpoint AI publik mengembalikan 403 (`AI_PUBLIC_DISABLED`)?** Akses AI generatif/embedding publik dinonaktifkan secara default (fail-closed) dan hanya tersedia bagi admin atau bila `YOMIRRA_PUBLIC_GEMINI_ALLOWED="yes"` diaktifkan eksplisit. Pencarian leksikal, filter `#tag`, dan intent parser bilingual deterministik tetap berjalan tanpa AI eksternal.
+
 **Semua chapter bisa offline?** Tidak. Unduhan harus selesai, gambar masih tersimpan, dan pembacaan lokal harus memenuhi klasifikasi konten. Membuka chapter online bukan mengunduhnya.
+
+**Bagaimana jika development/build production gagal dengan `SECURITY_CONFIG_ERROR`?** Pastikan `IMAGE_PROXY_SECRET` diatur dengan nilai acak minimal 32 karakter saat menjalankan mode production; di production secret tidak boleh kosong.
+
+**Mengapa `firebase-tools` gagal dengan error Java version di lokal Windows?** CI memakai Java `21` dan `firebase-tools@15.36.0`, sedangkan `firebase-tools@15.x` menolak JDK `< 21`. Jika mesin lokal memakai JDK `17`, jalankan `firebase-tools@14.19.1` atau pasang JDK `21`.
 
 **Cadangan mencakup seluruh riwayat detail?** Riwayat menyimpan 512 detail chapter terbaru dan ringkasan posisi terakhir/milestone per judul. Ini bukan arsip lengkap setiap chapter yang pernah dibaca.
 

@@ -268,6 +268,29 @@ describe("ShinigamiSource — reliability hardening", () => {
       expect(result.mangas[0].id).toBe("m-1");
       expect(result.hasNextPage).toBe(true);
     });
+
+    it("enforces strict Q13 when genre taxonomy is missing on include and exclude filters", async () => {
+      const { source, get } = makeAdapter();
+      const payload = {
+        data: [
+          { manga_id: "unknown-genres", title: "Unknown Genres", status: 1 },
+          {
+            manga_id: "known-action",
+            title: "Known Action",
+            status: 1,
+            taxonomy: { Genre: [{ slug: "action", name: "Action" }] },
+          },
+        ],
+        meta: { has_next: false },
+      };
+      get.mockResolvedValue(payload);
+
+      const included = await source.search("", 1, { "genre[]": ["action"] });
+      expect(included.mangas.map((m) => m.id)).toEqual(["known-action"]);
+
+      const excluded = await source.search("", 1, { "genre[]": ["-harem"] });
+      expect(excluded.mangas.map((m) => m.id)).toEqual(["known-action"]);
+    });
   });
 
   describe("getDetail", () => {

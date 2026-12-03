@@ -183,10 +183,11 @@ export class DoujinDesuSource implements MangaSource {
 
     const genreValues = getFilterValues(filters, "genre[]");
     const { includeMode, excludeMode } = getGenreFilterModes(filters);
-    const includedGenres = genreValues.filter((value) => !value.startsWith("-"));
+    const includedGenres = genreValues.filter((value) => !value.startsWith("-")).filter(Boolean);
     const excludedGenres = genreValues
       .filter((value) => value.startsWith("-"))
-      .map((value) => value.slice(1));
+      .map((value) => value.slice(1).trim())
+      .filter(Boolean);
 
     const statuses = getFilterValues(filters, "status").map((value) => value.toLowerCase());
     const formats = getFilterValues(filters, "format")
@@ -212,16 +213,16 @@ export class DoujinDesuSource implements MangaSource {
       (formats.length > 0 && !item.type)
     );
 
-    if (includedGenres.length > 1 || excludedGenres.length > 0) {
-      const normalizedIncludes = includedGenres.map((value) =>
-        value.toLowerCase().trim().replace(/\s+/g, "-")
-      );
-      const normalizedExcludes = excludedGenres.map((value) =>
-        value.toLowerCase().trim().replace(/\s+/g, "-")
-      );
+    if (includedGenres.length > 0 || excludedGenres.length > 0) {
+      const normalizedIncludes = includedGenres
+        .map((value) => value.toLowerCase().trim().replace(/\s+/g, "-"))
+        .filter(Boolean);
+      const normalizedExcludes = excludedGenres
+        .map((value) => value.toLowerCase().trim().replace(/\s+/g, "-"))
+        .filter(Boolean);
 
       mangaList = mangaList.filter((item) => {
-        const genreKeys = item.manga_genres ? getItemGenreKeys(item) : undefined;
+        const genreKeys = Array.isArray(item.manga_genres) ? getItemGenreKeys(item) : undefined;
         // A single native inclusion is already established by the provider.
         const remainingIncludes = nativeInclude && normalizedIncludes.length === 1 ? [] : normalizedIncludes;
         return matchesGenreFilter(genreKeys, remainingIncludes, normalizedExcludes, includeMode, excludeMode);
@@ -230,7 +231,8 @@ export class DoujinDesuSource implements MangaSource {
 
     if (statuses.length > 0) {
       mangaList = mangaList.filter((item) => {
-        const status = item.status?.toLowerCase() || "unknown";
+        const status = item.status?.trim().toLowerCase();
+        if (!status) return false;
         return statuses.some((value) =>
           value === status ||
           (value === "ongoing" && status === "publishing")
@@ -239,9 +241,10 @@ export class DoujinDesuSource implements MangaSource {
     }
 
     if (formats.length > 0) {
-      mangaList = mangaList.filter((item) =>
-        formats.includes((item.type || "").toLowerCase())
-      );
+      mangaList = mangaList.filter((item) => {
+        const type = item.type?.trim().toLowerCase();
+        return Boolean(type && formats.includes(type));
+      });
     }
 
     if (sort === "rating") {

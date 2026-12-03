@@ -72,11 +72,18 @@ async function loadHealthPayload(): Promise<CachedHealthPayload> {
   const data: Record<string, PublicSourceHealth> = {};
   let latestCheckedAt = "";
 
+  const snapshotSourceIds = runtimeSources
+    .filter((source) => Boolean(existingSnapshots[source.id.toLowerCase().trim()]))
+    .map((source) => source.id);
+  const allStats = snapshotSourceIds.length > 0
+    ? await sourceHealthStore.getAllRollingStats(snapshotSourceIds)
+    : {};
+
   for (const source of runtimeSources) {
-    const snapshot = existingSnapshots[source.id.toLowerCase().trim()];
+    const normalizedId = source.id.toLowerCase().trim();
+    const snapshot = existingSnapshots[normalizedId];
     if (snapshot) {
-      const stats = await sourceHealthStore.getRollingStats(source.id);
-      data[source.id] = toPublicSourceHealth(snapshot, stats);
+      data[source.id] = toPublicSourceHealth(snapshot, allStats[normalizedId]);
       if (!latestCheckedAt || snapshot.lastCheckedAt > latestCheckedAt) {
         latestCheckedAt = snapshot.lastCheckedAt;
       }
@@ -101,18 +108,37 @@ async function loadHealthPayload(): Promise<CachedHealthPayload> {
   return payload;
 }
 
+function healthJsonResponse(payload: CachedHealthPayload): NextResponse {
+  const response = NextResponse.json(payload);
+  const isEmptyUncachedMiss =
+    Boolean(payload.meta.stale) &&
+    payload.meta.cached === false &&
+    Object.keys(payload.data).length === 0;
+
+  if (isEmptyUncachedMiss) {
+    response.headers.set("Cache-Control", "private, no-store");
+  } else {
+    response.headers.set("Cache-Control", "public, max-age=30, s-maxage=120, stale-while-revalidate=600");
+    response.headers.set("CDN-Cache-Control", "public, s-maxage=120, stale-while-revalidate=600");
+  }
+  return response;
+}
+
 export async function GET() {
   if (lastPayload && lastPayload.expiresAt > Date.now()) {
-    return NextResponse.json(lastPayload.value);
+    return healthJsonResponse(lastPayload.value);
   }
   try {
     inFlight ??= loadHealthPayload().then((value) => {
       lastPayload = { value, expiresAt: Date.now() + LOCAL_HEALTH_TTL_MS };
       return value;
     }).finally(() => { inFlight = undefined; });
-    return NextResponse.json(await inFlight);
+    return healthJsonResponse(await inFlight);
   } catch (error) {
     logger.error("Failed to build non-blocking source health payload", { error });
-    return NextResponse.json({ error: "Failed to retrieve source health" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to retrieve source health" },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 }

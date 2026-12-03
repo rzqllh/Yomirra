@@ -2,6 +2,9 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { sourceRegistry } from "@/shared/sources/source-registry";
 import type { SourceMetadata } from "@/shared/sources/source-types";
+import { applyStaticPublicCacheHeaders } from "@/server/lib/http/cache-headers";
+
+const NSFW_IDS_CACHE_POLICY = { maxAge: 3600, sMaxAge: 86400, staleWhileRevalidate: 86400 };
 
 /**
  * Returns a list of source IDs that are marked as NSFW.
@@ -23,6 +26,9 @@ export async function GET() {
     }
   });
 
-  return NextResponse.json({ data: nsfwSourceIds });
+  return applyStaticPublicCacheHeaders(
+    NextResponse.json({ data: nsfwSourceIds }),
+    NSFW_IDS_CACHE_POLICY
+  );
 }
 

@@ -48,7 +48,8 @@ export function parseCatalogRecord(value,allRatings=false,options){
     ...(Array.isArray(row.artists)?row.artists:[]),
   ];
   const authors=[...new Set(creators.map(clean).filter(Boolean))].slice(0,40);
-  const description=typeof row.description==="string"&&row.description.length<=12000?row.description.trim():undefined;
+  const verifiedDescription=options?.verifiedFirstPartyDescription===true;
+  const description=verifiedDescription&&typeof row.description==="string"&&row.description.length<=12000?row.description.trim():undefined;
   const ids={};
   const conflicts=new Set();
   const addId=(key,id)=>{if(conflicts.has(key))return;if(ids[key]&&ids[key]!==id){delete ids[key];conflicts.add(key);}else ids[key]=id;};
@@ -87,5 +88,5 @@ export function parseCatalogRecord(value,allRatings=false,options){
     }
   }
   return {provider:"mangabaka",externalId:row.id,title,aliases,format,contentRating:rating,
-    ...(description?{description}:{}),...(authors.length?{authors}:{}),...(Object.keys(ids).length?{externalWorkIds:ids}:{})};
+    ...(description?{description,verifiedFirstPartyDescription:true}:{}),...(authors.length?{authors}:{}),...(Object.keys(ids).length?{externalWorkIds:ids}:{})};
 }

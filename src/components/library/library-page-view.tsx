@@ -47,6 +47,10 @@ export function LibraryPageView() {
               onSourceChange={catalog.changeSource}
               activeFilterCount={catalog.activeFilterCount}
               onResetRouteIntent={catalog.resetFilterRouteIntent}
+              catalogFacets={catalog.facets}
+              catalogSnapshotId={catalog.catalogSnapshotId}
+              isCatalogFacetsLoading={catalog.isCatalogFacetsLoading}
+              allowLegacyFilterFallback={catalog.allowLegacyFilterFallback}
             />
 
             <LibraryStatusRail
@@ -61,6 +65,11 @@ export function LibraryPageView() {
         <div id="library-filter-panel" className="hidden lg:block" />
         <AppliedFilters items={catalog.appliedFilters} onReset={catalog.resetFilters} />
         {catalog.sourceChangeNotice && <p role="status" className="mb-3 text-xs text-text-muted">{catalog.sourceChangeNotice}</p>}
+        {catalog.catalogState === "partial" && (
+          <p role="status" className="mb-3 text-xs text-text-muted">
+            Sebagian metadata filter atau sumber tidak tersedia; hasil ditampilkan dari sumber yang merespons.
+          </p>
+        )}
 
         <GuestSyncBanner />
 

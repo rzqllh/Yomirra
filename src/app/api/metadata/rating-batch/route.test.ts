@@ -60,6 +60,53 @@ describe("rating batch during Redis outage", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("cancels and rejects oversized (> 512 KiB) streaming upstream responses without crashing", async () => {
+    let mdCancelled = false;
+    let anilistCancelled = false;
+    const chunk = new Uint8Array(64 * 1024).fill(0x20); // 64 KiB spaces
+
+    const makeOversizedStreamResponse = (onCancel: () => void) => {
+      let emitted = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (emitted === 0) {
+            controller.enqueue(new TextEncoder().encode('{"data":'));
+          }
+          emitted++;
+          controller.enqueue(chunk);
+          if (emitted > 20) controller.close();
+        },
+        cancel() {
+          onCancel();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "application/json" } });
+    };
+
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url).includes("mangadex.org")) {
+        return makeOversizedStreamResponse(() => {
+          mdCancelled = true;
+        });
+      }
+      return makeOversizedStreamResponse(() => {
+        anilistCancelled = true;
+      });
+    });
+
+    const response = await POST(new NextRequest("http://localhost/api/metadata/rating-batch", {
+      method: "POST",
+      body: JSON.stringify({ titles: ["Oversized Stream Manga"] }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: {} });
+    expect(mdCancelled).toBe(true);
+    expect(anilistCancelled).toBe(true);
+    consoleSpy.mockRestore();
+  });
+
   it("honors MangaDex backoff across distinct titles and serves AniList results", async () => {
     const mangaDex = vi.fn(async () => new Response(null, { status: 429, headers: { "retry-after": "120" } }));
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {

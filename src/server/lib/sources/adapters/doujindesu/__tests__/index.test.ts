@@ -220,6 +220,33 @@ describe("DoujinDesuSource", () => {
       expect(result.mangas.map((item) => item.title)).toEqual(["Matching"]);
     });
 
+    it("enforces strict Q13 when manga_genres is undefined on include and exclude filters", async () => {
+      const mockItems = [
+        {
+          id: "unknown-1",
+          title: "Unknown Genres",
+          slug: "unknown-genres",
+          cover_url: "",
+          status: "ongoing",
+        },
+        {
+          id: "romance-1",
+          title: "Known Romance",
+          slug: "known-romance",
+          cover_url: "",
+          status: "ongoing",
+          manga_genres: [{ genres: { name: "Romance", slug: "romance" } }],
+        },
+      ];
+      vi.spyOn(mockHttpClient, "get").mockResolvedValue(mockItems);
+
+      const included = await source.search("", 1, { "genre[]": ["romance"] });
+      expect(included.mangas.map((item) => item.title)).toEqual(["Known Romance"]);
+
+      const excluded = await source.search("", 1, { "genre[]": ["-harem"] });
+      expect(excluded.mangas.map((item) => item.title)).toEqual(["Known Romance"]);
+    });
+
     it("loads genre metadata for the filter drawer", async () => {
       vi.spyOn(mockHttpClient, "get").mockResolvedValueOnce([
         { id: 1, name: "Harem", slug: "harem" },

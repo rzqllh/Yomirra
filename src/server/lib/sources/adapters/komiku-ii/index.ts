@@ -15,6 +15,7 @@ import {
   normalizeKomikuIIMangaDetail,
   normalizeKomikuIIMangaItem,
   normalizeKomikuIIPages,
+  normalizeKomikuIIStatus,
   parseKomikuIIChapterId,
   parseKomikuIIMangaId,
 } from "./normalizer";
@@ -26,6 +27,8 @@ import type {
   KomikuIIFiltersResponse,
   KomikuIIItem,
 } from "./types";
+
+export const MAX_SCAN_PAGES = 5;
 
 export class KomikuIISource implements MangaSource {
   public readonly id = "komiku-ii";
@@ -105,19 +108,30 @@ export class KomikuIISource implements MangaSource {
     const values = (value?: string | string[]) =>
       (Array.isArray(value) ? value : value ? [value] : [])
         .map((item) => item.trim())
-        .filter((item) => item && item.toLowerCase() !== "semua");
+        .filter((item) => {
+          const lower = item.toLowerCase();
+          return item.length > 0 && lower !== "semua" && lower !== "all";
+        });
 
     const requestedGenres = values(filters?.["genre[]"] ?? filters?.genres);
     const { includeMode, excludeMode } = getGenreFilterModes(filters);
     const includedGenres = requestedGenres.filter((genre) => !genre.startsWith("-"));
     const excludedGenres = requestedGenres
       .filter((genre) => genre.startsWith("-"))
-      .map((genre) => genre.slice(1));
+      .map((genre) => genre.slice(1).trim())
+      .filter(Boolean);
     const formatFilter = filters?.["format[]"] ?? filters?.type ?? filters?.format;
     const requestedFormats = values(formatFilter).flatMap((format) => format.split(","));
     const normalizedFormats = requestedFormats.map((format) => format.trim()).filter(Boolean);
-    const requestedStatuses = values(filters?.status);
+    const requestedStatuses = values(filters?.status)
+      .flatMap((status) => status.split(","))
+      .map((status) => status.trim())
+      .filter((status) => {
+        const lower = status.toLowerCase();
+        return status.length > 0 && lower !== "semua" && lower !== "all";
+      });
     const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
+    const normalizeGenre = (value?: string) => normalize(value).replace(/[\s_-]+/g, "");
 
     const isPartial = (items: KomikuIIItem[]) => items.some(item =>
       (requestedGenres.length > 0 && !Array.isArray(item.genres)) ||
@@ -125,19 +139,50 @@ export class KomikuIISource implements MangaSource {
       (requestedStatuses.length > 0 && !item.status)
     );
 
-    const applyFilters = (items: KomikuIIItem[]) =>
-      items.filter((item) => {
-        const matchesGenres = matchesGenreFilter(
-          item.genres?.map(normalize), includedGenres.map(normalize), excludedGenres.map(normalize), includeMode, excludeMode,
-        );
-        const matchesFormat =
-          normalizedFormats.length === 0 ||
-          normalizedFormats.map(normalize).includes(normalize(item.type));
-        const matchesStatus =
-          requestedStatuses.length === 0 ||
-          requestedStatuses.map(normalize).includes(normalize(item.status));
-        return matchesGenres && matchesFormat && matchesStatus;
+    const applyFilters = (items: KomikuIIItem[]) => {
+      const normalizedIncluded = includedGenres.map(normalizeGenre).filter(Boolean);
+      const normalizedExcluded = excludedGenres.map(normalizeGenre).filter(Boolean);
+      const normalizedFormatSet = new Set(normalizedFormats.map(normalize));
+      const normalizedStatusList = requestedStatuses.map(normalize);
+
+      return items.filter((item) => {
+        if (normalizedIncluded.length > 0 || normalizedExcluded.length > 0) {
+          const itemGenres = Array.isArray(item.genres)
+            ? item.genres.map(normalizeGenre).filter(Boolean)
+            : undefined;
+          if (
+            !matchesGenreFilter(
+              itemGenres,
+              normalizedIncluded,
+              normalizedExcluded,
+              includeMode,
+              excludeMode
+            )
+          ) {
+            return false;
+          }
+        }
+
+        if (normalizedFormatSet.size > 0) {
+          const itemFormat = normalize(item.type);
+          if (!itemFormat || !normalizedFormatSet.has(itemFormat)) return false;
+        }
+
+        if (normalizedStatusList.length > 0) {
+          const itemRawStatus = normalize(item.status);
+          if (!itemRawStatus) return false;
+          const itemCanonStatus = normalizeKomikuIIStatus(item.status);
+          const matchesStatus = normalizedStatusList.some(
+            (s) =>
+              s === itemRawStatus ||
+              (itemCanonStatus !== "UNKNOWN" && normalizeKomikuIIStatus(s) === itemCanonStatus)
+          );
+          if (!matchesStatus) return false;
+        }
+
+        return true;
       });
+    };
 
     if (trimmedQuery.length > 0) {
       if (pageNum > 1) {
@@ -157,24 +202,74 @@ export class KomikuIISource implements MangaSource {
       };
     }
 
-    const params: Record<string, string | number | boolean | string[]> = {
-      page: pageNum,
-    };
-    if (normalizedFormats.length === 1) params.type = normalizedFormats[0];
-    if (requestedStatuses.length === 1) params.status = requestedStatuses[0];
+    const hasActiveFilters =
+      includedGenres.length > 0 ||
+      excludedGenres.length > 0 ||
+      normalizedFormats.length > 0 ||
+      requestedStatuses.length > 0;
 
-    const res = await this.client.get<KomikuIIComicsListResponse>("/comics", params);
-    const rawItems = Array.isArray(res?.items) ? res.items : [];
-    const items = applyFilters(rawItems);
-    const hasNextPage =
-      typeof res?.totalPages === "number"
-        ? pageNum < res.totalPages
-        : rawItems.length >= 12;
+    const buildBrowseParams = (targetPage: number) => {
+      const params: Record<string, string | number | boolean | string[]> = {
+        page: targetPage,
+      };
+      if (normalizedFormats.length === 1) params.type = normalizedFormats[0];
+      if (requestedStatuses.length === 1) params.status = requestedStatuses[0];
+      return params;
+    };
+
+    if (!hasActiveFilters) {
+      const res = await this.client.get<KomikuIIComicsListResponse>(
+        "/comics",
+        buildBrowseParams(pageNum)
+      );
+      const rawItems = Array.isArray(res?.items) ? res.items : [];
+      const hasNextPage =
+        rawItems.length > 0 &&
+        (typeof res?.totalPages === "number" ? pageNum < res.totalPages : rawItems.length >= 12);
+
+      return {
+        mangas: rawItems.map(normalizeKomikuIIMangaItem),
+        hasNextPage,
+      };
+    }
+
+    const matchedItems: KomikuIIItem[] = [];
+    let currentPage = pageNum;
+    let maxScanPage = pageNum + MAX_SCAN_PAGES - 1;
+    let hasNextPage = false;
+    let partial = false;
+
+    while (currentPage <= maxScanPage) {
+      const res = await this.client.get<KomikuIIComicsListResponse>(
+        "/comics",
+        buildBrowseParams(currentPage)
+      );
+      const rawItems = Array.isArray(res?.items) ? res.items : [];
+      if (typeof res?.totalPages === "number") {
+        maxScanPage = Math.min(res.totalPages, pageNum + MAX_SCAN_PAGES - 1);
+      }
+
+      matchedItems.push(...applyFilters(rawItems));
+      partial ||= isPartial(rawItems);
+
+      const hasMoreUpstream =
+        rawItems.length > 0 &&
+        (typeof res?.totalPages === "number"
+          ? currentPage < res.totalPages
+          : rawItems.length >= 12);
+      hasNextPage = hasMoreUpstream;
+
+      if (matchedItems.length > 0 || !hasMoreUpstream) {
+        break;
+      }
+
+      currentPage += 1;
+    }
 
     return {
-      mangas: items.map(normalizeKomikuIIMangaItem),
+      mangas: matchedItems.map(normalizeKomikuIIMangaItem),
       hasNextPage,
-      ...(isPartial(rawItems) ? { partial: true } : {}),
+      ...(partial ? { partial: true } : {}),
     };
   }
 

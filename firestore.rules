@@ -7,13 +7,23 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Allow users to read and write only their own data
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
 
-      // Apply the same rule to all nested collections (library, history, etc)
+    function hasBoundedUserDocumentKeys() {
+      return request.resource != null && request.resource.data.keys().size() <= 40;
+    }
+
+    // Allow users to read and write only their own bounded data
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && hasBoundedUserDocumentKeys();
+
+      // Apply the same rule to all nested collections (library, libraryV2, history, preferences, collections, etc.)
       match /{document=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && hasBoundedUserDocumentKeys();
       }
     }
   }

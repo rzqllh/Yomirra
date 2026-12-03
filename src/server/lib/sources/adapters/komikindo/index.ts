@@ -56,6 +56,18 @@ export class KomikindoSource implements MangaSource {
     this.client.setBaseUrl(this.baseUrl);
   }
 
+  withBaseUrl(url: string): KomikindoSource {
+    const normalized = url.replace(/\/+$/, "");
+    if (!normalized || normalized === this.baseUrl) return this;
+    const scoped = Object.assign(Object.create(Object.getPrototypeOf(this)), this) as KomikindoSource;
+    scoped.baseUrl = normalized;
+    scoped.client = new HttpClient(normalized, {
+      "User-Agent": this.getRandomUA(),
+      "Referer": normalized,
+    });
+    return scoped;
+  }
+
 
   private parseMangaList(html: string): MangaPageResult {
     const $ = cheerio.load(html);

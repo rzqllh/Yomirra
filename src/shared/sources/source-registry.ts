@@ -31,6 +31,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: true,
+      filterSupport: {
+        genres: "native",
+        excludeGenres: "local",
+        formats: "native",
+        statuses: "native",
+        multiStatus: false,
+        emptyQueryWithFilters: true,
+      },
     },
     isDynamic: false
   },
@@ -60,6 +68,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: true,
+      filterSupport: {
+        genres: "native",
+        excludeGenres: "none",
+        formats: "native",
+        statuses: "native",
+        multiStatus: false,
+        emptyQueryWithFilters: true,
+      },
     },
     isDynamic: false
   },
@@ -91,6 +107,17 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: true,
+      multiLanguage: true,
+      ephemeralPageUrls: true,
+      directParentVerification: true,
+      filterSupport: {
+        genres: "native",
+        excludeGenres: "native",
+        formats: "none",
+        statuses: "native",
+        multiStatus: true,
+        emptyQueryWithFilters: true,
+      },
     },
     healthCheckUrl: "https://api.mangadex.org/manga?limit=1",
     isDynamic: false
@@ -121,6 +148,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: false,
+      filterSupport: {
+        genres: "none",
+        excludeGenres: "none",
+        formats: "none",
+        statuses: "none",
+        multiStatus: false,
+        emptyQueryWithFilters: false,
+      },
     },
     isDynamic: false
   },
@@ -153,6 +188,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: true,
+      filterSupport: {
+        genres: "local",
+        excludeGenres: "local",
+        formats: "native",
+        statuses: "native",
+        multiStatus: false,
+        emptyQueryWithFilters: true,
+      },
     },
     isDynamic: false
   },
@@ -185,6 +228,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: true,
+      filterSupport: {
+        genres: "native",
+        excludeGenres: "local",
+        formats: "native",
+        statuses: "native",
+        multiStatus: false,
+        emptyQueryWithFilters: true,
+      },
     },
     isDynamic: false
   },
@@ -217,6 +268,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: false,
+      filterSupport: {
+        genres: "none",
+        excludeGenres: "none",
+        formats: "none",
+        statuses: "none",
+        multiStatus: false,
+        emptyQueryWithFilters: false,
+      },
     },
     isDynamic: false
   },
@@ -249,6 +308,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: true,
+      filterSupport: {
+        genres: "native",
+        excludeGenres: "local",
+        formats: "local",
+        statuses: "local",
+        multiStatus: false,
+        emptyQueryWithFilters: true,
+      },
     },
     isDynamic: false
   },
@@ -281,6 +348,14 @@ export const sourceRegistry: SourceMetadata[] = [
       chapters: true,
       pages: true,
       filters: false,
+      filterSupport: {
+        genres: "none",
+        excludeGenres: "none",
+        formats: "none",
+        statuses: "none",
+        multiStatus: false,
+        emptyQueryWithFilters: false,
+      },
     },
     isDynamic: false
   }

@@ -173,7 +173,7 @@ export const ReaderImage = React.memo(function ReaderImage({
       return
     }
 
-    if (!bypassOptimizer && dataSaver && !currentUrl.startsWith('blob:') && !currentUrl.startsWith('data:')) {
+    if (!bypassOptimizer && dataSaver && !currentUrl.startsWith('blob:') && !currentUrl.startsWith('data:') && !currentUrl.startsWith('/api/proxy/image')) {
       setBypassOptimizer(true)
       return
     }
@@ -276,7 +276,7 @@ export const ReaderImage = React.memo(function ReaderImage({
               sizes={imageFit === 'width' ? "100vw" : "(max-width: 768px) 100vw, 1200px"}
               fetchPriority={priority ? "high" : "low"}
               quality={dataSaver ? 60 : 85}
-              unoptimized={!dataSaver || bypassOptimizer || currentUrl.startsWith('blob:') || currentUrl.startsWith('data:')}
+              unoptimized={!dataSaver || bypassOptimizer || currentUrl.startsWith('blob:') || currentUrl.startsWith('data:') || currentUrl.startsWith('/api/proxy/image')}
               loading="eager"
               decoding="async"
               onLoad={async (e) => {

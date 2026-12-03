@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { CACHE_TTL, getSourceCacheKey, withCache } from "@/server/lib/cache/redis-cache";
 import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, isContentVisible, isSourceContentVisible, shouldHideNsfw, sourceReadScope } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
+import { getSourceCapabilities } from "@/shared/sources/source-capabilities";
 import type { Chapter, MangaSource, SourceReadOptions } from "@/shared/sources/source-types";
 import { SourceError } from "./error";
 import { loadSourceUpstream } from "./source-upstream";
@@ -115,9 +116,9 @@ export function findMangaChapter(sourceId: string, chapterId: string, chapters: 
 
 export async function loadReadableSourcePages(source: MangaSource, mangaId: string, chapterId: string, options: SourceReadOptions = {}) {
   const detail = loadSourceDetail(source, mangaId, options);
-  // MangaDex verifies the upstream parent itself, including alternate scanlations
-  // intentionally omitted from the display list.
-  if (source.id === "mangadex") {
+  // Providers with direct parent verification validate the upstream parent
+  // inside getPages, including alternate scanlations omitted from the list.
+  if (getSourceCapabilities(source).directParentVerification) {
     await detail;
   } else {
     const [, chapters] = await Promise.all([detail, loadSourceChapters(source, mangaId, options)]);
@@ -132,12 +133,13 @@ export async function loadReadableSourcePages(source: MangaSource, mangaId: stri
 
 export async function loadSourcePages(source: MangaSource, mangaId: string, chapterId: string, options: SourceReadOptions = {}) {
   assertSourceAccess(source, options);
-  // MangaDex @Home URLs expire. Never revive an expired URL from stale-on-error cache.
+  // Ephemeral chapter page URLs expire; never revive them from stale-on-error cache.
+  const { ephemeralPageUrls } = getSourceCapabilities(source);
   const key = contentCacheKey(source, "pages", JSON.stringify([mangaId, chapterId]), options);
   return withCache(key,
     () => loadSourceUpstream(source.id, "pages", key, () => source.getPages(chapterId, { ...options, mangaId }), source.cacheFingerprint),
-    source.id === "mangadex" ? 300 : CACHE_TTL.PAGES,
-    { allowStaleOnError: source.id !== "mangadex" });
+    ephemeralPageUrls ? 300 : CACHE_TTL.PAGES,
+    { allowStaleOnError: !ephemeralPageUrls });
 }
 
 export function sourceErrorResponse(error: unknown, sourceId: string, stage: "search" | "detail" | "chapters" | "pages" = "detail") {

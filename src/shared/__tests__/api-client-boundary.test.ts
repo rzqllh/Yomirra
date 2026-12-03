@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { useSourceHealthStore } from "@/shared/store/source-health-store";
+import { useSourceQualityStore } from "@/shared/store/source-quality-store";
 import type { GlobalSearchResponse } from "@/shared/types/search";
 import { useSettingsStore } from "@/shared/store/settings-store";
-import { apiClient } from "@/shared/api-client";
+import { apiClient, createApiClient, type ApiClientObserver } from "@/shared/api-client";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 
 describe("F11: Shared API Client Type Boundary", () => {
@@ -137,5 +138,98 @@ describe("Source health must not reflect device connectivity failures", () => {
     await expect(apiClient.pagesQuery("shinigami", "example", "1").queryFn()).rejects.toMatchObject({ status: 429 });
 
     expect(recordError).not.toHaveBeenCalled();
+  });
+});
+
+describe("ApiClient observer and preferences decoupling", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("runs isolated clients without mutating Zustand stores and dispatches registered observers", async () => {
+    const recordSuccess = vi.spyOn(useSourceHealthStore.getState(), "recordSuccess");
+    const recordError = vi.spyOn(useSourceHealthStore.getState(), "recordError");
+    const recordQuality = vi.spyOn(useSourceQualityStore.getState(), "record");
+    const recordChapters = vi.spyOn(useSourceQualityStore.getState(), "recordChapters");
+
+    const observer: ApiClientObserver = {
+      onSourceSuccess: vi.fn(),
+      onSourceError: vi.fn(),
+      onHealthLoaded: vi.fn(),
+      onChaptersLoaded: vi.fn(),
+    };
+
+    const isolatedClient = createApiClient({
+      preferencesProvider: () => ({
+        hideNsfw: false,
+        preferredLanguages: ["en", "ja"],
+        dataSaver: true,
+      }),
+      manifestUrlProvider: (id) => (id === "custom-src" ? "https://custom.example/manifest.json" : undefined),
+    });
+    const unsubscribe = isolatedClient.registerObserver(observer);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          data: [{ id: "ch-1", mangaId: "m-1", number: 1, title: "Ch 1", date: "2026-01-01" }],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: { code: "SOURCE_DOWN", message: "Upstream down" } },
+          { status: 503 }
+        )
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          data: {
+            shinigami: { status: "online", latency: "100ms", uptime: "99%", message: "OK" },
+          },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const chapters = await isolatedClient.getChapters("custom-src", "m-1");
+    expect(chapters).toHaveLength(1);
+    const requestUrl = new URL(fetchMock.mock.calls[0][0], "https://yomirra.example");
+    expect(requestUrl.searchParams.get("hideNsfw")).toBe("false");
+    expect(requestUrl.searchParams.get("languages")).toBe("en,ja");
+    expect(requestUrl.searchParams.get("dataSaver")).toBe("true");
+    expect(requestUrl.searchParams.get("manifestUrl")).toBe("https://custom.example/manifest.json");
+
+    expect(observer.onSourceSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceId: "custom-src", mangaId: "m-1", aborted: false })
+    );
+    expect(observer.onChaptersLoaded).toHaveBeenCalledWith({
+      sourceId: "custom-src",
+      mangaId: "m-1",
+      chapters,
+      aborted: false,
+    });
+
+    await expect(isolatedClient.getDetail("custom-src", "m-1")).rejects.toMatchObject({
+      code: "SOURCE_DOWN",
+      status: 503,
+    });
+    expect(observer.onSourceError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceId: "custom-src",
+        mangaId: "m-1",
+        error: expect.objectContaining({ code: "SOURCE_DOWN" }),
+      })
+    );
+
+    unsubscribe();
+    await isolatedClient.getHealth();
+    expect(observer.onHealthLoaded).not.toHaveBeenCalled();
+
+    // Isolated client never mutated shared Zustand stores
+    expect(recordSuccess).not.toHaveBeenCalled();
+    expect(recordError).not.toHaveBeenCalled();
+    expect(recordQuality).not.toHaveBeenCalled();
+    expect(recordChapters).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,12 @@
 import * as cheerio from "cheerio";
 import type { SourceFilter, FilterList } from "@/shared/sources/source-types";
 import { withCache } from "@/server/lib/cache/redis-cache";
+import { readBoundedText } from "@/server/lib/security/read-bounded-json";
 
 const KOMIKINDO_MANGA_URL = "https://komikindo.ch/daftar-manga/";
 const KOMIKINDO_FILTER_CACHE_KEY = "komikindo:filters:v2";
 const FILTER_CACHE_TTL = 86400; // 24 hours
+const MAX_FILTER_HTML_BYTES = 2 * 1024 * 1024;
 
 let cachedFilters: FilterList | null = null;
 
@@ -14,15 +16,17 @@ async function fetchFilters(): Promise<FilterList> {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
       "Referer": "https://komikindo.ch/",
     },
+    redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
   });
 
   if (!res.ok) {
+    void res.body?.cancel().catch(() => {});
     throw new Error(`Failed to fetch Komikindo filters: ${res.status}`);
   }
 
-  const html = await res.text();
+  const html = await readBoundedText(res, MAX_FILTER_HTML_BYTES);
   const $ = cheerio.load(html);
 
   const genres: SourceFilter[] = [];

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { env } from "@/env";
+import { secretsEqual } from "@/server/lib/auth/admin-auth";
 import { sendDailyDigest } from "@/server/lib/ops/daily-digest";
 import { logger } from "@/shared/logger";
 
@@ -9,7 +10,7 @@ export async function POST(req: Request) {
   const expectedSecret = env.OPS_CRON_SECRET || env.CRON_SECRET;
   const authHeader = req.headers.get("authorization");
 
-  if (!expectedSecret || authHeader !== `Bearer ${expectedSecret}`) {
+  if (!expectedSecret || !authHeader || !secretsEqual(authHeader, `Bearer ${expectedSecret}`)) {
     logger.warn("Unauthorized attempt to trigger daily digest cron");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

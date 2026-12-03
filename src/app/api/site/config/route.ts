@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getUnifiedCatalogMode } from "@/server/lib/catalog/shadow-comparator";
 import { getSiteConfig } from "@/server/lib/site/site-config-service";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export async function GET() {
     },
     spotlight: config.spotlight,
     features: config.features,
+    unifiedCatalogMode: getUnifiedCatalogMode(),
     updatedAt: config.updatedAt,
   };
 

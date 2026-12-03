@@ -2,21 +2,21 @@
 
 import * as React from "react";
 import { useReducedMotion } from "motion/react";
-import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
+import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import {
-  canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups,
-  canonicalGroupPreferenceKey, canonicalGroupPreferenceAliases,
+  canonicalSourceKey,
+  groupVerifiedCatalogEntries,
 } from "@/shared/lib/canonical-identity";
-import { resolveCanonicalResume } from "@/shared/lib/canonical-resume";
 import { indexDiscoveryCatalog } from "@/shared/lib/reviewed-catalog";
-import { getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
+import {
+  filterVisibleDiscoveryItems,
+  resolveContinueReadingWorks,
+} from "@/shared/lib/work-resolution";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
-import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { useCollectionStore } from "@/shared/store/collection-store";
-import type { MangaKey } from "@/shared/types/collection";
 import { ContinueReadingList } from "./continue-reading-list";
 import { EditorialSpotlight } from "./editorial-spotlight";
 import { HomeLeaderboardPanel } from "./home-leaderboard-panel";
@@ -67,126 +67,20 @@ export function HomeFeedClient({
   );
   const reducedMotion = useReducedMotion();
 
-  const isFromNsfwSource = React.useCallback(
-    (sourceId: string, itemIsNsfw?: boolean) => {
-      if (itemIsNsfw === true) return true;
-      if (nsfwSourceIds.has(sourceId)) return true;
-      const staticSource = dynamicSourceRegistry.get(sourceId);
-      return staticSource?.isNsfw === true;
-    },
-    [nsfwSourceIds]
-  );
-
   const historyItems = React.useMemo(() => {
     if (!isMounted || !historyItemsMap) return [];
-
-    const explicitNsfwRefs = new Set([
-      ...Object.values(savedLibraryMap),
-      ...Object.values(historyItemsMap),
-    ].filter(value => value.isNsfw === true).map(value =>
-      canonicalSourceKey(value.sourceId, value.mangaId)
-    ));
-    const rawHistoryItems = getContinueReadingBySource(50);
-    let result = rawHistoryItems.filter((item) => {
-      const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
-      if (readingStatusByManga[mangaKey] === "completed") return false;
-      if (disabledSourceIds.includes(item.sourceId)) return false;
-
-      const source = dynamicSourceRegistry.get(item.sourceId);
-      if (source?.status === "unavailable") return false;
-      return true;
+    return resolveContinueReadingWorks({
+      rawHistoryItems: getContinueReadingBySource(50),
+      historyItemsMap,
+      savedLibraryMap,
+      perTitlePrefs,
+      readingStatusByManga,
+      disabledSourceIds,
+      hideNsfw,
+      nsfwStatus,
+      nsfwSourceIds,
+      limit: 10,
     });
-
-    if (hideNsfw) {
-      if (nsfwStatus !== "KNOWN") {
-        result = [];
-      } else {
-        result = result.filter(
-          (item) => !isFromNsfwSource(item.sourceId, item.isNsfw) &&
-            !explicitNsfwRefs.has(canonicalSourceKey(item.sourceId, item.mangaId))
-        );
-      }
-    }
-
-    const verifiedGroups = groupVerifiedCatalogEntries(
-      Object.values(savedLibraryMap).filter(item => item.isBookmarked !== false),
-    );
-    const lookup = indexVerifiedGroups(verifiedGroups);
-    const byKey = new Map(verifiedGroups.map(group => [group.displayKey, group]));
-    const seen = new Set<string>();
-    const cards: Array<HistoryItem & {
-      canonicalDetailHref?: string;
-      resumeHref?: string;
-    }> = [];
-
-    for (const item of result) {
-      const refKey = canonicalSourceKey(item.sourceId, item.mangaId);
-      const catalogKey = lookup.get(refKey) ?? refKey;
-      if (seen.has(catalogKey)) continue;
-      seen.add(catalogKey);
-
-      const group = byKey.get(catalogKey);
-      if (!group) {
-        cards.push({
-          ...item,
-          canonicalDetailHref: getCanonicalSavedDetailHref(`${item.sourceId}::${item.mangaId}`),
-        });
-        continue;
-      }
-
-      const bindings = group.sourceBindings.filter(ref =>
-        !hideNsfw || (nsfwStatus === "KNOWN" &&
-          !isFromNsfwSource(ref.sourceId) &&
-          !explicitNsfwRefs.has(canonicalSourceKey(ref.sourceId, ref.mangaId))
-        )
-      );
-      if (!bindings.length) continue;
-
-      const aliases = canonicalGroupPreferenceAliases(group);
-      const preferenceKey = canonicalGroupPreferenceKey(group);
-      const choice = perTitlePrefs[preferenceKey];
-      const legacyChoices = aliases.map(key => perTitlePrefs[key]).filter(Boolean);
-      const hasConflict = !choice && new Set(legacyChoices).size > 1;
-      const preferredSourceId = choice ?? legacyChoices[0];
-
-      const missing = bindings.filter(ref => {
-        const source = dynamicSourceRegistry.get(ref.sourceId);
-        return source?.status === "unavailable" || source?.status === "in-fix";
-      }).map(ref => ref.sourceId);
-
-      const decision = !hasConflict
-        ? resolveCanonicalResume({
-            bindings,
-            preferredSourceId,
-            // The shelf is pre-grouped by savedTitleId. Read from the full
-            // source-specific history store so preferred-source cursors survive.
-            lastRead: Object.values(historyItemsMap).filter(history =>
-              bindings.some(ref =>
-                ref.sourceId === history.sourceId && ref.mangaId === history.mangaId
-              )
-            ).map(history => ({
-              sourceId: history.sourceId,
-              mangaId: history.mangaId,
-              chapterId: history.chapterId,
-              readAt: Number(history.readAt) || 0,
-            })),
-            disabledSourceIds: bindings.filter(ref => disabledSourceIds.includes(ref.sourceId))
-              .map(ref => ref.sourceId),
-            unavailableSourceIds: missing,
-          })
-        : { action: "pick-source" as const };
-      const linkId = group.members[0].id ??
-        `${group.members[0].sourceId}::${group.members[0].mangaId}`;
-      const canonicalDetailHref = getCanonicalSavedDetailHref(linkId);
-      const resumeHref = decision.action === "resume"
-        ? decision.chapterId
-          ? getReaderHref(decision.source.sourceId, decision.source.mangaId, decision.chapterId, "/")
-          : getMangaDetailHref(decision.source.sourceId, decision.source.mangaId, "/")
-        : canonicalDetailHref;
-      cards.push({ ...item, canonicalDetailHref, resumeHref });
-    }
-
-    return cards.slice(0, 10);
   }, [
     isMounted,
     historyItemsMap,
@@ -195,36 +89,30 @@ export function HomeFeedClient({
     disabledSourceIds,
     hideNsfw,
     nsfwStatus,
+    nsfwSourceIds,
     savedLibraryMap,
     perTitlePrefs,
-    isFromNsfwSource,
   ]);
 
-  const filteredPopular = React.useMemo(() => {
-    return unifiedPopular.filter((manga) => {
-      if (disabledSourceIds.includes(manga.sourceId)) return false;
-      if (hideNsfw && isFromNsfwSource(manga.sourceId, (manga as any).isNsfw)) return false;
-      return true;
-    });
-  }, [
-    unifiedPopular,
-    disabledSourceIds,
-    hideNsfw,
-    isFromNsfwSource,
-  ]);
+  const filteredPopular = React.useMemo(
+    () =>
+      filterVisibleDiscoveryItems(unifiedPopular, {
+        disabledSourceIds,
+        hideNsfw,
+        nsfwSourceIds,
+      }),
+    [unifiedPopular, disabledSourceIds, hideNsfw, nsfwSourceIds]
+  );
 
-  const filteredLatest = React.useMemo(() => {
-    return unifiedLatest.filter((manga) => {
-      if (disabledSourceIds.includes(manga.sourceId)) return false;
-      if (hideNsfw && isFromNsfwSource(manga.sourceId, (manga as any).isNsfw)) return false;
-      return true;
-    });
-  }, [
-    unifiedLatest,
-    disabledSourceIds,
-    hideNsfw,
-    isFromNsfwSource,
-  ]);
+  const filteredLatest = React.useMemo(
+    () =>
+      filterVisibleDiscoveryItems(unifiedLatest, {
+        disabledSourceIds,
+        hideNsfw,
+        nsfwSourceIds,
+      }),
+    [unifiedLatest, disabledSourceIds, hideNsfw, nsfwSourceIds]
+  );
 
   const discoveryItems =
     filteredLatest.length > 0 ? filteredLatest : filteredPopular;

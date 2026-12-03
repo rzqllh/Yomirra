@@ -12,56 +12,26 @@ import {
 } from "@/components/ui/dialog";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import { getMangaDetailHref } from "@/shared/lib/routes";
-import { isContentVisible, isSourceContentVisible } from "@/shared/sources/content-policy";
+import {
+  eligibleCanonicalBindings,
+  getObservedHealthLabel,
+  isCanonicalBindingAvailable,
+  prioritizeCanonicalBindings,
+} from "@/shared/lib/work-resolution";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
-import { useSourceHealthStore, type SourceHealth } from "@/shared/store/source-health-store";
+import { useSourceHealthStore } from "@/shared/store/source-health-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { rankQualityRefs, type QualitySort } from "@/shared/lib/source-quality";
 import { SourceQualitySort } from "./source-quality-sort";
 import { useSourceQualityStore } from "@/shared/store/source-quality-store";
 
-
-type ObservedSourceHealth = Pick<SourceHealth, "status" | "lastSuccessAt" | "lastErrorAt">;
-
-function getObservedHealthRank(health: ObservedSourceHealth | undefined, now: number): number {
-  const checkedAt = Math.max(health?.lastSuccessAt ?? 0, health?.lastErrorAt ?? 0);
-  if (!Number.isFinite(checkedAt) || checkedAt <= 0 || checkedAt > now || now - checkedAt > 5 * 60 * 1000) return 3; // No recent evidence
-  switch (health?.status) {
-    case "online": return 0;
-    case "slow": return 1;
-    case "degraded": return 2;
-    case "offline": return 4;
-    default: return 3;
-  }
-}
-
-/** A last-used source is pinned only when it has recent successful-request evidence. */
-export function prioritizeCanonicalBindings(
-  bindings: SourceBinding[],
-  lastUsedSourceId: string | null,
-  healthBySource: Record<string, ObservedSourceHealth>,
-  now = Date.now()
-): SourceBinding[] {
-  return [...bindings].sort((a, b) => {
-    const aRank = getObservedHealthRank(healthBySource[a.sourceId], now);
-    const bRank = getObservedHealthRank(healthBySource[b.sourceId], now);
-    const aPinned = a.sourceId === lastUsedSourceId && aRank === 0;
-    const bPinned = b.sourceId === lastUsedSourceId && bRank === 0;
-    if (aPinned !== bPinned) return aPinned ? -1 : 1;
-    return aRank - bRank;
-  });
-}
-
-function getObservedHealthLabel(health: ObservedSourceHealth | undefined, now: number): string {
-  const rank = getObservedHealthRank(health, now);
-  if (rank === 0) return "Respons terakhir berhasil";
-  if (rank === 1) return "Respons lambat";
-  if (rank === 2) return "Sebagian request gagal";
-  if (rank === 4) return "Sedang bermasalah";
-  return "Belum diperiksa";
-}
+export {
+  eligibleCanonicalBindings,
+  isCanonicalBindingAvailable,
+  prioritizeCanonicalBindings,
+};
 
 interface CanonicalSourceDialogProps {
   open: boolean;
@@ -69,39 +39,6 @@ interface CanonicalSourceDialogProps {
   title: string;
   sourceBindings: SourceBinding[];
   returnTo?: string;
-}
-
-export function isCanonicalBindingAvailable(binding: SourceBinding, disabledSources: string[] = []) {
-  const source = getSourceMetadata(binding.sourceId);
-  if (!binding.sourceId?.trim() || !binding.mangaId?.trim() || !source || disabledSources.includes(binding.sourceId)) return false;
-  return (
-    source.isEnabled !== false &&
-    source.isInstalled === true &&
-    source.capabilities?.detail === true &&
-    !source.maintenance &&
-    source.status !== "in-fix" &&
-    source.status !== "in-dev"
-  );
-}
-
-/** Count eligible distinct providers, never raw rows. Conflicting provider
- * editions cannot silently choose a chapter or title for the reader. */
-export function eligibleCanonicalBindings(
-  bindings: readonly SourceBinding[],
-  disabledSources: string[] = [],
-  hideNsfw = true,
-): SourceBinding[] {
-  const byProvider = new Map<string, SourceBinding>();
-  const conflicts = new Set<string>();
-  for (const binding of bindings) {
-    const source = getSourceMetadata(binding.sourceId);
-    if (!source || !isCanonicalBindingAvailable(binding, disabledSources) ||
-        !isSourceContentVisible(source, hideNsfw) || !isContentVisible(binding, hideNsfw)) continue;
-    const previous = byProvider.get(binding.sourceId);
-    if (previous && previous.mangaId !== binding.mangaId) conflicts.add(binding.sourceId);
-    else if (!previous) byProvider.set(binding.sourceId, binding);
-  }
-  return [...byProvider.values()].filter(binding => !conflicts.has(binding.sourceId));
 }
 
 export function CanonicalSourceDialog({

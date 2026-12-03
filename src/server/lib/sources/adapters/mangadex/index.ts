@@ -1,4 +1,4 @@
-import { getGenreFilterModes } from "@/shared/utils/genre-filter";
+import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 import type {
   Chapter,
   ChapterPages,
@@ -8,6 +8,7 @@ import type {
   FilterList,
   SourceReadOptions,
 } from "@/shared/sources/source-types";
+import type { SourceCapabilities } from "@/shared/sources/source-capabilities";
 import type {
   MangaDexMangaListResponse,
   MangaDexMangaResponse,
@@ -147,7 +148,7 @@ export class MangaDexSource implements MangaSource {
   // A mixed catalog; every request still enforces content-level policy.
   isNsfw = false;
   isDynamic = false;
-  capabilities = {
+  capabilities: SourceCapabilities = {
     popular: true,
     latest: true,
     search: true,
@@ -155,6 +156,17 @@ export class MangaDexSource implements MangaSource {
     chapters: true,
     pages: true,
     filters: true,
+    multiLanguage: true,
+    ephemeralPageUrls: true,
+    directParentVerification: true,
+    filterSupport: {
+      genres: "native",
+      excludeGenres: "native",
+      formats: "none",
+      statuses: "native",
+      multiStatus: true,
+      emptyQueryWithFilters: true,
+    },
   };
 
   private baseParams(options: SourceReadOptions = {}): Record<string, string | string[]> {
@@ -206,44 +218,54 @@ export class MangaDexSource implements MangaSource {
       params.title = query;
     }
 
+    const includedTags: string[] = [];
+    const excludedTags: string[] = [];
+    const requestedStatuses: string[] = [];
+    const { includeMode, excludeMode } = getGenreFilterModes(filters);
+
     // Map our filter keys to MangaDex params
     if (filters) {
       // Support both "genres" (old) and "genre[]" (standard)
       const genresInput = filters["genre[]"] || filters.genres;
       if (genresInput) {
         const genreIds = Array.isArray(genresInput) ? genresInput : [genresInput];
-        const included: string[] = [];
-        const excluded: string[] = [];
-        
+
         genreIds.forEach(id => {
           // Ignore our internal NSFW minus tags as MangaDex handles NSFW via contentRating
           if (id.startsWith("-") && ["-adult", "-mature", "-smut", "-nsfw", "-ecchi", "-pornographic"].includes(id)) {
             return;
           }
           if (id.startsWith("-")) {
-            excluded.push(id.substring(1));
+            const tagId = id.substring(1).trim();
+            if (tagId) excludedTags.push(tagId);
           } else {
-            included.push(id);
+            const tagId = id.trim();
+            if (tagId) includedTags.push(tagId);
           }
         });
-        
-        const modes = getGenreFilterModes(filters);
-        if (included.length > 0) {
-          params["includedTags[]"] = included;
-          if (modes.includeMode === "OR") params.includedTagsMode = "OR";
+
+        if (includedTags.length > 0) {
+          params["includedTags[]"] = includedTags;
+          if (includeMode === "OR") params.includedTagsMode = "OR";
         }
-        if (excluded.length > 0) {
-          params["excludedTags[]"] = excluded;
-          if (modes.excludeMode === "AND") params.excludedTagsMode = "AND";
+        if (excludedTags.length > 0) {
+          params["excludedTags[]"] = excludedTags;
+          if (excludeMode === "AND") params.excludedTagsMode = "AND";
         }
       }
-      
+
       const statusInput = filters["status"];
       if (statusInput) {
-        const statuses = Array.isArray(statusInput) ? statusInput : [statusInput];
-        params["status[]"] = statuses;
+        const statuses = (Array.isArray(statusInput) ? statusInput : [statusInput])
+          .flatMap((value) => value.split(","))
+          .map((value) => value.trim())
+          .filter(Boolean);
+        if (statuses.length > 0) {
+          requestedStatuses.push(...statuses);
+          params["status[]"] = statuses;
+        }
       }
-      
+
       const sortInput = filters["sort"];
       if (sortInput) {
         const sortStr = Array.isArray(sortInput) ? sortInput[0] : sortInput;
@@ -270,13 +292,42 @@ export class MangaDexSource implements MangaSource {
     }
 
     const res = await this.request<MangaDexMangaListResponse>("/manga", params);
+    const rawItems = Array.isArray(res?.data) ? res.data : [];
+    let items = rawItems;
+    const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
+
+    if (includedTags.length > 0 || excludedTags.length > 0) {
+      const required = includedTags.map(normalize).filter(Boolean);
+      const excluded = excludedTags.map(normalize).filter(Boolean);
+      items = items.filter((manga) => {
+        const tagKeys = Array.isArray(manga.attributes?.tags)
+          ? manga.attributes.tags
+              .flatMap((tag) => [
+                normalize(tag.id),
+                ...Object.values(tag.attributes?.name ?? {}).map(normalize),
+              ])
+              .filter(Boolean)
+          : undefined;
+        return matchesGenreFilter(tagKeys, required, excluded, includeMode, excludeMode);
+      });
+    }
+
+    if (requestedStatuses.length > 0) {
+      const allowedStatuses = new Set(requestedStatuses.map(normalize).filter(Boolean));
+      items = items.filter((manga) => {
+        const itemStatus = normalize(manga.attributes?.status);
+        return Boolean(itemStatus && allowedStatuses.has(itemStatus));
+      });
+    }
 
     const formatInput = filters?.["format[]"] ?? filters?.format;
     const formats = Array.isArray(formatInput) ? formatInput : formatInput ? [formatInput] : [];
-    const filtered = formats.length ? res.data.filter(manga => manga.attributes.tags.some(tag => tag.attributes.group === "format" && formats.includes(tag.id))) : res.data;
+    const filtered = formats.length
+      ? items.filter(manga => Array.isArray(manga.attributes?.tags) && manga.attributes.tags.some(tag => tag.attributes.group === "format" && formats.includes(tag.id)))
+      : items;
     return {
       mangas: filtered.map(normalizeMangaItem).filter((item) => isContentVisible(item, options.hideNsfw !== false)),
-      hasNextPage: offset + res.data.length < res.total,
+      hasNextPage: offset + rawItems.length < res.total,
     };
   }
 

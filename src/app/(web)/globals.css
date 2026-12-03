@@ -650,6 +650,7 @@ body.reader-active {
   .ink-range:focus-visible { outline: none; }
   .ink-range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--color-accent); outline-offset: 3px; }
   .ink-range:focus-visible::-moz-range-thumb { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+  .ink-progress-fill { width: var(--progress-width, 0%); }
 }
 :root, .dark { --skeleton-glow: #383c52; }
 .light { --skeleton-glow: #f5f6f8; }

@@ -45,8 +45,19 @@ export function SearchTab({ getToken }: SearchTabProps) {
       const res = await fetch("/api/admin/search/stats", {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      const data = await res.json();
-      if (res.ok && data.stats) setStats(data.stats);
+      const data = await res.json().catch(() => null);
+      const nextStats =
+        data?.stats ??
+        (data &&
+        typeof data === "object" &&
+        ("totalEntries" in data ||
+          "totalCatalogItems" in data ||
+          "totalCatalogRecords" in data ||
+          "totalCatalogTitles" in data ||
+          "embeddingsActive" in data)
+          ? data
+          : null);
+      if (res.ok && nextStats) setStats(nextStats);
     } finally {
       setLoadingStats(false);
     }

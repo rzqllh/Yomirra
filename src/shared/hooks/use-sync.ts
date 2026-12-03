@@ -175,8 +175,15 @@ export function useSync(options = { autoSync: true }) {
       });
 
       const migrationKey = `yomirra-libraryV2-migrated:${uid}`;
-      const isMigrationComplete = localStorage.getItem(migrationKey) === 'true';
+      const legacyEmptyKey = `yomirra-library-legacy-empty:${uid}`;
+      let isMigrationComplete = false;
+      let isLegacyConfirmedEmpty = false;
+      try {
+        isMigrationComplete = localStorage.getItem(migrationKey) === 'true';
+        isLegacyConfirmedEmpty = localStorage.getItem(legacyEmptyKey) === 'true';
+      } catch { /* optional storage */ }
       const needsInitialMigration = !isMigrationComplete && remoteLibrarySnapshot.empty;
+      let legacyScanConfirmedEmpty = false;
       if (needsInitialMigration) {
         const legacyItems = await pullLegacyLibraryData({ strict: true, expectedUid: uid });
         if (!isCurrentUser()) return;
@@ -197,10 +204,14 @@ export function useSync(options = { autoSync: true }) {
         }
       }
 
-      // Reconcile legacy-only titles even when canonical data already exists.
-      if (!needsInitialMigration) {
+      // Reconcile legacy-only titles even when canonical data already exists,
+      // skipping once both migration completion and an empty legacy scan are confirmed.
+      if (!needsInitialMigration && !(isMigrationComplete && isLegacyConfirmedEmpty)) {
         const legacySnapshot = await getDocs(collection(firestore, `users/${uid}/library`));
         if (!isCurrentUser()) return;
+        if (legacySnapshot.empty) {
+          legacyScanConfirmedEmpty = true;
+        }
         legacySnapshot.forEach((legacyDoc) => {
           const legacyItem = legacyDoc.data() as LibraryItem & Tombstone;
           if (legacyItem._deleted) return;
@@ -317,8 +328,15 @@ export function useSync(options = { autoSync: true }) {
         await commit();
       }
       if (!isCurrentUser()) return;
-      if (!isMigrationComplete) {
-        try { localStorage.setItem(migrationKey, 'true'); } catch { /* optional storage */ }
+      let migrationPersisted = isMigrationComplete;
+      if (!migrationPersisted) {
+        try {
+          localStorage.setItem(migrationKey, 'true');
+          migrationPersisted = true;
+        } catch { /* optional storage */ }
+      }
+      if (legacyScanConfirmedEmpty && migrationPersisted) {
+        try { localStorage.setItem(legacyEmptyKey, 'true'); } catch { /* optional storage */ }
       }
 
       // Source preferences and custom collections remain best-effort.

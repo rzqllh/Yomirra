@@ -2,11 +2,12 @@ import { isRedisConfigured, isRedisCircuitOpen, isRedisCommandAllowed, redis } f
 import { probeAllSourcesHealth } from "./probe";
 import { sourceHealthStore } from "./health-store";
 import { toPublicSourceHealth, type PublicSourceHealth } from "./public-health";
+import type { SourceRollingStats } from "./types";
 import { logger } from "@/shared/logger";
 
 export const SOURCE_HEALTH_CACHE_KEY = "yomirra:sources:health:v7";
-const PROBE_RETRY_DELAY_MS = 30_000;
-const TTL_SECONDS = 600;
+const PROBE_RETRY_DELAY_MS = 120_000;
+const TTL_SECONDS = 900;
 const PROBE_LOCK_KEY = "yomirra:lock:sources:health:probe";
 const PROBE_LOCK_TTL_SECONDS = 120; // 2 minutes max
 const RELEASE_LOCK_LUA = `
@@ -90,11 +91,21 @@ export async function triggerBackgroundProbe(
     try {
       const snapshots = await probeAllSourcesHealth({ deep: false });
       const data: Record<string, PublicSourceHealth> = {};
+      const sourceIds = Object.keys(snapshots);
+      let allStats: Record<string, SourceRollingStats> = Object.create(null);
+
+      if (sourceIds.length > 0 && (!isRedisConfigured || isRedisCommandAllowed())) {
+        if (typeof sourceHealthStore.getAllRollingStats === "function") {
+          allStats = await sourceHealthStore.getAllRollingStats(sourceIds);
+        } else {
+          for (const sourceId of sourceIds) {
+            allStats[sourceId.toLowerCase().trim()] = await sourceHealthStore.getRollingStats(sourceId);
+          }
+        }
+      }
 
       for (const [sourceId, snapshot] of Object.entries(snapshots)) {
-        const stats = !isRedisConfigured || isRedisCommandAllowed()
-          ? await sourceHealthStore.getRollingStats(sourceId)
-          : undefined;
+        const stats = allStats[sourceId.toLowerCase().trim()];
         data[sourceId] = toPublicSourceHealth(snapshot, stats);
       }
 

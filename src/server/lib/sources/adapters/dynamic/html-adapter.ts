@@ -42,6 +42,14 @@ export class DynamicHtmlSourceAdapter implements MangaSource {
     this.baseUrl = newUrl;
   }
 
+  public withBaseUrl(newUrl: string): DynamicHtmlSourceAdapter {
+    const normalized = newUrl.replace(/\/+$/, "");
+    if (!normalized || normalized === this.baseUrl) return this;
+    const scoped = Object.assign(Object.create(Object.getPrototypeOf(this)), this) as DynamicHtmlSourceAdapter;
+    scoped.baseUrl = normalized;
+    return scoped;
+  }
+
   private async fetchHtml(urlPath: string): Promise<cheerio.CheerioAPI> {
     const fullUrl = urlPath.startsWith("http")
       ? urlPath

@@ -4,7 +4,12 @@ import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
 
 export function signImageUrl(url: string, referer?: string): string {
   if (!url) return "";
-  if (!env.IMAGE_PROXY_SECRET) return url;
+  if (!env.IMAGE_PROXY_SECRET) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SECURITY_CONFIG_ERROR: IMAGE_PROXY_SECRET is required in production");
+    }
+    return url;
+  }
 
   const signature = imageSignature(env.IMAGE_PROXY_SECRET, url, referer).toString("hex");
 

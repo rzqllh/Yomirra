@@ -22,13 +22,17 @@ function cacheKey(text: string): string {
 }
 
 export function isSemanticEmbeddingConfigured(): boolean {
-  return Boolean(env.GEMINI_API_KEY);
+  return (
+    Boolean(env.GEMINI_API_KEY) &&
+    process.env.YOMIRRA_GEMINI_FREE_CONFIRMED === "yes" &&
+    process.env.YOMIRRA_PUBLIC_GEMINI_ALLOWED === "yes"
+  );
 }
 
 export async function embedSearchText(text: string): Promise<number[] | null> {
   const clean = text.trim();
   const apiKey = env.GEMINI_API_KEY;
-  if (!clean || !apiKey || clean.length>12000) return null;
+  if (!clean || !apiKey || !isSemanticEmbeddingConfigured() || clean.length>12000) return null;
 
   const key = cacheKey(clean);
   const active = activeEmbeddings.get(key);

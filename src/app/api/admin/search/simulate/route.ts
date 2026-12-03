@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
+import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { simulateSearchRanking } from "@/server/lib/search/admin-search-service";
 import { logger } from "@/shared/logger";
 
@@ -18,7 +19,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { query } = await req.json();
+    const parsedBody = await readBoundedJson(req, 8 * 1024);
+    if (!parsedBody.ok || !parsedBody.data || typeof parsedBody.data !== "object" || Array.isArray(parsedBody.data)) {
+      return NextResponse.json(
+        { error: !parsedBody.ok && parsedBody.status === 413 ? "Payload simulasi terlalu besar" : "Gagal memproses simulasi pencarian" },
+        { status: parsedBody.ok ? 400 : parsedBody.status }
+      );
+    }
+    const { query } = parsedBody.data as { query?: unknown };
     if (!query || typeof query !== "string") {
       return NextResponse.json({ error: "Parameter 'query' wajib diisi" }, { status: 400 });
     }

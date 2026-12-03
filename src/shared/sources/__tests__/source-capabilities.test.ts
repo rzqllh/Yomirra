@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   DEFAULT_CAPABILITIES,
+  DEFAULT_FILTER_SUPPORT,
+  getSourceCapabilities,
+  getSourceCapabilityProfile,
   hasCapability,
   SourceCapabilities,
 } from "../source-capabilities";
@@ -19,9 +22,13 @@ describe("SourceCapabilities Infrastructure", () => {
     expect(DEFAULT_CAPABILITIES.auth).toBe(false);
     expect(DEFAULT_CAPABILITIES.related).toBe(false);
     expect(DEFAULT_CAPABILITIES.download).toBe(false);
+    expect(DEFAULT_CAPABILITIES.ephemeralPageUrls).toBe(false);
+    expect(DEFAULT_CAPABILITIES.directParentVerification).toBe(false);
+    expect(DEFAULT_CAPABILITIES.filterSupport).toEqual(DEFAULT_FILTER_SUPPORT);
 
     // Verify immutability
     expect(Object.isFrozen(DEFAULT_CAPABILITIES)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_FILTER_SUPPORT)).toBe(true);
   });
 
   describe("hasCapability helper", () => {
@@ -101,6 +108,60 @@ describe("SourceCapabilities Infrastructure", () => {
         // Optional capabilities default safely to false when omitted
         expect(hasCapability(source, "download")).toBe(false);
       }
+    });
+  });
+
+  describe("getSourceCapabilities / getSourceCapabilityProfile", () => {
+    it("provides safe defaults for null, undefined, and minimal adapters", () => {
+      expect(getSourceCapabilities(null)).toEqual(DEFAULT_CAPABILITIES);
+      expect(getSourceCapabilities(undefined)).toEqual(DEFAULT_CAPABILITIES);
+      expect(getSourceCapabilityProfile({ capabilities: { search: true } })).toMatchObject({
+        search: true,
+        filters: false,
+        ephemeralPageUrls: false,
+        directParentVerification: false,
+        filterSupport: DEFAULT_FILTER_SUPPORT,
+      });
+    });
+
+    it("resolves explicit ephemeralPageUrls, directParentVerification, and filterSupport metadata", () => {
+      const md = sourceRegistry.find((s) => s.id === "mangadex");
+      const mdCaps = getSourceCapabilities(md);
+      expect(mdCaps.ephemeralPageUrls).toBe(true);
+      expect(mdCaps.directParentVerification).toBe(true);
+      expect(mdCaps.filterSupport).toEqual({
+        genres: "native",
+        excludeGenres: "native",
+        formats: "none",
+        statuses: "native",
+        multiStatus: true,
+        emptyQueryWithFilters: true,
+      });
+
+      const customEphemeral = getSourceCapabilityProfile({
+        id: "custom-cdn",
+        capabilities: {
+          popular: true,
+          latest: true,
+          search: true,
+          detail: true,
+          chapters: true,
+          pages: true,
+          ephemeralPageUrls: true,
+          directParentVerification: true,
+        },
+      });
+      expect(customEphemeral.ephemeralPageUrls).toBe(true);
+      expect(customEphemeral.directParentVerification).toBe(true);
+    });
+
+    it("resolves built-in filterSupport fallback for legacy adapter objects", () => {
+      const komikuII = getSourceCapabilityProfile({
+        id: "komiku-ii",
+        capabilities: { filters: true },
+      });
+      expect(komikuII.filterSupport.genres).toBe("local");
+      expect(komikuII.filterSupport.formats).toBe("native");
     });
   });
 });

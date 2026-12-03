@@ -1,12 +1,10 @@
 "use client";
-import { noteCompletedChapter } from "@/shared/lib/bookmark-suggestion";
 
 import * as React from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useReaderStore, useEffectiveReaderPreferences } from "@/shared/store/reader-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
-import { useHistoryStore } from "@/shared/store/history-store";
 import { useDownloadStore } from "@/shared/store/download-store";
 import { getOfflineImageUrl } from "@/shared/utils/download-helpers";
 import { PageItem, Chapter } from "@/shared/types/source";
@@ -14,7 +12,10 @@ import { ReaderImage } from "./reader-image";
 import { getReaderChapterHref } from "./reader-navigation";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { useVisibilityFlush } from "@/shared/hooks/use-visibility-flush";
-import { useReadingTimer } from "@/shared/hooks/use-reading-timer";
+import {
+  resolveRestoredSessionTarget,
+  useReaderSession,
+} from "@/shared/hooks/use-reader-session";
 import { CaretLeft, CaretRight, Warning } from "@phosphor-icons/react";
 import { ReportSheet } from "@/components/shared/report-sheet";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,6 @@ import { motion, PanInfo } from "motion/react";
 import { toast } from "sonner";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
 import { getReaderLookAheadWindow } from "@/shared/lib/reader-load-order";
-import { canCompleteChapter } from "@/shared/lib/chapter-completion";
 
 interface PagedReaderProps {
   managedChrome?: boolean;
@@ -60,13 +60,6 @@ export function PagedReader({
   const setPagedProgress = useReaderStore(state => state.setPagedProgress);
   const { dataSaver } = useSettingsStore();
   const isDownloaded = useDownloadStore(state => state.isDownloaded(sourceId, mangaId, chapterId));
-  const saveProgress = useHistoryStore(state => state.saveProgress);
-  const markChapterProgress = useHistoryStore(state => state.markChapterProgress);
-  const hasHydrated = useHistoryStore(state => state._hasHydrated);
-  const historyItem = useHistoryStore(state => {
-    const id = `${sourceId}::${mangaId}::${chapterId}`;
-    return state.items[id] || state.getLatestForManga(sourceId, mangaId);
-  });
 
   const [isReportOpen, setIsReportOpen] = React.useState(false);
   const [reportPageIndex, setReportPageIndex] = React.useState<number | undefined>(undefined);
@@ -76,105 +69,86 @@ export function PagedReader({
     setIsReportOpen(true);
   }, []);
 
-  useReadingTimer();
-
   const [currentPages, setCurrentPages] = React.useState<PageItem[]>(pages);
-  const [failedPageIndices, setFailedPageIndices] = React.useState<Set<number>>(new Set());
-  const [loadedPositions, setLoadedPositions] = React.useState<Set<number>>(new Set());
-
   React.useEffect(() => {
     setCurrentPages(pages);
-    setLoadedPositions(new Set());
-    setFailedPageIndices(new Set());
   }, [pages]);
 
-  const handleImageLoad = React.useCallback((pageIndex: number) => {
-    setLoadedPositions((prev) => new Set(prev).add(pageIndex));
-    setFailedPageIndices((prev) => {
-      if (!prev.has(pageIndex)) return prev;
-      const next = new Set(prev);
-      next.delete(pageIndex);
-      return next;
-    });
-  }, []);
+  const {
+    navigationKey,
+    totalPages,
+    historyItem,
+    isStoreReady,
+    savePageProgress,
+    failedPageIndices,
+    decodeVersion,
+    markPageLoaded,
+    markPageFailed,
+    clearFailedPages,
+    completeChapter,
+    recordNaturalEndReached,
+    publishPageNavigation,
+  } = useReaderSession({
+    sourceId,
+    mangaId,
+    chapterId,
+    pages: currentPages,
+    nextChapterId,
+  });
 
-  const handlePermanentFailure = React.useCallback((pageIndex: number) => {
-    setLoadedPositions((prev) => {
-      if (!prev.has(pageIndex)) return prev;
-      const next = new Set(prev);
-      next.delete(pageIndex);
-      return next;
-    });
-    setFailedPageIndices((prev) => {
-      if (prev.has(pageIndex)) return prev;
-      const next = new Set(prev);
-      next.add(pageIndex);
-      return next;
-    });
-  }, []);
-
-  // Initialize active page from history once store is hydrated
+  // Initialize active slot from history once store is hydrated
   const [hasInitialized, setHasInitialized] = React.useState(false);
-  const [currentPageIndex, setCurrentPageIndex] = React.useState<number>(0);
+  const [currentSlot, setCurrentSlot] = React.useState<number>(0);
 
   React.useEffect(() => {
     if (hasInitialized) return;
-    const isStoreReady =
-      hasHydrated ||
-      (useHistoryStore.persist?.hasHydrated ? useHistoryStore.persist.hasHydrated() : false) ||
-      !!historyItem;
-
     if (!isStoreReady) return;
 
-    const saved = historyItem;
-    if (saved && saved.chapterId === chapterId && typeof saved.pageIndex === "number") {
-      setCurrentPageIndex(Math.max(0, Math.min(saved.pageIndex, currentPages.length - 1)));
-    }
+    const restored = resolveRestoredSessionTarget(
+      historyItem,
+      chapterId,
+      currentPages
+    );
+    setCurrentSlot(restored.slotIndex);
     setHasInitialized(true);
-  }, [hasHydrated, historyItem, chapterId, currentPages.length, hasInitialized]);
+  }, [isStoreReady, historyItem, chapterId, currentPages, hasInitialized]);
 
-  const totalPages = currentPages.length;
   const isRtl = preferences.readingDirection === "rtl";
 
-  // Clamp page index when pages prop changes
+  // Clamp slot index when pages prop changes
   React.useEffect(() => {
     if (hasInitialized) {
-      setCurrentPageIndex(prev => Math.max(0, Math.min(prev, currentPages.length - 1)));
+      setCurrentSlot(prev => Math.max(0, Math.min(prev, currentPages.length - 1)));
     }
   }, [currentPages.length, hasInitialized]);
+
+  const currentPage = currentPages[currentSlot];
+  const activePageIndex = currentPage?.index ?? currentSlot;
 
   // Sync page progress to reader store for header progress bar
   React.useEffect(() => {
     if (totalPages > 0 && hasInitialized) {
-      setPagedProgress((currentPageIndex + 1) / totalPages);
+      setPagedProgress((currentSlot + 1) / totalPages);
     }
-  }, [currentPageIndex, totalPages, setPagedProgress, hasInitialized]);
+  }, [currentSlot, totalPages, setPagedProgress, hasInitialized]);
 
-  const setPageNavigation = useReaderStore(state => state.setPageNavigation);
-  const navigationKey = `${sourceId}::${mangaId}::${chapterId}`;
-  const seekPage = React.useCallback((index: number) => setCurrentPageIndex(Math.max(0, Math.min(index, totalPages - 1))), [totalPages]);
-  const previousImage = React.useCallback(() => seekPage(currentPageIndex - 1), [seekPage, currentPageIndex]);
-  const nextImage = React.useCallback(() => seekPage(currentPageIndex + 1), [seekPage, currentPageIndex]);
+  const seekPage = React.useCallback((index: number) => setCurrentSlot(Math.max(0, Math.min(index, totalPages - 1))), [totalPages]);
+  const previousImage = React.useCallback(() => seekPage(currentSlot - 1), [seekPage, currentSlot]);
+  const nextImage = React.useCallback(() => seekPage(currentSlot + 1), [seekPage, currentSlot]);
 
-  React.useEffect(() => () => {
-    if (useReaderStore.getState().pageNavigation?.key === navigationKey) setPageNavigation(null);
-  }, [navigationKey, setPageNavigation]);
   React.useEffect(() => {
-    if (hasInitialized && currentPageIndex === totalPages - 1 && canCompleteChapter(currentPages, loadedPositions, failedPageIndices)) {
-      noteCompletedChapter(sourceId, mangaId, chapterId);
-      if (!nextChapterId) {
-        markChapterProgress(sourceId, mangaId, chapterId, totalPages - 1, totalPages, 100);
-      }
+    if (hasInitialized && totalPages > 0 && currentSlot === totalPages - 1) {
+      recordNaturalEndReached();
     }
-  }, [hasInitialized, currentPageIndex, totalPages, currentPages, loadedPositions, failedPageIndices, sourceId, mangaId, chapterId, nextChapterId, markChapterProgress]);
+  }, [hasInitialized, currentSlot, totalPages, decodeVersion, recordNaturalEndReached]);
 
   // Persist page progress only after initialization
   const flushProgress = React.useCallback(() => {
     if (totalPages > 0 && hasInitialized) {
       // In paged mode, totalPages is NOT a pixel/page offset (Q63).
-      saveProgress(sourceId, mangaId, chapterId, currentPageIndex);
+      savePageProgress(activePageIndex);
     }
-  }, [currentPageIndex, totalPages, sourceId, mangaId, chapterId, saveProgress, hasInitialized]);
+  }, [activePageIndex, totalPages, savePageProgress, hasInitialized]);
 
   React.useEffect(() => {
     if (hasInitialized) {
@@ -185,28 +159,25 @@ export function PagedReader({
   useVisibilityFlush(flushProgress);
 
   const goToNextPage = React.useCallback(() => {
-    if (currentPageIndex < totalPages - 1) {
-      setCurrentPageIndex(prev => prev + 1);
+    if (currentSlot < totalPages - 1) {
+      setCurrentSlot(prev => prev + 1);
     } else if (nextChapterId) {
       const href = getReaderChapterHref(sourceId, mangaId, nextChapterId);
       if (beginNavigationIntent(href, "replace")) {
-        if (canCompleteChapter(currentPages, loadedPositions, failedPageIndices)) {
-          markChapterProgress(sourceId, mangaId, chapterId, totalPages - 1, totalPages, 100);
-        }
+        completeChapter();
         router.replace(href);
       }
     }
-  }, [currentPageIndex, totalPages, nextChapterId, router, sourceId, mangaId,
-      chapterId, currentPages, loadedPositions, failedPageIndices, markChapterProgress]);
+  }, [currentSlot, totalPages, nextChapterId, router, sourceId, mangaId, completeChapter]);
 
   const goToPrevPage = React.useCallback(() => {
-    if (currentPageIndex > 0) {
-      setCurrentPageIndex(prev => prev - 1);
+    if (currentSlot > 0) {
+      setCurrentSlot(prev => prev - 1);
     } else if (prevChapterId) {
       const href = getReaderChapterHref(sourceId, mangaId, prevChapterId);
       if (beginNavigationIntent(href, "replace")) router.replace(href);
     }
-  }, [currentPageIndex, prevChapterId, router, sourceId, mangaId]);
+  }, [currentSlot, prevChapterId, router, sourceId, mangaId]);
 
   // Left & Right Tap Handlers mapping
   const handleLeftTap = React.useCallback(() => {
@@ -218,9 +189,9 @@ export function PagedReader({
   }, [isRtl, goToNextPage, goToPrevPage]);
 
   React.useEffect(() => {
-    if (hasInitialized) setPageNavigation({ key: navigationKey, index: currentPageIndex, total: totalPages, seek: seekPage,
-      mode: "paged", previous: previousImage, next: nextImage, canPrevious: currentPageIndex > 0, canNext: currentPageIndex < totalPages - 1 });
-  }, [hasInitialized, navigationKey, currentPageIndex, totalPages, seekPage, previousImage, nextImage, setPageNavigation]);
+    if (hasInitialized) publishPageNavigation({ key: navigationKey, index: currentSlot, total: totalPages, seek: seekPage,
+      mode: "paged", previous: previousImage, next: nextImage, canPrevious: currentSlot > 0, canNext: currentSlot < totalPages - 1 });
+  }, [hasInitialized, publishPageNavigation, navigationKey, currentSlot, totalPages, seekPage, previousImage, nextImage]);
 
   const handleRightTap = React.useCallback(() => {
     if (isRtl) {
@@ -307,9 +278,8 @@ export function PagedReader({
     }
   };
 
-  const currentPage = currentPages[currentPageIndex];
   const currentUrl = isDownloaded
-    ? getOfflineImageUrl({ sourceId, mangaId, chapterId, pageIndex: currentPage?.index ?? currentPageIndex })
+    ? getOfflineImageUrl({ sourceId, mangaId, chapterId, pageIndex: activePageIndex })
     : currentPage?.url ?? "";
 
   const preloadAheadCount = React.useMemo(
@@ -321,21 +291,21 @@ export function PagedReader({
     if (totalPages === 0) return [];
     const pagesToPreload: { index: number; url: string }[] = [];
     for (let offset = 1; offset <= preloadAheadCount; offset++) {
-      const targetIndex = currentPageIndex + offset;
-      if (targetIndex < totalPages) {
-        const page = currentPages[targetIndex];
+      const targetSlot = currentSlot + offset;
+      if (targetSlot < totalPages) {
+        const page = currentPages[targetSlot];
         if (page) {
           const url = isDownloaded
-            ? getOfflineImageUrl({ sourceId, mangaId, chapterId, pageIndex: page.index ?? targetIndex })
+            ? getOfflineImageUrl({ sourceId, mangaId, chapterId, pageIndex: page.index ?? targetSlot })
             : page.url;
           if (url) {
-            pagesToPreload.push({ index: targetIndex, url });
+            pagesToPreload.push({ index: targetSlot, url });
           }
         }
       }
     }
     return pagesToPreload;
-  }, [totalPages, preloadAheadCount, currentPageIndex, currentPages, isDownloaded, sourceId, mangaId, chapterId]);
+  }, [totalPages, preloadAheadCount, currentSlot, currentPages, isDownloaded, sourceId, mangaId, chapterId]);
 
   const leftLabel = isRtl ? "Area ketuk halaman berikutnya" : "Area ketuk halaman sebelumnya";
   const rightLabel = isRtl ? "Area ketuk halaman sebelumnya" : "Area ketuk halaman berikutnya";
@@ -358,7 +328,7 @@ export function PagedReader({
                 onClick={async () => {
                   const fresh = await onRefreshChapter();
                   if (fresh) {
-                    setFailedPageIndices(new Set());
+                    clearFailedPages();
                     toast.success("Halaman chapter disegarkan");
                   }
                 }}
@@ -408,7 +378,7 @@ export function PagedReader({
       {/* Main Single Page Container */}
       {currentPage ? (
         <motion.div
-          key={currentPageIndex}
+          key={currentSlot}
           drag={canDrag ? "x" : false}
           onTouchStart={handleTouchStart}
           dragConstraints={{ left: 0, right: 0 }}
@@ -421,7 +391,7 @@ export function PagedReader({
         >
           <ReaderImage
             qualityRef={{sourceId,mangaId,chapterId}}
-            pageIndex={currentPageIndex}
+            pageIndex={activePageIndex}
             pageUrl={currentUrl}
             isWebtoon={false}
             dataSaver={dataSaver}
@@ -429,9 +399,9 @@ export function PagedReader({
             priority={true}
             onReport={(idx) => handleReport(idx)}
             onSwitchSource={onOpenAlternateSource}
-            onLoadComplete={() => handleImageLoad(currentPageIndex)}
+            onLoadComplete={() => markPageLoaded(activePageIndex, currentSlot)}
             onError={() => {}}
-            onPermanentFailure={handlePermanentFailure}
+            onPermanentFailure={(idx) => markPageFailed(idx, currentSlot)}
             pageWidth={currentPage.width}
             pageHeight={currentPage.height}
             onRefreshUrl={async () => {
@@ -461,7 +431,7 @@ export function PagedReader({
               sizes="100vw"
               fetchPriority="low"
               quality={dataSaver ? 60 : 85}
-              unoptimized={!dataSaver || page.url.startsWith("blob:") || page.url.startsWith("data:")}
+              unoptimized={!dataSaver || page.url.startsWith("blob:") || page.url.startsWith("data:") || page.url.startsWith("/api/proxy/image")}
               loading="eager"
               decoding="async"
             />
@@ -476,14 +446,14 @@ export function PagedReader({
           size="icon"
           className="rounded-lg text-text-secondary hover:text-text-primary"
           onClick={previousImage}
-          disabled={currentPageIndex === 0}
+          disabled={currentSlot === 0}
           aria-label="Halaman sebelumnya"
         >
           <CaretLeft size={16} weight="regular" />
         </Button>
 
         <span className="tabular-nums font-bold">
-          {currentPageIndex + 1} / {totalPages}
+          {currentSlot + 1} / {totalPages}
         </span>
 
         <Button
@@ -491,7 +461,7 @@ export function PagedReader({
           size="icon"
           className="rounded-lg text-text-secondary hover:text-text-primary"
           onClick={nextImage}
-          disabled={currentPageIndex >= totalPages - 1}
+          disabled={currentSlot >= totalPages - 1}
           aria-label="Halaman berikutnya"
         >
           <CaretRight size={16} weight="regular" />

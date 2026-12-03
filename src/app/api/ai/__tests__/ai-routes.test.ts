@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@/server/lib/security/rate-limit", () => ({
@@ -18,19 +18,131 @@ vi.mock("@/server/lib/ai/translation-service", () => ({
   translateMangaText: vi.fn(),
 }));
 
+vi.mock("@/server/lib/ai/vision-service", () => ({
+  analyzeMangaPageVision: vi.fn(),
+}));
+
 import { POST as handleSummary } from "../summary/route";
 import { POST as handleOcr } from "../ocr/route";
 import { POST as handleTranslate } from "../translate/route";
+import { POST as handleVision } from "../vision/route";
 import { generateTitleSummary } from "@/server/lib/ai/ai-text-service";
 import { performPageOCR } from "@/server/lib/ai/ocr-service";
 import { translateMangaText } from "@/server/lib/ai/translation-service";
+import { analyzeMangaPageVision } from "@/server/lib/ai/vision-service";
 
 describe("AI API Routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    delete process.env.YOMIRRA_PUBLIC_GEMINI_ALLOWED;
+    delete process.env.ADMIN_KEY;
+    delete process.env.ADMIN_SECRET;
+    delete process.env.ADMIN_SESSION_SECRET;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
   });
 
-  it("rejects an oversized streamed text payload before provider work", async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  describe("G-SEC-01 Public AI access gate", () => {
+    it("fails closed with 403 AI_PUBLIC_DISABLED across all AI routes by default", async () => {
+      const cases = [
+        {
+          handler: handleSummary,
+          url: "https://yomirra.example/api/ai/summary",
+          body: { title: "Manga One" },
+        },
+        {
+          handler: handleOcr,
+          url: "https://yomirra.example/api/ai/ocr",
+          body: { pageUrl: "https://example.com/page.jpg" },
+        },
+        {
+          handler: handleTranslate,
+          url: "https://yomirra.example/api/ai/translate",
+          body: { text: "Hello" },
+        },
+        {
+          handler: handleVision,
+          url: "https://yomirra.example/api/ai/vision",
+          body: { imageUrl: "https://example.com/page.jpg" },
+        },
+      ] as const;
+
+      for (const testCase of cases) {
+        const res = await testCase.handler(
+          new NextRequest(testCase.url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(testCase.body),
+          })
+        );
+        expect(res.status).toBe(403);
+        expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+        await expect(res.json()).resolves.toEqual({
+          error: "Fitur AI publik dinonaktifkan sementara demi kepatuhan layanan dan kuota.",
+          code: "AI_PUBLIC_DISABLED",
+        });
+      }
+
+      expect(generateTitleSummary).not.toHaveBeenCalled();
+      expect(performPageOCR).not.toHaveBeenCalled();
+      expect(translateMangaText).not.toHaveBeenCalled();
+      expect(analyzeMangaPageVision).not.toHaveBeenCalled();
+    });
+
+    it("allows authorized admin requests even when public AI is disabled", async () => {
+      vi.stubEnv("ADMIN_KEY", "test-admin-key");
+      vi.mocked(generateTitleSummary).mockResolvedValueOnce({
+        success: true,
+        summary: "Admin summary",
+      });
+
+      const res = await handleSummary(
+        new NextRequest("https://yomirra.example/api/ai/summary", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-key": "test-admin-key",
+          },
+          body: JSON.stringify({ title: "Manga One" }),
+        })
+      );
+
+      expect(res.status).toBe(200);
+      await expect(res.json()).resolves.toEqual({ success: true, summary: "Admin summary" });
+    });
+
+    it("allows vision route when YOMIRRA_PUBLIC_GEMINI_ALLOWED=yes", async () => {
+      vi.stubEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", "yes");
+      vi.mocked(analyzeMangaPageVision).mockResolvedValueOnce({
+        success: true,
+        readingDirection: "rtl",
+        detectedBubblesCount: 2,
+        summary: "Test vision",
+      });
+
+      const res = await handleVision(
+        new NextRequest("https://yomirra.example/api/ai/vision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageUrl: "https://example.com/page.jpg" }),
+        })
+      );
+
+      expect(res.status).toBe(200);
+      await expect(res.json()).resolves.toMatchObject({ success: true, readingDirection: "rtl" });
+    });
+  });
+
+  describe("Authorized AI request admission and routing", () => {
+    beforeEach(() => {
+      vi.stubEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", "yes");
+    });
+
+    it("rejects an oversized streamed text payload before provider work", async () => {
     const response = await handleSummary(new NextRequest("https://yomirra.example/api/ai/summary", {
       method: "POST",
       body: JSON.stringify({ title: "x".repeat(65_536) }),
@@ -142,5 +254,6 @@ describe("AI API Routes", () => {
       const json = await res.json();
       expect(json.translatedText).toBe("Teks terjemahan");
     });
+  });
   });
 });

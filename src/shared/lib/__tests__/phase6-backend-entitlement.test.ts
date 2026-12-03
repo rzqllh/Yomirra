@@ -101,11 +101,11 @@ describe("Phase 6 — Backend, Entitlement, Admin Hardening, and AI", () => {
 
     it("evaluates feature flags with safe defaults and overrides", () => {
       const defaultFlags = getFeatureFlags();
-      expect(defaultFlags.enableAiSearchIntelligence).toBe(true);
+      expect(defaultFlags.enableAiSearchIntelligence).toBe(false);
       expect(defaultFlags.enableCustomSources).toBe(true);
 
-      const overriddenFlags = getFeatureFlags({ enableAiSearchIntelligence: false });
-      expect(overriddenFlags.enableAiSearchIntelligence).toBe(false);
+      const overriddenFlags = getFeatureFlags({ enableAiSearchIntelligence: true });
+      expect(overriddenFlags.enableAiSearchIntelligence).toBe(true);
       expect(isFeatureFlagEnabled("enableCustomSources", overriddenFlags)).toBe(true);
     });
   });

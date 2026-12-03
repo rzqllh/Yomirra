@@ -36,7 +36,7 @@ route
 
 Cari, Jelajah, dan Library sudah memakai pola ini.
 
-Navigasi dari katalog ke detail membawa tujuan kembali yang divalidasi. Cache TanStack Query di browser memungkinkan pemakaian kembali data katalog yang masih sesuai dengan konteks penjelajahan. Snapshot Beranda dan Populer menyertakan cakupan pengaturan katalog. Redis menyimpan cache respons di server. Jika dikonfigurasi, Turso dapat menyimpan metadata dan identitas katalog.
+Navigasi dari katalog ke detail membawa tujuan kembali yang divalidasi. Cache TanStack Query di browser memungkinkan pemakaian kembali data katalog yang masih sesuai dengan konteks penjelajahan. Snapshot Beranda dan Populer menyertakan cakupan pengaturan katalog. Redis menyimpan cache respons di server. Mode Unified Catalog (`YOMIRRA_UNIFIED_CATALOG_MODE=off|shadow|active`, default `off`) diekspos aman lewat `GET /api/site/config` dan diintegrasikan di Beranda (`unified-feed.tsx` + `src/server/lib/catalog/unified-discovery.ts`), Populer (`popular/page.tsx`), Jelajah (`use-library-catalog.ts`), serta Cari (`use-search-catalog.ts`) dengan fallback otomatis ke jalur source reguler (`Q5`). Jika dikonfigurasi, Turso dapat menyimpan metadata dan identitas katalog v3.
 
 Ownership komponen lintas feature saat ini:
 
@@ -62,15 +62,15 @@ Built-in adapters ada di `src/server/lib/sources/adapters/`. Adapter bertugas:
 - chapter/page normalization;
 - source-specific referer/header handling.
 
-Shared contract ada di `src/shared/sources/source-types.ts`.
+Shared contract ada di `src/shared/sources/source-types.ts`, sedangkan kapabilitas tergranular (`filterSupport`, `ephemeralPageUrls`, `directParentVerification`) berada di `src/shared/sources/source-capabilities.ts` dan dikonsumsi oleh `evaluateSourceFilterSupport` di `src/shared/utils/filter-helpers.ts`. Seluruh handler `/api/sources/*` diarahkan melalui `SourceExecutionSeam` (`src/server/lib/sources/execution-seam.ts`) dengan `AsyncLocalStorage` scoped domain override di `sourceManager`, cache `content-v2`, serta header HTTP publik dari `src/server/lib/http/cache-headers.ts` (`s-maxage` + `CDN-Cache-Control` hanya untuk respon aman; sumber NSFW, cookie `yomirra_adult_session`, cookie non-whitelist, dan error dipaksa `private, no-store`).
 
 Satu source gagal tidak boleh menggagalkan hasil source lain.
 
-Health runtime dan preferensi user adalah dua domain terpisah. Health menjelaskan apakah source saat ini dapat digunakan; preference menjelaskan apakah source ikut Beranda/Jelajah/Populer. Recovery source tidak boleh menghapus preference user.
+Health runtime dan preferensi user adalah dua domain terpisah. Health menjelaskan apakah source saat ini dapat digunakan; preference menjelaskan apakah source ikut Beranda/Jelajah/Populer. Recovery source tidak boleh menghapus preference user. `health-store.ts` memakai pipeline Redis dan cooldown probe `120s` / TTL `900s` untuk menekan jumlah round-trip.
 
 ## 4. Multi-source identity
 
-Saved title memakai identity yang terpisah dari physical source reference.
+Saved title memakai identity yang terpisah dari physical source reference (`src/shared/lib/work-resolution.ts` menjadi module resolusi tunggal bagi card, detail, dan dialog sumber).
 
 Satu title dapat memiliki:
 
@@ -80,9 +80,9 @@ Satu title dapat memiliki:
 - update state;
 - history yang tetap menyimpan provenance source/chapter.
 
-Recovery hanya memindahkan source saat match cukup aman atau sudah dikonfirmasi user.
+Recovery hanya memindahkan source saat match cukup aman atau sudah dikonfirmasi user. Detail ada di [IDENTITY.md](IDENTITY.md). Unified Catalog (`CatalogQueryEngine` di `src/shared/catalog/catalog-query-engine.ts`, `CatalogIndex` dinamis di `src/server/lib/catalog/catalog-index.ts` yang mendukung file lokal `node:sqlite` tanpa static import serta provider `turso-v3` HTTP `/v2/pipeline` berbatas `redirect: "error"`, `2500ms` timeout, dan streaming abort `2 MiB`, schema v3 di `src/server/lib/catalog/schema-v3.mjs`, serta `/api/catalog/query`) dikendalikan oleh `YOMIRRA_UNIFIED_CATALOG_MODE` yang default-nya `off`, memisahkan `CONFIRMED` dari `HIGH_CONFIDENCE`, menolak ingestion/ekspose `row.description` tanpa provenansi, serta menerapkan aturan strict unknown `Q13`.
 
-Detail ada di [IDENTITY.md](IDENTITY.md).
+Saat katalog aktif, drawer Jelajah dan Cari memakai facet dan jumlah dari respons snapshot hasil. SQLite dan Turso menghitung facet, total, dan urutan sebelum memotong halaman. Jalur sumber menyediakan filter saat mode `off`, `shadow`, atau fallback Q5 diperlukan. Snapshot kandidat diperkaya di luar aplikasi. Aktivasi memerlukan kandidat terisi dengan cakupan yang terukur, verifikasi pencarian berdasarkan judul dan alias, staging terisolasi, dan uji rollback. Aplikasi memakai token baca.
 
 ## 5. Search flow
 
@@ -105,11 +105,11 @@ Jika explicit hard filter tidak bisa dipenuhi source, source tersebut tidak bole
 
 ### Search catalog
 
-Redis menyimpan metadata manga publik yang ditemukan dari trusted server-side source flow.
+Redis menyimpan metadata manga publik yang ditemukan dari trusted server-side source flow, hanya ketika `YOMIRRA_SEARCH_CATALOG_WRITE` diaktifkan secara eksplisit (default `false` untuk mencegah write storm).
 
 Catalog tidak menyimpan user library, history, progress, account data, atau raw client payload.
 
-Embedding dengan Gemini optional. Normal search tetap berjalan tanpa embedding.
+Pencarian discovery bilingual (ID/EN) ditangani secara **deterministik berbasis aturan** (bukan model AI) tanpa dependency eksternal melalui `src/shared/lib/search/discovery-intent.ts`, dikonsumsi langsung di hook Cari (`use-search-catalog.ts`) dan `/api/catalog/query` (`intent.parser: "deterministic-bilingual"`), serta mempertahankan judul literal seperti `"Solo Leveling"`. Akses publik `/api/ai/*` ditutup fail-closed (`403 AI_PUBLIC_DISABLED`) oleh `src/server/lib/ai/public-ai-gate.ts` dan flag AI search/semantic default `false`. Normal search tetap berjalan tanpa embedding.
 
 ### Popular aggregation
 
@@ -211,13 +211,13 @@ Antrian unduhan eksplisit berhenti membuat follow-up timer ketika tidak ada peke
 
 Normal cover dirender melalui shared `MangaCover`.
 
-Source/reader flow tertentu dapat memakai signed image proxy. Jika `IMAGE_PROXY_SECRET` tidak tersedia, direct image URL dapat dipakai sebagai fallback; jangan membuat weak default secret.
+Source/reader flow memakai signed image proxy (`v2` HMAC dengan URL + referer); produksi fail-closed dengan `SECURITY_CONFIG_ERROR` bila `IMAGE_PROXY_SECRET` tidak tersedia (tanpa weak default). `ReaderImage` dan preload `PagedReader` memakai `unoptimized` pada URL `/api/proxy/image` agar mode hemat kuota maupun default tidak membakar kuota Image Optimization host. Pelacakan halaman dan visibilitas chapter pada Reader memakai `useReaderSession` (`IntersectionObserver`) dan gerbang penyelesaian tunggal `canCompleteChapter`.
 
 ## 12. Firebase sync
 
 Firebase memperluas state local-first untuk account/sync flow. Normal reading tidak seharusnya menunggu cloud round trip.
 
-Authentication tidak menggantikan Firestore authorization rules.
+Authentication tidak menggantikan Firestore authorization rules (`firestore.rules` membatasi ukuran key dokumen user maksimal `40`). Penulisan progres baca dari `history-store.ts` di-debounce (`15s` / maks-tunggu `30s` + flush saat `pagehide`), sementara `use-sync.ts` melewati scan legacy kosong via penanda per-UID.
 
 Full/realtime sync memakai canonical `users/{uid}/libraryV2` dan `users/{uid}/history`. Penghapusan dicatat dengan `_deleted` dan `deletedAt`; pada timestamp sama tombstone menang, tetapi re-add/progress eksplisit yang lebih baru bisa dipertahankan. Listener `removed` dan full sync harus menghormati penghapusan agar item lama tidak hidup kembali. Operasi full sync dikoordinasikan per UID; kegagalan manual sync tidak boleh ditutupi.
 
@@ -246,6 +246,7 @@ Privileged behavior tetap server-side:
 - public search dan image proxy dipisahkan dari admin mutation/expensive operation agar availability policy tidak tercampur;
 - browser security header memakai CSP report-only lebih dulu untuk mengobservasi kebutuhan Next.js/Firebase/PWA sebelum enforcement;
 - generic public error tidak meneruskan raw exception/upstream detail; digest/correlation signal yang aman boleh dipertahankan;
+- respons JSON/teks eksternal pada rute metadata/filter ber-URL tetap dibatasi ukuran streaming-nya lewat `readBoundedText`/`readBoundedResponseJson` di `src/server/lib/security/read-bounded-json.ts` (mis. `512 KiB` pada `/api/metadata/rating-batch` dan `2 MiB` pada `komikindo/filter-cache`, plus `redirect: "error"`);
 - logger shared melakukan redaction credential-bearing fields sebelum data masuk ke server log.
 
 ## 15. Operational reporting

@@ -212,8 +212,11 @@ export class ShinigamiSource implements MangaSource {
       });
     }
 
-    const included = genreFilter.filter((item) => !item.startsWith("-"));
-    excludedGenres = genreFilter.filter((item) => item.startsWith("-")).map(item => item.slice(1));
+    const included = genreFilter.filter((item) => !item.startsWith("-")).filter(Boolean);
+    excludedGenres = genreFilter
+      .filter((item) => item.startsWith("-"))
+      .map((item) => item.slice(1).trim())
+      .filter(Boolean);
     
     // Native AND is already supported. OR across multiple tags uses the
     // existing page boundary and verified listing taxonomy instead.
@@ -241,10 +244,14 @@ export class ShinigamiSource implements MangaSource {
       });
     }
     if (included.length > 0 || excludedGenres.length > 0) {
-      filteredData = filteredData.filter(manga => matchesGenreFilter(
-        manga.taxonomy?.Genre?.map(g => g.slug.toLowerCase().trim().replace(/\s+/g, "-")),
-        included, excludedGenres, includeMode, excludeMode,
-      ));
+      filteredData = filteredData.filter((manga) => {
+        const mangaGenres = Array.isArray(manga.taxonomy?.Genre)
+          ? manga.taxonomy.Genre.flatMap((g) => [g.slug, g.name])
+              .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+              .map((value) => value.trim().toLowerCase().replace(/\s+/g, "-"))
+          : undefined;
+        return matchesGenreFilter(mangaGenres, included, excludedGenres, includeMode, excludeMode);
+      });
     }
 
     return {

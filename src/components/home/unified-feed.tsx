@@ -1,6 +1,9 @@
 import { loadSourceCatalog } from "@/server/lib/sources/content-access";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { getManifestUrlFromCookie } from "@/server/lib/sources/server-manifest";
+import { CACHE_TTL, withCache } from "@/server/lib/cache/redis-cache";
+import { resolveHomeUnifiedFeed } from "@/server/lib/catalog/unified-discovery";
+import { sourceReadScope } from "@/shared/sources/content-policy";
 import type { SourceReadOptions, SourceMetadata } from "@/shared/sources/source-types";
 import { HomeCatalogSnapshot } from "./home-catalog-snapshot";
 import type { HomeFeedManga } from "./home-feed-selection";
@@ -9,6 +12,18 @@ interface UnifiedFeedProps {
   activeSources: SourceMetadata[];
   options?: SourceReadOptions;
   snapshotScope?: (string | undefined)[];
+}
+
+interface AssembledUnifiedFeed {
+  unifiedPopular: HomeFeedManga[];
+  unifiedLatest: HomeFeedManga[];
+  catalogState?: "unavailable" | "partial" | "empty";
+}
+
+class NonCacheableUnifiedFeedError extends Error {
+  constructor(readonly feed: AssembledUnifiedFeed) {
+    super("Unified feed is partial, empty, or unavailable");
+  }
 }
 
 function interleaveArrays<T>(arrays: T[][]): T[] {
@@ -26,13 +41,14 @@ function interleaveArrays<T>(arrays: T[][]): T[] {
   return result;
 }
 
-export async function UnifiedFeed({ activeSources, options = {}, snapshotScope }: UnifiedFeedProps) {
-  if (activeSources.length === 0) return <HomeCatalogSnapshot scope={snapshotScope} unifiedPopular={[]} unifiedLatest={[]} />;
-
-  const fetchPromises = activeSources.map(async (sourceInfo) => {
+async function assembleUnifiedFeed(
+  activeSources: SourceMetadata[],
+  manifestUrls: Array<string | undefined>,
+  options: SourceReadOptions
+): Promise<AssembledUnifiedFeed> {
+  const fetchPromises = activeSources.map(async (sourceInfo, index) => {
     try {
-      const manifestUrl = await getManifestUrlFromCookie(sourceInfo.id);
-      const source = await sourceManager.getSource(sourceInfo.id, manifestUrl);
+      const source = await sourceManager.getSource(sourceInfo.id, manifestUrls[index]);
 
       const [popular, latest] = await Promise.allSettled([
         loadSourceCatalog(source, "popular", 1, options),
@@ -84,13 +100,67 @@ export async function UnifiedFeed({ activeSources, options = {}, snapshotScope }
   const unifiedPopular = interleaveArrays(popularArrays);
   const unifiedLatest = interleaveArrays(latestArrays);
   const hasFailedCatalog = results.some((result) => !result?.popular || !result.latest);
+  const catalogState =
+    validResults.length === 0
+      ? "unavailable"
+      : hasFailedCatalog
+        ? "partial"
+        : unifiedPopular.length + unifiedLatest.length === 0
+          ? "empty"
+          : undefined;
+
+  return { unifiedPopular, unifiedLatest, catalogState };
+}
+
+export async function UnifiedFeed({ activeSources, options = {}, snapshotScope }: UnifiedFeedProps) {
+  if (activeSources.length === 0) return <HomeCatalogSnapshot scope={snapshotScope} unifiedPopular={[]} unifiedLatest={[]} />;
+
+  const legacyLoader = async (): Promise<AssembledUnifiedFeed> => {
+    const manifestUrls = await Promise.all(activeSources.map((sourceInfo) => getManifestUrlFromCookie(sourceInfo.id)));
+    const canCacheFeed =
+      options.hideNsfw !== false &&
+      !manifestUrls.some(Boolean) &&
+      !activeSources.some((sourceInfo) => sourceInfo.isDynamic);
+
+    if (canCacheFeed) {
+      const sortedSourceIds = activeSources.map((sourceInfo) => sourceInfo.id).slice().sort().join(",");
+      const cacheKey = `source:feed:unified:v1:${sortedSourceIds}:${sourceReadScope(options)}`;
+      try {
+        return await withCache(
+          cacheKey,
+          async () => {
+            const assembled = await assembleUnifiedFeed(activeSources, manifestUrls, options);
+            if (assembled.catalogState !== undefined) {
+              throw new NonCacheableUnifiedFeedError(assembled);
+            }
+            return assembled;
+          },
+          CACHE_TTL.DISCOVERY,
+          { allowStaleOnError: false }
+        );
+      } catch (error) {
+        if (error instanceof NonCacheableUnifiedFeedError) {
+          return error.feed;
+        }
+        throw error;
+      }
+    }
+
+    return assembleUnifiedFeed(activeSources, manifestUrls, options);
+  };
+
+  const feed = await resolveHomeUnifiedFeed({
+    activeSources,
+    options,
+    legacyLoader,
+  });
 
   return (
     <HomeCatalogSnapshot
       scope={snapshotScope}
-      unifiedPopular={unifiedPopular}
-      unifiedLatest={unifiedLatest}
-      catalogState={validResults.length === 0 ? "unavailable" : hasFailedCatalog ? "partial" : unifiedPopular.length + unifiedLatest.length === 0 ? "empty" : undefined}
+      unifiedPopular={feed.unifiedPopular}
+      unifiedLatest={feed.unifiedLatest}
+      catalogState={feed.catalogState}
     />
   );
 }

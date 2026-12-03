@@ -55,6 +55,12 @@ export const RATE_LIMIT_POLICIES = {
     failClosed: true,
     namespace: "user-report",
   },
+  adultSession: {
+    limit: 10,
+    window: 60,
+    failClosed: true,
+    namespace: "adult-session",
+  },
 } as const;
 
 export type RateLimitPolicyName = keyof typeof RATE_LIMIT_POLICIES;
@@ -85,14 +91,24 @@ function checkLocalRateLimit(key: string, limit: number, window: number): RateLi
 
   let counter = localCounters.get(key);
   if (!counter || counter.expiresAt <= now) {
-    // Keep live counters even during a flood of new identities.
-    if (!counter && localCounters.size >= MAX_LOCAL_COUNTERS) {
-      return {
-        success: false,
-        headers: { "X-RateLimit-Limit": String(limit), "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(window) },
-      };
+    if (counter && counter.expiresAt <= now) {
+      localCounters.delete(key);
+    }
+    if (localCounters.size >= MAX_LOCAL_COUNTERS) {
+      for (const [entryKey, entry] of localCounters) {
+        if (entry.expiresAt <= now) localCounters.delete(entryKey);
+      }
+      nextSweep = now + 1000;
+      while (localCounters.size >= MAX_LOCAL_COUNTERS) {
+        const oldestKey = localCounters.keys().next().value;
+        if (oldestKey === undefined) break;
+        localCounters.delete(oldestKey);
+      }
     }
     counter = { count: 0, expiresAt: now + window * 1000 };
+    localCounters.set(key, counter);
+  } else {
+    localCounters.delete(key);
     localCounters.set(key, counter);
   }
   if (counter.count <= limit) counter.count += 1;
@@ -107,18 +123,34 @@ function checkLocalRateLimit(key: string, limit: number, window: number): RateLi
   };
 }
 
-function getRateLimitIdentity(request: Request): string {
-  // Use the right-most proxy-observed hop instead of trusting a client-prepended
-  // x-forwarded-for value. x-real-ip remains a fallback for local/proxy setups.
-  const forwarded = request.headers
-    .get("x-forwarded-for")
+function rightmostHeaderIp(headerValue: string | null): string | undefined {
+  return headerValue
     ?.split(",")
     .map((value) => value.trim())
     .filter(Boolean)
     .at(-1);
-  const realIp = request.headers.get("x-real-ip")?.trim();
+}
 
-  return (forwarded || realIp || "unknown").slice(0, 64);
+export function getRateLimitIdentity(request: Request): string {
+  const provider =
+    process.env.TRUSTED_PROXY_PROVIDER?.toLowerCase().trim() ||
+    (process.env.VERCEL === "1" ? "vercel" : "");
+
+  const forwarded = rightmostHeaderIp(request.headers.get("x-forwarded-for"));
+  const realIp = request.headers.get("x-real-ip")?.trim() || undefined;
+
+  let identity: string | undefined;
+  if (provider === "cloudflare") {
+    const cfIp = request.headers.get("cf-connecting-ip")?.trim() || undefined;
+    identity = cfIp || realIp || forwarded;
+  } else if (provider === "vercel") {
+    const vercelIp = rightmostHeaderIp(request.headers.get("x-vercel-forwarded-for"));
+    identity = vercelIp || realIp || forwarded;
+  } else {
+    identity = forwarded || realIp;
+  }
+
+  return (identity || "unknown").slice(0, 64);
 }
 
 export async function checkRateLimit(

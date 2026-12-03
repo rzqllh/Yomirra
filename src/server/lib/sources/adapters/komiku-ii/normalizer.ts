@@ -107,12 +107,17 @@ export function normalizeKomikuIIMangaItem(item: KomikuIIItem): MangaItem {
     latestChapterTime = parseDate(new Date(item.latestChapterAt).toISOString());
   }
 
+  const genres = Array.isArray(item.genres)
+    ? item.genres.map((g) => (typeof g === "string" ? g.trim() : "")).filter(Boolean)
+    : undefined;
+
   return {
     id: compoundId,
     title: item.title?.trim() || item.slug,
     coverUrl: item.coverUrl || "",
     status: normalizeKomikuIIStatus(item.status),
     format: item.type || undefined,
+    ...(genres !== undefined ? { genres } : {}),
     latestChapter: item.latestChapter ? `Chapter ${item.latestChapter}` : undefined,
     latestChapterTime,
     score: typeof item.rating === "number" ? item.rating : undefined,

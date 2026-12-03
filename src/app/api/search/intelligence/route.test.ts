@@ -14,22 +14,30 @@ vi.mock("@/server/lib/security/rate-limit", () => ({
 import { POST } from "./route";
 
 describe("Search Intelligence payload", () => {
-  it("rejects oversized bytes without Content-Length before ranking", async () => {
+  it("rejects payloads over 256 KiB without Content-Length before ranking", async () => {
     const response = await POST(new NextRequest("http://localhost/api/search/intelligence", {
       method: "POST",
-      body: JSON.stringify({ ignored: "x".repeat(4 * 1024 * 1024) }),
+      body: JSON.stringify({ ignored: "x".repeat(256 * 1024 + 1) }),
     }));
     expect(response.status).toBe(413);
     expect(rank).not.toHaveBeenCalled();
   });
 
-  it("preserves the result envelope for supported payloads", async () => {
+  it("preserves the result envelope and tag exclude operator for supported payloads", async () => {
     const response = await POST(new NextRequest("http://localhost/api/search/intelligence", {
       method: "POST",
-      body: JSON.stringify({ query: "petualangan" }),
+      body: JSON.stringify({
+        query: "petualangan",
+        tags: [{ raw: "-#horror", id: "horror", label: "Horror", category: "genre", confidence: 1, operator: "exclude" }],
+      }),
     }));
     expect(response.status).toBe(200);
-    expect(rank).toHaveBeenCalledWith({ query: "petualangan", tags: [], candidates: [], hideNsfw: true });
+    expect(rank).toHaveBeenCalledWith({
+      query: "petualangan",
+      tags: [{ raw: "-#horror", id: "horror", label: "Horror", category: "genre", confidence: 1, operator: "exclude" }],
+      candidates: [],
+      hideNsfw: true,
+    });
     expect(await response.json()).toEqual({ data: { semanticAvailable: false, scores: {}, catalogMatches: [] } });
   });
 });

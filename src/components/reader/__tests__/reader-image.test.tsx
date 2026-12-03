@@ -359,4 +359,28 @@ describe("ReaderImage - Failure Recovery", () => {
     expect(screen.getByRole("img", { name: "Page 2" })).toBe(unaffectedPage);
   });
 
+  it("sets unoptimized=true and skips bypassOptimizer for /api/proxy/image URLs even when dataSaver is enabled", () => {
+    const proxyUrl = "/api/proxy/image?url=https%3A%2F%2Fcdn.example.com%2Fpage-1.jpg&sig=abc";
+    const { container } = render(
+      <ReaderImage
+        {...defaultProps}
+        pageUrl={proxyUrl}
+        dataSaver={true}
+      />
+    );
+
+    const img = container.querySelector("img")!;
+    expect(img.getAttribute("data-unoptimized")).toBe("true");
+    expect(img.getAttribute("src")).toBe(proxyUrl);
+
+    // First error should schedule retry 1 directly instead of flipping bypassOptimizer
+    fireEvent.error(img);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("retry=1");
+    expect(container.querySelector("img")?.getAttribute("data-unoptimized")).toBe("true");
+  });
+
 });

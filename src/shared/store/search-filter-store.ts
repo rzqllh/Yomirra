@@ -11,11 +11,22 @@ export interface SearchFilterState {
   genres: string[];
   genreIncludeMode: GenreFilterMode;
   genreExcludeMode: GenreFilterMode;
+  excludedGenres: string[];
   formats: string[];
   status: string;
+  statuses: string[];
   sort: string;
 
-  applyFilters: (filters: { genres: string[]; formats?: string[]; status: string; sort: string; genreIncludeMode?: GenreFilterMode; genreExcludeMode?: GenreFilterMode }) => void;
+  applyFilters: (filters: {
+    genres: string[];
+    excludedGenres?: string[];
+    formats?: string[];
+    status: string;
+    statuses?: string[];
+    sort: string;
+    genreIncludeMode?: GenreFilterMode;
+    genreExcludeMode?: GenreFilterMode;
+  }) => void;
   pruneFilters: (
     availableGenres: string[],
     availableFormats: string[],
@@ -54,59 +65,101 @@ export const useSearchFilterStore = create<SearchFilterState>()(
       genres: [],
       genreIncludeMode: "AND",
       genreExcludeMode: "OR",
+      excludedGenres: [],
       formats: [],
       status: "",
+      statuses: [],
       sort: "popular",
 
-      applyFilters: (filters) =>
-        set({
+      applyFilters: (filters) => {
+        const nextStatuses = Array.isArray(filters.statuses)
+          ? filters.statuses.filter(Boolean)
+          : filters.status
+            ? [filters.status]
+            : [];
+        return set({
           genres: filters.genres,
+          excludedGenres: filters.excludedGenres ?? [],
           formats: filters.formats || [],
-          status: filters.status,
+          status: nextStatuses[0] ?? "",
+          statuses: nextStatuses,
           sort: filters.sort,
           ...(filters.genreIncludeMode ? { genreIncludeMode: filters.genreIncludeMode } : {}),
           ...(filters.genreExcludeMode ? { genreExcludeMode: filters.genreExcludeMode } : {}),
-        }),
+        });
+      },
       pruneFilters: (availableGenres, availableFormats, availableStatuses, availableSorts) =>
         set((state) => {
+          const currentExcluded = state.excludedGenres ?? [];
+          const currentStatuses = state.statuses ?? (state.status ? [state.status] : []);
           const newGenres = state.genres.filter((g) => availableGenres.includes(g.startsWith("-") ? g.slice(1) : g));
+          const newExcludedGenres = currentExcluded.filter((g) => availableGenres.includes(g));
           const newFormats = (state.formats || []).filter((f) => availableFormats.includes(f));
-          const newStatus = availableStatuses.includes(state.status) ? state.status : "";
+          const newStatuses = currentStatuses.filter((s) => availableStatuses.includes(s));
+          const newStatus = newStatuses[0] ?? "";
           const newSort = availableSorts.includes(state.sort) ? state.sort : "popular";
 
           // Only update state if something actually changed
           if (
             newGenres.length !== state.genres.length ||
+            newExcludedGenres.length !== currentExcluded.length ||
             newFormats.length !== (state.formats?.length || 0) ||
+            newStatuses.length !== currentStatuses.length ||
             newStatus !== state.status ||
             newSort !== state.sort
           ) {
-            return { genres: newGenres, formats: newFormats, status: newStatus, sort: newSort };
+            return {
+              genres: newGenres,
+              excludedGenres: newExcludedGenres,
+              formats: newFormats,
+              status: newStatus,
+              statuses: newStatuses,
+              sort: newSort,
+            };
           }
           return state;
         }),
-      resetFilters: () => set({ genres: [], formats: [], status: "", sort: "popular", genreIncludeMode: "AND", genreExcludeMode: "OR" }),
+      resetFilters: () =>
+        set({
+          genres: [],
+          excludedGenres: [],
+          formats: [],
+          status: "",
+          statuses: [],
+          sort: "popular",
+          genreIncludeMode: "AND",
+          genreExcludeMode: "OR",
+        }),
     }),
     {
       name: "yomirra-search-filters",
       version: 2,
       migrate: (persistedState: any, version: number) => {
+        const state = persistedState as any;
+        const normalized = {
+          ...state,
+          excludedGenres: Array.isArray(state?.excludedGenres) ? state.excludedGenres : [],
+          statuses: Array.isArray(state?.statuses)
+            ? state.statuses
+            : state?.status
+              ? [state.status]
+              : [],
+        };
         if (version < 2) {
-          const state = persistedState as any;
           if (Array.isArray(state?.selectedSources)) {
             return {
-              ...state,
+              ...normalized,
               selectedSources: state.selectedSources,
               hasCustomizedSources: true,
             };
           }
           return {
-            ...state,
+            ...normalized,
             selectedSources: null,
             hasCustomizedSources: false,
           };
         }
-        return persistedState as SearchFilterState;
+        return normalized as SearchFilterState;
       },
     }
   )

@@ -10,10 +10,19 @@ const admission=vi.hoisted(()=>vi.fn().mockResolvedValue(true));
 vi.mock("@/server/lib/cache/optional-service-budget",()=>({reserveOptionalService:admission}));
 const vector=Array.from({length:768},(_,i)=>i===0?1:2);
 
-import { embedSearchText } from "../gemini-embeddings";
+import { embedSearchText, isSemanticEmbeddingConfigured } from "../gemini-embeddings";
 
-beforeEach(()=>{vi.clearAllMocks();admission.mockResolvedValue(true);redis.get.mockResolvedValue(null);});
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(()=>{
+  vi.clearAllMocks();
+  vi.stubEnv("YOMIRRA_GEMINI_FREE_CONFIRMED","yes");
+  vi.stubEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED","yes");
+  admission.mockResolvedValue(true);
+  redis.get.mockResolvedValue(null);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 it("coalesces identical work, sheds excess keys, and admits work after completion", async () => {
   const provider = Promise.withResolvers<Response>();
@@ -47,4 +56,24 @@ it("uses a cached vector without spending new admissions and degrades on denied 
   expect(admission).not.toHaveBeenCalled();
   expect(await embedSearchText("uncached")).toBeNull();
   expect(admission).toHaveBeenCalledWith("gemini");expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("fails closed when free-tier or public Gemini flags are not explicitly confirmed", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+
+  expect(isSemanticEmbeddingConfigured()).toBe(true);
+
+  vi.stubEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", "no");
+  expect(isSemanticEmbeddingConfigured()).toBe(false);
+  await expect(embedSearchText("blocked-by-public-gate")).resolves.toBeNull();
+
+  vi.stubEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", "yes");
+  vi.stubEnv("YOMIRRA_GEMINI_FREE_CONFIRMED", "");
+  expect(isSemanticEmbeddingConfigured()).toBe(false);
+  await expect(embedSearchText("blocked-by-free-tier-gate")).resolves.toBeNull();
+
+  expect(redis.get).not.toHaveBeenCalled();
+  expect(admission).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
 });

@@ -91,7 +91,7 @@ export function useReaderScroll({
             const activeStreamItem = streamItems[centerItem.index];
             
             if (activeStreamItem && activeStreamItem.type === 'image') {
-              onPageChange?.(centerItem.index);
+              onPageChange?.(activeStreamItem.pageIndex);
               // Update URL if chapter crossed
               if (activeStreamItem.chapterId !== lastActiveChapter.current) {
                 lastActiveChapter.current = activeStreamItem.chapterId;

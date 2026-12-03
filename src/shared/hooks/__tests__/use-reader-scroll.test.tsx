@@ -208,4 +208,49 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
       expect.any(Number)
     );
   });
+
+  it("reports real activeStreamItem.pageIndex rather than virtualizer slot index via onPageChange and saveProgress", () => {
+    const virtualizer = createMockVirtualizer(1);
+    const onPageChange = vi.fn();
+    const sparseStreamItems: StreamItem[] = [
+      { type: "image", index: 10, chapterId: "ch-1", pageIndex: 10, url: "https://example.com/p10.jpg" },
+      { type: "image", index: 20, chapterId: "ch-1", pageIndex: 20, url: "https://example.com/p20.jpg" },
+      { type: "image", index: 30, chapterId: "ch-1", pageIndex: 30, url: "https://example.com/p30.jpg" },
+    ];
+
+    renderHook(() =>
+      useReaderScroll({
+        streamItems: sparseStreamItems,
+        virtualizer,
+        sourceId: "asurascans",
+        mangaId: "solo-leveling",
+        chapterId: "ch-1",
+        saveProgress,
+        queryClient,
+        isReadyToTrack: true,
+        onPageChange,
+      })
+    );
+
+    // Virtual slot 1 covers y = 1000..2000; window.scrollY = 1200 places midpoint at 1600
+    window.scrollY = 1200;
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(50);
+    });
+
+    expect(onPageChange).toHaveBeenCalledWith(20);
+
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+
+    expect(saveProgress).toHaveBeenCalledWith(
+      "asurascans",
+      "solo-leveling",
+      "ch-1",
+      20,
+      expect.any(Number)
+    );
+  });
 });

@@ -71,7 +71,7 @@ export async function rankSearchIntelligence(params: {
   const recentByKey = new Map(recent.map((record) => [record.canonicalKey, record]));
   const scores: Record<string, number> = {};
   const siteConfig = await getSiteConfig().catch(() => null);
-  const isFeatureFlagEnabled = siteConfig?.features?.semanticSearchEnabled !== false;
+  const isFeatureFlagEnabled = siteConfig?.features?.semanticSearchEnabled === true;
 
   const semanticEnabled =
     isFeatureFlagEnabled &&
@@ -238,7 +238,10 @@ export async function findRelatedSearchTitles(
   const otherRecords = recent.filter((record) => record.canonicalKey !== target.canonicalKey);
   if (otherRecords.length === 0) return [];
 
-  const semanticEnabled = isSemanticEmbeddingConfigured();
+  const siteConfig = await getSiteConfig().catch(() => null);
+  const semanticEnabled =
+    siteConfig?.features?.semanticSearchEnabled === true &&
+    isSemanticEmbeddingConfigured();
   let targetEmbedding: { values: number[]; textHash: string } | null = null;
 
   if (semanticEnabled) {

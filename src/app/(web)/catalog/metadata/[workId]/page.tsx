@@ -9,12 +9,15 @@ export default async function MetadataWorkPage({params}:{params:Promise<{workId:
   if(!/^[1-9]\d{0,14}$/.test(workId))notFound();
   const work=await getPublicMetadataWork(Number(workId));
   if(!work)notFound();
+  const hasVerifiedDescription=(work as typeof work & {verifiedFirstPartyDescription?:boolean}).verifiedFirstPartyDescription===true;
   return <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24">
     <CatalogBackButton fallback="/search" />
     <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-5">
       <h1 className="text-2xl font-bold text-text-primary">{work.title}</h1>
       <p className="text-sm text-text-secondary">{work.format}{work.authors?.length?` · ${work.authors.join(", ")}`:""}</p>
-      {work.description&&<p className="whitespace-pre-wrap text-sm text-text-secondary">{work.description}</p>}
+      {hasVerifiedDescription&&work.description
+        ?<p className="whitespace-pre-wrap text-sm text-text-secondary">{work.description}</p>
+        :<p className="text-sm text-text-secondary">Sinopsis belum tersedia dari sumber terverifikasi.</p>}
       {work.aliases.filter(a=>a!==work.title).length>0&&<p className="text-xs text-text-secondary">Judul alternatif: {work.aliases.filter(a=>a!==work.title).slice(0,15).join(" · ")}</p>}
       <p className="text-xs text-text-secondary">Data diadaptasi dari <a className="underline" href="https://mangabaka.org/">MangaBaka</a> · <a className="underline" href="https://mangabaka.org/about/data-license">Lisensi</a>.</p>
     </section>

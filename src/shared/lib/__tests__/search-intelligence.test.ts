@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildHardFilterTags,
   applySearchTagsToFilters,
+  buildHardFilterTags,
   candidateMatchesTags,
   canonicalizeFilterValue,
   parseSearchExpression,
@@ -108,7 +108,7 @@ describe("search intelligence", () => {
     const merged = mergeFilters([{ sourceId: "a", filters: { genres: [{ id: "native-romance", name: "Romance" }], formats: [], statuses: [], sorts: [] } }]);
     const parsed = parseSearchExpression("-#romance", merged);
     const active = applySearchTagsToFilters({ genres: [], formats: [], status: "", sort: "" }, parsed.tags);
-    expect(active.genres).toEqual(["-romance"]);
+    expect(active.excludedGenres).toEqual(["romance"]);
     expect(buildPayloadForSource("a", merged, active)).toEqual({ "genre[]": ["-native-romance"] });
     const tags = buildHardFilterTags(active, merged);
     expect(tags[0]).toMatchObject({ id: "romance", operator: "exclude" });
@@ -167,5 +167,70 @@ describe("search intelligence", () => {
       id: "apocalypse",
       label: "Apocalypse",
     });
+  });
+
+  it("populates excludedGenres and multi-status in applySearchTagsToFilters and preserves them in buildHardFilterTags", () => {
+    const parsed = parseSearchExpression("solo #action -#horror #ongoing #completed");
+    const applied = applySearchTagsToFilters(
+      { genres: [], formats: [], status: "", sort: "popular" },
+      parsed.tags,
+    );
+
+    expect(applied.genres).toEqual(["action"]);
+    expect(applied.excludedGenres).toEqual(["horror"]);
+    expect(applied.statuses).toEqual(["ongoing", "completed"]);
+    expect(applied.status).toBe("ongoing");
+
+    const merged = mergeFilters([
+      {
+        sourceId: "source-a",
+        filters: {
+          genres: [{ id: "action", name: "Action" }, { id: "horror", name: "Horror" }],
+          formats: [],
+          statuses: [{ id: "ongoing", name: "Ongoing" }, { id: "completed", name: "Completed" }],
+          sorts: [],
+        },
+      },
+    ]);
+
+    const tags = buildHardFilterTags(applied, merged);
+    expect(tags.map((t) => [t.operator, t.category, t.id])).toEqual([
+      ["include", "genre", "action"],
+      ["exclude", "genre", "horror"],
+      ["include", "status", "ongoing"],
+      ["include", "status", "completed"],
+    ]);
+  });
+
+  it("enforces strict Q13 unknown metadata rules in candidateMatchesTags", () => {
+    const missingMetadata = {
+      canonicalKey: "c:unknown",
+      sourceId: "src",
+      mangaId: "1",
+      title: "Unknown Metadata",
+    };
+
+    const includeGenre = parseSearchExpression("#action").tags;
+    const excludeGenre = parseSearchExpression("-#horror").tags;
+    const includeFormat = parseSearchExpression("#manhwa").tags;
+    const excludeFormat = parseSearchExpression("-#manhwa").tags;
+    const includeStatus = parseSearchExpression("#ongoing").tags;
+    const excludeStatus = parseSearchExpression("-#completed").tags;
+
+    expect(candidateMatchesTags(missingMetadata, includeGenre)).toBe(false);
+    expect(candidateMatchesTags(missingMetadata, excludeGenre)).toBe(false);
+    expect(candidateMatchesTags(missingMetadata, includeFormat)).toBe(false);
+    expect(candidateMatchesTags(missingMetadata, excludeFormat)).toBe(false);
+    expect(candidateMatchesTags(missingMetadata, includeStatus)).toBe(false);
+    expect(candidateMatchesTags(missingMetadata, excludeStatus)).toBe(false);
+    expect(candidateMatchesTags({ ...missingMetadata, status: "UNKNOWN" }, excludeStatus)).toBe(false);
+
+    const knownCandidate = {
+      ...missingMetadata,
+      genres: ["Action"],
+      format: "Manga",
+      status: "ONGOING",
+    };
+    expect(candidateMatchesTags(knownCandidate, [...includeGenre, ...excludeGenre, ...excludeFormat, ...includeStatus, ...excludeStatus])).toBe(true);
   });
 });

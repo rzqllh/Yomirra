@@ -1,5 +1,6 @@
 import type { MangaSource } from "@/shared/sources/source-types";
 import { sourceMap, sources } from "./adapters";
+import { HttpClient } from "./adapters/base/http-client";
 import { DynamicSourceAdapter, fetchDynamicSourceJson } from "./adapters/dynamic";
 import { DynamicSourceManifestSchema } from "@/shared/sources/dynamic-source-registry";
 import { domainResolver } from "./domain-resolver";
@@ -7,12 +8,48 @@ import { SourceError } from "./error";
 import { isReservedKeiyoushiId } from "@/shared/sources/keiyoushi-candidates";
 import { loadExternalManifest } from "./external-manifest-cache";
 
+export interface GetSourceOptions {
+  allowDisabled?: boolean;
+  baseUrlOverride?: string | null;
+}
+
+type ScopedBaseUrlCapable = MangaSource & {
+  withBaseUrl?: (url: string) => MangaSource;
+  setBaseUrl?: (url: string) => void;
+  client?: unknown;
+};
+
+function canRewriteSourceBaseUrl(source: MangaSource): boolean {
+  const candidate = source as ScopedBaseUrlCapable;
+  return typeof candidate.withBaseUrl === "function" || typeof candidate.setBaseUrl === "function";
+}
+
+function scopeSourceBaseUrl(source: MangaSource, targetBaseUrl: string): MangaSource {
+  const normalized = targetBaseUrl.replace(/\/+$/, "");
+  if (!normalized || source.baseUrl === normalized) {
+    return source;
+  }
+  const candidate = source as ScopedBaseUrlCapable;
+  if (typeof candidate.withBaseUrl === "function") {
+    return candidate.withBaseUrl(normalized);
+  }
+  if (typeof candidate.setBaseUrl === "function") {
+    const cloned = Object.assign(Object.create(Object.getPrototypeOf(source)), source) as ScopedBaseUrlCapable;
+    if (cloned.client instanceof HttpClient) {
+      const cfg = cloned.client.getConfig();
+      cloned.client = new HttpClient({ ...cfg, baseUrl: normalized });
+    }
+    cloned.setBaseUrl!(normalized);
+    return cloned;
+  }
+  return source;
+}
 
 export class SourceManager {
   async getSource(
-    id: string, 
+    id: string,
     manifestUrl?: string | null,
-    options?: { allowDisabled?: boolean }
+    options?: GetSourceOptions
   ): Promise<MangaSource> {
     const normalizedId = id.toLowerCase().trim();
 
@@ -25,6 +62,9 @@ export class SourceManager {
       const { getStagedKeiyoushiSource } = await import("./adapters/keiyoushi");
       const staged = getStagedKeiyoushiSource(normalizedId);
       if (!staged) throw new Error(`Source ${id} not found`);
+      if (options?.baseUrlOverride && canRewriteSourceBaseUrl(staged)) {
+        return scopeSourceBaseUrl(staged, options.baseUrlOverride.trim());
+      }
       return staged;
     }
 
@@ -105,14 +145,18 @@ export class SourceManager {
       throw new Error(`Source ${id} not found`);
     }
 
-    // D-001: Check runtime domain resolution without altering source identity.
-    // Adapters with setBaseUrl follow curated frontend mirrors; API-only adapters
-    // (e.g. asurascans) keep the endpoint their client was constructed with.
+    const canRewrite = canRewriteSourceBaseUrl(source);
+    const explicitOverride = options?.baseUrlOverride?.trim();
+    if (explicitOverride) {
+      return canRewrite ? scopeSourceBaseUrl(source, explicitOverride) : source;
+    }
+
+    // D-001: Check runtime domain resolution without altering source identity
+    // or mutating shared singleton adapter instances across concurrent requests.
     try {
-      const canRewrite = typeof (source as any).setBaseUrl === "function";
       const resolved = await domainResolver.resolveBaseUrl(normalizedId, canRewrite);
       if (canRewrite && resolved && source.baseUrl !== resolved) {
-        (source as any).setBaseUrl(resolved);
+        return scopeSourceBaseUrl(source, resolved);
       }
     } catch {
       // Preserve default adapter baseUrl on resolution error
@@ -121,6 +165,21 @@ export class SourceManager {
     return source;
   }
 
+  /**
+   * Resolves a source within an isolated execution scope so dynamic baseUrl
+   * overrides never mutate shared singleton adapters across concurrent calls.
+   */
+  async withScopedSource<T>(
+    id: string,
+    handler: (source: MangaSource) => Promise<T> | T,
+    options?: GetSourceOptions & { manifestUrl?: string | null }
+  ): Promise<T> {
+    const source = await this.getSource(id, options?.manifestUrl, {
+      allowDisabled: options?.allowDisabled,
+      baseUrlOverride: options?.baseUrlOverride,
+    });
+    return await handler(source);
+  }
 
   getAllSources(): MangaSource[] {
     return sources;

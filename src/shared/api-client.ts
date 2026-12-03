@@ -2,8 +2,57 @@ import type { MangaDetail, MangaPageResult, Chapter, ChapterPages, MangaItem, So
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import type { ResolvedSearchTag, SearchCatalogCandidate } from "@/shared/lib/search-intelligence";
 import type { GlobalSearchResponse } from "@/shared/types/search";
+import type { SiteConfig } from "@/shared/types/site-config";
+import type {
+  CatalogEmptyReason,
+  CatalogFacets,
+  CatalogQueryItem,
+  CatalogQueryRequest,
+  CatalogQueryResult,
+  CatalogSort,
+} from "@/shared/catalog/catalog-query-engine";
+import type { UnifiedCatalogMode } from "@/shared/catalog/discovery-adapter";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourceQualityStore } from "@/shared/store/source-quality-store";
+
+export interface PublicSiteConfigResponse {
+  announcement: SiteConfig["announcement"];
+  maintenanceMode: Pick<SiteConfig["maintenanceMode"], "enabled" | "message">;
+  spotlight: SiteConfig["spotlight"];
+  features: SiteConfig["features"];
+  updatedAt: string;
+  unifiedCatalogMode?: UnifiedCatalogMode;
+}
+
+export interface UnifiedCatalogApiResponse {
+  mode: UnifiedCatalogMode;
+  enabled: boolean;
+  available?: boolean;
+  reason?: string;
+  source?: string;
+  snapshotId?: string;
+  items: CatalogQueryItem[];
+  facets: CatalogFacets;
+  page?: number;
+  pageSize?: number;
+  totalMatched: number;
+  hasNextPage: boolean;
+  degradedSources?: string[];
+  emptyReason: CatalogEmptyReason | null;
+  appliedQuery?: CatalogQueryResult["appliedQuery"];
+  intent?: {
+    applied: boolean;
+    parser: string;
+    residualQuery: string;
+    extractedGenres: string[];
+    excludedGenres: string[];
+    extractedFormats: string[];
+    extractedStatuses: string[];
+    sortHint?: CatalogSort;
+    confidence: string;
+    matchedSignals: string[];
+  };
+}
 
 export class ApiRequestError extends Error {
   constructor(message: string, readonly code: string, readonly status: number) {
@@ -28,43 +77,210 @@ interface CatalogRequestOptions {
   manifestUrl?: string | null;
 }
 
-class ApiClient {
+export interface ApiClientReadPreferences {
+  hideNsfw: boolean;
+  preferredLanguages: string[];
+  dataSaver: boolean;
+}
+
+export type ApiClientPreferencesProvider = () => ApiClientReadPreferences;
+export type ApiClientManifestUrlProvider = (sourceId: string) => string | undefined;
+
+export interface SourceHealthSummary {
+  status: NonNullable<SourceMetadata["status"]>;
+  latency: string;
+  uptime: string;
+  message: string;
+  checkedAt?: string;
+  sampleCount?: number;
+  p95Latency?: string;
+  hasSufficientData?: boolean;
+  coverage?: import("@/shared/sources/source-types").SourceProbeCoverage;
+}
+
+export interface ApiClientObserver {
+  onSourceSuccess?(event: {
+    sourceId: string;
+    mangaId?: string;
+    latencyMs: number;
+    aborted: boolean;
+  }): void | Promise<void>;
+  onSourceError?(event: {
+    sourceId: string;
+    mangaId?: string;
+    latencyMs: number;
+    error: ApiRequestError;
+  }): void | Promise<void>;
+  onHealthLoaded?(data: Record<string, SourceHealthSummary>): void | Promise<void>;
+  onChaptersLoaded?(event: {
+    sourceId: string;
+    mangaId: string;
+    chapters: Chapter[];
+    aborted: boolean;
+  }): void | Promise<void>;
+}
+
+export interface ApiClientConfig {
+  preferencesProvider?: ApiClientPreferencesProvider;
+  manifestUrlProvider?: ApiClientManifestUrlProvider;
+  observers?: ApiClientObserver[];
+}
+
+const DEFAULT_PREFERENCES: ApiClientReadPreferences = {
+  hideNsfw: true,
+  preferredLanguages: ["id"],
+  dataSaver: false,
+};
+
+const UPSTREAM_OUTAGE_CODES = new Set([
+  "SOURCE_DOWN",
+  "DOMAIN_CHANGED",
+  "ROUTE_CHANGED",
+  "PARSER_BROKEN",
+  "SCHEMA_CHANGED",
+  "UPSTREAM_TIMEOUT",
+  "UPSTREAM_BLOCKED",
+  "IMAGE_CDN_FAILURE",
+]);
+
+const NON_HEALTH_EVIDENCE_CODES = new Set([
+  "CONTENT_RESTRICTED",
+  "MAPPING_UNAVAILABLE",
+  "CHAPTER_UNAVAILABLE",
+  "CONTENT_NOT_FOUND",
+  "SOURCE_DISABLED",
+]);
+
+export class ApiClient {
+  private preferencesProvider: ApiClientPreferencesProvider;
+  private manifestUrlProvider: ApiClientManifestUrlProvider;
+  private readonly observers = new Set<ApiClientObserver>();
+
+  constructor(config: ApiClientConfig = {}) {
+    this.preferencesProvider = config.preferencesProvider ?? (() => DEFAULT_PREFERENCES);
+    this.manifestUrlProvider = config.manifestUrlProvider ?? (() => undefined);
+    for (const observer of config.observers ?? []) {
+      this.observers.add(observer);
+    }
+  }
+
+  setPreferencesProvider(provider: ApiClientPreferencesProvider): void {
+    this.preferencesProvider = provider;
+  }
+
+  setManifestUrlProvider(provider: ApiClientManifestUrlProvider): void {
+    this.manifestUrlProvider = provider;
+  }
+
+  registerObserver(observer: ApiClientObserver): () => void {
+    this.observers.add(observer);
+    return () => {
+      this.observers.delete(observer);
+    };
+  }
+
+  clearObservers(): void {
+    this.observers.clear();
+  }
+
+  private getReadPreferences(): ApiClientReadPreferences {
+    return this.preferencesProvider();
+  }
+
+  private async notifyObservers<K extends keyof ApiClientObserver>(
+    hook: K,
+    payload: Parameters<NonNullable<ApiClientObserver[K]>>[0]
+  ): Promise<void> {
+    if (this.observers.size === 0) return;
+    const tasks: Array<Promise<unknown>> = [];
+    for (const observer of this.observers) {
+      const handler = observer[hook] as ((arg: unknown) => void | Promise<void>) | undefined;
+      if (!handler) continue;
+      try {
+        const maybePromise = handler(payload);
+        if (maybePromise && typeof (maybePromise as Promise<unknown>).then === "function") {
+          tasks.push(maybePromise);
+        }
+      } catch {
+        // Observers must never break API request resolution
+      }
+    }
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
+    }
+  }
+
   private async fetcher<T>(url: string, options?: RequestInit): Promise<T> {
     const res = await fetch(url, options);
     const data = await res.json();
     if (!res.ok) {
       if (data.error) {
-        throw new ApiRequestError(data.error.message || `API Error: ${data.error.code}`, data.error.code || "UNKNOWN", res.status);
+        throw new ApiRequestError(
+          data.error.message || `API Error: ${data.error.code}`,
+          data.error.code || "UNKNOWN",
+          res.status
+        );
       }
       throw new Error(`API Error: ${res.status}`);
     }
     return data.data;
   }
 
-  private async fetchSource<T>(sourceId: string, url: string, options?: RequestInit, mangaId?: string): Promise<T> {
+  private async fetchDirectJson<T>(url: string, options?: RequestInit): Promise<T> {
+    const res = await fetch(url, options);
+    const data = await res.json();
+    if (!res.ok) {
+      if (data?.error) {
+        throw new ApiRequestError(
+          data.error.message || `API Error: ${data.error.code}`,
+          data.error.code || "UNKNOWN",
+          res.status
+        );
+      }
+      throw new Error(`API Error: ${res.status}`);
+    }
+    return data as T;
+  }
+
+  private async fetchSource<T>(
+    sourceId: string,
+    url: string,
+    options?: RequestInit,
+    mangaId?: string
+  ): Promise<T> {
     const start = performance.now();
     try {
       const result = await this.fetcher<T>(url, options);
-      const latency = performance.now() - start;
-      const { useSourceHealthStore } = await import("@/shared/store/source-health-store");
-      useSourceHealthStore.getState().recordSuccess(sourceId, latency);
-      if (!options?.signal?.aborted) useSourceQualityStore.getState().record(sourceId,mangaId,{
-        kind:"api",ok:true,ms:latency,at:Date.now(),key:String(start)+":"+String(Math.random()),
+      const latencyMs = performance.now() - start;
+      await this.notifyObservers("onSourceSuccess", {
+        sourceId,
+        mangaId,
+        latencyMs,
+        aborted: Boolean(options?.signal?.aborted),
       });
       return result;
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Local transport failures and client-side 4xx responses are not evidence of source health.
       // A weak signal must not mark an upstream source as degraded/offline in the UI.
-      if (error?.name === "AbortError" || options?.signal?.aborted ||
-          error instanceof TypeError ||
-          (typeof navigator !== "undefined" && navigator.onLine === false) ||
-          (error instanceof ApiRequestError && error.status >= 400 && error.status < 500) ||
-          ["CONTENT_RESTRICTED", "MAPPING_UNAVAILABLE", "CHAPTER_UNAVAILABLE", "CONTENT_NOT_FOUND", "SOURCE_DISABLED"].includes(error?.code)) throw error;
+      const errObj = error as { name?: string; code?: string } | null;
+      if (
+        errObj?.name === "AbortError" ||
+        options?.signal?.aborted ||
+        error instanceof TypeError ||
+        (typeof navigator !== "undefined" && navigator.onLine === false) ||
+        (error instanceof ApiRequestError && error.status >= 400 && error.status < 500) ||
+        (typeof errObj?.code === "string" && NON_HEALTH_EVIDENCE_CODES.has(errObj.code))
+      ) {
+        throw error;
+      }
       // Unknown application errors and Redis failures are not upstream evidence.
-      if (error instanceof ApiRequestError && ["SOURCE_DOWN","DOMAIN_CHANGED","ROUTE_CHANGED","PARSER_BROKEN","SCHEMA_CHANGED","UPSTREAM_TIMEOUT","UPSTREAM_BLOCKED","IMAGE_CDN_FAILURE"].includes(error.code)) {
-        const { useSourceHealthStore } = await import("@/shared/store/source-health-store");
-        useSourceHealthStore.getState().recordError(sourceId, error);
-        useSourceQualityStore.getState().record(sourceId,mangaId,{kind:"api",ok:false,ms:performance.now()-start,at:Date.now(),key:String(start)+":"+String(Math.random())});
+      if (error instanceof ApiRequestError && UPSTREAM_OUTAGE_CODES.has(error.code)) {
+        await this.notifyObservers("onSourceError", {
+          sourceId,
+          mangaId,
+          latencyMs: performance.now() - start,
+          error,
+        });
       }
       throw error;
     }
@@ -74,26 +290,59 @@ class ApiClient {
     return this.fetcher<SourceMetadata[]>("/api/sources");
   }
 
-  getHealth() {
-    return this.fetcher<Record<string, {
-      status: NonNullable<SourceMetadata["status"]>;
-      latency: string;
-      uptime: string;
-      message: string;
-      checkedAt?: string;
-      sampleCount?:number;
-      p95Latency?:string;
-      hasSufficientData?:boolean;
-      coverage?:import("@/shared/sources/source-types").SourceProbeCoverage;
-    }>>("/api/sources/health").then(data=>{
-      if(data&&typeof data==="object")useSourceQualityStore.getState().recordShared(data);
-      return data;
+  getSiteConfig(options?: { signal?: AbortSignal }): Promise<PublicSiteConfigResponse> {
+    return this.fetchDirectJson<PublicSiteConfigResponse>("/api/site/config", {
+      signal: options?.signal,
     });
+  }
+
+  queryUnifiedCatalog(
+    request: CatalogQueryRequest = {},
+    options?: { signal?: AbortSignal }
+  ): Promise<UnifiedCatalogApiResponse> {
+    const params = new URLSearchParams();
+    if (request.q?.trim()) params.set("q", request.q.trim());
+    if (request.page !== undefined) params.set("page", String(request.page));
+    if (request.pageSize !== undefined) params.set("pageSize", String(request.pageSize));
+    if (request.sort) params.set("sort", request.sort);
+    if (request.genreMode) params.set("genreMode", request.genreMode);
+    if (request.genreExcludeMode) params.set("genreExcludeMode", request.genreExcludeMode);
+    if (request.surface) params.set("surface", request.surface);
+    if (request.onlyAvailable !== undefined) {
+      params.set("onlyAvailable", String(request.onlyAvailable));
+    }
+
+    const hideNsfw = request.hideNsfw ?? this.getReadPreferences().hideNsfw !== false;
+    params.set("hideNsfw", String(hideNsfw));
+
+    if (request.sources?.length) params.set("sources", request.sources.join(","));
+    if (request.genres?.length) params.set("genres", request.genres.join(","));
+    if (request.excludedGenres?.length) {
+      params.set("excludedGenres", request.excludedGenres.join(","));
+    }
+    if (request.formats?.length) params.set("formats", request.formats.join(","));
+    if (request.statuses?.length) params.set("statuses", request.statuses.join(","));
+    if (request.languages?.length) params.set("languages", request.languages.join(","));
+
+    const qs = params.toString();
+    return this.fetchDirectJson<UnifiedCatalogApiResponse>(
+      qs ? `/api/catalog/query?${qs}` : "/api/catalog/query",
+      { signal: options?.signal }
+    );
+  }
+
+  async getHealth() {
+    const data = await this.fetcher<Record<string, SourceHealthSummary>>("/api/sources/health");
+    if (data && typeof data === "object") {
+      await this.notifyObservers("onHealthLoaded", data);
+    }
+    return data;
   }
 
   private appendManifest(url: string, sourceId: string, manifestUrl?: string | null): string {
     url = this.appendReadPreferences(url);
-    const resolvedManifestUrl = manifestUrl === undefined ? dynamicSourceRegistry.get(sourceId)?.manifestUrl : manifestUrl;
+    const resolvedManifestUrl =
+      manifestUrl === undefined ? this.manifestUrlProvider(sourceId) : manifestUrl;
     if (resolvedManifestUrl) {
       const sep = url.includes("?") ? "&" : "?";
       return `${url}${sep}manifestUrl=${encodeURIComponent(resolvedManifestUrl)}`;
@@ -104,7 +353,7 @@ class ApiClient {
   private appendReadPreferences(url: string): string {
     const [path, query] = url.split("?");
     const params = new URLSearchParams(query);
-    const settings = useSettingsStore.getState();
+    const settings = this.getReadPreferences();
     if (!params.has("hideNsfw")) params.set("hideNsfw", String(settings.hideNsfw !== false));
     params.set("languages", settings.preferredLanguages.join(","));
     params.set("dataSaver", String(settings.dataSaver));
@@ -112,19 +361,36 @@ class ApiClient {
   }
 
   getFilters(sourceId: string) {
-    return this.fetchSource<FilterList>(sourceId, this.appendManifest(`/api/sources/${sourceId}/filters`, sourceId));
+    return this.fetchSource<FilterList>(
+      sourceId,
+      this.appendManifest(`/api/sources/${sourceId}/filters`, sourceId)
+    );
   }
 
   getPopular(sourceId: string, page: number = 1, options?: CatalogRequestOptions) {
-    return this.fetchSource<MangaPageResult>(sourceId, this.appendManifest(`/api/sources/${sourceId}/popular?page=${page}`, sourceId, options?.manifestUrl));
+    return this.fetchSource<MangaPageResult>(
+      sourceId,
+      this.appendManifest(`/api/sources/${sourceId}/popular?page=${page}`, sourceId, options?.manifestUrl)
+    );
   }
 
   getLatest(sourceId: string, page: number = 1, options?: CatalogRequestOptions) {
-    return this.fetchSource<MangaPageResult>(sourceId, this.appendManifest(`/api/sources/${sourceId}/latest?page=${page}`, sourceId, options?.manifestUrl));
+    return this.fetchSource<MangaPageResult>(
+      sourceId,
+      this.appendManifest(`/api/sources/${sourceId}/latest?page=${page}`, sourceId, options?.manifestUrl)
+    );
   }
 
-  search(sourceId: string, query: string, page: number = 1, filters?: Record<string, string | string[]>, isNsfwFiltered: boolean = useSettingsStore.getState().hideNsfw, options?: { signal?: AbortSignal }) {
-    let url = `/api/sources/${sourceId}/search?q=${encodeURIComponent(query)}&page=${page}&hideNsfw=${isNsfwFiltered}`;
+  search(
+    sourceId: string,
+    query: string,
+    page: number = 1,
+    filters?: Record<string, string | string[]>,
+    isNsfwFiltered?: boolean,
+    options?: { signal?: AbortSignal }
+  ) {
+    const hideNsfw = isNsfwFiltered ?? this.getReadPreferences().hideNsfw;
+    let url = `/api/sources/${sourceId}/search?q=${encodeURIComponent(query)}&page=${page}&hideNsfw=${hideNsfw}`;
 
     const finalFilters = { ...filters };
 
@@ -132,7 +398,7 @@ class ApiClient {
       const sp = new URLSearchParams();
       Object.entries(finalFilters).forEach(([k, v]) => {
         if (Array.isArray(v)) {
-          v.forEach(val => sp.append(k, val));
+          v.forEach((val) => sp.append(k, val));
         } else if (v !== undefined) {
           sp.set(k, v);
         }
@@ -152,8 +418,19 @@ class ApiClient {
     })) as Promise<SearchResponse>;
   }
 
-  searchGlobal(query: string, sourceIds: string[], page: number = 1, isNsfwFiltered: boolean = useSettingsStore.getState().hideNsfw, filters?: Record<string, string | string[]>, options?: { signal?: AbortSignal; filtersBySource?: Record<string, Record<string, string | string[]>> }) {
-    let url = `/api/sources/search?q=${encodeURIComponent(query)}&sources=${sourceIds.join(",")}&page=${page}&hideNsfw=${isNsfwFiltered}`;
+  searchGlobal(
+    query: string,
+    sourceIds: string[],
+    page: number = 1,
+    isNsfwFiltered?: boolean,
+    filters?: Record<string, string | string[]>,
+    options?: {
+      signal?: AbortSignal;
+      filtersBySource?: Record<string, Record<string, string | string[]>>;
+    }
+  ) {
+    const hideNsfw = isNsfwFiltered ?? this.getReadPreferences().hideNsfw;
+    let url = `/api/sources/search?q=${encodeURIComponent(query)}&sources=${sourceIds.join(",")}&page=${page}&hideNsfw=${hideNsfw}`;
 
     const finalFilters = { ...filters };
 
@@ -161,7 +438,7 @@ class ApiClient {
       const sp = new URLSearchParams();
       Object.entries(finalFilters).forEach(([k, v]) => {
         if (Array.isArray(v)) {
-          v.forEach(val => sp.append(k, val));
+          v.forEach((val) => sp.append(k, val));
         } else if (v !== undefined) {
           sp.set(k, v);
         }
@@ -172,7 +449,9 @@ class ApiClient {
       url += `&filtersBySource=${encodeURIComponent(JSON.stringify(options.filtersBySource))}`;
     }
 
-    return this.fetcher<GlobalSearchResponse>(this.appendReadPreferences(url), { signal: options?.signal });
+    return this.fetcher<GlobalSearchResponse>(this.appendReadPreferences(url), {
+      signal: options?.signal,
+    });
   }
 
   rankSearchIntelligence(
@@ -210,7 +489,9 @@ class ApiClient {
     },
     limit = 8
   ) {
-    const canonicalKey = target.canonicalKey || `${target.sourceId}::${target.mangaId}::${encodeURIComponent(target.title)}`;
+    const canonicalKey =
+      target.canonicalKey ||
+      `${target.sourceId}::${target.mangaId}::${encodeURIComponent(target.title)}`;
     return this.fetcher<SearchCatalogCandidate[]>(this.appendReadPreferences("/api/search/related"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -219,14 +500,31 @@ class ApiClient {
   }
 
   getDetail(sourceId: string, mangaId: string, options?: RequestInit) {
-    return this.fetchSource<MangaDetail>(sourceId, this.appendManifest(`/api/sources/${sourceId}/manga/${encodeURIComponent(mangaId)}`, sourceId), options, mangaId);
+    return this.fetchSource<MangaDetail>(
+      sourceId,
+      this.appendManifest(`/api/sources/${sourceId}/manga/${encodeURIComponent(mangaId)}`, sourceId),
+      options,
+      mangaId
+    );
   }
 
-  getChapters(sourceId: string, mangaId: string, options?: RequestInit) {
-    return this.fetchSource<Chapter[]>(sourceId, this.appendManifest(`/api/sources/${sourceId}/manga/${encodeURIComponent(mangaId)}/chapters`, sourceId), options, mangaId).then(chapters=>{
-      if (!options?.signal?.aborted) useSourceQualityStore.getState().recordChapters(sourceId,mangaId,chapters);
-      return chapters;
+  async getChapters(sourceId: string, mangaId: string, options?: RequestInit) {
+    const chapters = await this.fetchSource<Chapter[]>(
+      sourceId,
+      this.appendManifest(
+        `/api/sources/${sourceId}/manga/${encodeURIComponent(mangaId)}/chapters`,
+        sourceId
+      ),
+      options,
+      mangaId
+    );
+    await this.notifyObservers("onChaptersLoaded", {
+      sourceId,
+      mangaId,
+      chapters,
+      aborted: Boolean(options?.signal?.aborted),
     });
+    return chapters;
   }
 
   pagesQuery(sourceId: string, mangaId: string, chapterId: string) {
@@ -245,11 +543,15 @@ class ApiClient {
     return this.fetcher<{ added: boolean }>(`/api/history`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sourceId, mangaId })
+      body: JSON.stringify({ sourceId, mangaId }),
     });
   }
 
-  private ratingBatch: { title: string; resolve: (val: {score?: number}) => void; reject: (err: unknown) => void }[] = [];
+  private ratingBatch: {
+    title: string;
+    resolve: (val: { score?: number }) => void;
+    reject: (err: unknown) => void;
+  }[] = [];
   private ratingTimeout: NodeJS.Timeout | null = null;
 
   async getRatingScore(title: string): Promise<{ score?: number }> {
@@ -263,37 +565,94 @@ class ApiClient {
           this.ratingTimeout = null;
 
           try {
-            const titles = Array.from(new Set(currentBatch.map(b => b.title))).filter(Boolean);
+            const titles = Array.from(new Set(currentBatch.map((b) => b.title))).filter(Boolean);
             if (titles.length === 0) {
-               currentBatch.forEach(b => b.resolve({ score: undefined }));
-               return;
+              currentBatch.forEach((b) => b.resolve({ score: undefined }));
+              return;
             }
 
             const res: Record<string, number | undefined> = Object.create(null);
             for (let i = 0; i < titles.length; i += 20) {
               const chunk = titles.slice(i, i + 20);
-              const payload = await this.fetcher<{ data?: Record<string, number | undefined> } | Record<string, number | undefined>>(`/api/metadata/rating-batch`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ titles: chunk })
+              const payload = await this.fetcher<
+                { data?: Record<string, number | undefined> } | Record<string, number | undefined>
+              >(`/api/metadata/rating-batch`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ titles: chunk }),
               });
-              const scores = (payload && typeof payload === "object" && "data" in payload && payload.data)
-                ? payload.data
-                : (payload as Record<string, number | undefined> || {});
+              const scores =
+                payload && typeof payload === "object" && "data" in payload && payload.data
+                  ? payload.data
+                  : (payload as Record<string, number | undefined>) || {};
               Object.assign(res, scores);
             }
 
-            currentBatch.forEach(b => {
+            currentBatch.forEach((b) => {
               b.resolve({ score: res[b.title] });
             });
           } catch (e) {
-            currentBatch.forEach(b => b.reject(e));
+            currentBatch.forEach((b) => b.reject(e));
           }
         }, 50); // Accumulate calls for 50ms
       }
     });
   }
-
 }
 
-export const apiClient = new ApiClient();
+export function createApiClient(config?: ApiClientConfig): ApiClient {
+  return new ApiClient(config);
+}
+
+export function createDefaultStoreObserver(): ApiClientObserver {
+  return {
+    async onSourceSuccess({ sourceId, mangaId, latencyMs, aborted }) {
+      const { useSourceHealthStore } = await import("@/shared/store/source-health-store");
+      useSourceHealthStore.getState().recordSuccess(sourceId, latencyMs);
+      if (!aborted) {
+        useSourceQualityStore.getState().record(sourceId, mangaId, {
+          kind: "api",
+          ok: true,
+          ms: latencyMs,
+          at: Date.now(),
+          key: `${Date.now()}:${Math.random()}`,
+        });
+      }
+    },
+    async onSourceError({ sourceId, mangaId, latencyMs, error }) {
+      const { useSourceHealthStore } = await import("@/shared/store/source-health-store");
+      useSourceHealthStore.getState().recordError(sourceId, error);
+      useSourceQualityStore.getState().record(sourceId, mangaId, {
+        kind: "api",
+        ok: false,
+        ms: latencyMs,
+        at: Date.now(),
+        key: `${Date.now()}:${Math.random()}`,
+      });
+    },
+    onHealthLoaded(data) {
+      useSourceQualityStore.getState().recordShared(data);
+    },
+    onChaptersLoaded({ sourceId, mangaId, chapters, aborted }) {
+      if (!aborted) {
+        useSourceQualityStore.getState().recordChapters(sourceId, mangaId, chapters);
+      }
+    },
+  };
+}
+
+export function registerDefaultApiClientBindings(client: ApiClient): () => void {
+  client.setPreferencesProvider(() => {
+    const settings = useSettingsStore.getState();
+    return {
+      hideNsfw: settings.hideNsfw !== false,
+      preferredLanguages: settings.preferredLanguages,
+      dataSaver: settings.dataSaver,
+    };
+  });
+  client.setManifestUrlProvider((sourceId) => dynamicSourceRegistry.get(sourceId)?.manifestUrl);
+  return client.registerObserver(createDefaultStoreObserver());
+}
+
+export const apiClient = createApiClient();
+registerDefaultApiClientBindings(apiClient);

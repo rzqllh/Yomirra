@@ -1,4 +1,5 @@
 import { AI_IMAGE_BODY_LIMIT, withAiRequest } from "@/server/lib/ai/request-admission";
+import { requireAuthorizedAiAccess } from "@/server/lib/ai/public-ai-gate";
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { analyzeMangaPageVision } from "@/server/lib/ai/vision-service";
@@ -18,6 +19,11 @@ export async function POST(req: NextRequest) {
     return createRateLimitRejection(rateLimit, {
       unavailableMessage: "Layanan analisis visual sedang padat, silakan coba beberapa saat lagi.",
     });
+  }
+
+  const access = await requireAuthorizedAiAccess(req);
+  if (!access.allowed) {
+    return access.response;
   }
 
   return withAiRequest(req, AI_IMAGE_BODY_LIMIT, async (body) => {

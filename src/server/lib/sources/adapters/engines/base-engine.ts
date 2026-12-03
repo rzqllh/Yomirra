@@ -123,6 +123,15 @@ export abstract class BaseEngine implements MangaSource {
     this.client = this.createHttpClient(this.baseUrl);
   }
 
+  public withBaseUrl(url: string): this {
+    const normalized = url.replace(/\/+$/, "");
+    if (!normalized || normalized === this.baseUrl) return this;
+    const scoped = Object.assign(Object.create(Object.getPrototypeOf(this)), this) as this;
+    scoped.baseUrl = normalized;
+    scoped.client = this.createHttpClient(normalized);
+    return scoped;
+  }
+
   /**
    * Safe-mode check for content access (detail, chapters, reader pages).
    * Throws CONTENT_RESTRICTED if safe-mode is active (hideNsfw !== false).

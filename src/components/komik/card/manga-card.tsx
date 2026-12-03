@@ -14,11 +14,8 @@ import {
 } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
-import { getReviewedWorkHref } from "@/shared/lib/reviewed-catalog";
-import { getObservedCatalogHref } from "@/shared/lib/observed-catalog";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
-import { sourceRegistry, getSourceDisplayName } from "@/shared/sources/source-registry";
-import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
+import { resolveMangaCardWork } from "@/shared/lib/work-resolution";
 import { MangaCover } from "../manga-cover";
 import { BookmarkButton } from "../bookmark-button";
 import { useCollectionStore } from "@/shared/store/collection-store";
@@ -26,14 +23,13 @@ import { useUpdateStore, getUpdateKey } from "@/shared/store/update-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
-import { classifyContent } from "@/shared/sources/content-policy";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { CanonicalSourceDialog, eligibleCanonicalBindings } from "../canonical-source-dialog";
+import { CanonicalSourceDialog } from "../canonical-source-dialog";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import type { MangaKey } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
@@ -134,8 +130,25 @@ export function MangaCard({
   const hasIntersectionObserver = typeof window !== "undefined" && typeof (window as any).IntersectionObserver !== "undefined";
   const shouldReveal = Boolean(animateReveal && !reducedMotion && hasIntersectionObserver);
 
-  const { readingStatusByManga } = useCollectionStore();
-  const updateStore = useUpdateStore();
+  const mangaKey = `${sourceId}::${manga.id}` as MangaKey;
+  const readingStatus = useCollectionStore(
+    (state) => state.readingStatusByManga[mangaKey]
+  );
+  const savedTitleId = historyItem?.savedTitleId;
+  const legacyUpdateKey = getUpdateKey(sourceId, manga.id);
+  const isUnread = useUpdateStore((state) => {
+    const byId = state.items[manga.id];
+    if (byId && !byId.seenAt) return true;
+    const byLegacy = state.items[legacyUpdateKey];
+    return Boolean(byLegacy && !byLegacy.seenAt);
+  });
+  const progressUpdateItem = useUpdateStore((state) =>
+    variant === "progress"
+      ? (savedTitleId ? state.items[savedTitleId] : undefined) ||
+        state.items[manga.id] ||
+        state.items[legacyUpdateKey]
+      : undefined
+  );
   const storedDisabledSources = useSourcePreferencesStore((state) => state.disabledSources);
   const disabledSources = Array.isArray(storedDisabledSources) ? storedDisabledSources : [];
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
@@ -153,48 +166,31 @@ export function MangaCard({
   const effectiveRank = rank ?? manga.rank;
   const effectiveTime = latestChapterTime ?? manga.latestChapterTime;
 
-  const sourceObj = dynamicSourceRegistry.get(sourceId) || sourceRegistry.find((s) => s.id === sourceId);
-  const sourceDisplayName = sourceObj?.name || sourceId;
-  const isUnavailable = Boolean(sourceObj?.maintenance) || sourceObj?.status === "in-dev" || sourceObj?.status === "in-fix";
-
-  const effectiveBindings = (sourceBindings || (manga as any)?.sourceBindings || []) as SourceBinding[];
-  const availableBindings = eligibleCanonicalBindings(effectiveBindings, disabledSources, hideNsfw);
-  const isMultiSource = availableBindings.length > 1;
-  const noEligibleSource =
-    (effectiveBindings.length > 0 && availableBindings.length === 0) ||
-    (effectiveBindings.length === 0 && (
-      isUnavailable ||
-      disabledSources.includes(sourceId) ||
-      sourceObj?.isEnabled === false ||
-      sourceObj?.isInstalled === false
-    ));
-  const onlyBinding = availableBindings.length === 1 ? availableBindings[0] : null;
-  const cardSourceId = onlyBinding?.sourceId ?? sourceId;
-  const cardMangaId = onlyBinding?.mangaId ?? manga.id;
-  const cardManga = onlyBinding ? { ...manga, id: cardMangaId } : manga;
-  const shownRefIsPrimary = cardSourceId === sourceId && cardMangaId === manga.id;
-  const shownChapter = savedChapterUpdates?.find((update) =>
-    update.detectedMangaId
-      ? update.detectedSourceId === cardSourceId && update.detectedMangaId === cardMangaId
-      : shownRefIsPrimary && !update.isAlternateSource &&
-        (!update.detectedSourceId || update.detectedSourceId === sourceId)
-  );
-  const savedLatestChapter = shownChapter?.latestChapterTitle?.trim() ||
-    (Number.isFinite(shownChapter?.latestChapterNumber) ? `Ch. ${shownChapter?.latestChapterNumber}` : undefined);
-  const gridLatestChapter = savedLibraryCard
-    ? savedLatestChapter || (shownRefIsPrimary ? manga.latestChapter : undefined)
-    : manga.latestChapter;
-  const cardSource = dynamicSourceRegistry.get(cardSourceId) || sourceRegistry.find((s) => s.id === cardSourceId);
-  const sourceName = showSourceBadge ? (cardSource?.name || getSourceDisplayName(cardSourceId)) : null;
-  // A filtered canonical card must not navigate through a disabled primary binding.
-  const workHref = canonicalDetailHref ?? getReviewedWorkHref(sourceId,manga.id) ??
-    getObservedCatalogHref(availableBindings, fullPath);
-  const cardDetailHref = workHref ?? getMangaDetailHref(
+  const {
+    sourceDisplayName,
+    availableBindings,
+    isMultiSource,
+    noEligibleSource,
     cardSourceId,
     cardMangaId,
-    fullPath
-  );
-  const allowCatalogNavigation = Boolean(workHref);
+    cardManga,
+    gridLatestChapter,
+    sourceName,
+    cardDetailHref,
+    allowCatalogNavigation,
+    isContentAllowed,
+  } = resolveMangaCardWork({
+    sourceId,
+    manga: manga as typeof manga & { sourceBindings?: SourceBinding[] },
+    sourceBindings,
+    canonicalDetailHref,
+    savedLibraryCard,
+    savedChapterUpdates,
+    disabledSources,
+    hideNsfw,
+    fullPath,
+    showSourceBadge,
+  });
   const opensSourcePicker = isMultiSource && !allowCatalogNavigation;
   const [isSourceDialogOpen, setIsSourceDialogOpen] = React.useState(false);
   const [isFallbackDialogOpen, setIsFallbackDialogOpen] = React.useState(false);
@@ -218,25 +214,10 @@ export function MangaCard({
         ? `Pilih sumber untuk ${manga.title}`
         : `Lihat ${manga.title}`;
 
-  const mangaKey = `${sourceId}::${manga.id}` as MangaKey;
-  const readingStatus = readingStatusByManga[mangaKey];
-
-  const isUnread = React.useMemo(() => {
-    const byId = updateStore.items[manga.id];
-    if (byId && !byId.seenAt) return true;
-    const byLegacy = updateStore.items[getUpdateKey(sourceId, manga.id)];
-    if (byLegacy && !byLegacy.seenAt) return true;
-    return false;
-  }, [updateStore.items, manga.id, sourceId]);
-
   // Fail closed at render time as well as at the API boundary. This also
   // protects already-mounted and cached lists when NSFW is switched OFF.
   // Do not mount card covers, synopsis queries, bookmark or reader links.
-  if (hideNsfw && (
-    classifyContent(manga) === "NSFW" ||
-    sourceObj?.isNsfw === true ||
-    cardSource?.isNsfw === true
-  )) {
+  if (!isContentAllowed) {
     return (
       <article role="status" className={cn("flex min-h-24 items-center justify-center rounded-xl border border-border-subtle bg-surface-raised p-4 text-center text-sm text-text-secondary", className)}>
         Konten disembunyikan oleh pengaturan NSFW
@@ -251,10 +232,7 @@ export function MangaCard({
     const readerHref = resumeHref ?? (effChapterId ? getReaderHref(sourceId, manga.id, effChapterId, fullPath) : getMangaDetailHref(sourceId, manga.id, fullPath));
     const detailHref = canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
 
-    const updateItem =
-      (historyItem?.savedTitleId ? updateStore.items[historyItem.savedTitleId] : undefined) ||
-      updateStore.items[manga.id] ||
-      updateStore.items[getUpdateKey(sourceId, manga.id)];
+    const updateItem = progressUpdateItem;
 
     const hasNewChapter = Boolean(
       (updateItem && !updateItem.seenAt) ||
@@ -291,6 +269,9 @@ export function MangaCard({
     }
 
     const isCompleted = progress === 100 && !hasFreshUpdate && !isOngoingStatus;
+    const progressStyle = {
+      "--progress-width": `${progress}%`,
+    } as React.CSSProperties;
 
     const handleDeleteHistory = (event: React.MouseEvent) => {
       event.stopPropagation();
@@ -402,10 +383,10 @@ export function MangaCard({
               <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-surface-muted border border-border-subtle/50">
                 <div
                   className={cn(
-                    "h-full transition-all duration-300 rounded-full",
+                    "h-full transition-all duration-300 rounded-full ink-progress-fill",
                     isCompleted ? "bg-status-success-fg" : "bg-accent"
                   )}
-                  style={{ width: `${progress}%` }}
+                  style={progressStyle}
                   role="progressbar"
                   aria-label={progressKind === "series" ? "Perkiraan progres judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
                   aria-valuenow={progress}
@@ -520,11 +501,11 @@ export function MangaCard({
                 className={cn(
                   "absolute top-0 left-0 font-black flex items-center justify-center rounded-br-xl shadow-md z-10",
                   Number(effectiveRank) === 1
-                    ? "bg-amber-400 text-amber-950 text-xs size-7.5 ring-1 ring-amber-300 shadow-amber-500/20"
+                    ? "bg-status-warning-bg text-status-warning-fg text-xs size-7.5 ring-1 ring-semantic-warning/45 shadow-xs"
                     : Number(effectiveRank) === 2
-                    ? "bg-slate-200 text-slate-900 text-xs size-7 ring-1 ring-slate-100 shadow-slate-400/20"
+                    ? "bg-surface-overlay text-text-primary text-xs size-7 ring-1 ring-border-strong shadow-xs"
                     : Number(effectiveRank) === 3
-                    ? "bg-amber-800 text-amber-100 text-2xs size-7 ring-1 ring-amber-600/40 shadow-amber-900/20"
+                    ? "bg-surface-muted text-text-secondary text-2xs size-7 ring-1 ring-border-default shadow-xs"
                     : "bg-scrim text-on-cover text-2xs size-6.5"
                 )}
               >
@@ -731,8 +712,8 @@ export function MangaCard({
             {/* Row 3: Metrics */}
             <div className="flex items-center gap-3 mt-1.5 flex-wrap text-xs">
               {scoreToDisplay !== undefined && Number(scoreToDisplay) > 0 && (
-                <span className="flex items-center gap-1 font-black text-amber-400">
-                  <Star weight="fill" size={13} className="text-amber-400 shrink-0" />
+                <span className="flex items-center gap-1 font-black text-semantic-warning">
+                  <Star weight="fill" size={13} className="text-semantic-warning shrink-0" />
                   <span>{Number(scoreToDisplay).toFixed(1)}</span>
                 </span>
               )}
@@ -857,11 +838,11 @@ export function MangaCard({
                 className={cn(
                   "flex items-center gap-1 rounded-xs px-2 py-1 shadow-sm font-black text-xs",
                   Number(effectiveRank) === 1
-                    ? "bg-amber-400 text-amber-950 ring-1 ring-amber-300 shadow-xs"
+                    ? "bg-status-warning-bg text-status-warning-fg ring-1 ring-semantic-warning/45 shadow-xs"
                     : Number(effectiveRank) === 2
-                    ? "bg-slate-200 text-slate-900 ring-1 ring-slate-100 shadow-xs"
+                    ? "bg-surface-overlay text-text-primary ring-1 ring-border-strong shadow-xs"
                     : Number(effectiveRank) === 3
-                    ? "bg-amber-800 text-amber-100 ring-1 ring-amber-600/40 shadow-xs"
+                    ? "bg-surface-muted text-text-secondary ring-1 ring-border-default shadow-xs"
                     : "bg-surface-overlay/95 text-text-primary border border-border-default/40"
                 )}
               >
@@ -870,11 +851,11 @@ export function MangaCard({
                   className={cn(
                     "text-2xs",
                     Number(effectiveRank) === 1
-                      ? "text-amber-950"
+                      ? "text-status-warning-fg"
                       : Number(effectiveRank) === 2
-                      ? "text-slate-900"
+                      ? "text-text-primary"
                       : Number(effectiveRank) === 3
-                      ? "text-amber-100"
+                      ? "text-text-secondary"
                       : "text-accent"
                   )}
                 />
@@ -897,7 +878,7 @@ export function MangaCard({
 
           {noEligibleSource && !savedLibraryCard && (
             <div className="absolute inset-0 bg-surface-base/70 backdrop-blur-xs flex flex-col items-center justify-center p-2 text-center z-10 transition-opacity group-hover:opacity-100 opacity-90">
-              <div className="rounded-xs bg-status-warning-bg border border-status-warning-border px-2 py-0.5 text-2xs font-bold text-status-warning-fg">
+              <div className="rounded-xs bg-status-warning-bg border border-status-warning-fg/30 px-2 py-0.5 text-2xs font-bold text-status-warning-fg">
                 Sumber Nonaktif
               </div>
               <span className="mt-1 text-3xs font-semibold text-text-muted">

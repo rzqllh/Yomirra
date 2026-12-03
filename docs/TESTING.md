@@ -14,6 +14,17 @@ pnpm audit --prod
 git diff --check
 ```
 
+Benchmark lokal non-destruktif (tanpa mutasi DB produksi atau fetch eksternal tidak sah):
+
+```bash
+node scripts/benchmark-yomirra-workload.mjs
+node scripts/benchmark-catalog-v3.mjs
+node scripts/benchmark-ai-discovery.mjs
+node scripts/rehearse-turso-v3-staging.mjs
+```
+
+`rehearse-turso-v3-staging.mjs` menjalankan rehearsal dual-slot terisolasi via loopback HTTP `/v2/pipeline` terhadap build temp v3, memverifikasi `Q12` incremental sync, fail-closed staging kosong, dan rollback slot tanpa menulis ke Turso/Upstash remote (penulisan remote tetap terblokir bila hanya tersedia token `ro`). Verifikasi end-to-end mode katalog (`off`/`shadow`/`active`, `Q1–Q15`, strict `Q13`) berada di `src/server/lib/catalog/__tests__/unified-catalog-modes-e2e.test.ts` dan smoke Playwright dual-mode (`off` + `active`).
+
 Vitest memakai timeout bawaan. Tes `CollectionStore` yang menggunakan fake timers sekarang selalu memulihkan timer nyata di `finally`, juga saat assertion gagal. Riwayat `Timeout terminating forks worker` belum memiliki bukti akar penyebab lengkap; catat output terminasi serta konfigurasi runner pada validasi penuh, jangan naikkan timeout untuk menyamarkan kegagalan.
 
 `pnpm test` tanpa `-- --run` membuka mode watch. Untuk loop cepat:
@@ -34,7 +45,7 @@ E2E_PRODUCTION_BUILD=1 pnpm exec playwright test --reporter=list
 
 Perintah assignment di atas memakai Bash. Pada PowerShell, jalankan `$env:E2E_PRODUCTION_BUILD = "1"` lalu `pnpm exec playwright test --reporter=list`. Tetapkan environment sebelum build/test; hentikan server lokal lama karena konfigurasi Playwright dapat memakai ulang server yang sudah berjalan. `--with-deps` pada instalasi browser dipakai CI Linux untuk dependency OS, bukan langkah universal Windows.
 
-CI memakai Node.js 22, pnpm 10.20.0, Redis 7.2 terisolasi, dan `pnpm test -- --run --maxWorkers=2` untuk mengendalikan memori runner. Workflow mengabaikan perubahan yang hanya menyentuh Markdown/`docs/`; tidak adanya run baru pada PR dokumentasi bukan bukti kegagalan atau kelulusan aplikasi. Untuk docs-only, periksa diff, tautan relatif/anchor, akurasi perintah, dan klaim terhadap implementation; jangan menjalankan probe produksi sebagai pemeriksaan dokumentasi.
+CI memakai Node.js 22, pnpm 10.20.0, Redis 7.2 terisolasi, Java `21` (pada `.github/workflows/firebase-emulator-evidence.yml` dengan `firebase-tools@15.36.0`), dan `pnpm test -- --run --maxWorkers=2` untuk mengendalikan memori runner. Di Windows lokal dengan JDK `17`, `firebase-tools@15.x` akan gagal karena mensyaratkan Java 21+; gunakan JDK 21 atau `firebase-tools@14.19.1` lokal untuk menjalankan `canonical-preference-emulator.test.ts`. Workflow mengabaikan perubahan yang hanya menyentuh Markdown/`docs/`; tidak adanya run baru pada PR dokumentasi bukan bukti kegagalan atau kelulusan aplikasi. Untuk docs-only, periksa diff, tautan relatif/anchor, akurasi perintah, dan klaim terhadap implementation; jangan menjalankan probe produksi sebagai pemeriksaan dokumentasi.
 
 Suite PWA memakai service worker build production dan menanam entri raster serta SVG legacy untuk menguji jalur cache. Suite discovery memblokir service worker agar fixture API mencapai Playwright. Bukti Playwright WebKit berasal dari emulasi desktop dan mobile. Pengujian iOS fisik, BrowserStack, dan Firebase lintas perangkat memerlukan lingkungan terpisah.
 
@@ -117,7 +128,7 @@ Uji `/api/health/live` dan `/api/health` secara terpisah. Pada lingkungan teriso
 
 Untuk Redis cold-start dan limiter, gunakan `src/server/lib/cache/__tests__/redis-readiness.test.ts` dan `src/server/lib/security/__tests__/rate-limit.test.ts`. Cover `wait`, `connecting`, `reconnecting`, `end`, late rejection, 2.500 ms bounded deadline, shared initial connection, fail-closed 503, serta bypass fail-open yang tidak tertahan saat Redis down.
 
-Untuk Cloud Sync, uji delete/tombstone Library/History, precedence pada timestamp sama, re-add/progress baru, perubahan realtime `libraryV2` `removed`, propagasi error manual sync, dan pergantian UID. Untuk unduhan, uji antrian idle tanpa timer berulang, pause/resume/cancel, concurrency, cached pages, dan URL legacy yang tetap melalui signed proxy.
+Untuk Cloud Sync, uji delete/tombstone Library/History, precedence pada timestamp sama, re-add/progress baru, perubahan realtime `libraryV2` `removed`, propagasi error manual sync, dan pergantian UID. Gunakan `canonical-preference-emulator.test.ts` terhadap Firebase Auth + Firestore Emulator untuk membuktikan juga batas `firestore.rules` (`40`-key diizinkan vs `41`-key ditolak `PERMISSION_DENIED`). Untuk unduhan, uji antrian idle tanpa timer berulang, pause/resume/cancel, concurrency, cached pages, dan URL legacy yang tetap melalui signed proxy. Untuk response parsing eksternal (`rating-batch`, `komikindo/filter-cache`, `/v2/pipeline`), uji batas ukuran streaming agar body besar membatalkan stream sebelum parsing.
 
 Untuk credential server-only, test harus memastikan missing/malformed configuration gagal sebelum upstream request dilakukan tanpa membuat registry source lain gagal diinisialisasi.
 
@@ -186,6 +197,14 @@ Jangan melemahkan assertion hanya supaya suite hijau.
 Jangan menyatakan task selesai dari diff atau lint saja. Fresh verification harus dijalankan setelah tree terakhir berubah.
 
 Untuk motion/navigation, gate minimal mencakup typecheck, lint, full test suite, production build, preview deployment, reduced-motion regression, dan browser smoke untuk Back/Forward scroll. iOS/PWA behavior tidak boleh dinyatakan lulus hanya dari jsdom atau static source inspection.
+
+### Katalog dan rilis optimasi
+
+Jalankan regresi browser produksi `e2e/discovery-search-contract.spec.ts` pada Chromium dan WebKit. Fixture katalog aktif menguji pilihan dan jumlah facet, eksklusi dengan keyboard, paginasi, reset, dan ketiadaan permintaan filter legacy. Pengujian mode sumber tetap memakai jalur sumber. Pisahkan bukti fixture, perangkat fisik, dan layanan hosted.
+
+Mode Unified Catalog tetap `off` untuk rilis optimasi. `node scripts/rehearse-turso-v3-staging.mjs --out <file-bukti.json>` menjalankan latihan slot, query, dan rollback lokal dari salinan SQLite. `--hosted-audit` dapat memeriksa skema staging terisolasi menggunakan token baca khusus staging. Latihan lokal mencatat baris respons dan perkiraan perubahan indeks. Ukur baris baca dan tulis yang ditagihkan dari penghitung provider saat staging hosted tersedia.
+
+Ukur cakupan v3 dengan `node scripts/enrich-catalog-v3.mjs --base <katalog-v3.sqlite>`. Tambahkan `--out <kandidat-baru.sqlite>` untuk mencoba batch sumber terbatas. Jumlah karya dasar, metadata, taksonomi lengkap, sinopsis terverifikasi, chapter, dan binding terkonfirmasi dilaporkan terpisah. Jalankan fixture import dan replay dengan `node --test scripts/__tests__/enrich-catalog-v3.test.mjs`. Aktivasi memerlukan cakupan kohor, validasi read/write Turso staging yang terisi, rollback teruji, dan persetujuan pemilik.
 
 ## Regresi keamanan data bacaan
 

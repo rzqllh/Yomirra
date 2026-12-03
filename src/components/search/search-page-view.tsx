@@ -29,6 +29,10 @@ export function SearchPageView() {
               filters={search.dynamicFilters}
               committedQuery={search.query}
               onResetRouteIntent={search.resetFilterRouteIntent}
+              catalogFacets={search.facets}
+              catalogSnapshotId={search.catalogSnapshotId}
+              isCatalogFacetsLoading={search.isCatalogFacetsLoading}
+              allowLegacyFilterFallback={search.allowLegacyFilterFallback}
             />
             <SearchSourceRail
               searchableSources={search.searchableSources}
@@ -39,6 +43,11 @@ export function SearchPageView() {
         </CatalogControls>
         <div id="search-filter-panel" className="hidden lg:block" />
         <AppliedFilters items={search.appliedFilters} onReset={search.resetAppliedFilters} />
+        {search.catalogState === "partial" && search.errorsToDisplay.length === 0 && (
+          <p role="status" className="mb-3 text-xs text-text-muted">
+            Sebagian metadata filter sumber gagal dimuat; hasil ditampilkan dari sumber yang tersedia.
+          </p>
+        )}
 
         {/* Results & Pagination */}
         <SearchResults

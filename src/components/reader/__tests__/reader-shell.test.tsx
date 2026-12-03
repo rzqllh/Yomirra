@@ -58,6 +58,7 @@ describe("ReaderShell Header & Progress Bar", () => {
       isDesktopPanelOpen: true,
       pagedProgress: 0.25,
       pageNavigation: { key: "srcA::m1::ch1", index: 1, total: 4, seek: vi.fn() },
+      chapterCompletionHandler: null,
     });
     useLibraryStore.setState({ items: {} });
   });
@@ -509,5 +510,60 @@ describe("ReaderShell Header & Progress Bar", () => {
       fireEvent.resize(window);
       await waitFor(()=>expect(screen.getByRole("group",{name:"Kontrol pembaca"})).toBeDefined());
     }finally{spy.mockRestore();}
+  });
+
+  it("invokes matching chapterCompletionHandler before navigating to next chapter from the dock", () => {
+    const callOrder: string[] = [];
+    const tryComplete = vi.fn(() => callOrder.push("tryComplete"));
+    mockRouterReplace.mockImplementation(() => callOrder.push("replace"));
+    useReaderStore.setState({
+      chapterCompletionHandler: { key: "srcA::m1::ch1", tryComplete },
+    });
+
+    render(
+      <ReaderShell
+        sourceId="srcA"
+        mangaId="m1"
+        currentChapterId="ch1"
+        chapters={[
+          { id: "ch2", mangaId: "m1", number: 2, title: "Chapter 2", date: "2026-01-02" },
+          { id: "ch1", mangaId: "m1", number: 1, title: "Chapter 1", date: "2026-01-01" },
+        ]}
+      >
+        <div>Content</div>
+      </ReaderShell>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Chapter berikutnya" }));
+
+    expect(tryComplete).toHaveBeenCalledTimes(1);
+    expect(mockRouterReplace).toHaveBeenCalledWith("/manga/srcA/m1/read/ch2");
+    expect(callOrder).toEqual(["tryComplete", "replace"]);
+  });
+
+  it("ignores a stale chapterCompletionHandler from another chapter when navigating from the dock", () => {
+    const tryComplete = vi.fn();
+    useReaderStore.setState({
+      chapterCompletionHandler: { key: "srcA::m1::ch0", tryComplete },
+    });
+
+    render(
+      <ReaderShell
+        sourceId="srcA"
+        mangaId="m1"
+        currentChapterId="ch1"
+        chapters={[
+          { id: "ch2", mangaId: "m1", number: 2, title: "Chapter 2", date: "2026-01-02" },
+          { id: "ch1", mangaId: "m1", number: 1, title: "Chapter 1", date: "2026-01-01" },
+        ]}
+      >
+        <div>Content</div>
+      </ReaderShell>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Chapter berikutnya" }));
+
+    expect(tryComplete).not.toHaveBeenCalled();
+    expect(mockRouterReplace).toHaveBeenCalledWith("/manga/srcA/m1/read/ch2");
   });
 });

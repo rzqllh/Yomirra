@@ -6,8 +6,16 @@ import { safeFetch } from "@/server/lib/security/outbound-policy";
 vi.mock("@/server/lib/sign-proxy-url", () => ({ verifyImageUrl: () => true }));
 vi.mock("@/server/lib/security/outbound-policy", () => ({ safeFetch: vi.fn() }));
 vi.mock("@/server/lib/security/rate-limit", () => ({
-  checkRateLimitPolicy: async () => ({ success: true, headers: {} }),
-  applyRateLimitHeaders: (response: Response) => response,
+  checkRateLimitPolicy: async () => ({
+    success: true,
+    headers: { "X-RateLimit-Limit": "600", "X-RateLimit-Remaining": "599", "X-RateLimit-Reset": "60" },
+  }),
+  applyRateLimitHeaders: (response: Response, rateLimit: { headers: Record<string, string> }) => {
+    for (const [key, value] of Object.entries(rateLimit.headers)) {
+      response.headers.set(key, value);
+    }
+    return response;
+  },
 }));
 
 it("bounds concurrent image streams and frees slots when a client cancels", async () => {
@@ -68,12 +76,44 @@ it.each(["image/svg+xml", "text/html", "application/octet-stream", ""])(
   }
 );
 
-it("isolates accepted raster images if opened as documents", async () => {
+it("isolates accepted raster images if opened as documents and marks stable URLs CDN-cacheable without client rate-limit headers", async () => {
   vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/webp" } }));
   const response = await GET(new NextRequest("https://yomirra.test/api/proxy/image?v=2&url=https://example.test/page.webp&sig=valid"));
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Security-Policy")).toContain("sandbox");
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
-  expect(response.headers.get("Cache-Control")).toContain("private");
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800");
+  expect(response.headers.get("CDN-Cache-Control")).toBe("public, s-maxage=86400, stale-while-revalidate=604800");
+  expect(response.headers.get("X-RateLimit-Limit")).toBeNull();
   await response.text();
+});
+
+it("keeps ephemeral mangadex.network images private with rate-limit headers", async () => {
+  vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/jpeg" } }));
+  const response = await GET(new NextRequest("https://yomirra.test/api/proxy/image?v=2&url=https://cmdxd98sb0x3yprd.mangadex.network/data/hash/1.jpg&sig=valid"));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("private, max-age=300");
+  expect(response.headers.get("CDN-Cache-Control")).toBeNull();
+  expect(response.headers.get("X-RateLimit-Limit")).toBe("600");
+  await response.text();
+});
+
+it("keeps responses private no-store when yomirra_adult_session cookie is present", async () => {
+  vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/jpeg" } }));
+  const response = await GET(new NextRequest("https://yomirra.test/api/proxy/image?v=2&url=https://example.test/page.jpg&sig=valid", {
+    headers: { cookie: "yomirra_adult_session=verified-token" },
+  }));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(response.headers.get("CDN-Cache-Control")).toBeNull();
+  expect(response.headers.get("X-RateLimit-Limit")).toBe("600");
+  await response.text();
+});
+
+it("marks 500 error responses private no-store", async () => {
+  vi.mocked(safeFetch).mockRejectedValueOnce(new Error("upstream boom"));
+  const response = await GET(new NextRequest("https://yomirra.test/api/proxy/image?v=2&url=https://example.test/page.jpg&sig=valid"));
+  expect(response.status).toBe(500);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(response.headers.get("CDN-Cache-Control")).toBeNull();
 });

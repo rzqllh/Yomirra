@@ -221,6 +221,16 @@ describe("AsuraScansSource Adapter", () => {
       expect(res.partial).toBe(true);
     });
 
+    it("enforces strict Q13 when genres is undefined on include and exclude filters", async () => {
+      mockHttpClient.get.mockResolvedValue(mockAsuraSeriesList);
+
+      const included = await adapter.search("demon", 1, { "genre[]": ["action"] });
+      expect(included.mangas.map((m) => m.title)).toEqual(["War of Extinction"]);
+
+      const excluded = await adapter.search("demon", 1, { "genre[]": ["-fantasy"] });
+      expect(excluded.mangas).toEqual([]);
+    });
+
     it("search with empty query returns results without search param", async () => {
       mockHttpClient.get.mockResolvedValueOnce(mockAsuraSeriesList);
 

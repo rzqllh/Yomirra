@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { KomikuIISource } from "../index";
+import { KomikuIISource, MAX_SCAN_PAGES } from "../index";
 import {
   buildKomikuIIChapterId,
   buildKomikuIIMangaId,
+  normalizeKomikuIIMangaItem,
   normalizeKomikuIIStatus,
   parseKomikuIIChapterId,
   parseKomikuIIMangaId,
@@ -145,11 +146,23 @@ describe("KomikuIISource", () => {
         coverUrl: "https://content.komiku.me/cover1.jpg",
         status: "ONGOING",
         format: "Manhua",
+        genres: ["Action", "Sci-Fi"],
         latestChapter: "Chapter 392",
         latestChapterTime: "2 jam lalu",
         score: 8,
         originalTitle: "Star Armor Soul",
       });
+    });
+
+    it("omits genres on normalized item when upstream omits genres", () => {
+      const normalized = normalizeKomikuIIMangaItem({
+        id: 123,
+        slug: "no-genres",
+        title: "No Genres",
+        coverUrl: "https://content.komiku.me/no-genres.jpg",
+      });
+      expect(normalized.genres).toBeUndefined();
+      expect("genres" in normalized).toBe(false);
     });
 
     it("normalizes latest comics correctly", async () => {
@@ -286,6 +299,146 @@ describe("KomikuIISource", () => {
         status: "Completed",
       });
       expect(result.mangas).toHaveLength(1);
+    });
+
+    it("performs a single-page fetch when empty-query browse has no local filters", async () => {
+      const getSpy = vi.spyOn((source as any).client, "get").mockResolvedValue({
+        page: 1,
+        perPage: 12,
+        total: 120,
+        totalPages: 10,
+        items: [],
+      });
+
+      const result = await source.search("", 1);
+      expect(getSpy).toHaveBeenCalledTimes(1);
+      expect(getSpy).toHaveBeenCalledWith("/comics", { page: 1 });
+      expect(result).toEqual({ mangas: [], hasNextPage: false });
+    });
+
+    it("bounds sparse genre scanning to MAX_SCAN_PAGES and computes hasNextPage accurately", async () => {
+      const nonHaremPage = (page: number): KomikuIIComicsListResponse => ({
+        page,
+        perPage: 12,
+        total: 6660,
+        totalPages: 555,
+        items: Array.from({ length: 12 }, (_, idx) => ({
+          id: page * 100 + idx,
+          slug: `non-harem-${page}-${idx}`,
+          title: `Non Harem ${page}-${idx}`,
+          type: "Manhwa",
+          status: "Ongoing",
+          genres: ["Action", "Fantasy"],
+          coverUrl: `https://content.komiku.me/${page}-${idx}.jpg`,
+        })),
+      });
+
+      const haremMatchPage = (page: number): KomikuIIComicsListResponse => ({
+        ...nonHaremPage(page),
+        items: [
+          ...nonHaremPage(page).items.slice(0, 11),
+          {
+            id: 9999,
+            slug: "matched-harem-title",
+            title: "Matched Harem Title",
+            type: "Manhwa",
+            status: "Ongoing",
+            genres: ["Fantasy", "Harem"],
+            coverUrl: "https://content.komiku.me/harem.jpg",
+          },
+        ],
+      });
+
+      const getSpy = vi.spyOn((source as any).client, "get")
+        .mockResolvedValueOnce(nonHaremPage(1))
+        .mockResolvedValueOnce(nonHaremPage(2))
+        .mockResolvedValueOnce(haremMatchPage(3));
+
+      const matched = await source.search("", 1, { "genre[]": ["Harem"] });
+      expect(getSpy).toHaveBeenCalledTimes(3);
+      expect(matched.mangas.map((m) => m.title)).toEqual(["Matched Harem Title"]);
+      expect(matched.mangas[0].genres).toEqual(["Fantasy", "Harem"]);
+      expect(matched.hasNextPage).toBe(true);
+
+      // Stops after MAX_SCAN_PAGES = 5 when none match across 5 pages while totalPages = 555
+      getSpy.mockReset();
+      getSpy.mockImplementation(async (_path, params?: unknown) =>
+        nonHaremPage(Number((params as { page?: number } | undefined)?.page ?? 1))
+      );
+
+      const exhaustedWindow = await source.search("", 1, { "genre[]": ["Harem"] });
+      expect(MAX_SCAN_PAGES).toBe(5);
+      expect(getSpy).toHaveBeenCalledTimes(5);
+      expect(exhaustedWindow.mangas).toEqual([]);
+      expect(exhaustedWindow.hasNextPage).toBe(true);
+
+      // Sets hasNextPage=false when upstream runs out within the scan window
+      getSpy.mockReset();
+      getSpy.mockImplementation(async (_path, params?: unknown) => ({
+        ...nonHaremPage(Number((params as { page?: number } | undefined)?.page ?? 1)),
+        totalPages: 3,
+      }));
+
+      const endOfCatalog = await source.search("", 1, { "genre[]": ["Harem"] });
+      expect(getSpy).toHaveBeenCalledTimes(3);
+      expect(endOfCatalog.mangas).toEqual([]);
+      expect(endOfCatalog.hasNextPage).toBe(false);
+    });
+
+    it("enforces strict Q13 unknown metadata rules for include/exclude genres, format, and status", async () => {
+      const unknownGenresItem: KomikuIIItem = {
+        id: 7001,
+        slug: "unknown-genres",
+        title: "Unknown Genres Title",
+        type: "Manhwa",
+        status: "Ongoing",
+        coverUrl: "https://content.komiku.me/unknown.jpg",
+      };
+      const unknownFormatStatusItem: KomikuIIItem = {
+        id: 7002,
+        slug: "unknown-format-status",
+        title: "Unknown Format Status",
+        genres: ["Action"],
+        coverUrl: "https://content.komiku.me/unknown2.jpg",
+      };
+      const knownActionItem: KomikuIIItem = {
+        id: 7003,
+        slug: "known-action",
+        title: "Known Action",
+        type: "Manhwa",
+        status: "Ongoing",
+        genres: ["Action"],
+        coverUrl: "https://content.komiku.me/action.jpg",
+      };
+
+      vi.spyOn((source as any).client, "get").mockResolvedValue({
+        page: 1,
+        perPage: 12,
+        total: 3,
+        totalPages: 1,
+        items: [unknownGenresItem, unknownFormatStatusItem, knownActionItem],
+      });
+
+      const included = await source.search("", 1, { "genre[]": ["Harem"] });
+      expect(included.mangas).toEqual([]);
+
+      const excluded = await source.search("", 1, { "genre[]": ["-Harem"] });
+      expect(excluded.mangas.map((item) => item.title)).toEqual([
+        "Unknown Format Status",
+        "Known Action",
+      ]);
+
+      const byFormat = await source.search("", 1, { "format[]": ["Manhwa"] });
+      expect(byFormat.mangas.map((item) => item.title)).toEqual([
+        "Unknown Genres Title",
+        "Known Action",
+      ]);
+
+      const byStatus = await source.search("", 1, { status: "Ongoing" });
+      expect(byStatus.mangas.map((item) => item.title)).toEqual([
+        "Unknown Genres Title",
+        "Known Action",
+      ]);
     });
   });
 

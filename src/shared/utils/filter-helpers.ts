@@ -1,5 +1,10 @@
 import type { FilterList, SourceFilter } from "@/shared/sources/source-types";
 import {
+  DEFAULT_FILTER_SUPPORT,
+  getSourceCapabilityProfile,
+  type SourceCapabilities,
+} from "@/shared/sources/source-capabilities";
+import {
   canonicalizeFilterValue,
   type SearchTagCategory,
 } from "@/shared/lib/search-intelligence";
@@ -46,6 +51,7 @@ export interface MergedFilter {
   label: string;
   supportedBy: string[];
   sourceValues: Record<string, string>;
+  sourceValueAliases?: Record<string, string[]>;
 }
 
 export interface MergedFilterList {
@@ -53,6 +59,38 @@ export interface MergedFilterList {
   formats: MergedFilter[];
   statuses: MergedFilter[];
   sorts: MergedFilter[];
+}
+
+export type SourceFilterSupportLevel = "supported" | "partial" | "unsupported";
+export type SourceFilterExecutionMode = "native" | "local-filtered" | "mixed" | "none";
+
+export interface SourceFilterSupportInput {
+  sourceId: string;
+  capabilities?: Partial<SourceCapabilities>;
+  mergedFilters?: MergedFilterList;
+  query?: string;
+  activeFilters?: {
+    genres?: string[];
+    excludedGenres?: string[];
+    formats?: string[];
+    status?: string | string[];
+    sort?: string;
+  };
+  filterMetadataAvailable?: boolean;
+  filterMetadataError?: boolean;
+}
+
+export interface SourceFilterSupportResult {
+  sourceId: string;
+  status: SourceFilterSupportLevel;
+  mode: SourceFilterExecutionMode;
+  hasQuery: boolean;
+  hasActiveFilters: boolean;
+  nativeSupported: boolean;
+  localFiltered: boolean;
+  unsupportedSelections: string[];
+  localFilteredSelections: string[];
+  reasons: string[];
 }
 
 /**
@@ -87,12 +125,18 @@ export function mergeFilters(sourceFilters: { sourceId: string; filters: FilterL
           existing.supportedBy.push(sourceId);
         }
         existing.sourceValues[sourceId] = item.id;
+        existing.sourceValueAliases ??= {};
+        const aliases = existing.sourceValueAliases[sourceId] ?? [];
+        if (!aliases.includes(item.id)) {
+          existing.sourceValueAliases[sourceId] = [...aliases, item.id];
+        }
       } else {
         map.set(canonicalId, {
           id: canonical.id,
           label: canonical.label,
           supportedBy: [sourceId],
           sourceValues: { [sourceId]: item.id },
+          sourceValueAliases: { [sourceId]: [item.id] },
         });
       }
     }
@@ -130,6 +174,7 @@ export function pruneUnsupportedFilters(
 }
 
 export interface ActiveProviderFilters {
+  excludedGenres?: string[];
   genres: string[];
   formats: string[];
   status: string | string[];
@@ -167,7 +212,7 @@ export function buildPayloadForSource(
   const isSupported = (category: MergedFilter[], value: string) => {
     if (!value) return false;
     const lowerVal = value.toLowerCase();
-    const found = category.find(c => c.id.toLowerCase() === lowerVal);
+    const found = category.find((c) => c.id.toLowerCase() === lowerVal);
     return found ? found.supportedBy.includes(sourceId) : false;
   };
 
@@ -176,7 +221,16 @@ export function buildPayloadForSource(
     return found?.sourceValues[sourceId] ?? value;
   };
 
-  const validGenres = activeFilters.genres.flatMap((value) => {
+  const combinedGenres = Array.from(
+    new Set([
+      ...activeFilters.genres,
+      ...(activeFilters.excludedGenres ?? []).map((genre) =>
+        genre.startsWith("-") ? genre : `-${genre}`
+      ),
+    ])
+  );
+
+  const validGenres = combinedGenres.flatMap((value) => {
     const isExcluded = value.startsWith("-");
     const genre = isExcluded ? value.slice(1) : value;
     if (!isSupported(mergedFilters.genres, genre)) return [];
@@ -219,4 +273,345 @@ export function buildPayloadsForSources(
     if (Object.keys(payload).length > 0) result[sourceId] = payload;
     return result;
   }, {});
+}
+
+function findSupportedFilter(
+  category: MergedFilter[],
+  sourceId: string,
+  value: string,
+): MergedFilter | undefined {
+  const needle = value.trim().toLowerCase();
+  if (!needle) return undefined;
+  return category.find((item) => {
+    if (!item.supportedBy.includes(sourceId)) return false;
+    if (item.id.toLowerCase() === needle) return true;
+    if (item.sourceValues[sourceId]?.toLowerCase() === needle) return true;
+    return Boolean(
+      item.sourceValueAliases?.[sourceId]?.some((alias) => alias.toLowerCase() === needle)
+    );
+  });
+}
+
+/**
+ * Evaluates whether a source natively supports, locally filters, or cannot satisfy
+ * the active query and filter selections.
+ */
+export function evaluateSourceFilterSupport(
+  input: SourceFilterSupportInput,
+): SourceFilterSupportResult {
+  const { sourceId, capabilities, mergedFilters } = input;
+  const hasQuery = Boolean(input.query?.trim());
+
+  const rawGenres = input.activeFilters?.genres ?? [];
+  const includedGenres = rawGenres.filter((g) => g && !g.startsWith("-"));
+  const excludedGenres = Array.from(
+    new Set([
+      ...rawGenres.filter((g) => g.startsWith("-")).map((g) => g.slice(1)).filter(Boolean),
+      ...(input.activeFilters?.excludedGenres ?? []).map((g) =>
+        g.startsWith("-") ? g.slice(1) : g
+      ).filter(Boolean),
+    ])
+  );
+  const formats = (input.activeFilters?.formats ?? []).filter(Boolean);
+  const statuses = (
+    Array.isArray(input.activeFilters?.status)
+      ? input.activeFilters?.status
+      : input.activeFilters?.status
+        ? [input.activeFilters.status]
+        : []
+  ).filter(Boolean);
+  const rawSort = input.activeFilters?.sort?.trim() ?? "";
+  const activeSort =
+    rawSort && !["all", "popular", "popularity", "followedCount"].includes(rawSort)
+      ? rawSort
+      : "";
+
+  const hasStructuredFilters =
+    includedGenres.length > 0 ||
+    excludedGenres.length > 0 ||
+    formats.length > 0 ||
+    statuses.length > 0;
+  const hasActiveFilters = hasStructuredFilters || Boolean(activeSort);
+
+  if (!hasActiveFilters) {
+    if (hasQuery && capabilities?.search === false) {
+      return {
+        sourceId,
+        status: "unsupported",
+        mode: "none",
+        hasQuery,
+        hasActiveFilters: false,
+        nativeSupported: false,
+        localFiltered: false,
+        unsupportedSelections: ["query"],
+        localFilteredSelections: [],
+        reasons: ["search-unsupported"],
+      };
+    }
+
+    return {
+      sourceId,
+      status: "supported",
+      mode: "none",
+      hasQuery,
+      hasActiveFilters: false,
+      nativeSupported: true,
+      localFiltered: false,
+      unsupportedSelections: [],
+      localFilteredSelections: [],
+      reasons: [],
+    };
+  }
+
+  if (hasQuery && capabilities?.search === false) {
+    return {
+      sourceId,
+      status: "unsupported",
+      mode: "none",
+      hasQuery,
+      hasActiveFilters: true,
+      nativeSupported: false,
+      localFiltered: false,
+      unsupportedSelections: ["query"],
+      localFilteredSelections: [],
+      reasons: ["search-unsupported"],
+    };
+  }
+
+  if (capabilities?.filters !== true) {
+    if (hasStructuredFilters) {
+      const unsupportedSelections = [
+        ...includedGenres.map((g) => `genre:${g}`),
+        ...excludedGenres.map((g) => `genre:-${g}`),
+        ...formats.map((f) => `format:${f}`),
+        ...statuses.map((s) => `status:${s}`),
+      ];
+      return {
+        sourceId,
+        status: "unsupported",
+        mode: "none",
+        hasQuery,
+        hasActiveFilters: true,
+        nativeSupported: false,
+        localFiltered: false,
+        unsupportedSelections,
+        localFilteredSelections: [],
+        reasons: ["filters-unsupported"],
+      };
+    }
+
+    const nativeLatest =
+      !hasQuery &&
+      ["latest", "latestUploadedChapter", "update"].includes(activeSort) &&
+      capabilities?.latest === true;
+    return {
+      sourceId,
+      status: nativeLatest ? "supported" : "partial",
+      mode: nativeLatest ? "native" : "local-filtered",
+      hasQuery,
+      hasActiveFilters: true,
+      nativeSupported: nativeLatest,
+      localFiltered: !nativeLatest,
+      unsupportedSelections: [],
+      localFilteredSelections: nativeLatest ? [] : [`sort:${activeSort}`],
+      reasons: nativeLatest ? [] : ["local-sort-fallback"],
+    };
+  }
+
+  if (input.filterMetadataError) {
+    return {
+      sourceId,
+      status: "unsupported",
+      mode: "none",
+      hasQuery,
+      hasActiveFilters: true,
+      nativeSupported: false,
+      localFiltered: false,
+      unsupportedSelections: ["metadata"],
+      localFilteredSelections: [],
+      reasons: ["filter-metadata-error"],
+    };
+  }
+
+  if (input.filterMetadataAvailable === false && hasStructuredFilters) {
+    return {
+      sourceId,
+      status: "partial",
+      mode: "none",
+      hasQuery,
+      hasActiveFilters: true,
+      nativeSupported: false,
+      localFiltered: false,
+      unsupportedSelections: [],
+      localFilteredSelections: [],
+      reasons: ["filter-metadata-pending"],
+    };
+  }
+
+  const unsupportedSelections: string[] = [];
+  const localFilteredSelections: string[] = [];
+  const reasons = new Set<string>();
+  let nativeSupported = false;
+
+  const checkSupported = (
+    category: MergedFilter[] | undefined,
+    value: string,
+    token: string,
+  ): boolean => {
+    if (!category) return true;
+    if (findSupportedFilter(category, sourceId, value)) return true;
+    unsupportedSelections.push(token);
+    return false;
+  };
+
+  const normalizedCapabilities =
+    capabilities?.filters === true && capabilities.filterSupport === DEFAULT_FILTER_SUPPORT
+      ? { ...capabilities, filterSupport: undefined }
+      : capabilities;
+  const { filterSupport } = getSourceCapabilityProfile({
+    id: sourceId,
+    capabilities: normalizedCapabilities,
+  });
+
+  for (const genre of includedGenres) {
+    const token = `genre:${genre}`;
+    if (!checkSupported(mergedFilters?.genres, genre, token)) continue;
+
+    if (filterSupport.genres === "none") {
+      unsupportedSelections.push(token);
+      reasons.add("genre-filter-unsupported");
+    } else if (filterSupport.genres === "local") {
+      localFilteredSelections.push(token);
+      reasons.add(hasQuery ? "query-filters-local-only" : "bounded-sparse-scan");
+    } else if (sourceId === "doujindesu" && includedGenres.indexOf(genre) > 0) {
+      // Doujindesu upstream query accepts one native genre param; extra selections filter locally.
+      localFilteredSelections.push(token);
+      reasons.add("multi-genre-local-filter");
+    } else {
+      nativeSupported = true;
+    }
+  }
+
+  for (const genre of excludedGenres) {
+    const token = `genre:-${genre}`;
+    if (!checkSupported(mergedFilters?.genres, genre, token)) continue;
+
+    if (filterSupport.excludeGenres === "none") {
+      unsupportedSelections.push(token);
+      reasons.add("exclude-genre-unsupported");
+    } else if (filterSupport.excludeGenres === "native") {
+      nativeSupported = true;
+    } else {
+      localFilteredSelections.push(token);
+      reasons.add(
+        filterSupport.genres === "local"
+          ? hasQuery
+            ? "query-filters-local-only"
+            : "bounded-sparse-scan"
+          : "exclude-genre-local-filter"
+      );
+    }
+  }
+
+  for (const format of formats) {
+    const token = `format:${format}`;
+    if (!checkSupported(mergedFilters?.formats, format, token)) continue;
+
+    if (filterSupport.formats === "none") {
+      unsupportedSelections.push(token);
+      reasons.add("format-filter-unwired");
+    } else if (filterSupport.formats === "local") {
+      localFilteredSelections.push(token);
+      reasons.add("format-local-filter");
+    } else if (sourceId === "komiku-ii" && (hasQuery || formats.length > 1)) {
+      localFilteredSelections.push(token);
+      reasons.add(hasQuery ? "query-filters-local-only" : "multi-format-local-filter");
+    } else if (sourceId === "asurascans" && formats.length > 1) {
+      localFilteredSelections.push(token);
+      reasons.add("multi-format-local-filter");
+    } else {
+      nativeSupported = true;
+    }
+  }
+
+  for (const status of statuses) {
+    const token = `status:${status}`;
+    if (!checkSupported(mergedFilters?.statuses, status, token)) continue;
+
+    if (filterSupport.statuses === "none") {
+      unsupportedSelections.push(token);
+      reasons.add("status-filter-unsupported");
+    } else if (filterSupport.statuses === "local") {
+      localFilteredSelections.push(token);
+      reasons.add("status-local-filter");
+    } else if (sourceId === "komiku-ii" && hasQuery) {
+      localFilteredSelections.push(token);
+      reasons.add("query-filters-local-only");
+    } else if (!filterSupport.multiStatus && statuses.length > 1) {
+      localFilteredSelections.push(token);
+      reasons.add("multi-status-local-filter");
+    } else {
+      nativeSupported = true;
+    }
+  }
+
+  if (activeSort) {
+    const sortSupported = mergedFilters
+      ? Boolean(findSupportedFilter(mergedFilters.sorts, sourceId, activeSort))
+      : !["komiku-ii"].includes(sourceId);
+    const nativeBrowseFallback =
+      !hasQuery &&
+      !hasStructuredFilters &&
+      ["latest", "latestUploadedChapter", "update"].includes(activeSort) &&
+      capabilities?.latest === true;
+
+    if (sortSupported || nativeBrowseFallback) {
+      nativeSupported = true;
+    } else {
+      localFilteredSelections.push(`sort:${activeSort}`);
+      reasons.add("local-sort-fallback");
+    }
+  }
+
+  const localFiltered = localFilteredSelections.length > 0;
+  const structuredSelectionCount =
+    includedGenres.length + excludedGenres.length + formats.length + statuses.length;
+  const supportedStructuredCount =
+    structuredSelectionCount -
+    unsupportedSelections.filter((item) => !item.startsWith("sort:")).length;
+
+  let status: SourceFilterSupportLevel;
+  if (hasStructuredFilters && supportedStructuredCount === 0) {
+    status = "unsupported";
+  } else if (unsupportedSelections.length > 0 || localFiltered) {
+    status = "partial";
+  } else {
+    status = "supported";
+  }
+
+  let mode: SourceFilterExecutionMode;
+  if (status === "unsupported") {
+    mode = "none";
+  } else if (nativeSupported && localFiltered) {
+    mode = "mixed";
+  } else if (localFiltered) {
+    mode = "local-filtered";
+  } else if (nativeSupported) {
+    mode = "native";
+  } else {
+    mode = "none";
+  }
+
+  return {
+    sourceId,
+    status,
+    mode,
+    hasQuery,
+    hasActiveFilters: true,
+    nativeSupported,
+    localFiltered,
+    unsupportedSelections,
+    localFilteredSelections,
+    reasons: Array.from(reasons),
+  };
 }

@@ -12,13 +12,19 @@ import { useDownloadStore } from "@/shared/store/download-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
-import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
-import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
-import { canonicalSourceKey, groupVerifiedCatalogEntries, canonicalGroupPreferenceKey, canonicalGroupPreferenceAliases } from "@/shared/lib/canonical-identity";
-import { resolveCanonicalResume } from "@/shared/lib/canonical-resume";
+import { canonicalSourceKey, groupVerifiedCatalogEntries } from "@/shared/lib/canonical-identity";
+import {
+  buildHistoryCatalogEntries,
+  collectExplicitNsfwRefs,
+  findSavedWorkGroup,
+  isWorkContentVisible,
+  resolveCanonicalResumeHref,
+  resolveSourceMetadata,
+  resolveVerifiedWorkResume,
+} from "@/shared/lib/work-resolution";
 import { rankQualityRefs, type QualitySort } from "@/shared/lib/source-quality";
 import { SourceQualitySort } from "./source-quality-sort";
 import { useSourceQualityStore } from "@/shared/store/source-quality-store";
@@ -104,53 +110,45 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
   const groups = React.useMemo(() => {
     // Include history-only works: viewing a canonical History cover must not
     // silently require the work to be bookmarked first.
-    const latestHistory = new Map<string, {
-      id?: string; author?: string;
-      sourceId: string; mangaId: string; title: string; coverUrl?: string;
-      isNsfw?: boolean; readAt: number;
-    }>();
-    for (const item of Object.values(historyItems)) {
-      const key = canonicalSourceKey(item.sourceId, item.mangaId);
-      const previous = latestHistory.get(key);
-      const readAt = typeof item.readAt === "number"
-        ? item.readAt : new Date(String(item.readAt)).getTime() || 0;
-      if (!previous || readAt > previous.readAt) {
-        latestHistory.set(key, {
-          sourceId: item.sourceId, mangaId: item.mangaId,
-          title: item.mangaTitle, coverUrl: item.coverUrl,
-          isNsfw: item.isNsfw, readAt,
-        });
-      }
-    }
     return groupVerifiedCatalogEntries([
       ...Object.values(libraryItems),
-      ...Array.from(latestHistory.values()),
+      ...buildHistoryCatalogEntries(historyItems),
     ]);
   }, [libraryItems, historyItems]);
-  const exactGroup = groups.find(candidate => candidate.members.some(member =>
-    member.id === savedTitleId || `${member.sourceId}::${member.mangaId}` === savedTitleId
-  ));
-  const group = exactGroup ?? groups.find(candidate =>
-    candidate.members.some(member => member === storedItem) ||
-    candidate.sourceBindings.some(ref => `${ref.sourceId}::${ref.mangaId}` === savedTitleId)
-  );
-  const mayShow = (sourceId: string, isNsfw?: boolean) => {
-    if (!hideNsfw) return true;
-    if (nsfwStatus !== "KNOWN") return false;
-    const source = dynamicSourceRegistry.get(sourceId) ?? getSourceMetadata(sourceId);
-    return !isNsfw && !nsfwSourceIds.has(sourceId) && source?.isNsfw !== true;
-  };
+  const group = findSavedWorkGroup(groups, savedTitleId, storedItem);
+  const mayShow = (sourceId: string, isNsfw?: boolean) =>
+    isWorkContentVisible({
+      sourceId,
+      item: isNsfw !== undefined ? { isNsfw } : undefined,
+      hideNsfw,
+      nsfwStatus,
+      nsfwSourceIds,
+    });
 
-  const explicitNsfwRefs = new Set([
+  const explicitNsfwRefs = collectExplicitNsfwRefs([
     ...Object.values(libraryItems),
     ...Object.values(historyItems),
-  ].filter(item => item.isNsfw === true).map(item =>
-    canonicalSourceKey(item.sourceId, item.mangaId)
-  ));
-  const sharedChapters=useSharedChapterEvidence(group?.sourceBindings.filter(ref=>
-    !disabledSources.includes(ref.sourceId)&&mayShow(ref.sourceId)&&
-    !explicitNsfwRefs.has(canonicalSourceKey(ref.sourceId,ref.mangaId)))??[],
-    mounted&&pickerOpen&&hideNsfw&&nsfwStatus==="KNOWN"&&!offline&&Boolean(group?.members.some(member=>mayShow(member.sourceId,member.isNsfw))));
+  ]);
+  const sharedChapters = useSharedChapterEvidence(
+    group?.sourceBindings.filter(
+      (ref) =>
+        !disabledSources.includes(ref.sourceId) &&
+        isWorkContentVisible({
+          sourceId: ref.sourceId,
+          mangaId: ref.mangaId,
+          hideNsfw,
+          nsfwStatus,
+          nsfwSourceIds,
+          explicitNsfwRefs,
+        })
+    ) ?? [],
+    mounted &&
+      pickerOpen &&
+      hideNsfw &&
+      nsfwStatus === "KNOWN" &&
+      !offline &&
+      Boolean(group?.members.some((member) => mayShow(member.sourceId, member.isNsfw)))
+  );
 
   if (!mounted || (hideNsfw && nsfwStatus === "LOADING")) {
     return (
@@ -179,58 +177,46 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
 
   // A safe primary must not expose a known-adult alternate from the same
   // general-purpose provider through a confirmed linkedSources entry.
-  const safeBindings = group.sourceBindings.filter(ref =>
-    mayShow(ref.sourceId) &&
-    (!hideNsfw || !explicitNsfwRefs.has(canonicalSourceKey(ref.sourceId, ref.mangaId)))
+  const preliminarySafeKeys = new Set(
+    group.sourceBindings
+      .filter((ref) =>
+        isWorkContentVisible({
+          sourceId: ref.sourceId,
+          mangaId: ref.mangaId,
+          hideNsfw,
+          nsfwStatus,
+          nsfwSourceIds,
+          explicitNsfwRefs,
+        })
+      )
+      .map((ref) => canonicalSourceKey(ref.sourceId, ref.mangaId))
   );
-  const available = safeBindings.filter(ref => {
-    const source = dynamicSourceRegistry.get(ref.sourceId) ?? getSourceMetadata(ref.sourceId);
-    return !disabledSources.includes(ref.sourceId) &&
-      Boolean(source && isDiscoverySourceSystemEligible(source));
+  const cachedChapters = Object.values(downloads).filter(
+    (item) =>
+      item.status === "downloaded" &&
+      preliminarySafeKeys.has(canonicalSourceKey(item.sourceId, item.mangaId))
+  );
+  const {
+    availableBindings: available,
+    preferenceKey,
+    preferredSourceId,
+    preferenceConflict: legacyConflict,
+    lastRead,
+    decision,
+    canResume,
+  } = resolveVerifiedWorkResume({
+    group,
+    perTitlePrefs,
+    historyItems,
+    disabledSources,
+    hideNsfw,
+    nsfwStatus,
+    nsfwSourceIds,
+    explicitNsfwRefs,
+    deviceOffline: offline,
+    cachedSourceRefs: cachedChapters,
+    selectedMember: selected,
   });
-  const selectedAvailable = available.some(ref =>
-    ref.sourceId === selected.sourceId && ref.mangaId === selected.mangaId
-  );
-  const preferenceKey = canonicalGroupPreferenceKey(group);
-  const preferenceAliases = canonicalGroupPreferenceAliases(group);
-  const legacyChoices = preferenceAliases
-    .map(key => perTitlePrefs[key])
-    .filter((value): value is string => Boolean(value));
-  // Disagreeing old per-source preferences require explicit choice, not
-  // arbitrary member ordering or last-write-wins.
-  const legacyConflict = !perTitlePrefs[preferenceKey] && new Set(legacyChoices).size > 1;
-  const preferredSourceId = legacyConflict ? undefined : perTitlePrefs[preferenceKey] ?? legacyChoices[0];
-  const referenceSet = new Set(safeBindings.map(ref => canonicalSourceKey(ref.sourceId, ref.mangaId)));
-  const lastRead = Object.values(historyItems)
-    .filter(item => referenceSet.has(canonicalSourceKey(item.sourceId, item.mangaId)))
-    .map(item => ({
-      sourceId: item.sourceId,
-      mangaId: item.mangaId,
-      chapterId: item.chapterId,
-      chapterTitle: item.chapterTitle,
-      readAt: typeof item.readAt === "number" ? item.readAt : new Date(String(item.readAt)).getTime() || 0,
-    }));
-  const missing = safeBindings.filter(ref => !available.some(ok =>
-    ok.sourceId === ref.sourceId && ok.mangaId === ref.mangaId
-  ));
-  const cachedChapters = Object.values(downloads)
-    .filter(item => item.status === "downloaded" && referenceSet.has(canonicalSourceKey(item.sourceId, item.mangaId)));
-  const decision = legacyConflict
-    ? { action: "pick-source" as const, reason: "preference-conflict" as const }
-    : resolveCanonicalResume({
-        bindings: safeBindings,
-        preferredSourceId,
-        lastRead,
-        disabledSourceIds: disabledSources,
-        unavailableSourceIds: missing.map(ref => ref.sourceId),
-        deviceOffline: offline,
-        cachedSourceRefs: cachedChapters,
-      });
-  const canResume = decision.action === "resume" && (offline
-    ? cachedChapters.some(item => item.sourceId === decision.source.sourceId &&
-      item.mangaId === decision.source.mangaId && item.chapterId === decision.chapterId)
-    : preferredSourceId === decision.source.sourceId || (selectedAvailable &&
-      decision.source.sourceId === selected.sourceId && decision.source.mangaId === selected.mangaId));
   const showSources = () => {
     setPickerOpen(true);
     sourceSectionRef.current?.focus();
@@ -238,9 +224,7 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
   const returnTo = getCanonicalSavedDetailHref(savedTitleId);
   const resume = () => {
     if (decision.action === "resume") {
-      const href = decision.chapterId
-        ? getReaderHref(decision.source.sourceId, decision.source.mangaId, decision.chapterId, returnTo)
-        : getMangaDetailHref(decision.source.sourceId, decision.source.mangaId, returnTo);
+      const href = resolveCanonicalResumeHref(decision, returnTo, returnTo);
       if (beginNavigationIntent(href)) router.push(href);
     }
   };
@@ -255,7 +239,7 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
         sourceId={selected.sourceId}
         mangaId={selected.mangaId}
         actions={<>
-            {canResume && (
+            {canResume && decision.action === "resume" && (
               <Button type="button" variant="primary" onClick={resume} className="min-h-11 gap-2">
                 <BookOpen size={17} aria-hidden="true" /> {decision.chapterId ? "Lanjut baca" : "Buka komik"}
               </Button>
@@ -304,7 +288,7 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
             const recent = lastRead.filter(item => item.sourceId === ref.sourceId && item.mangaId === ref.mangaId)
               .sort((a,b) => b.readAt - a.readAt)[0];
             const isPreferred = preferredSourceId === ref.sourceId;
-            const sourceName = (dynamicSourceRegistry.get(ref.sourceId) ?? getSourceMetadata(ref.sourceId))?.name ?? ref.sourceId;
+            const sourceName = resolveSourceMetadata(ref.sourceId)?.name ?? ref.sourceId;
             return (
               <div key={canonicalSourceKey(ref.sourceId, ref.mangaId)}
                 className="flex flex-col sm:flex-row gap-3 justify-between rounded-lg border border-border-subtle bg-surface-base p-3">

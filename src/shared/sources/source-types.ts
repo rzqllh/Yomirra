@@ -1,4 +1,16 @@
-import { SourceCapabilities } from "./source-capabilities";
+import type {
+  FilterSupportMode,
+  ResolvedSourceCapabilities,
+  SourceCapabilities,
+  SourceFilterSupport,
+} from "./source-capabilities";
+
+export type {
+  FilterSupportMode,
+  ResolvedSourceCapabilities,
+  SourceCapabilities,
+  SourceFilterSupport,
+};
 
 /** Scope of a successful probe, not a full reading or image decode test. */
 export type SourceProbeCoverage = "transport" | "catalog" | "chapters" | "page-references" | "unknown";
@@ -53,6 +65,7 @@ export interface MangaItem {
   coverUrl: string;
   status?: string;
   format?: string;
+  genres?: string[];
   latestChapter?: string;
   latestChapterTime?: string;
   rank?: number;

@@ -96,26 +96,53 @@ function settleHistoryDeletion(id: string, deletion: PendingHistoryDeletion, com
     return deletion.item;
   }
 }
-const progressTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; startedAt: number; item: HistoryItem }>();
+const PROGRESS_WRITE_DEBOUNCE_MS = 15_000;
+const PROGRESS_WRITE_MAX_WAIT_MS = 30_000;
+const progressTimers = new Map<
+  string,
+  { timer: ReturnType<typeof setTimeout>; startedAt: number; item: HistoryItem; ownerUid: string | null }
+>();
+function clearPendingProgressTimer(key: string): void {
+  const pending = progressTimers.get(key);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  progressTimers.delete(key);
+}
+export function flushPendingProgressWrites(): void {
+  for (const [key, pending] of Array.from(progressTimers.entries())) {
+    clearTimeout(pending.timer);
+    progressTimers.delete(key);
+    if (getLocalDataOwnerUid() === pending.ownerUid) {
+      queueHistoryWrite(pending.item);
+    }
+  }
+}
 function scheduleProgressWrite(item: HistoryItem): void {
   const key = getHistoryId(item.sourceId, item.mangaId, item.chapterId);
   const previous = progressTimers.get(key);
   if (previous) clearTimeout(previous.timer);
   const ownerUid = getLocalDataOwnerUid();
-  const startedAt = previous?.startedAt ?? Date.now();
+  const startedAt = previous && previous.ownerUid === ownerUid ? previous.startedAt : Date.now();
+  const delay = Math.max(
+    0,
+    Math.min(PROGRESS_WRITE_DEBOUNCE_MS, PROGRESS_WRITE_MAX_WAIT_MS - (Date.now() - startedAt))
+  );
   const timer = setTimeout(() => {
     progressTimers.delete(key);
     if (getLocalDataOwnerUid() === ownerUid) queueHistoryWrite(item);
-  }, Math.max(0, Math.min(1500, 5000 - (Date.now() - startedAt))));
-  progressTimers.set(key, { timer, startedAt, item });
+  }, delay);
+  progressTimers.set(key, { timer, startedAt, item, ownerUid });
 }
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => {
-  for (const pending of progressTimers.values()) {
-    clearTimeout(pending.timer);
-    queueHistoryWrite(pending.item);
-  }
-  progressTimers.clear();
-});
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flushPendingProgressWrites);
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      flushPendingProgressWrites();
+    }
+  });
+}
 function queueHistoryWrite(item: HistoryItem): void {
   const ownerUid = getLocalDataOwnerUid();
   if (!ownerUid) return;
@@ -208,6 +235,7 @@ export const useHistoryStore = create<HistoryState>()(
           else item.isNsfw = false;
         }
         const id = getHistoryId(item.sourceId, item.mangaId, item.chapterId);
+        clearPendingProgressTimer(id);
         bumpHistoryRevision(id);
         const existing = state.items[id];
         const savedTitleId = item.savedTitleId ?? get().resolveSavedTitleId(item.sourceId, item.mangaId) ?? undefined;
@@ -261,6 +289,7 @@ export const useHistoryStore = create<HistoryState>()(
         const previousState = get().items;
         const ownerUid = getLocalDataOwnerUid();
         const id = getHistoryId(sourceId, mangaId, chapterId);
+        clearPendingProgressTimer(id);
 
         if (isOutboxPathEnabled()) {
           set((state) => {
@@ -301,6 +330,9 @@ export const useHistoryStore = create<HistoryState>()(
         const ownerUid = getLocalDataOwnerUid();
         const mutationResetVersion = resetVersion;
         const prefix = `${sourceId}::${mangaId}::`;
+        for (const key of Array.from(progressTimers.keys())) {
+          if (key.startsWith(prefix)) clearPendingProgressTimer(key);
+        }
         const affectedIds = new Set(Object.keys(previousState).filter(key => key.startsWith(prefix)));
         // Pending deletes may already have removed their entries from local state.
         for (const key of pendingHistoryDeletions.keys()) {
@@ -495,11 +527,13 @@ export const useHistoryStore = create<HistoryState>()(
           isNsfw,
         };
         
-        bumpHistoryRevision(getHistoryId(sourceId, mangaId, chapterId));
+        const id = getHistoryId(sourceId, mangaId, chapterId);
+        clearPendingProgressTimer(id);
+        bumpHistoryRevision(id);
         set({
           items: retainHistory({
             ...previousState,
-            [getHistoryId(sourceId, mangaId, chapterId)]: { ...updatedItem, isCompact: false }
+            [id]: { ...updatedItem, isCompact: false }
           })
         });
         queueHistoryWrite(updatedItem);

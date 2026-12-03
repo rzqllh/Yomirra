@@ -8,6 +8,7 @@ import { cn } from "@/shared/utils/cn";
 import { LibraryFilterDrawer } from "./library-filter-drawer";
 import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
 import { CustomSelect } from "@/components/ui/custom-select";
+import type { CatalogFacets } from "@/shared/catalog/catalog-query-engine";
 import { DotsThreeVertical, CheckCircle } from "@phosphor-icons/react";
 import {
   DropdownMenu,
@@ -30,6 +31,10 @@ export interface LibraryToolbarProps {
   onResetRouteIntent?: () => void;
   isSelectionMode?: boolean;
   onToggleSelectionMode?: () => void;
+  catalogFacets?: CatalogFacets | null;
+  catalogSnapshotId?: string | null;
+  isCatalogFacetsLoading?: boolean;
+  allowLegacyFilterFallback?: boolean;
 }
 
 export function LibraryToolbar({
@@ -44,6 +49,10 @@ export function LibraryToolbar({
   onResetRouteIntent,
   isSelectionMode,
   onToggleSelectionMode,
+  catalogFacets,
+  catalogSnapshotId,
+  isCatalogFacetsLoading,
+  allowLegacyFilterFallback,
 }: LibraryToolbarProps) {
   const reducedMotion = useReducedMotion();
 
@@ -67,6 +76,10 @@ export function LibraryToolbar({
       <LibraryFilterDrawer
         activeSourceId={activeSourceId}
         onResetRouteIntent={onResetRouteIntent}
+        catalogFacets={catalogFacets}
+        catalogSnapshotId={catalogSnapshotId}
+        isCatalogFacetsLoading={isCatalogFacetsLoading}
+        allowLegacyFilterFallback={allowLegacyFilterFallback}
       >
         <Button
           variant={activeFilterCount > 0 ? "accent" : "outline"}

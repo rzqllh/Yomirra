@@ -350,7 +350,8 @@ describe("MangaCard", () => {
 
     const rank1Badge = screen.getByText("1");
     expect(rank1Badge).toBeDefined();
-    expect(rank1Badge.className).toContain("amber-400");
+    expect(rank1Badge.className).toContain("bg-status-warning-bg");
+    expect(rank1Badge.className).toContain("text-status-warning-fg");
     expect(rank1Badge.className).toContain("size-7.5");
 
     rerender(
@@ -369,7 +370,8 @@ describe("MangaCard", () => {
     );
 
     const rank2Badge = screen.getByText("2");
-    expect(rank2Badge.className).toContain("slate-200");
+    expect(rank2Badge.className).toContain("bg-surface-overlay");
+    expect(rank2Badge.className).toContain("text-text-primary");
     expect(rank2Badge.className).toContain("size-7");
 
     rerender(
@@ -388,7 +390,8 @@ describe("MangaCard", () => {
     );
 
     const rank3Badge = screen.getByText("3");
-    expect(rank3Badge.className).toContain("amber-800");
+    expect(rank3Badge.className).toContain("bg-surface-muted");
+    expect(rank3Badge.className).toContain("text-text-secondary");
 
     // Test string rank coercion (e.g. "1" as string)
     rerender(
@@ -403,7 +406,7 @@ describe("MangaCard", () => {
         }}
       />
     );
-    expect(screen.getByText("1").className).toContain("amber-400");
+    expect(screen.getByText("1").className).toContain("bg-status-warning-bg");
 
     // Test rank > 3 default badge
     rerender(
@@ -421,7 +424,7 @@ describe("MangaCard", () => {
     expect(screen.getByText("15").className).toContain("bg-scrim");
   });
 
-  it("renders progress variant with percentage, Lanjut button, and 100% color-coding", () => {
+  it("renders progress variant with percentage, Lanjut button, CSS var progress width, and 100% color-coding", () => {
     const { rerender } = render(
       <MangaCard
         variant="progress"
@@ -440,6 +443,10 @@ describe("MangaCard", () => {
     expect(screen.getByText("45%")).toBeDefined();
     expect(screen.getByText("Lanjut")).toBeDefined();
     expect(screen.getByText("45%").className).toContain("text-accent");
+    const progressbar = screen.getByRole("progressbar");
+    expect(progressbar.className).toContain("ink-progress-fill");
+    expect(progressbar.style.getPropertyValue("--progress-width")).toBe("45%");
+    expect(progressbar.style.width).toBe("");
 
     rerender(
       <MangaCard

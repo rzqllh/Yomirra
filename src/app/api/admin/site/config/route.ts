@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
+import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { getSiteConfig, updateSiteConfig } from "@/server/lib/site/site-config-service";
 import { recordAdminAudit } from "@/server/lib/admin/audit-service";
 import { logger } from "@/shared/logger";
@@ -38,7 +39,14 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const parsedBody = await readBoundedJson(req, 64 * 1024);
+    if (!parsedBody.ok || !parsedBody.data || typeof parsedBody.data !== "object" || Array.isArray(parsedBody.data)) {
+      return NextResponse.json(
+        { error: !parsedBody.ok && parsedBody.status === 413 ? "Payload konfigurasi situs terlalu besar" : "Payload konfigurasi situs tidak valid" },
+        { status: parsedBody.ok ? 400 : parsedBody.status }
+      );
+    }
+    const body = parsedBody.data as Record<string, any>;
     const updated = await updateSiteConfig(body);
     logger.info("Admin berhasil memperbarui konfigurasi situs", {
       admin: auth.admin?.email,

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/env";
+import { secretsEqual } from "@/server/lib/auth/admin-auth";
+import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { logger } from "@/shared/logger";
 import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
@@ -35,13 +37,20 @@ function isFreshOpsSnapshot(
 
 export async function POST(req: Request) {
   const secretToken = req.headers.get("x-telegram-bot-api-secret-token");
-  if (!env.TELEGRAM_WEBHOOK_SECRET || secretToken !== env.TELEGRAM_WEBHOOK_SECRET) {
+  if (!env.TELEGRAM_WEBHOOK_SECRET || !secretToken || !secretsEqual(secretToken, env.TELEGRAM_WEBHOOK_SECRET)) {
     logger.warn("Unauthorized webhook attempt: invalid or missing secret token");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    const body = await req.json();
+    const parsedBody = await readBoundedJson(req, 64 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        { error: parsedBody.status === 413 ? "Payload too large" : "Invalid payload" },
+        { status: parsedBody.status },
+      );
+    }
+    const body = parsedBody.data as any;
     if (!body?.message?.text) {
       return NextResponse.json({ success: true });
     }

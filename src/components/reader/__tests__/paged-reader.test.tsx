@@ -3,11 +3,14 @@ import React, { act } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useReaderStore } from "@/shared/store/reader-store";
+import { useSettingsStore } from "@/shared/store/settings-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useDownloadStore } from "@/shared/store/download-store";
 import { PagedReader } from "../paged-reader";
+import { ReaderShell } from "../reader-shell";
 import { ReaderView } from "../reader-view";
+import { endNavigationIntent } from "@/shared/lib/navigation-intent";
 
 const routerPrefetch = vi.hoisted(() => vi.fn());
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -26,6 +29,7 @@ describe("PagedReader Component & Integration", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    endNavigationIntent();
     useReaderStore.setState({
       preferences: {
         imageFit: "width",
@@ -40,7 +44,9 @@ describe("PagedReader Component & Integration", () => {
       },
       isOverlayVisible: true,
       isDesktopPanelOpen: true,
+      chapterCompletionHandler: null,
     });
+    useSettingsStore.setState({ dataSaver: false });
     useHistoryStore.setState({ items: {} });
     useLibraryStore.setState({ items: {} });
     useDownloadStore.setState({ downloads: {}, queue: [], activeDownloads: [] });
@@ -497,6 +503,110 @@ describe("PagedReader Component & Integration", () => {
       expect(screen.getByText("1 / 3")).toBeDefined();
       fireEvent.keyDown(window, { key: "ArrowLeft" });
       expect(screen.getByText("1 / 3")).toBeDefined();
+    });
+  });
+
+  describe("Dock completion & Data Saver proxy bypass", () => {
+    it("D-010: dock next-chapter obeys canCompleteChapter through ReaderShell and PagedReader", async () => {
+      Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, value: 800 });
+      Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", { configurable: true, value: 1200 });
+      Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: vi.fn().mockResolvedValue(undefined) });
+
+      const twoPages = [
+        { index: 0, url: "http://example.com/page-0.jpg" },
+        { index: 1, url: "http://example.com/page-1.jpg" },
+      ];
+      const chapters = [
+        { id: "ch2", mangaId: "manga1", number: 2, title: "Chapter 2", date: "2026-01-02" },
+        { id: "ch1", mangaId: "manga1", number: 1, title: "Chapter 1", date: "2026-01-01" },
+      ];
+
+      useHistoryStore.setState({
+        _hasHydrated: true,
+        items: {
+          "src1::manga1::ch1": {
+            sourceId: "src1",
+            mangaId: "manga1",
+            chapterId: "ch1",
+            mangaTitle: "Manga 1",
+            readAt: Date.now(),
+            pageIndex: 0,
+            totalPages: 2,
+            progressPercent: 0,
+          },
+        },
+      });
+
+      const { unmount } = renderWithClient(
+        <ReaderShell
+          sourceId="src1"
+          mangaId="manga1"
+          currentChapterId="ch1"
+          chapters={chapters}
+          mangaTitle="Manga 1"
+          chapterTitle="Chapter 1"
+        >
+          <PagedReader
+            managedChrome
+            sourceId="src1"
+            mangaId="manga1"
+            chapterId="ch1"
+            nextChapterId="ch2"
+            pages={twoPages}
+          />
+        </ReaderShell>
+      );
+
+      // Load only page 0 (page 1 has not loaded yet)
+      await act(async () => {
+        fireEvent.load(screen.getByRole("img", { name: "Page 1" }));
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Chapter berikutnya" }));
+      expect(routerReplace).toHaveBeenCalledWith("/manga/src1/manga1/read/ch2");
+      expect(useHistoryStore.getState().items["src1::manga1::ch1"]?.progressPercent).toBe(0);
+
+      // Now load page 1 too and retry completion via registered handler
+      routerReplace.mockClear();
+      endNavigationIntent();
+      await act(async () => {
+        useReaderStore.getState().pageNavigation?.seek(1);
+      });
+      await act(async () => {
+        fireEvent.load(screen.getByRole("img", { name: "Page 2" }));
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Chapter berikutnya" }));
+      expect(routerReplace).toHaveBeenCalledWith("/manga/src1/manga1/read/ch2");
+      expect(useHistoryStore.getState().items["src1::manga1::ch1"]?.progressPercent).toBe(100);
+
+      unmount();
+      expect(useReaderStore.getState().chapterCompletionHandler).toBeNull();
+    });
+
+    it("keeps /api/proxy/image URLs unoptimized in preload container even when dataSaver is true", () => {
+      useSettingsStore.setState({ dataSaver: true });
+      const pages = [
+        { index: 0, url: "/api/proxy/image?url=https%3A%2F%2Fcdn.example.com%2F0.jpg&sig=a" },
+        { index: 1, url: "/api/proxy/image?url=https%3A%2F%2Fcdn.example.com%2F1.jpg&sig=b" },
+        { index: 2, url: "https://direct-cdn.example.com/2.jpg" },
+      ];
+
+      renderWithClient(
+        <PagedReader
+          sourceId="src1"
+          mangaId="manga1"
+          chapterId="ch1"
+          pages={pages}
+        />
+      );
+
+      const preloadContainer = screen.getByTestId("paged-preload-container");
+      const preloadedImages = preloadContainer.querySelectorAll("img");
+      // dataSaver = true + balanced preload => lookAheadWindow is 1 (only page 1 preloaded)
+      expect(preloadedImages).toHaveLength(1);
+      expect(preloadedImages[0].getAttribute("src")).toBe(pages[1].url);
+      expect(preloadedImages[0].getAttribute("src")).not.toContain("/_next/image");
     });
   });
 });

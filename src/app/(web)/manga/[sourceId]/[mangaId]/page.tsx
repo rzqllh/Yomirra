@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { Metadata } from "next";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { getServerReadOptions, loadSourceDetail, loadSourceChapters } from "@/server/lib/sources/content-access";
@@ -8,6 +9,22 @@ import { MangaDetailErrorState } from "@/components/komik/manga-detail-error-sta
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { SourceError, getFriendlyErrorMessage, type SourceErrorCode } from "@/server/lib/sources/error";
 import { loadMangaUpdatesReference } from "@/server/lib/metadata/manga-updates";
+import type { SourceReadOptions } from "@/shared/sources/source-types";
+
+const getCachedReadOptions = cache(() => getServerReadOptions());
+const getCachedManifestUrl = cache((sourceId: string) => getManifestUrlFromCookie(sourceId));
+const getCachedSource = cache((sourceId: string, manifestUrl?: string) =>
+  sourceManager.getSource(sourceId, manifestUrl)
+);
+const getCachedSourceDetail = cache(async (
+  sourceId: string,
+  mangaId: string,
+  manifestUrl: string | undefined,
+  readOptions: SourceReadOptions
+) => {
+  const source = await getCachedSource(sourceId, manifestUrl);
+  return loadSourceDetail(source, mangaId, readOptions);
+});
 
 export async function generateMetadata({
   params
@@ -17,10 +34,11 @@ export async function generateMetadata({
   const { sourceId, mangaId } = await params;
   const normalizedSourceId = sourceId.toLowerCase().trim();
   try {
-    const readOptions = await getServerReadOptions();
-    const manifestUrl = await getManifestUrlFromCookie(normalizedSourceId);
-    const source = await sourceManager.getSource(normalizedSourceId, manifestUrl);
-    const detail = await loadSourceDetail(source, mangaId, readOptions);
+    const [readOptions, manifestUrl] = await Promise.all([
+      getCachedReadOptions(),
+      getCachedManifestUrl(normalizedSourceId),
+    ]);
+    const detail = await getCachedSourceDetail(normalizedSourceId, mangaId, manifestUrl, readOptions);
     return {
       title: `${detail.title} - Yomirra`,
       description: detail.description?.slice(0, 150) + "...",
@@ -57,13 +75,15 @@ export default async function MangaDetailPage({
   } | null = null;
 
   try {
-    const readOptions = await getServerReadOptions();
-    const manifestUrl = await getManifestUrlFromCookie(normalizedSourceId);
-    const source = await sourceManager.getSource(normalizedSourceId, manifestUrl);
+    const [readOptions, manifestUrl] = await Promise.all([
+      getCachedReadOptions(),
+      getCachedManifestUrl(normalizedSourceId),
+    ]);
+    const source = await getCachedSource(normalizedSourceId, manifestUrl);
 
     // Fetch data directly on the server with cache!
     const [loadedDetail, chapterResult] = await Promise.all([
-      loadSourceDetail(source, mangaId, readOptions),
+      getCachedSourceDetail(normalizedSourceId, mangaId, manifestUrl, readOptions),
       loadSourceChapters(source, mangaId, readOptions).then((items) => ({ items, error: undefined as string | undefined })).catch((error: unknown) => {
         const classified = SourceError.classify(error, normalizedSourceId, "chapters");
         return { items: [], error: classified.code === "CHAPTER_UNAVAILABLE" ? classified.message : `Daftar chapter ${getFriendlyErrorMessage(classified.code)}.` };

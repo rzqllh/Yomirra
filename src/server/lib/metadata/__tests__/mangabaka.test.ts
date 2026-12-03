@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { matchMangaBakaWorks, parseMangaBakaWork } from "../mangabaka";
+import { getPublicMetadataWork, matchMangaBakaWorks, parseMangaBakaWork } from "../mangabaka";
 import { parseCatalogRecord } from "../mangabaka-record.mjs";
 
 vi.mock("@/server/lib/cache/optional-service-budget",()=>({reserveOptionalService:vi.fn().mockResolvedValue(true)}));
@@ -139,5 +139,33 @@ describe("MangaBaka v2 response boundary", () => {
       { verifiedThirdPartyIdProviders: ["anilist"] }
     );
     expect(conflicting?.externalWorkIds).toBeUndefined();
+  });
+
+  it("excludes top-level description unless verifiedFirstPartyDescription is explicitly true (G-SEC-05)", async () => {
+    const rowWithDescription = {
+      ...fixture,
+      description: "Potentially third-party description from upstream dump",
+    };
+
+    const defaultParsed = parseCatalogRecord(rowWithDescription);
+    expect(defaultParsed).not.toHaveProperty("description");
+    expect(defaultParsed).not.toHaveProperty("verifiedFirstPartyDescription");
+    expect(parseMangaBakaWork(rowWithDescription)).not.toHaveProperty("description");
+
+    const verifiedParsed = parseCatalogRecord(rowWithDescription, false, {
+      verifiedFirstPartyDescription: true,
+    });
+    expect(verifiedParsed?.description).toBe("Potentially third-party description from upstream dump");
+    expect(verifiedParsed?.verifiedFirstPartyDescription).toBe(true);
+
+    // Cached/local detail responses without verifiedFirstPartyDescription strip description before returning.
+    vi.stubEnv("YOMIRRA_MANGABAKA_METADATA", "permitted");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ status: 200, data: rowWithDescription })))
+    );
+    const detail = await getPublicMetadataWork(1995);
+    expect(detail).not.toBeNull();
+    expect(detail).not.toHaveProperty("description");
   });
 });

@@ -1,0 +1,432 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildHistoryCatalogEntries,
+  buildVerifiedSavedWorkGroups,
+  collectExplicitNsfwRefs,
+  eligibleCanonicalBindings,
+  filterVisibleDiscoveryItems,
+  findSavedWorkGroup,
+  getObservedHealthLabel,
+  isCanonicalBindingAvailable,
+  isCoverEligibleWork,
+  isWorkContentVisible,
+  prioritizeCanonicalBindings,
+  resolveCanonicalResumeHref,
+  resolveContinueReadingWorks,
+  resolveMangaCardWork,
+  resolveVerifiedWorkResume,
+} from "../work-resolution";
+import type { HistoryItem } from "@/shared/store/history-store";
+import type { LibraryItem } from "@/shared/store/library-store";
+
+describe("work-resolution consolidation", () => {
+  describe("Rule 1: NSFW visibility & explicit refs", () => {
+    it("collects explicit NSFW refs across library and history records", () => {
+      const refs = collectExplicitNsfwRefs([
+        { sourceId: "shinigami", mangaId: "safe-1", isNsfw: false },
+        { sourceId: "shinigami", mangaId: "nsfw-1", isNsfw: true },
+        { sourceId: "mangadex", mangaId: "erotica-1", contentRating: "erotica" },
+      ]);
+
+      expect(refs.size).toBe(2);
+      expect(refs.has(JSON.stringify(["shinigami", "nsfw-1"]))).toBe(true);
+      expect(refs.has(JSON.stringify(["mangadex", "erotica-1"]))).toBe(true);
+    });
+
+    it("fails closed when nsfwStatus is not KNOWN under hideNsfw=true", () => {
+      expect(
+        isWorkContentVisible({
+          sourceId: "shinigami",
+          mangaId: "m1",
+          item: { contentRating: "safe" },
+          hideNsfw: true,
+          nsfwStatus: "LOADING",
+        })
+      ).toBe(false);
+
+      expect(
+        isWorkContentVisible({
+          sourceId: "shinigami",
+          mangaId: "m1",
+          item: { contentRating: "safe" },
+          hideNsfw: true,
+          nsfwStatus: "ERROR",
+        })
+      ).toBe(false);
+    });
+
+    it("blocks restricted items, adult-only sources, extraSourceIds, and explicit refs", () => {
+      const explicitNsfwRefs = collectExplicitNsfwRefs([
+        { sourceId: "shinigami", mangaId: "flagged", isNsfw: true },
+      ]);
+
+      expect(
+        isWorkContentVisible({
+          sourceId: "doujindesu",
+          mangaId: "m1",
+          item: { contentRating: "safe" },
+          hideNsfw: true,
+          nsfwStatus: "KNOWN",
+        })
+      ).toBe(false);
+
+      expect(
+        isWorkContentVisible({
+          sourceId: "shinigami",
+          mangaId: "m1",
+          item: { contentRating: "safe" },
+          hideNsfw: true,
+          extraSourceIds: ["doujindesu"],
+        })
+      ).toBe(false);
+
+      expect(
+        isWorkContentVisible({
+          sourceId: "shinigami",
+          mangaId: "flagged",
+          hideNsfw: true,
+          nsfwStatus: "KNOWN",
+          explicitNsfwRefs,
+        })
+      ).toBe(false);
+
+      expect(
+        isWorkContentVisible({
+          sourceId: "shinigami",
+          mangaId: "unrated",
+          item: {},
+          hideNsfw: true,
+          nsfwStatus: "KNOWN",
+          explicitNsfwRefs,
+        })
+      ).toBe(true);
+
+      expect(
+        isWorkContentVisible({
+          sourceId: "doujindesu",
+          mangaId: "m1",
+          item: { contentRating: "pornographic" },
+          hideNsfw: false,
+        })
+      ).toBe(true);
+    });
+  });
+
+  describe("Rule 2: Alternate-source & canonical binding eligibility", () => {
+    const validBinding = {
+      sourceId: "komiku",
+      mangaId: "work-1",
+      title: "Work 1",
+    };
+
+    it("checks provider eligibility and rejects disabled or invalid bindings", () => {
+      expect(isCanonicalBindingAvailable(validBinding, [])).toBe(true);
+      expect(isCanonicalBindingAvailable(validBinding, ["komiku"])).toBe(false);
+      expect(
+        isCanonicalBindingAvailable({ ...validBinding, mangaId: "" }, [])
+      ).toBe(false);
+      expect(
+        isCanonicalBindingAvailable(
+          { ...validBinding, sourceId: "missing-source" },
+          []
+        )
+      ).toBe(false);
+    });
+
+    it("deduplicates providers and drops conflicting editions", () => {
+      expect(eligibleCanonicalBindings([validBinding, validBinding])).toEqual([
+        validBinding,
+      ]);
+      expect(
+        eligibleCanonicalBindings([
+          validBinding,
+          { ...validBinding, mangaId: "edition-2" },
+        ])
+      ).toEqual([]);
+      expect(
+        eligibleCanonicalBindings([
+          { ...validBinding, contentRating: "suggestive" },
+        ])
+      ).toEqual([]);
+    });
+
+    it("prioritizes recently healthy last-used source and produces health labels", () => {
+      const now = 5_000_000;
+      const bindings = [
+        { sourceId: "komiku", mangaId: "a", title: "A" },
+        { sourceId: "mangadex", mangaId: "b", title: "A" },
+      ];
+      const health = {
+        komiku: { status: "online" as const, lastSuccessAt: now - 5_000 },
+        mangadex: { status: "online" as const, lastSuccessAt: now - 10_000 },
+      };
+
+      expect(
+        prioritizeCanonicalBindings(bindings, "mangadex", health, now).map(
+          (b) => b.sourceId
+        )
+      ).toEqual(["mangadex", "komiku"]);
+      expect(getObservedHealthLabel(health.komiku, now)).toBe(
+        "Respons terakhir berhasil"
+      );
+      expect(getObservedHealthLabel(undefined, now)).toBe("Belum diperiksa");
+    });
+  });
+
+  describe("Rule 3: Saved-work grouping, preference conflict & resume", () => {
+    const libraryItem: LibraryItem = {
+      id: "saved-1",
+      sourceId: "shinigami",
+      mangaId: "current-id",
+      title: "Saved Work",
+      addedAt: "2026-01-01",
+      updatedAt: "2026-01-02",
+      linkedSources: [
+        {
+          sourceId: "komiku",
+          mangaId: "old-id",
+          addedAt: 0,
+          matchConfidence: "CONFIRMED",
+        },
+      ],
+    };
+
+    it("builds deduplicated history catalog entries keeping newest readAt", () => {
+      const entries = buildHistoryCatalogEntries({
+        "shinigami::m1::ch1": {
+          sourceId: "shinigami",
+          mangaId: "m1",
+          chapterId: "ch1",
+          mangaTitle: "Old Title",
+          readAt: 1000,
+        },
+        "shinigami::m1::ch2": {
+          sourceId: "shinigami",
+          mangaId: "m1",
+          chapterId: "ch2",
+          mangaTitle: "Latest Title",
+          readAt: 2000,
+        },
+      });
+
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.title).toBe("Latest Title");
+    });
+
+    it("finds saved work group and detects legacy preference conflicts", () => {
+      const { groups } = buildVerifiedSavedWorkGroups([libraryItem]);
+      const group = findSavedWorkGroup(groups, "komiku::old-id");
+      expect(group).toBeDefined();
+
+      const conflicted = resolveVerifiedWorkResume({
+        group: group!,
+        perTitlePrefs: {
+          "shinigami::current-id": "shinigami",
+          "komiku::old-id": "komiku",
+        },
+        historyItems: {},
+        disabledSources: [],
+        hideNsfw: true,
+        nsfwStatus: "KNOWN",
+        selectedMember: libraryItem,
+      });
+
+      expect(conflicted.preferenceConflict).toBe(true);
+      expect(conflicted.decision).toEqual({
+        action: "pick-source",
+        reason: "preference-conflict",
+      });
+      expect(conflicted.canResume).toBe(false);
+      expect(
+        resolveCanonicalResumeHref(
+          conflicted.decision,
+          "/catalog/saved/saved-1",
+          "/catalog/saved/saved-1"
+        )
+      ).toBe("/catalog/saved/saved-1");
+    });
+
+    it("resolves resume href to last read chapter when preference is unambiguous", () => {
+      const { groups } = buildVerifiedSavedWorkGroups([libraryItem]);
+      const group = findSavedWorkGroup(groups, "saved-1")!;
+      const res = resolveVerifiedWorkResume({
+        group,
+        perTitlePrefs: { "saved-1": "shinigami" },
+        historyItems: {
+          "shinigami::current-id::ch-9": {
+            sourceId: "shinigami",
+            mangaId: "current-id",
+            chapterId: "ch-9",
+            mangaTitle: "Saved Work",
+            readAt: 5000,
+          },
+        },
+        disabledSources: [],
+        hideNsfw: true,
+        nsfwStatus: "KNOWN",
+        selectedMember: libraryItem,
+      });
+
+      expect(res.canResume).toBe(true);
+      expect(
+        resolveCanonicalResumeHref(res.decision, "/catalog/saved/saved-1", "/")
+      ).toBe("/manga/shinigami/current-id/read/ch-9?returnTo=%2F");
+    });
+  });
+
+  describe("Rule 4: Card work resolution", () => {
+    it("switches to the sole eligible alternate source when primary is disabled", () => {
+      const resolved = resolveMangaCardWork({
+        sourceId: "komiku",
+        manga: {
+          id: "primary-id",
+          title: "Work",
+          coverUrl: "",
+          latestChapter: "Chapter 42",
+        },
+        sourceBindings: [
+          { sourceId: "mangadex", mangaId: "alt-id", title: "Work" },
+        ],
+        savedLibraryCard: true,
+        savedChapterUpdates: [
+          {
+            sourceId: "komiku",
+            mangaId: "primary-id",
+            mangaTitle: "Work",
+            latestChapterId: "ch-55",
+            latestChapterTitle: "Chapter 55",
+            detectedSourceId: "mangadex",
+            detectedMangaId: "alt-id",
+            isAlternateSource: true,
+          },
+        ],
+        disabledSources: ["komiku"],
+        hideNsfw: true,
+        fullPath: "/bookmark",
+        showSourceBadge: true,
+      });
+
+      expect(resolved.cardSourceId).toBe("mangadex");
+      expect(resolved.cardMangaId).toBe("alt-id");
+      expect(resolved.shownRefIsPrimary).toBe(false);
+      expect(resolved.gridLatestChapter).toBe("Chapter 55");
+      expect(resolved.sourceName).toBe("MangaDex");
+      expect(resolved.cardDetailHref).toContain("/manga/mangadex/alt-id");
+    });
+
+    it("gates NSFW cards and opens observed catalog for explicitly safe multi-source works", () => {
+      const nsfwCard = resolveMangaCardWork({
+        sourceId: "doujindesu",
+        manga: { id: "x", title: "Adult", coverUrl: "/a.jpg", contentRating: "safe" },
+        disabledSources: [],
+        hideNsfw: true,
+        fullPath: "/",
+      });
+      expect(nsfwCard.isContentAllowed).toBe(false);
+
+      const safeMulti = resolveMangaCardWork({
+        sourceId: "shinigami",
+        manga: { id: "a", title: "Safe Multi", coverUrl: "/a.jpg", contentRating: "safe" },
+        sourceBindings: [
+          { sourceId: "shinigami", mangaId: "a", title: "Safe Multi", contentRating: "safe" },
+          { sourceId: "mangadex", mangaId: "b", title: "Safe Multi", contentRating: "safe" },
+        ],
+        disabledSources: [],
+        hideNsfw: true,
+        fullPath: "/",
+      });
+      expect(safeMulti.allowCatalogNavigation).toBe(true);
+      expect(safeMulti.opensSourcePicker).toBe(false);
+      expect(safeMulti.cardDetailHref).toContain("/catalog/observed?");
+    });
+  });
+
+  describe("Rule 5: Cover eligibility, discovery filter & continue-reading shelf", () => {
+    it("enforces cover + title and NSFW visibility in cover eligibility", () => {
+      expect(
+        isCoverEligibleWork({
+          sourceId: "shinigami",
+          coverUrl: "",
+          title: "Missing Cover",
+          requireCoverAndTitle: true,
+          hideNsfw: true,
+        })
+      ).toBe(false);
+
+      expect(
+        isCoverEligibleWork({
+          sourceId: "shinigami",
+          coverUrl: "https://example.com/c.jpg",
+          title: "Valid Cover",
+          requireCoverAndTitle: true,
+          hideNsfw: true,
+        })
+      ).toBe(true);
+    });
+
+    it("filters disabled and NSFW discovery items", () => {
+      const items = [
+        { id: "1", title: "Safe", coverUrl: "/1.jpg", sourceId: "shinigami", contentRating: "safe" as const },
+        { id: "2", title: "Disabled", coverUrl: "/2.jpg", sourceId: "komiku", contentRating: "safe" as const },
+        { id: "3", title: "Adult", coverUrl: "/3.jpg", sourceId: "doujindesu", contentRating: "safe" as const },
+      ];
+      expect(
+        filterVisibleDiscoveryItems(items, {
+          disabledSourceIds: ["komiku"],
+          hideNsfw: true,
+        }).map((i) => i.id)
+      ).toEqual(["1"]);
+    });
+
+    it("projects continue-reading shelf while excluding completed, disabled, and NSFW works", () => {
+      const historyItems: HistoryItem[] = [
+        {
+          sourceId: "shinigami",
+          mangaId: "reading-1",
+          chapterId: "ch-5",
+          mangaTitle: "Reading 1",
+          readAt: 5000,
+        },
+        {
+          sourceId: "shinigami",
+          mangaId: "done-1",
+          chapterId: "ch-99",
+          mangaTitle: "Done 1",
+          readAt: 4000,
+        },
+        {
+          sourceId: "doujindesu",
+          mangaId: "adult-1",
+          chapterId: "ch-1",
+          mangaTitle: "Adult 1",
+          readAt: 3000,
+        },
+      ];
+
+      const cards = resolveContinueReadingWorks({
+        rawHistoryItems: historyItems,
+        historyItemsMap: Object.fromEntries(
+          historyItems.map((item) => [
+            `${item.sourceId}::${item.mangaId}::${item.chapterId}`,
+            item,
+          ])
+        ),
+        savedLibraryMap: {},
+        perTitlePrefs: {},
+        readingStatusByManga: {
+          "shinigami::done-1": "completed",
+        },
+        disabledSourceIds: [],
+        hideNsfw: true,
+        nsfwStatus: "KNOWN",
+        nsfwSourceIds: new Set(["doujindesu"]),
+      });
+
+      expect(cards).toHaveLength(1);
+      expect(cards[0]?.mangaId).toBe("reading-1");
+      expect(cards[0]?.canonicalDetailHref).toBe(
+        "/catalog/saved/shinigami%3A%3Areading-1"
+      );
+    });
+  });
+});

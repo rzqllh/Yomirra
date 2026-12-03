@@ -46,6 +46,44 @@ describe("HttpClient Infrastructure", () => {
       client.setBaseUrl("https://new.example.com");
       expect(client.getBaseUrl()).toBe("https://new.example.com");
     });
+
+    it("isolates concurrent withScopedBaseUrl overrides without mutating shared baseUrl", async () => {
+      const client = new HttpClient("https://default.example.com");
+      let releaseA!: () => void;
+      const gateA = new Promise<void>((resolve) => {
+        releaseA = resolve;
+      });
+      const seenUrls: string[] = [];
+
+      vi.mocked(safeFetch).mockImplementation(async (url) => {
+        seenUrls.push(String(url));
+        if (String(url).startsWith("https://mirror-a.example.com")) {
+          await gateA;
+        }
+        return new Response(JSON.stringify({ url: String(url) }), { status: 200 });
+      });
+
+      const reqA = client.withScopedBaseUrl("https://mirror-a.example.com", async () => {
+        const res = await client.get<{ url: string }>("/items");
+        expect(client.getBaseUrl()).toBe("https://mirror-a.example.com");
+        return res;
+      });
+      const reqB = client.withScopedBaseUrl("https://mirror-b.example.com", async () => {
+        const res = await client.get<{ url: string }>("/items");
+        expect(client.getBaseUrl()).toBe("https://mirror-b.example.com");
+        releaseA();
+        return res;
+      });
+
+      const [resA, resB] = await Promise.all([reqA, reqB]);
+      expect(resA.url).toBe("https://mirror-a.example.com/items");
+      expect(resB.url).toBe("https://mirror-b.example.com/items");
+      expect(seenUrls).toEqual([
+        "https://mirror-a.example.com/items",
+        "https://mirror-b.example.com/items",
+      ]);
+      expect(client.getBaseUrl()).toBe("https://default.example.com");
+    });
   });
 
   describe("Host validation (allowedHosts)", () => {

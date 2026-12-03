@@ -299,4 +299,139 @@ describe("search URL navigation", () => {
       expect(result.current.activeSelectedSources).toEqual(["source-a", "source-b"]);
     });
   });
+
+  it("supports #-tag exclusions, multi-status tags, and operator-aware intelligence signatures", async () => {
+    vi.useRealTimers();
+    navigation.params = "q=solo+-%23horror+%23ongoing+%23completed";
+    vi.mocked(apiClient.getSources).mockResolvedValue([
+      {
+        id: "source-a",
+        name: "Source A",
+        isEnabled: true,
+        isInstalled: true,
+        isNsfw: false,
+        status: "online",
+        capabilities: { search: true, popular: true, latest: true, filters: true },
+      } as any,
+    ]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue({
+      genres: [{ id: "horror", name: "Horror" }],
+      formats: [],
+      statuses: [
+        { id: "ongoing", name: "Ongoing" },
+        { id: "completed", name: "Completed" },
+      ],
+      sorts: [],
+    });
+    vi.mocked(apiClient.search).mockResolvedValue({
+      sourceId: "source-a",
+      query: "solo",
+      page: 1,
+      results: [{ id: "m1", title: "Solo", coverUrl: "/c.jpg", genres: ["Action"] }],
+      hasNextPage: false,
+    });
+
+    const { result, rerender } = mountSearch();
+    await waitFor(() => {
+      expect(apiClient.search).toHaveBeenCalledWith(
+        "source-a",
+        "solo",
+        1,
+        { "genre[]": ["-horror"], status: ["ongoing", "completed"] },
+        true,
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+    expect(result.current.excludedGenres).toEqual(["horror"]);
+    expect(result.current.statuses).toEqual(["ongoing", "completed"]);
+    expect(result.current.catalogState).toBe("ready");
+
+    expect(apiClient.rankSearchIntelligence).not.toHaveBeenCalled();
+    navigation.params = "q=solo+%23horror+%23ongoing+%23completed";
+    rerender();
+    await waitFor(() => {
+      expect(apiClient.search).toHaveBeenCalledWith(
+        "source-a", "solo", 1,
+        expect.objectContaining({ "genre[]": ["horror"] }),
+        true, { signal: expect.any(AbortSignal) },
+      );
+    });
+    expect(apiClient.rankSearchIntelligence).not.toHaveBeenCalled();
+
+  });
+
+  it("does not let invalidated or exhausted page-1 queries poison page-2 retries or tag changes", async () => {
+    vi.useRealTimers();
+    navigation.params = "q=solo&page=2";
+    vi.mocked(apiClient.getSources).mockResolvedValue([
+      {
+        id: "source-a",
+        name: "Source A",
+        isEnabled: true,
+        isInstalled: true,
+        isNsfw: false,
+        status: "online",
+        capabilities: { search: true, popular: true, latest: true, filters: true },
+      } as any,
+    ]);
+    vi.mocked(apiClient.getFilters).mockResolvedValue({
+      genres: [{ id: "horror", name: "Horror" }],
+      formats: [],
+      statuses: [],
+      sorts: [],
+    });
+    client.setQueryData(
+      [
+        "searchSource",
+        "source-a",
+        "search",
+        "solo",
+        true,
+        {},
+        1,
+        ["id", "en"],
+        false,
+      ],
+      { sourceId: "source-a", query: "solo", page: 1, results: [], hasNextPage: false },
+    );
+
+    const { result, rerender } = mountSearch();
+    await waitFor(() => {
+      expect(result.current.activeSelectedSources).toEqual(["source-a"]);
+    });
+    await waitFor(() => expect(result.current.isInitialLoading).toBe(false));
+    expect(apiClient.search).not.toHaveBeenCalled();
+
+    // Invalidating the searchSource cache (retry) clears isExhausted
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["searchSource", "source-a"] });
+    });
+    await waitFor(() => {
+      expect(apiClient.search).toHaveBeenCalledWith(
+        "source-a",
+        "solo",
+        2,
+        {},
+        true,
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+
+    // Adding -#horror changes payload and runs without being blocked by page-1 {} exhaustion
+    vi.mocked(apiClient.search).mockClear();
+    await act(async () => {
+      navigation.params = "q=solo+-%23horror&page=1";
+      rerender();
+    });
+    await waitFor(() => {
+      expect(apiClient.search).toHaveBeenCalledWith(
+        "source-a",
+        "solo",
+        1,
+        { "genre[]": ["-horror"] },
+        true,
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+  });
 });

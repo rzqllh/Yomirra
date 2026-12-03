@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { useHistoryStore } from '../history-store';
+import { useHistoryStore, flushPendingProgressWrites } from '../history-store';
 import { useLibraryStore } from '../library-store';
 import { deleteHistoryItem, deleteMangaHistory, PartialHistoryDeletionError, pushHistoryItem } from '@/shared/lib/sync-utils';
 import { toast } from 'sonner';
@@ -356,6 +356,132 @@ describe('history-store', () => {
     await Promise.resolve();
     expect(useHistoryStore.getState().items['s::m::committed']).toBeUndefined();
     expect(useHistoryStore.getState().items['s::m::failed']).toEqual({ ...original, chapterId: 'failed' });
+  });
+
+  describe('cloud write debounce, maxWait, and flush guarantees', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.mocked(pushHistoryItem).mockClear();
+      localStorage.setItem('yomirra-local-data-owner-uid', 'owner-A');
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('debounces saveProgress cloud writes to 15_000ms idle', async () => {
+      useHistoryStore.getState().saveProgress('s', 'm', 'ch1', 4, 120);
+
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+      expect(pushHistoryItem).toHaveBeenCalledWith(
+        expect.objectContaining({ chapterId: 'ch1', pageIndex: 4, pageOffset: 120 }),
+        'owner-A'
+      );
+    });
+
+    it('caps continuous saveProgress updates at 30_000ms maxWait', async () => {
+      const store = useHistoryStore.getState();
+      store.saveProgress('s', 'm', 'ch1', 1);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      store.saveProgress('s', 'm', 'ch1', 2);
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      store.saveProgress('s', 'm', 'ch1', 3);
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+      expect(pushHistoryItem).toHaveBeenCalledWith(
+        expect.objectContaining({ chapterId: 'ch1', pageIndex: 3 }),
+        'owner-A'
+      );
+    });
+
+    it('flushes pending progress immediately on pagehide, hidden visibilitychange, and flushPendingProgressWrites', async () => {
+      const store = useHistoryStore.getState();
+      store.saveProgress('s', 'm', 'ch1', 5);
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new Event('pagehide'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+
+      vi.mocked(pushHistoryItem).mockClear();
+      store.saveProgress('s', 'm', 'ch1', 8);
+      const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+        expect(pushHistoryItem).toHaveBeenCalledWith(
+          expect.objectContaining({ chapterId: 'ch1', pageIndex: 8 }),
+          'owner-A'
+        );
+      } finally {
+        visibilitySpy.mockRestore();
+      }
+
+      vi.mocked(pushHistoryItem).mockClear();
+      store.saveProgress('s', 'm', 'ch1', 11);
+      flushPendingProgressWrites();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+      expect(pushHistoryItem).toHaveBeenCalledWith(
+        expect.objectContaining({ chapterId: 'ch1', pageIndex: 11 }),
+        'owner-A'
+      );
+    });
+
+    it('clears pending debounced timer and writes immediately on markChapterProgress(..., 100)', async () => {
+      const store = useHistoryStore.getState();
+      store.upsertHistory({
+        sourceId: 's',
+        mangaId: 'm',
+        chapterId: 'ch1',
+        mangaTitle: 'Manga',
+        readAt: 1000,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.mocked(pushHistoryItem).mockClear();
+
+      store.saveProgress('s', 'm', 'ch1', 4);
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+
+      store.markChapterProgress('s', 'm', 'ch1', 9, 10, 100);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+      expect(pushHistoryItem).toHaveBeenCalledWith(
+        expect.objectContaining({ chapterId: 'ch1', progressPercent: 100 }),
+        'owner-A'
+      );
+
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(pushHistoryItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('cancels pending debounced timer when removeHistoryItem runs', async () => {
+      const store = useHistoryStore.getState();
+      store.saveProgress('s', 'm', 'ch1', 6);
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+
+      store.removeHistoryItem('s', 'm', 'ch1');
+      await vi.advanceTimersByTimeAsync(35_000);
+
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+      expect(deleteHistoryItem).toHaveBeenCalledWith('s', 'm', 'ch1', 'owner-A');
+    });
   });
 
 });

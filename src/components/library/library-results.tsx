@@ -74,7 +74,7 @@ export function LibraryResults({
   viewMode,
   activeSourceId,
   libraryItems: _libraryItems,
-  selectedCollections: _selectedCollections,
+  selectedCollections,
   selectedGenres,
   excludedGenres,
   selectedFormats,
@@ -153,17 +153,136 @@ export function LibraryResults({
     );
   }
 
-  if (mangas.length === 0 && !hasNextPage && page === 1) {
+  const renderPagination = () => (
+    <div className="mt-12 py-4">
+      <Pagination>
+        <PaginationContent className="gap-1 sm:gap-2">
+          <PaginationItem className="hidden sm:block">
+            <PaginationPrevious10
+              onClick={() => setPage(p => Math.max(1, p - 10))}
+              className={cn(page <= 10 && "opacity-50 pointer-events-none")}
+              aria-disabled={page <= 10}
+            />
+          </PaginationItem>
+          <PaginationItem>
+            <PaginationPrevious
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+              className={cn(page === 1 && "opacity-50 pointer-events-none")}
+              aria-disabled={page === 1}
+            />
+          </PaginationItem>
+
+          {page > 2 && (
+            <>
+              <PaginationItem className="hidden md:block">
+                <PaginationLink onClick={() => setPage(1)}>1</PaginationLink>
+              </PaginationItem>
+              <PaginationItem className="hidden sm:block">
+                <PaginationEllipsis />
+              </PaginationItem>
+            </>
+          )}
+
+          {page > 1 && (
+            <PaginationItem>
+              <PaginationLink onClick={() => setPage(page - 1)}>{page - 1}</PaginationLink>
+            </PaginationItem>
+          )}
+
+          <PaginationItem>
+            <PaginationLink isActive>{page}</PaginationLink>
+          </PaginationItem>
+
+          {hasNextPage && (
+            <PaginationItem>
+              <PaginationLink onClick={() => setPage(page + 1)}>{page + 1}</PaginationLink>
+            </PaginationItem>
+          )}
+
+          {hasNextPage && (
+            <PaginationItem className="hidden sm:block">
+              <PaginationEllipsis />
+            </PaginationItem>
+          )}
+
+          <PaginationItem>
+            <PaginationNext
+              onClick={() => setPage(p => p + 1)}
+              className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
+              aria-disabled={!hasNextPage}
+            />
+          </PaginationItem>
+          <PaginationItem className="hidden sm:block">
+            <PaginationNext10
+              onClick={() => setPage(p => p + 10)}
+              className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
+              aria-disabled={!hasNextPage}
+            />
+          </PaginationItem>
+        </PaginationContent>
+      </Pagination>
+    </div>
+  );
+
+  if (mangas.length === 0) {
     const hasActiveFilters = Boolean(
       query ||
+      selectedCollections.length > 0 ||
       selectedGenres.length > 0 ||
       excludedGenres.length > 0 ||
       selectedFormats.length > 0 ||
       selectedStatuses.length > 0 ||
       selectedReadingStatuses.length > 0
     );
+    const hasPagination = page > 1 || Boolean(hasNextPage);
 
     if (hasActiveFilters) {
+      if (hasNextPage) {
+        return (
+          <>
+            <EmptyState
+              icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
+              title="Belum ada kecocokan di halaman ini"
+              description="Belum ada hasil di halaman ini. Masih ada halaman berikutnya."
+              action={
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                  <Button onClick={() => setPage((p) => p + 1)} variant="primary" className="rounded-xl shadow-sm font-bold">
+                    Halaman berikutnya
+                  </Button>
+                  <Button onClick={onResetFilters} variant="outline" className="rounded-xl shadow-sm font-bold">
+                    Hapus filter
+                  </Button>
+                </div>
+              }
+            />
+            {hasPagination && renderPagination()}
+          </>
+        );
+      }
+
+      if (page > 1) {
+        return (
+          <>
+            <EmptyState
+              icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
+              title="Belum ada kecocokan di halaman ini"
+              description="Coba kembali ke halaman sebelumnya atau ubah filter aktif."
+              action={
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                  <Button onClick={() => setPage((p) => Math.max(1, p - 1))} variant="primary" className="rounded-xl shadow-sm font-bold">
+                    Halaman sebelumnya
+                  </Button>
+                  <Button onClick={onResetFilters} variant="outline" className="rounded-xl shadow-sm font-bold">
+                    Hapus filter
+                  </Button>
+                </div>
+              }
+            />
+            {renderPagination()}
+          </>
+        );
+      }
+
       return (
         <EmptyState
           icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
@@ -179,16 +298,36 @@ export function LibraryResults({
     }
 
     return (
-      <EmptyState
-        icon={<Books size={40} className="text-text-muted" weight="duotone" />}
-        title="Belum ada komik dari sumber ini"
-        description="Belum ada komik yang dapat dimuat dari sumber ini."
-        action={
-          <Button onClick={() => refetch()} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
-            Coba lagi
-          </Button>
-        }
-      />
+      <>
+        <EmptyState
+          icon={<Books size={40} className="text-text-muted" weight="duotone" />}
+          title={hasPagination ? "Belum ada komik di halaman ini" : "Belum ada komik dari sumber ini"}
+          description={
+            hasNextPage
+              ? "Coba lanjut ke halaman berikutnya atau muat ulang katalog."
+              : page > 1
+                ? "Coba kembali ke halaman sebelumnya atau muat ulang katalog."
+                : "Belum ada komik yang dapat dimuat dari sumber ini."
+          }
+          action={
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+              {hasNextPage ? (
+                <Button onClick={() => setPage((p) => p + 1)} variant="primary" className="rounded-xl shadow-sm font-bold">
+                  Halaman berikutnya
+                </Button>
+              ) : page > 1 ? (
+                <Button onClick={() => setPage((p) => Math.max(1, p - 1))} variant="primary" className="rounded-xl shadow-sm font-bold">
+                  Halaman sebelumnya
+                </Button>
+              ) : null}
+              <Button onClick={() => refetch()} variant="outline" className="rounded-xl shadow-sm font-bold">
+                Coba lagi
+              </Button>
+            </div>
+          }
+        />
+        {hasPagination && renderPagination()}
+      </>
     );
   }
 
@@ -196,12 +335,6 @@ export function LibraryResults({
     <>
       {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>}
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
-      {mangas.length === 0 && (<>
-        <p role="status" className="py-8 text-center text-sm text-text-secondary">
-          {hasNextPage ? "Belum ada hasil di halaman ini. Masih ada halaman berikutnya." : "Tidak ada hasil di halaman ini."}
-        </p>
-        {hasNextPage && <div className="flex justify-center"><Button variant="outline" onClick={() => setPage(page + 1)}>Lanjut ke halaman berikutnya</Button></div>}</>
-      )}
       <LayoutGroup id="library-listing-cards">
         <motion.div
           layout={reducedMotion ? false : true}
@@ -269,74 +402,7 @@ export function LibraryResults({
         </motion.div>
       </LayoutGroup>
 
-      <div className="mt-12 py-4">
-        <Pagination>
-          <PaginationContent className="gap-1 sm:gap-2">
-            <PaginationItem className="hidden sm:block">
-              <PaginationPrevious10
-                onClick={() => setPage(p => Math.max(1, p - 10))}
-                className={cn(page <= 10 && "opacity-50 pointer-events-none")}
-                aria-disabled={page <= 10}
-              />
-            </PaginationItem>
-            <PaginationItem>
-              <PaginationPrevious
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                className={cn(page === 1 && "opacity-50 pointer-events-none")}
-                aria-disabled={page === 1}
-              />
-            </PaginationItem>
-
-            {page > 2 && (
-              <>
-                <PaginationItem className="hidden md:block">
-                  <PaginationLink onClick={() => setPage(1)}>1</PaginationLink>
-                </PaginationItem>
-                <PaginationItem className="hidden sm:block">
-                  <PaginationEllipsis />
-                </PaginationItem>
-              </>
-            )}
-
-            {page > 1 && (
-              <PaginationItem>
-                <PaginationLink onClick={() => setPage(page - 1)}>{page - 1}</PaginationLink>
-              </PaginationItem>
-            )}
-
-            <PaginationItem>
-              <PaginationLink isActive>{page}</PaginationLink>
-            </PaginationItem>
-
-            {hasNextPage && (
-              <PaginationItem>
-                <PaginationLink onClick={() => setPage(page + 1)}>{page + 1}</PaginationLink>
-              </PaginationItem>
-            )}
-
-            {hasNextPage && (
-              <PaginationItem className="hidden sm:block">
-                <PaginationEllipsis />
-              </PaginationItem>
-            )}
-
-            <PaginationItem>
-              <PaginationNext
-                onClick={() => setPage(p => p + 1)}
-                className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
-                aria-disabled={!hasNextPage}
-              />
-            </PaginationItem>
-            <PaginationItem className="hidden sm:block">
-              <PaginationNext10
-                onClick={() => setPage(p => p + 10)}
-                className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
-                aria-disabled={!hasNextPage}
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
-      </div>
+      {renderPagination()}
     </>
   );
 }

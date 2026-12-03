@@ -319,7 +319,7 @@ describe("useLibraryCatalog source filter contract", () => {
     await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 });
     expect(apiClient.searchGlobal).not.toHaveBeenCalled();
 
-    queryClient.setQueryData(["filters", "source-a"], sourceFilters("source-a"));
+    queryClient.setQueryData(["sourceFilters", "source-a"], sourceFilters("source-a"));
     await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled());
   });
 
@@ -339,7 +339,7 @@ describe("useLibraryCatalog source filter contract", () => {
       hasNextPage: false,
     } as never);
     queryClient.setQueryData(
-      ["filters", "source-a"],
+      ["sourceFilters", "source-a"],
       sourceFilters("source-a"),
       { updatedAt: Date.now() - 16 * 60 * 1000 },
     );
@@ -348,5 +348,85 @@ describe("useLibraryCatalog source filter contract", () => {
     await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 });
     expect(apiClient.getFilters).toHaveBeenCalledWith("source-a");
     expect(apiClient.searchGlobal).not.toHaveBeenCalled();
+  });
+
+  it("surfaces single-source filter errors with facets instead of returning silent empty results and recovers via metadata version key", async () => {
+    navigation.params = "source=source-a";
+    useLibraryFilterStore.setState({
+      selectedGenres: ["action"],
+      excludedGenres: [],
+      selectedFormats: [],
+      selectedStatuses: [],
+      query: "",
+    });
+    vi.mocked(apiClient.getFilters).mockRejectedValue(new Error("filter endpoint down"));
+
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.isFiltersError).toBe(true), { timeout: 5000 });
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 });
+    expect(result.current.catalogState).toBe("error");
+    expect(apiClient.search).not.toHaveBeenCalled();
+
+    queryClient.setQueryData(["sourceFilters", "source-a"], sourceFilters("source-a"));
+    await waitFor(() => expect(apiClient.search).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.catalogState).toBe("ready"));
+  });
+
+  it("reports partial state on single-source browse when filter metadata fails without active facets", async () => {
+    navigation.params = "source=source-a";
+    useLibraryFilterStore.setState({
+      selectedGenres: [],
+      excludedGenres: [],
+      selectedFormats: [],
+      selectedStatuses: [],
+      query: "",
+      sort: "popular",
+    });
+    vi.mocked(apiClient.getFilters).mockRejectedValue(new Error("filter endpoint down"));
+    vi.mocked(apiClient.getPopular).mockResolvedValue({
+      mangas: [{ id: "m1", title: "Browse Item", coverUrl: "/c.jpg" }],
+      hasNextPage: false,
+    });
+
+    const { result } = mountCatalog();
+    await waitFor(() => expect(result.current.mangas).toHaveLength(1), { timeout: 5000 });
+    expect(result.current.isFiltersError).toBe(true);
+    expect(result.current.degradedFilterSources).toEqual(["source-a"]);
+    expect(result.current.catalogState).toBe("partial");
+  });
+
+  it("isolates per-source filter failures in all-sources mode without throwing globally", async () => {
+    navigation.params = "source=all";
+    useLibraryFilterStore.setState({
+      selectedGenres: ["action"],
+      excludedGenres: [],
+      selectedFormats: [],
+      selectedStatuses: [],
+      query: "",
+    });
+    vi.mocked(apiClient.getSources).mockResolvedValue([allSources[0], allSources[1]]);
+    vi.mocked(apiClient.getFilters).mockImplementation(async (sourceId) => {
+      if (sourceId === "source-b") throw new Error("source-b filter failure");
+      return sourceFilters(sourceId);
+    });
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({
+      resultsBySource: {
+        "source-a": {
+          results: [{ id: "m1", title: "Healthy Result", coverUrl: "/c.jpg" }],
+          hasNextPage: false,
+        },
+      },
+      results: [],
+      hasNextPage: false,
+    } as never);
+
+    const { result } = mountCatalog();
+    await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled(), { timeout: 5000 });
+    const [, targetSourceIds] = vi.mocked(apiClient.searchGlobal).mock.calls.at(-1)!;
+    expect(targetSourceIds).toEqual(["source-a"]);
+    await waitFor(() => expect(result.current.mangas).toHaveLength(1));
+    expect(result.current.isError).toBe(false);
+    expect(result.current.degradedFilterSources).toEqual(["source-b"]);
+    expect(result.current.catalogState).toBe("partial");
   });
 });

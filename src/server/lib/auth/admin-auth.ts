@@ -1,4 +1,5 @@
 import {
+  createHash,
   createHmac,
   timingSafeEqual,
 } from "node:crypto";
@@ -28,6 +29,7 @@ interface AdminSessionPayload {
 
 let adminAppInstance: App | null = null;
 let adminAuthInstance: Auth | null = null;
+let warnedFallbackSessionKey = false;
 
 export function isFirebaseAdminConfigured(): boolean {
   const key = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -81,12 +83,21 @@ export function isAdminAuthConfigured(): boolean {
 }
 
 function getAdminSessionSigningKey(): string | null {
-  const key =
-    process.env.ADMIN_SESSION_SECRET?.trim() ||
+  const sessionSecret = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (sessionSecret) {
+    return sessionSecret;
+  }
+
+  const fallbackKey =
     process.env.ADMIN_SECRET?.trim() ||
     process.env.ADMIN_KEY?.trim();
 
-  return key || null;
+  if (fallbackKey && process.env.NODE_ENV === "production" && !warnedFallbackSessionKey) {
+    warnedFallbackSessionKey = true;
+    logger.warn("ADMIN_SESSION_SECRET is not configured in production; falling back to shared admin key for session signing");
+  }
+
+  return fallbackKey || null;
 }
 
 function encodePayload(payload: AdminSessionPayload): string {
@@ -188,10 +199,10 @@ function isSafeSessionMutation(req: Request): boolean {
   }
 }
 
-function secretsEqual(left: string, right: string): boolean {
-  const leftBuffer = Buffer.from(left, "utf8");
-  const rightBuffer = Buffer.from(right, "utf8");
-  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
+export function secretsEqual(left: string, right: string): boolean {
+  const leftDigest = createHash("sha256").update(left, "utf8").digest();
+  const rightDigest = createHash("sha256").update(right, "utf8").digest();
+  return timingSafeEqual(leftDigest, rightDigest);
 }
 
 function authorizeConfiguredAdminKey(token: string): AdminAuthResult | null {

@@ -20,10 +20,102 @@ import type { MangaItem } from "@/shared/sources/source-types";
 import { canonicalSourceKey, groupVerifiedCatalogEntries, } from "@/shared/lib/canonical-identity";
 import { indexDiscoveryCatalog } from "@/shared/lib/reviewed-catalog";
 import { clusterCanonicalResults, type SourceBinding } from "@/shared/lib/canonical-search";
-import { buildPayloadForSource, buildPayloadsForSources, mergeFilters, supportsGenreSelection, supportsAnyFacetSelection, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
+import {
+  computeCatalogParityReport,
+  type CatalogFacets,
+  type CatalogParityReport,
+  type CatalogQueryItem,
+} from "@/shared/catalog/catalog-query-engine";
+import {
+  adaptSearchFiltersToCatalogQuery,
+  normalizeUnifiedCatalogMode,
+  type AdaptedActiveItem,
+} from "@/shared/catalog/discovery-adapter";
+import {
+  buildPayloadForSource,
+  buildPayloadsForSources,
+  evaluateSourceFilterSupport,
+  supportsGenreSelection,
+  supportsAnyFacetSelection,
+  mergeFilters,
+  type MergedFilter,
+  type MergedFilterList,
+} from "@/shared/utils/filter-helpers";
 
-type CatalogManga = MangaItem & { sourceId?: string; sourceBindings?: SourceBinding[] };
+export type CatalogState = "ready" | "loading" | "partial" | "unsupported" | "error";
+
+type CatalogManga = MangaItem & {
+  sourceId?: string;
+  sourceBindings?: SourceBinding[];
+  workId?: string;
+  bindingConfidence?: CatalogQueryItem["bindingConfidence"];
+  bindings?: CatalogQueryItem["bindings"];
+  isAvailable?: boolean;
+  availability?: CatalogQueryItem["availability"];
+};
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
+
+function projectCatalogItemToLegacyShape(item: CatalogQueryItem): AdaptedActiveItem & { sourceBindings?: SourceBinding[] } {
+  const sourceId = item.primaryBinding?.sourceId ?? item.bindings[0]?.sourceId ?? "catalog";
+  const mangaId =
+    item.primaryBinding?.sourceMangaId ?? item.bindings[0]?.sourceMangaId ?? item.workId;
+  const sourceBindings: SourceBinding[] = item.bindings
+    .filter((binding) => binding.isAvailable)
+    .map((binding) => ({
+      sourceId: binding.sourceId,
+      mangaId: binding.sourceMangaId,
+      title: item.title,
+      coverUrl: binding.coverUrl,
+      latestChapter: binding.latestChapterLabel,
+      language: binding.language,
+      format: item.format,
+      score: item.popularScore,
+      isNsfw: item.isNsfw,
+      contentRating: item.contentRating,
+    }));
+
+  return {
+    id: mangaId,
+    workId: item.workId,
+    sourceId,
+    title: item.title,
+    coverUrl: item.primaryBinding?.coverUrl ?? "",
+    ...(item.status ? { status: item.status } : {}),
+    ...(item.format ? { format: item.format } : {}),
+    ...(Array.isArray(item.genres) ? { genres: item.genres } : {}),
+    ...(item.primaryBinding?.latestChapterLabel
+      ? { latestChapter: item.primaryBinding.latestChapterLabel }
+      : {}),
+    ...(item.latestChapterAt !== undefined && item.latestChapterAt !== null
+      ? { latestChapterTime: String(item.latestChapterAt) }
+      : {}),
+    ...(item.popularScore !== undefined ? { score: item.popularScore } : {}),
+    ...(item.authors[0] ? { author: item.authors[0] } : {}),
+    ...(item.aliases.length > 0 ? { alternativeTitles: item.aliases } : {}),
+    ...(item.externalWorkIds ? { externalWorkIds: item.externalWorkIds } : {}),
+    ...(item.primaryBinding?.language ? { language: item.primaryBinding.language } : {}),
+    contentRating: item.contentRating,
+    isNsfw: item.isNsfw,
+    ...(item.synopsisVerified ? { synopsisVerified: item.synopsisVerified } : {}),
+    primaryBinding: item.primaryBinding,
+    bindingConfidence: item.bindingConfidence,
+    bindings: item.bindings,
+    isAvailable: item.isAvailable,
+    availability: item.availability,
+    ...(sourceBindings.length > 0 ? { sourceBindings } : {}),
+    ...(item.bindings.length > 0
+      ? {
+          verifiedCatalogIdentity: {
+            workId: item.workId,
+            refs: item.bindings.map((b) => ({
+              sourceId: b.sourceId,
+              mangaId: b.sourceMangaId,
+            })),
+          },
+        }
+      : {}),
+  };
+}
 
 export function useLibraryCatalog() {
   const isMounted = useCatalogBrowserReady();
@@ -169,6 +261,24 @@ export function useLibraryCatalog() {
     ? eligibleSources.some((s) => s.capabilities?.filters === true)
     : activeSourceMetadata?.capabilities?.filters === true;
 
+  const hasSiteConfigClient = typeof apiClient.getSiteConfig === "function";
+  const hasUnifiedCatalogClient = typeof apiClient.queryUnifiedCatalog === "function";
+  const siteConfigQuery = useQuery({
+    queryKey: ["siteConfigCatalogMode"],
+    queryFn: ({ signal }) => apiClient.getSiteConfig({ signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: isMounted && hasSiteConfigClient && hasUnifiedCatalogClient,
+  });
+  const siteConfigPending =
+    hasSiteConfigClient && hasUnifiedCatalogClient && (!isMounted || siteConfigQuery.isPending);
+  const unifiedCatalogMode = normalizeUnifiedCatalogMode(
+    hasSiteConfigClient && hasUnifiedCatalogClient
+      ? siteConfigQuery.data?.unifiedCatalogMode
+      : "off",
+  );
+
   const deferredSearchInput = React.useDeferredValue(searchInput);
 
   React.useEffect(() => {
@@ -180,15 +290,88 @@ export function useLibraryCatalog() {
     }
   }, [deferredSearchInput, searchInput, query, setFilters, setPage]);
 
-  const { data: filtersData, isLoading: isFiltersLoading, isError: isFiltersError, dataUpdatedAt: filtersUpdatedAt, errorUpdatedAt: filtersErrorAt } = useQuery({
-    queryKey: ["filters", activeSourceId],
+  const catalogQueryRequest = React.useMemo(
+    () =>
+      adaptSearchFiltersToCatalogQuery({
+        surface: "jelajah",
+        q: query,
+        activeSourceId,
+        selectedSources: isAllSources
+          ? eligibleSources.map((source) => source.id)
+          : activeSourceId
+            ? [activeSourceId]
+            : [],
+        selectedGenres,
+        excludedGenres,
+        selectedFormats,
+        selectedStatuses,
+        preferredLanguages,
+        hideNsfw: isNsfwFiltered,
+        sort,
+        page,
+        pageSize: 24,
+        preferAvailable: true,
+      }),
+    [
+      query,
+      activeSourceId,
+      isAllSources,
+      eligibleSources,
+      selectedGenres,
+      excludedGenres,
+      selectedFormats,
+      selectedStatuses,
+      preferredLanguages,
+      isNsfwFiltered,
+      sort,
+      page,
+    ],
+  );
+
+  const activeUnifiedQuery = useQuery({
+    queryKey: ["unifiedCatalog", "jelajah", catalogQueryRequest, dataSaver],
+    queryFn: ({ signal }) => apiClient.queryUnifiedCatalog(catalogQueryRequest, { signal }),
+    staleTime: 60_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+    enabled:
+      isMounted &&
+      !isDisabled &&
+      unifiedCatalogMode === "active" &&
+      hasUnifiedCatalogClient,
+  });
+
+  const unifiedCatalogReady =
+    unifiedCatalogMode === "active" &&
+    activeUnifiedQuery.data?.available === true &&
+    Array.isArray(activeUnifiedQuery.data.items);
+  const unifiedCatalogFailed =
+    unifiedCatalogMode === "active" &&
+    (activeUnifiedQuery.isError ||
+      (activeUnifiedQuery.isSuccess && activeUnifiedQuery.data?.available !== true));
+  const shouldRunLegacyCatalog =
+    !siteConfigPending && (unifiedCatalogMode !== "active" || unifiedCatalogFailed);
+
+  const filtersQuery = useQuery({
+    queryKey: ["sourceFilters", activeSourceId],
     queryFn: () => apiClient.getFilters(activeSourceId),
     staleTime: 1000 * 60 * 15,
     retry: 1,
     refetchOnWindowFocus: false,
     refetchOnMount: true,
-    enabled: !isAllSources && !isDisabled && supportsProviderFilters,
+    enabled:
+      shouldRunLegacyCatalog &&
+      !isDisabled &&
+      !isAllSources &&
+      Boolean(activeSourceId) &&
+      supportsProviderFilters,
   });
+  const {
+    data: filtersData,
+    isLoading: isFiltersLoading,
+    isError: isFiltersError,
+    error: filtersError,
+  } = filtersQuery;
   const activeSourceMergedFilters = React.useMemo<MergedFilterList>(
     () => filtersData && activeSourceId !== "all"
       ? mergeFilters([{ sourceId: activeSourceId, filters: filtersData }])
@@ -196,37 +379,91 @@ export function useLibraryCatalog() {
     [activeSourceId, filtersData],
   );
 
+  const eligibleFilterSources = React.useMemo(
+    () => eligibleSources.filter((source) => source.capabilities?.filters === true),
+    [eligibleSources],
+  );
   const allSourceFilterQueries = useQueries({
-    queries: isAllSources
-      ? eligibleSources
-          .filter((source) => source.capabilities?.filters === true)
-          .map((source) => ({
-            queryKey: ["filters", source.id],
+    queries:
+      isAllSources && shouldRunLegacyCatalog
+        ? eligibleFilterSources.map((source) => ({
+            queryKey: ["sourceFilters", source.id],
             queryFn: () => apiClient.getFilters(source.id),
             staleTime: 1000 * 60 * 15,
             retry: 1,
             refetchOnWindowFocus: false,
           }))
-      : [],
+        : [],
   });
-  const allSourceMergedFilters = React.useMemo<MergedFilterList>(() => {
-    const sources = eligibleSources.filter((source) => source.capabilities?.filters === true);
-    return mergeFilters(
-      sources.flatMap((source, index) => {
-        const query = allSourceFilterQueries[index];
-        const filters = query?.isSuccess ? query.data : undefined;
-        return filters ? [{ sourceId: source.id, filters }] : [];
-      }),
-    );
-  }, [eligibleSources, allSourceFilterQueries]);
+  const degradedFilterSources = React.useMemo(
+    () =>
+      isAllSources
+        ? eligibleFilterSources
+            .filter((_, index) => Boolean(allSourceFilterQueries[index]?.isError))
+            .map((source) => source.id)
+        : supportsProviderFilters && isFiltersError && activeSourceId
+          ? [activeSourceId]
+          : [],
+    [
+      isAllSources,
+      eligibleFilterSources,
+      allSourceFilterQueries,
+      supportsProviderFilters,
+      isFiltersError,
+      activeSourceId,
+    ],
+  );
+  const healthyFilterSources = React.useMemo(
+    () =>
+      isAllSources
+        ? eligibleFilterSources.filter((_, index) => {
+            const filterQuery = allSourceFilterQueries[index];
+            return Boolean(filterQuery?.data && !filterQuery.isError);
+          })
+        : [],
+    [isAllSources, eligibleFilterSources, allSourceFilterQueries],
+  );
+  const allSourceMergedFilters = React.useMemo<MergedFilterList>(
+    () =>
+      mergeFilters(
+        eligibleFilterSources.flatMap((source, index) => {
+          const filterQuery = allSourceFilterQueries[index];
+          return filterQuery?.data && !filterQuery.isError
+            ? [{ sourceId: source.id, filters: filterQuery.data }]
+            : [];
+        }),
+      ),
+    [eligibleFilterSources, allSourceFilterQueries],
+  );
   const allSourceMetadataKey = React.useMemo(
-    () => eligibleSources
-      .filter((source) => source.capabilities?.filters === true)
-      .map((source, index) => {
+    () =>
+      eligibleFilterSources.map((source, index) => {
         const query = allSourceFilterQueries[index];
-        return [source.id, query?.status, query?.dataUpdatedAt, query?.errorUpdatedAt];
+        return [
+          source.id,
+          source.adapterVersion ?? source.version ?? "",
+          query?.status,
+          query?.dataUpdatedAt,
+          query?.errorUpdatedAt,
+        ];
       }),
-    [eligibleSources, allSourceFilterQueries],
+    [eligibleFilterSources, allSourceFilterQueries],
+  );
+  const singleSourceMetadataKey = React.useMemo(
+    () => [
+      activeSourceMetadata?.adapterVersion ?? activeSourceMetadata?.version ?? "",
+      supportsProviderFilters ? filtersQuery.status : "unsupported",
+      filtersQuery.dataUpdatedAt,
+      filtersQuery.errorUpdatedAt,
+    ],
+    [
+      activeSourceMetadata?.adapterVersion,
+      activeSourceMetadata?.version,
+      supportsProviderFilters,
+      filtersQuery.status,
+      filtersQuery.dataUpdatedAt,
+      filtersQuery.errorUpdatedAt,
+    ],
   );
 
   // Preserve a selected facet even when the current source cannot serve it.
@@ -313,12 +550,26 @@ export function useLibraryCatalog() {
     }
   }, [isMounted, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
 
-  const fetchCatalog = async (currentPage: number, signal: AbortSignal): Promise<{ mangas: CatalogManga[]; hasNextPage: boolean; partial?: boolean }> => {
+  const fetchCatalog = async (
+    currentPage: number,
+    signal: AbortSignal,
+  ): Promise<{
+    mangas: CatalogManga[];
+    hasNextPage: boolean;
+    degradedCatalogSources?: string[];
+    unsupportedCatalog?: boolean;
+    partial?: boolean;
+  }> => {
     if (activeSourceId === "all") {
-      const filterSources = eligibleSources.filter((source) => source.capabilities?.filters === true);
-      const eligibleFilterSources = filterSources.filter((_, index) => allSourceFilterQueries[index]?.isSuccess);
-      const metadataIncomplete = hasCatalogFacets && eligibleFilterSources.length < filterSources.length;
-      if (metadataIncomplete && eligibleFilterSources.length === 0) {
+      if (hasCatalogFacets && allSourceFilterQueries.some((query) => !query.data && !query.isError)) {
+        throw new Error("Metadata filter sumber belum lengkap.");
+      }
+      if (
+        hasCatalogFacets &&
+        eligibleFilterSources.length > 0 &&
+        healthyFilterSources.length === 0 &&
+        degradedFilterSources.length > 0
+      ) {
         throw new Error("Filter sumber belum dapat dimuat. Coba lagi setelah koneksi pulih.");
       }
       const canonicalizeSelection = (category: MergedFilter[], value: string) => {
@@ -328,7 +579,11 @@ export function useLibraryCatalog() {
         const match = category.find(item => item.id.toLowerCase() === normalized.toLowerCase()) ??
           category.find(item => Object.values(item.sourceValues).some(sourceValue =>
             sourceValue.toLowerCase() === normalized.toLowerCase()
-          ));
+          ) ||
+          Object.values(item.sourceValueAliases ?? {}).some((aliases) =>
+            aliases.some((alias) => alias.toLowerCase() === normalized.toLowerCase())
+          )
+        );
         if (!match) return value;
         return value.startsWith("-") ? `-${match.id}` : match.id;
       };
@@ -354,13 +609,13 @@ export function useLibraryCatalog() {
         status: requestedStatuses,
         sort: canonicalSort === "latest" ? "latest" : canonicalSort,
       };
-       const filtersBySource = buildPayloadsForSources(
-        eligibleFilterSources.map((source) => source.id),
+      const filtersBySource = buildPayloadsForSources(
+        healthyFilterSources.map((source) => source.id),
         allSourceMergedFilters,
         activeProviderFilters,
       );
       const targetSourceIds = hasCatalogFacets
-        ? eligibleFilterSources
+        ? healthyFilterSources
             .filter((source) =>
               supportsGenreSelection(source.id, allSourceMergedFilters.genres, requestedGenres, genreIncludeMode) &&
               supportsAnyFacetSelection(source.id, allSourceMergedFilters.formats, requestedFormats) &&
@@ -378,7 +633,7 @@ export function useLibraryCatalog() {
             count(payload.status) < requestedStatuses.length;
         })
       );
-      if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false, partial };
+      if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false, partial, unsupportedCatalog: degradedFilterSources.length === 0 };
 
       if (query.trim() || hasCatalogFacets) {
         // Browser-only manifests use the existing validated source endpoint.
@@ -428,13 +683,14 @@ export function useLibraryCatalog() {
       const promises = targetSourceIds.slice(0, 6).map(async (sid) => {
         try {
           const res = latestSort ? await apiClient.getLatest(sid, currentPage) : await apiClient.getPopular(sid, currentPage);
-          return { mangas: res.mangas.map((m) => ({ ...m, sourceId: sid })), hasNextPage: Boolean(res.hasNextPage), failed: false };
+          return { sourceId: sid, mangas: res.mangas.map((m) => ({ ...m, sourceId: sid })), hasNextPage: Boolean(res.hasNextPage), failed: false };
         } catch {
-          return { mangas: [], hasNextPage: false, failed: true };
+          return { sourceId: sid, mangas: [], hasNextPage: false, failed: true };
         }
       });
       const settled = await Promise.all(promises);
-      if (settled.length > 0 && settled.every(result => result.failed)) {
+      const degradedCatalogSources = settled.filter((result) => result.failed).map((result) => result.sourceId);
+      if (settled.length > 0 && degradedCatalogSources.length === settled.length) {
         throw new Error("Katalog dari sumber yang dipilih gagal dimuat.");
       }
       return { mangas: settled.flatMap(result => result.mangas), hasNextPage: settled.some(result => result.hasNextPage), partial: targetSourceIds.length > 6 || settled.some(result => result.failed) };
@@ -462,7 +718,11 @@ export function useLibraryCatalog() {
     }
 
     const canonicalId = (options: MergedFilter[], value: string) =>
-      options.find((item) => item.sourceValues[activeSourceId] === value)?.id ?? value;
+      options.find(
+        (item) =>
+          item.sourceValues[activeSourceId] === value ||
+          item.sourceValueAliases?.[activeSourceId]?.includes(value),
+      )?.id ?? value;
     const mapGenres = (values: string[]) =>
       values.map((value) => canonicalId(activeSourceMergedFilters.genres, value));
     const requestedGenres = [...mapGenres(selectedGenres), ...mapGenres(excludedGenres).map((genre) => `-${genre}`)];
@@ -507,7 +767,7 @@ export function useLibraryCatalog() {
       selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, page,
       isNsfwFiltered, preferredLanguages, dataSaver,
       isAllSources ? eligibleSources.map((source) => source.id) : undefined,
-      isAllSources ? allSourceMetadataKey : hasCatalogFacets ? [filtersUpdatedAt, filtersErrorAt] : undefined,
+      isAllSources ? allSourceMetadataKey : singleSourceMetadataKey,
     ],
     queryFn: ({ signal }) => fetchCatalog(page, signal),
     staleTime: 1000 * 60 * 5,
@@ -515,6 +775,7 @@ export function useLibraryCatalog() {
     refetchOnWindowFocus: false,
     refetchOnMount: true,
     enabled:
+      shouldRunLegacyCatalog &&
       Boolean(activeSourceId) &&
       !isDisabled &&
       (isAllSources || ((!supportsProviderFilters || !isFiltersLoading) && !needsSortNormalization)) &&
@@ -524,6 +785,34 @@ export function useLibraryCatalog() {
     // Exact query-key data remains cached; unrelated query/filter/page results
     // must not masquerade as the requested catalog.
   });
+
+  const shadowCatalogQuery = useQuery({
+    queryKey: ["unifiedCatalog", "shadow", "jelajah", catalogQueryRequest],
+    queryFn: ({ signal }) => apiClient.queryUnifiedCatalog(catalogQueryRequest, { signal }),
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled:
+      isMounted &&
+      !isDisabled &&
+      unifiedCatalogMode === "shadow" &&
+      hasUnifiedCatalogClient,
+  });
+
+  const effectiveData = React.useMemo(() => {
+    if (unifiedCatalogReady && activeUnifiedQuery.data) {
+      return {
+        mangas: activeUnifiedQuery.data.items.map(projectCatalogItemToLegacyShape),
+        hasNextPage: Boolean(activeUnifiedQuery.data.hasNextPage),
+        degradedCatalogSources: activeUnifiedQuery.data.degradedSources ?? [],
+      };
+    }
+    return data;
+  }, [unifiedCatalogReady, activeUnifiedQuery.data, data]);
+
+  const catalogFacets: CatalogFacets | null = unifiedCatalogReady
+    ? activeUnifiedQuery.data?.facets ?? null
+    : null;
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -584,37 +873,57 @@ export function useLibraryCatalog() {
     selectedCollections.length +
     selectedReadingStatuses.length +
     (!["popular", "all", "popularity", "followedCount"].includes(sort) ? 1 : 0);
-  const rawMangas = React.useMemo(() => data?.mangas || [], [data?.mangas]);
+  const rawMangas = React.useMemo<CatalogManga[]>(
+    () => effectiveData?.mangas || [],
+    [effectiveData?.mangas],
+  );
   const uniqueMangas = React.useMemo(() => {
     const rows = rawMangas.flatMap(manga => {
       const sourceId = activeSourceId === "all" ? manga.sourceId : activeSourceId;
       return sourceId ? [{ manga, sourceId }] : [];
     });
+    if (unifiedCatalogReady) {
+      return rawMangas.map((manga) => ({
+        ...manga,
+        sourceId: manga.sourceId ?? activeSourceId,
+      }));
+    }
     if (activeSourceId === "all") {
       return clusterCanonicalResults(rows, { mergePolicy: "verified-only", verifiedIndex }).map(group => ({
         ...group.primaryResult, sourceBindings: group.sourceBindings,
       }));
     }
     return Array.from(new Map(rows.map(({ manga, sourceId }) => [canonicalSourceKey(sourceId, manga.id), { ...manga, sourceId }])).values());
-  }, [rawMangas, activeSourceId, verifiedIndex]);
+  }, [rawMangas, activeSourceId, verifiedIndex, unifiedCatalogReady]);
 
   const mangas = React.useMemo(() => {
     let result = uniqueMangas.filter((item) => isContentVisible(item, isNsfwFiltered));
 
+    const resolveItemKeys = (manga: CatalogManga): MangaKey[] => {
+      const primaryKey = `${manga.sourceId ?? activeSourceId}::${manga.id}` as MangaKey;
+      const confirmedKeys =
+        manga.bindings
+          ?.filter((binding) => binding.confidence === "CONFIRMED")
+          .map((binding) => `${binding.sourceId}::${binding.sourceMangaId}` as MangaKey) ?? [];
+      return Array.from(new Set([primaryKey, ...confirmedKeys]));
+    };
+
     if (selectedCollections.length > 0) {
-      result = result.filter((manga) => {
-        const key = `${manga.sourceId ?? activeSourceId}::${manga.id}` as MangaKey;
-        const memberships = getMemberships(key);
-        return selectedCollections.some((collectionId) => memberships.includes(collectionId));
-      });
+      result = result.filter((manga) =>
+        resolveItemKeys(manga).some((key) => {
+          const memberships = getMemberships(key);
+          return selectedCollections.some((collectionId) => memberships.includes(collectionId));
+        }),
+      );
     }
 
     if (selectedReadingStatuses.length > 0) {
-      result = result.filter((manga) => {
-        const key = `${manga.sourceId ?? activeSourceId}::${manga.id}` as MangaKey;
-        const readingStatus = getResolvedReadingStatus(key);
-        return Boolean(readingStatus && selectedReadingStatuses.includes(readingStatus));
-      });
+      result = result.filter((manga) =>
+        resolveItemKeys(manga).some((key) => {
+          const readingStatus = getResolvedReadingStatus(key);
+          return Boolean(readingStatus && selectedReadingStatuses.includes(readingStatus));
+        }),
+      );
     }
 
     if (sort === "alphabetical" || sort === "alphabet" || sort === "title") {
@@ -660,20 +969,159 @@ export function useLibraryCatalog() {
   }, [page]);
 
   const totalLibraryCount = Object.keys(libraryItems).length;
-  const displayedFacets = isAllSources ? allSourceMergedFilters : activeSourceMergedFilters;
-  const facetLabel = (options: MergedFilter[], id: string) =>
-    (isAllSources
-      ? options.find(item => item.id === id) ?? options.find(item => Object.values(item.sourceValues).includes(id))
-      : options.find(item => item.sourceValues[activeSourceId] === id) ?? options.find(item => item.id === id)
-    )?.label ?? id;
+  const labelForFilter = (
+    category: "genres" | "formats" | "statuses",
+    id: string,
+    fallback: string,
+  ) => {
+    const facetMatch = catalogFacets?.[category].find(
+      (item) => item.id.toLowerCase() === id.toLowerCase(),
+    )?.label;
+    if (facetMatch) return facetMatch;
+    const scopedFilters = isAllSources ? allSourceMergedFilters : activeSourceMergedFilters;
+    const normalized = id.toLowerCase();
+    return scopedFilters[category].find((item) => item.id.toLowerCase() === normalized)?.label ??
+      scopedFilters[category].find((item) =>
+        Object.values(item.sourceValueAliases ?? {}).some((aliases) =>
+          aliases.some((alias) => alias.toLowerCase() === normalized)
+        )
+      )?.label ?? fallback;
+  };
   const appliedFilters = [
-    ...selectedGenres.map((id) => ({ key: `genre:${id}`, label: facetLabel(displayedFacets.genres, id), remove: () => filterStore.setFilters({ selectedGenres: selectedGenres.filter((item) => item !== id) }) })),
-    ...excludedGenres.map((id) => ({ key: `exclude:${id}`, label: `Bukan ${facetLabel(displayedFacets.genres, id)}`, remove: () => filterStore.setFilters({ excludedGenres: excludedGenres.filter((item) => item !== id) }) })),
-    ...selectedFormats.map((id) => ({ key: `format:${id}`, label: facetLabel(displayedFacets.formats, id), remove: () => filterStore.setFilters({ selectedFormats: selectedFormats.filter((item) => item !== id) }) })),
-    ...selectedStatuses.map((id) => ({ key: `status:${id}`, label: facetLabel(displayedFacets.statuses, id), remove: () => filterStore.setFilters({ selectedStatuses: selectedStatuses.filter((item) => item !== id) }) })),
+    ...selectedGenres.map((id) => ({ key: `genre:${id}`, label: labelForFilter("genres", id, "Genre dipilih"), remove: () => filterStore.setFilters({ selectedGenres: selectedGenres.filter((item) => item !== id) }) })),
+    ...excludedGenres.map((id) => ({ key: `exclude:${id}`, label: `Bukan ${labelForFilter("genres", id, "genre terpilih")}`, remove: () => filterStore.setFilters({ excludedGenres: excludedGenres.filter((item) => item !== id) }) })),
+    ...selectedFormats.map((id) => ({ key: `format:${id}`, label: labelForFilter("formats", id, "Filter dipilih"), remove: () => filterStore.setFilters({ selectedFormats: selectedFormats.filter((item) => item !== id) }) })),
+    ...selectedStatuses.map((id) => ({ key: `status:${id}`, label: labelForFilter("statuses", id, "Filter dipilih"), remove: () => filterStore.setFilters({ selectedStatuses: selectedStatuses.filter((item) => item !== id) }) })),
     ...selectedCollections.map((id) => ({ key: `collection:${id}`, label: collections.find((item) => item.id === id)?.name ?? "Koleksi dipilih", remove: () => filterStore.setFilters({ selectedCollections: selectedCollections.filter((item) => item !== id) }) })),
     ...selectedReadingStatuses.map((id) => ({ key: `reading:${id}`, label: `Status baca: ${{ reading: "Sedang dibaca", completed: "Selesai", "on-hold": "Ditunda", dropped: "Dihentikan", "plan-to-read": "Rencana baca" }[id] ?? "Dipilih"}`, remove: () => filterStore.setFilters({ selectedReadingStatuses: selectedReadingStatuses.filter((item) => item !== id) }) })),
   ];
+
+  const degradedCatalogSources = effectiveData?.degradedCatalogSources ?? [];
+  const isWaitingForFilters =
+    shouldRunLegacyCatalog &&
+    !isDisabled &&
+    ((!isAllSources && supportsProviderFilters && isFiltersLoading) ||
+      (isAllSources && hasCatalogFacets && allSourceFilterQueries.some((q) => q.isLoading || q.isFetching)));
+  const isUsingUnifiedActivePending = unifiedCatalogMode === "active" && !unifiedCatalogFailed;
+  const effectiveIsLoading = siteConfigPending || (
+    isUsingUnifiedActivePending
+      ? activeUnifiedQuery.isLoading
+      : isLoading || isWaitingForFilters
+  );
+  const effectiveIsError = isUsingUnifiedActivePending ? false : isError;
+  const effectiveError = isUsingUnifiedActivePending ? null : error;
+  const effectiveIsFetching = isUsingUnifiedActivePending
+    ? siteConfigQuery.isFetching || activeUnifiedQuery.isFetching
+    : isFetching;
+  const effectiveRefetch = isUsingUnifiedActivePending
+    ? activeUnifiedQuery.refetch
+    : refetch;
+
+  const unifiedCatalogShadowReport = React.useMemo<CatalogParityReport | null>(() => {
+    if (
+      unifiedCatalogMode !== "shadow" ||
+      !shadowCatalogQuery.data?.available ||
+      !data
+    ) {
+      return null;
+    }
+    try {
+      return computeCatalogParityReport({
+        request: catalogQueryRequest,
+        legacyItems: mangas,
+        legacyHasNextPage: data.hasNextPage,
+        catalogResult: {
+          snapshotId: shadowCatalogQuery.data.snapshotId ?? "shadow",
+          items: shadowCatalogQuery.data.items,
+          facets: shadowCatalogQuery.data.facets,
+          page: shadowCatalogQuery.data.page ?? page,
+          pageSize: shadowCatalogQuery.data.pageSize ?? 24,
+          totalMatched: shadowCatalogQuery.data.totalMatched,
+          hasNextPage: shadowCatalogQuery.data.hasNextPage,
+          degradedSources: shadowCatalogQuery.data.degradedSources ?? [],
+          emptyReason: shadowCatalogQuery.data.emptyReason,
+          appliedQuery: shadowCatalogQuery.data.appliedQuery ?? {
+            q: catalogQueryRequest.q ?? "",
+            sources: catalogQueryRequest.sources ? [...catalogQueryRequest.sources] : [],
+            genres: catalogQueryRequest.genres ? [...catalogQueryRequest.genres] : [],
+            genreMode: catalogQueryRequest.genreMode ?? "and",
+            excludedGenres: catalogQueryRequest.excludedGenres
+              ? [...catalogQueryRequest.excludedGenres]
+              : [],
+            formats: catalogQueryRequest.formats ? [...catalogQueryRequest.formats] : [],
+            statuses: catalogQueryRequest.statuses ? [...catalogQueryRequest.statuses] : [],
+            languages: catalogQueryRequest.languages ? [...catalogQueryRequest.languages] : [],
+            hideNsfw: catalogQueryRequest.hideNsfw !== false,
+            sort: catalogQueryRequest.sort ?? "popular",
+          },
+        },
+      });
+    } catch {
+      return null;
+    }
+  }, [unifiedCatalogMode, shadowCatalogQuery.data, data, catalogQueryRequest, mangas, page]);
+  const filterSupport = React.useMemo(() => {
+    const activeFilters = {
+      genres: selectedGenres,
+      excludedGenres,
+      formats: selectedFormats,
+      status: selectedStatuses,
+      sort,
+    };
+    if (!isAllSources) {
+      return evaluateSourceFilterSupport({
+        sourceId: activeSourceId,
+        capabilities: activeSourceMetadata?.capabilities,
+        mergedFilters: activeSourceMergedFilters,
+        query,
+        activeFilters,
+        filterMetadataAvailable: !supportsProviderFilters || Boolean(filtersData),
+        filterMetadataError: supportsProviderFilters && isFiltersError,
+      });
+    }
+    return eligibleSources.map((source) =>
+      evaluateSourceFilterSupport({
+        sourceId: source.id,
+        capabilities: source.capabilities,
+        mergedFilters: allSourceMergedFilters,
+        query,
+        activeFilters,
+        filterMetadataAvailable: !degradedFilterSources.includes(source.id),
+        filterMetadataError: degradedFilterSources.includes(source.id),
+      })
+    );
+  }, [
+    isAllSources,
+    activeSourceId,
+    activeSourceMetadata?.capabilities,
+    activeSourceMergedFilters,
+    allSourceMergedFilters,
+    eligibleSources,
+    degradedFilterSources,
+    filtersData,
+    supportsProviderFilters,
+    isFiltersError,
+    query,
+    selectedGenres,
+    excludedGenres,
+    selectedFormats,
+    selectedStatuses,
+    sort,
+  ]);
+  const catalogState: CatalogState =
+    !isMounted || effectiveIsLoading
+      ? "loading"
+      : effectiveIsError
+        ? "error"
+        : isDisabled ||
+            (!unifiedCatalogReady &&
+              (effectiveData?.unsupportedCatalog ||
+                (!isAllSources && hasCatalogFacets && !supportsProviderFilters)))
+          ? "unsupported"
+          : (!unifiedCatalogReady && degradedFilterSources.length > 0) ||
+              degradedCatalogSources.length > 0 || Boolean(effectiveData?.partial)
+            ? "partial"
+            : "ready";
 
   return {
     sourceOptions: [
@@ -709,13 +1157,34 @@ export function useLibraryCatalog() {
     viewMode: listingViewMode,
     setViewMode: setListingViewMode,
     isDisabled,
-    isLoading,
-    isError,
-    error,
-    isFetching,
-    refetch,
-    data,
+    isLoading: effectiveIsLoading,
+    isError: effectiveIsError,
+    error: effectiveError,
+    isFiltersError: unifiedCatalogReady
+      ? false
+      : isAllSources
+        ? degradedFilterSources.length > 0
+        : isFiltersError,
+    filtersError: unifiedCatalogReady ? undefined : isAllSources ? undefined : filtersError,
+    degradedFilterSources: unifiedCatalogReady ? [] : degradedFilterSources,
+    degradedCatalogSources,
+    catalogState,
+    filterSupport,
+    isFetching: effectiveIsFetching,
+    refetch: effectiveRefetch,
+    data: effectiveData,
     mangas,
+    unifiedCatalogMode,
+    unifiedCatalogShadowReport,
+    facets: catalogFacets,
+    catalogSnapshotId: unifiedCatalogReady ? activeUnifiedQuery.data?.snapshotId ?? null : null,
+    isCatalogFacetsLoading:
+      siteConfigPending ||
+      (unifiedCatalogMode === "active" &&
+        !unifiedCatalogFailed &&
+        !isDisabled &&
+        !unifiedCatalogReady),
+    allowLegacyFilterFallback: shouldRunLegacyCatalog,
     activeFilterCount,
     totalLibraryCount,
     DYNAMIC_SORTS,

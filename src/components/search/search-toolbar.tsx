@@ -5,6 +5,7 @@ import { SearchTagInput } from "@/components/search/search-tag-input";
 import type { MergedFilterList } from "@/shared/utils/filter-helpers";
 import { SearchFilterDrawer } from "@/components/search/search-filter-drawer";
 import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
+import type { CatalogFacets } from "@/shared/catalog/catalog-query-engine";
 
 export interface SearchToolbarProps {
   localQuery: string;
@@ -14,6 +15,10 @@ export interface SearchToolbarProps {
   filters: MergedFilterList;
   committedQuery: string;
   onResetRouteIntent?: () => void;
+  catalogFacets?: CatalogFacets | null;
+  catalogSnapshotId?: string | null;
+  isCatalogFacetsLoading?: boolean;
+  allowLegacyFilterFallback?: boolean;
 }
 
 export function SearchToolbar({
@@ -24,6 +29,10 @@ export function SearchToolbar({
   filters,
   committedQuery,
   onResetRouteIntent,
+  catalogFacets,
+  catalogSnapshotId,
+  isCatalogFacetsLoading,
+  allowLegacyFilterFallback,
 }: SearchToolbarProps) {
   return (
     <div className="flex flex-wrap gap-2 items-center">
@@ -41,6 +50,10 @@ export function SearchToolbar({
       <SearchFilterDrawer
         committedQuery={committedQuery}
         onResetRouteIntent={onResetRouteIntent}
+        catalogFacets={catalogFacets}
+        catalogSnapshotId={catalogSnapshotId}
+        isCatalogFacetsLoading={isCatalogFacetsLoading}
+        allowLegacyFilterFallback={allowLegacyFilterFallback}
       />
     </div>
   );

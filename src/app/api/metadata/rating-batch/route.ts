@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { withCache } from "@/server/lib/cache/redis-cache";
 import { checkRateLimit } from "@/server/lib/security/rate-limit";
-import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
+import { readBoundedJson, readBoundedResponseJson } from "@/server/lib/security/read-bounded-json";
 import { withSourceCapacity } from "@/server/lib/sources/source-capacity";
 import { loadSourceUpstream } from "@/server/lib/sources/source-upstream";
 import { UpstreamHttpError } from "@/server/lib/sources/adapters/base/http-client";
@@ -11,12 +11,13 @@ import { isExactNormalizedTitleMatch } from "@/shared/lib/title-matcher";
 
 const MAX_TITLES = 20;
 const MAX_TITLE_LENGTH = 120;
+const MAX_UPSTREAM_RESPONSE_BYTES = 512 * 1024;
 const CONCURRENCY = 4;
 const LOOKUP_BUDGET_MS = 4_000;
 
 function fetchRatingProvider(provider: "mangadex" | "anilist", url: string, options: RequestInit) {
   return loadSourceUpstream(provider, "detail", null, async () => {
-    const response = await fetch(url, options);
+    const response = await fetch(url, { ...options, redirect: "error" });
     if (response.status === 403 || response.status === 429) {
       void response.body?.cancel().catch(() => {});
       throw new UpstreamHttpError(response.status, response.statusText, response.headers.get("retry-after"));
@@ -79,10 +80,18 @@ export async function POST(req: NextRequest) {
                 });
                 
                 if (searchRes.ok) {
-                  const searchJson = await searchRes.json();
+                  const searchJson = await readBoundedResponseJson<{
+                    data?: Array<{
+                      id?: string;
+                      attributes?: {
+                        title?: Record<string, unknown>;
+                        altTitles?: Array<Record<string, unknown>>;
+                      };
+                    }>;
+                  }>(searchRes, MAX_UPSTREAM_RESPONSE_BYTES);
                   if (searchJson.data && searchJson.data.length > 0) {
                     const candidate = searchJson.data[0];
-                    const mangaId = candidate.id;
+                    const mangaId = typeof candidate.id === "string" ? candidate.id : "";
                     const attributes = candidate.attributes ?? {};
                     const primaryTitles = Object.values(attributes.title ?? {}).filter(
                       (value): value is string => typeof value === "string"
@@ -97,6 +106,7 @@ export async function POST(req: NextRequest) {
                     const [candidateTitle = "", ...otherPrimaryTitles] = primaryTitles;
 
                     if (
+                      mangaId &&
                       isExactNormalizedTitleMatch(normalizedTitle, candidateTitle, [
                         ...otherPrimaryTitles,
                         ...alternateTitles,
@@ -108,8 +118,10 @@ export async function POST(req: NextRequest) {
                       });
                       
                       if (statRes.ok) {
-                        const statJson = await statRes.json();
-                        const stats = statJson.statistics[mangaId];
+                        const statJson = await readBoundedResponseJson<{
+                          statistics?: Record<string, { rating?: { bayesian?: number; average?: number } }>;
+                        }>(statRes, MAX_UPSTREAM_RESPONSE_BYTES);
+                        const stats = statJson.statistics?.[mangaId];
                         const rating = stats?.rating?.bayesian || stats?.rating?.average;
                         
                         if (typeof rating === "number") {
@@ -154,7 +166,20 @@ export async function POST(req: NextRequest) {
                 });
 
                 if (res.ok) {
-                  const json = await res.json();
+                  const json = await readBoundedResponseJson<{
+                    data?: {
+                      Media?: {
+                        averageScore?: unknown;
+                        title?: {
+                          userPreferred?: unknown;
+                          romaji?: unknown;
+                          english?: unknown;
+                          native?: unknown;
+                        };
+                        synonyms?: unknown;
+                      };
+                    };
+                  }>(res, MAX_UPSTREAM_RESPONSE_BYTES);
                   const media = json?.data?.Media;
                   const averageScore = media?.averageScore;
                   const candidateTitles = [

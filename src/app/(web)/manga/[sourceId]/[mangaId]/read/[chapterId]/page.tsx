@@ -13,6 +13,7 @@ import { SourceError } from "@/server/lib/sources/error";
 import { DeadSourceRecovery } from "@/components/komik/dead-source-recovery";
 import { signImageUrl } from "@/server/lib/sign-proxy-url";
 import { sourceReadScope } from "@/shared/sources/content-policy";
+import { getSourceCapabilities } from "@/shared/sources/source-capabilities";
 import type { PageItem } from "@/shared/sources/source-types";
 
 export async function generateMetadata({ 
@@ -81,9 +82,9 @@ export default async function ReaderPage({
       loadSourceChapters(source, mangaId, readOptions),
     ]);
 
-    // MangaDex verifies the parent via chapter metadata, even for scanlations
-    // excluded from its display list. Other sources must match the parent feed.
-    if (source.id === "mangadex" || !findMangaChapter(source.id, chapterId, chapters).isLocked) {
+    // Sources with direct parent verification check the chapter metadata
+    // directly, even for scanlations excluded from the display list.
+    if (getSourceCapabilities(source).directParentVerification || !findMangaChapter(source.id, chapterId, chapters).isLocked) {
       const pages = loadSourcePages(source, mangaId, chapterId, readOptions).catch(() => null);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const deadline = new Promise<null>((resolve) => {

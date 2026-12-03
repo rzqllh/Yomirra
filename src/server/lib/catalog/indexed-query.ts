@@ -1,0 +1,2466 @@
+import {
+  areAllScopedSourcesUnavailable,
+  canonicalizeCatalogToken,
+  compareBindings,
+  computeLexicalRelevance,
+  normalizeQueryTaxonomy,
+  type BindingConfidence,
+  type CatalogContentRating,
+  type CatalogEmptyReason,
+  type CatalogFacetOption,
+  type CatalogFacets,
+  type CatalogQueryItem,
+  type CatalogQueryRequest,
+  type CatalogQueryResult,
+  type CatalogSort,
+  type CatalogSourceBinding,
+  type CatalogSourceStatus,
+  type CatalogWorkRecord,
+} from "@/shared/catalog/catalog-query-engine";
+import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
+import { normalizeTitle } from "@/shared/lib/title-matcher";
+
+export type SqlScalar = string | number | null;
+
+export interface SqlQuerySpec {
+  sql: string;
+  args?: readonly SqlScalar[];
+  maxRows: number;
+  expectedCols?: readonly string[];
+}
+
+export interface CatalogSqlExecutor {
+  executeBatch(queries: readonly SqlQuerySpec[]): Promise<Record<string, unknown>[][]>;
+}
+
+export type IndexedCatalogUnavailableReason =
+  | "unsupported-schema-version"
+  | "corrupt-database"
+  | "provider-error";
+
+export interface IndexedCatalogQueryContext {
+  source: "sqlite-v3" | "turso-v3";
+  fallbackSnapshotId: string;
+  expectedSnapshotId?: string;
+  executor: CatalogSqlExecutor;
+}
+
+export type IndexedCatalogQueryResponse =
+  | {
+      available: true;
+      source: "sqlite-v3" | "turso-v3";
+      snapshotId: string;
+      result: CatalogQueryResult;
+    }
+  | {
+      available: false;
+      reason: IndexedCatalogUnavailableReason;
+    };
+
+export type IndexedCatalogStatusResponse =
+  | {
+      available: true;
+      source: "sqlite-v3" | "turso-v3";
+      snapshotId: string;
+    }
+  | {
+      available: false;
+      reason: IndexedCatalogUnavailableReason;
+    };
+
+const DEFAULT_PAGE_SIZE = 24;
+const MAX_PAGE_SIZE = 100;
+const MAX_TAXONOMY_TERMS = 2000;
+const MAX_SOURCE_STATUS_ROWS = 512;
+const MAX_FACET_RAW_ROWS = 256;
+const MAX_GENRE_FACET_RAW_ROWS = 2000;
+const SAFE_SQL_IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const VALID_RATINGS = new Set<CatalogContentRating>([
+  "safe",
+  "suggestive",
+  "erotica",
+  "pornographic",
+  "unknown",
+]);
+const VALID_CONFIDENCES = new Set<BindingConfidence>([
+  "CONFIRMED",
+  "HIGH_CONFIDENCE",
+  "UNVERIFIED",
+]);
+const UNAVAILABLE_SOURCE_STATUSES = new Set(["unavailable", "offline", "disabled", "down"]);
+const DEGRADED_SOURCE_STATUSES = new Set([
+  "degraded",
+  "slow",
+  "partial",
+  "unavailable",
+  "offline",
+  "disabled",
+  "down",
+  "error",
+]);
+
+const KNOWN_FORMAT_ALIASES: Record<string, readonly string[]> = {
+  manga: ["manga"],
+  manhwa: ["manhwa"],
+  manhua: ["manhua"],
+  webtoon: ["webtoon", "webcomic"],
+  comic: ["comic", "komik"],
+};
+
+const KNOWN_STATUS_ALIASES: Record<string, readonly string[]> = {
+  ongoing: ["ongoing", "berjalan", "lanjut"],
+  completed: ["completed", "complete", "tamat", "selesai"],
+  hiatus: ["hiatus", "jeda"],
+  cancelled: ["cancelled", "canceled", "dibatalkan"],
+};
+
+const KNOWN_GENRE_ALIASES: Record<string, readonly string[]> = {
+  action: ["action", "aksi"],
+  adventure: ["adventure", "petualangan"],
+  comedy: ["comedy", "komedi"],
+  drama: ["drama"],
+  fantasy: ["fantasy", "fantasi"],
+  historical: ["historical", "history", "sejarah"],
+  horror: ["horror", "horor"],
+  isekai: ["isekai"],
+  "martial-arts": ["martial arts", "martial-arts", "martialarts", "beladiri", "bela diri", "bela-diri"],
+  mystery: ["mystery", "misteri"],
+  psychological: ["psychological", "psikologis"],
+  romance: ["romance", "romansa"],
+  school: ["school", "school life", "school-life", "schoollife", "sekolah"],
+  "sci-fi": ["sci-fi", "scifi", "science fiction", "sciencefiction", "fiksi ilmiah", "fiksiilmiah"],
+  "slice-of-life": ["slice of life", "slice-of-life", "sliceoflife", "sol", "kehidupan sehari-hari"],
+  sports: ["sports", "sport", "olahraga"],
+  supernatural: ["supernatural", "supranatural"],
+  thriller: ["thriller"],
+  webtoon: ["webtoon", "webtoons", "webcomic", "webcomics"],
+};
+
+interface SqlFragment {
+  sql: string;
+  args: SqlScalar[];
+}
+
+interface DiscoveredSchema {
+  snapshotId: string;
+  worksTable: string;
+  workCols: Set<string>;
+  workNotNullCols: Set<string>;
+  safeWorkCols: string[];
+  workIdCol: string;
+  titleCol: string;
+  normalizedTitleCol: string | null;
+  aliasesCol: string | null;
+  authorsCol: string | null;
+  singleAuthorCol: string | null;
+  formatCol: string | null;
+  statusCol: string | null;
+  contentRatingCol: string | null;
+  isNsfwCol: string | null;
+  genresJsonCol: string | null;
+  taxonomyKnownCol: string | null;
+  popularScoreCol: string | null;
+  latestChapterAtCol: string | null;
+  hasPayloadCol: boolean;
+  lookupTable: string | null;
+  lookupHasKeyAndWorkId: boolean;
+  taxonomyMode: "normalized" | "inline-json" | "legacy-table" | "none";
+  taxonomyTermLabelCol: string;
+  taxonomyTermCatCol: string;
+  taxonomyTermsMap: Map<string, { id: string; label: string; rawLabel: string }>;
+  canonicalToTermIds: Map<string, string[]>;
+  validGenreTermIds: string[];
+  invalidGenreTermIds: string[];
+  hasTermCanonicalCollision: boolean;
+  legacyGenresTable: string | null;
+  legacyGenreWorkCol: string | null;
+  legacyGenreValCol: string | null;
+  legacyGenreHasCat: boolean;
+  bindingsTable: string | null;
+  bCols: Set<string>;
+  bNotNullCols: Set<string>;
+  bWorkCol: string | null;
+  bSourceCol: string | null;
+  bMangaCol: string | null;
+  bIdCol: string | null;
+  bConfCol: string | null;
+  bAvailCol: string | null;
+  bLangCol: string | null;
+  bUpdatedCol: string | null;
+  bIsNsfwCol: string | null;
+  bContentRatingCol: string | null;
+  hasAnyBindings: boolean;
+  sourceStatus: Record<string, CatalogSourceStatus>;
+  downSourceIds: string[];
+}
+
+function quoteIdent(name: string): string {
+  if (!SAFE_SQL_IDENT.test(name)) {
+    throw new Error(`Unsafe SQL identifier: ${name}`);
+  }
+  return `"${name}"`;
+}
+
+function extractColumnSet(rows: readonly Record<string, unknown>[]): Set<string> {
+  const cols = new Set<string>();
+  for (const row of rows) {
+    if (typeof row.name === "string" && SAFE_SQL_IDENT.test(row.name)) {
+      cols.add(row.name);
+    }
+  }
+  return cols;
+}
+
+function extractNotNullColumnSet(rows: readonly Record<string, unknown>[]): Set<string> {
+  const cols = new Set<string>();
+  for (const row of rows) {
+    if (
+      typeof row.name === "string" &&
+      SAFE_SQL_IDENT.test(row.name) &&
+      (row.notnull === 1 || row.notnull === true)
+    ) {
+      cols.add(row.name);
+    }
+  }
+  return cols;
+}
+
+function pickTable(tables: Set<string>, candidates: readonly string[]): string | null {
+  for (const name of candidates) {
+    if (tables.has(name) && SAFE_SQL_IDENT.test(name)) return name;
+  }
+  return null;
+}
+
+function pickCol(cols: Set<string>, candidates: readonly string[]): string | null {
+  for (const name of candidates) {
+    if (cols.has(name) && SAFE_SQL_IDENT.test(name)) return name;
+  }
+  return null;
+}
+
+function selectSafeWorkColumns(cols: Set<string>): string[] {
+  const allowed = [
+    "work_id",
+    "workId",
+    "id",
+    "title",
+    "normalized_title",
+    "aliases",
+    "aliases_json",
+    "alternative_titles",
+    "authors",
+    "authors_json",
+    "author",
+    "format",
+    "type",
+    "status",
+    "content_rating",
+    "contentRating",
+    "is_nsfw",
+    "isNsfw",
+    "genres",
+    "genres_json",
+    "genres_known",
+    "taxonomy_known",
+    "synopsis_verified",
+    "synopsisVerified",
+    "cover_url",
+    "popular_score",
+    "popularScore",
+    "latest_chapter_num",
+    "latest_chapter_at",
+    "latestChapterAt",
+    "chapter_count",
+    "chapterCount",
+    "external_work_ids",
+    "externalWorkIds",
+    "snapshot_id",
+    "updated_at",
+  ];
+  // Never select unverified `description` column or opaque `payload` blobs during indexed reads.
+  return allowed.filter((col) => cols.has(col) && col.toLowerCase() !== "description");
+}
+
+function pickLatestManifestRow(
+  rows: readonly Record<string, unknown>[],
+  hasCreatedAt: boolean,
+): Record<string, unknown> | undefined {
+  if (rows.length === 0) return undefined;
+  if (!hasCreatedAt || rows.length === 1) return rows[0];
+  return [...rows].sort((a, b) =>
+    String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
+  )[0];
+}
+
+function dedupeStrings(values: readonly string[] | undefined): string[] {
+  if (!values?.length) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function parseJsonStringArray(raw: unknown): string[] | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  if (Array.isArray(raw)) {
+    return raw.filter((v): v is string => typeof v === "string" && Boolean(v.trim()));
+  }
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((v): v is string => typeof v === "string" && Boolean(v.trim()));
+    }
+  } catch {
+    if (!trimmed.startsWith("[")) {
+      return trimmed
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
+    }
+  }
+  return undefined;
+}
+
+function parseJsonObject(raw: unknown): Record<string, unknown> | undefined {
+  if (!raw) return undefined;
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw === "string") {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function sanitizeConfidence(raw: unknown): BindingConfidence {
+  if (typeof raw === "string") {
+    const upper = raw.trim().toUpperCase();
+    if (VALID_CONFIDENCES.has(upper as BindingConfidence)) {
+      return upper as BindingConfidence;
+    }
+  }
+  return "UNVERIFIED";
+}
+
+function sanitizeRating(raw: unknown, isNsfw: boolean): CatalogContentRating {
+  if (typeof raw === "string") {
+    const lower = raw.trim().toLowerCase();
+    if (VALID_RATINGS.has(lower as CatalogContentRating)) {
+      return lower as CatalogContentRating;
+    }
+  }
+  return isNsfw ? "suggestive" : "unknown";
+}
+
+function isSourceDown(statusEntry: CatalogSourceStatus | undefined): boolean {
+  if (!statusEntry) return false;
+  return UNAVAILABLE_SOURCE_STATUSES.has(statusEntry.status.trim().toLowerCase());
+}
+
+function placeholders(count: number): string {
+  return Array.from({ length: count }, () => "?").join(", ");
+}
+
+function andFragments(fragments: readonly (SqlFragment | null | undefined)[]): SqlFragment {
+  const parts: string[] = [];
+  const args: SqlScalar[] = [];
+  for (const frag of fragments) {
+    if (!frag || !frag.sql || frag.sql === "1 = 1") continue;
+    parts.push(`(${frag.sql})`);
+    args.push(...frag.args);
+  }
+  if (parts.length === 0) return { sql: "1 = 1", args: [] };
+  return { sql: parts.join(" AND "), args };
+}
+
+function orFragments(fragments: readonly (SqlFragment | null | undefined)[]): SqlFragment {
+  const parts: string[] = [];
+  const args: SqlScalar[] = [];
+  for (const frag of fragments) {
+    if (!frag || !frag.sql || frag.sql === "0 = 1") continue;
+    parts.push(`(${frag.sql})`);
+    args.push(...frag.args);
+  }
+  if (parts.length === 0) return { sql: "0 = 1", args: [] };
+  return { sql: parts.join(" OR "), args };
+}
+
+function sqlTimestampMs(colExpr: string): string {
+  return `CASE
+    WHEN typeof(${colExpr}) IN ('integer', 'real') THEN CAST(${colExpr} AS REAL)
+    WHEN typeof(${colExpr}) = 'text' AND TRIM(${colExpr}) != '' AND TRIM(${colExpr}) GLOB '[0-9]*' AND TRIM(${colExpr}) NOT GLOB '*[^0-9]*' THEN CAST(TRIM(${colExpr}) AS REAL)
+    WHEN typeof(${colExpr}) = 'text' AND julianday(TRIM(${colExpr})) IS NOT NULL THEN (julianday(TRIM(${colExpr})) - 2440587.5) * 86400000.0
+    ELSE NULL
+  END`;
+}
+
+function expandKnownAliases(
+  ids: readonly string[],
+  table: Record<string, readonly string[]>,
+): string[] {
+  const expanded = new Set<string>();
+  for (const id of ids) {
+    const lower = id.toLowerCase();
+    expanded.add(lower);
+    expanded.add(lower.replace(/-/g, " "));
+    const aliases = table[lower];
+    if (aliases) {
+      for (const a of aliases) expanded.add(a.toLowerCase());
+    }
+  }
+  return Array.from(expanded);
+}
+
+async function discoverSchema(
+  ctx: IndexedCatalogQueryContext,
+): Promise<
+  | { ok: true; schema: DiscoveredSchema }
+  | { ok: false; reason: IndexedCatalogUnavailableReason }
+> {
+  // Roundtrip 1: discover tables
+  const [tableRows] = await ctx.executor.executeBatch([
+    {
+      sql: "SELECT name FROM sqlite_master WHERE type='table' LIMIT 512",
+      maxRows: 512,
+      expectedCols: ["name"],
+    },
+  ]);
+
+  const tables = new Set(
+    tableRows
+      .map((row) => row.name)
+      .filter((name): name is string => typeof name === "string" && SAFE_SQL_IDENT.test(name)),
+  );
+
+  const manifestTable = pickTable(tables, ["coverage_manifest", "manifest"]);
+  if (!manifestTable) {
+    return { ok: false, reason: "unsupported-schema-version" };
+  }
+
+  const worksTable = pickTable(tables, ["works", "catalog_works"]);
+  const lookupTable = pickTable(tables, ["lookup", "work_lookup"]);
+  const hasNormalizedTaxonomy = tables.has("work_taxonomy") && tables.has("taxonomy_terms");
+  const legacyGenresTable = hasNormalizedTaxonomy
+    ? null
+    : pickTable(tables, ["work_genres", "work_taxonomy"]);
+  const bindingsTable = pickTable(tables, ["source_bindings", "bindings"]);
+  const statusTable = pickTable(tables, ["source_status", "sources"]);
+
+  // Roundtrip 2: schema introspection + manifest + small dictionaries
+  const metaSpecs: SqlQuerySpec[] = [
+    { sql: `PRAGMA table_info(${quoteIdent(manifestTable)})`, maxRows: 128 },
+    { sql: `SELECT * FROM ${quoteIdent(manifestTable)} LIMIT 10`, maxRows: 10 },
+  ];
+
+  const worksColsIdx = worksTable ? metaSpecs.length : -1;
+  if (worksTable) {
+    metaSpecs.push({ sql: `PRAGMA table_info(${quoteIdent(worksTable)})`, maxRows: 128 });
+  }
+
+  const lookupColsIdx = lookupTable ? metaSpecs.length : -1;
+  if (lookupTable) {
+    metaSpecs.push({ sql: `PRAGMA table_info(${quoteIdent(lookupTable)})`, maxRows: 64 });
+  }
+
+  const wtColsIdx = hasNormalizedTaxonomy ? metaSpecs.length : -1;
+  const ttColsIdx = hasNormalizedTaxonomy ? metaSpecs.length + 1 : -1;
+  const ttRowsIdx = hasNormalizedTaxonomy ? metaSpecs.length + 2 : -1;
+  if (hasNormalizedTaxonomy) {
+    metaSpecs.push(
+      { sql: `PRAGMA table_info("work_taxonomy")`, maxRows: 64 },
+      { sql: `PRAGMA table_info("taxonomy_terms")`, maxRows: 64 },
+      {
+        sql: `SELECT * FROM "taxonomy_terms" LIMIT ${MAX_TAXONOMY_TERMS + 1}`,
+        maxRows: MAX_TAXONOMY_TERMS + 1,
+      },
+    );
+  }
+
+  const legacyColsIdx = legacyGenresTable ? metaSpecs.length : -1;
+  if (legacyGenresTable) {
+    metaSpecs.push({ sql: `PRAGMA table_info(${quoteIdent(legacyGenresTable)})`, maxRows: 64 });
+  }
+
+  const bColsIdx = bindingsTable ? metaSpecs.length : -1;
+  const bProbeIdx = bindingsTable ? metaSpecs.length + 1 : -1;
+  if (bindingsTable) {
+    metaSpecs.push(
+      { sql: `PRAGMA table_info(${quoteIdent(bindingsTable)})`, maxRows: 64 },
+      {
+        sql: `SELECT 1 AS has_any FROM ${quoteIdent(bindingsTable)} LIMIT 1`,
+        maxRows: 1,
+        expectedCols: ["has_any"],
+      },
+    );
+  }
+
+  const statusRowsIdx = statusTable ? metaSpecs.length : -1;
+  if (statusTable) {
+    metaSpecs.push({
+      sql: `SELECT * FROM ${quoteIdent(statusTable)} LIMIT ${MAX_SOURCE_STATUS_ROWS + 1}`,
+      maxRows: MAX_SOURCE_STATUS_ROWS + 1,
+    });
+  }
+
+  const metaResults = await ctx.executor.executeBatch(metaSpecs);
+  const manifestCols = extractColumnSet(metaResults[0]);
+  const manifestRows = metaResults[1];
+  let manifest = pickLatestManifestRow(manifestRows, manifestCols.has("created_at"));
+  if (manifestCols.has("created_at") && manifestRows.length === 10) {
+    const [latestRows] = await ctx.executor.executeBatch([
+      {
+        sql: `SELECT * FROM ${quoteIdent(manifestTable)} ORDER BY created_at DESC LIMIT 1`,
+        maxRows: 1,
+      },
+    ]);
+    manifest = latestRows[0] ?? manifest;
+  }
+
+  if (!manifest || Number(manifest.schema_version) !== 3) {
+    return { ok: false, reason: "unsupported-schema-version" };
+  }
+  if (ctx.expectedSnapshotId && manifest.snapshot_id !== ctx.expectedSnapshotId) {
+    return { ok: false, reason: "provider-error" };
+  }
+  if (!worksTable || worksColsIdx < 0) {
+    return { ok: false, reason: "corrupt-database" };
+  }
+
+  const workCols = extractColumnSet(metaResults[worksColsIdx]);
+  const workNotNullCols = extractNotNullColumnSet(metaResults[worksColsIdx]);
+  const safeWorkCols = selectSafeWorkColumns(workCols);
+  const workIdCol = pickCol(workCols, ["work_id", "workId", "id"]);
+  const titleCol = pickCol(workCols, ["title"]);
+  if (safeWorkCols.length === 0 || !workIdCol || !titleCol) {
+    return { ok: false, reason: "corrupt-database" };
+  }
+
+  const taxonomyTermRows = ttRowsIdx >= 0 ? metaResults[ttRowsIdx] : [];
+  if (taxonomyTermRows.length > MAX_TAXONOMY_TERMS) {
+    // Fail closed rather than operating on a truncated taxonomy dictionary.
+    return { ok: false, reason: "provider-error" };
+  }
+
+  const sourceStatusRows = statusRowsIdx >= 0 ? metaResults[statusRowsIdx] : [];
+  if (sourceStatusRows.length > MAX_SOURCE_STATUS_ROWS) {
+    return { ok: false, reason: "provider-error" };
+  }
+
+  const lookupCols = lookupColsIdx >= 0 ? extractColumnSet(metaResults[lookupColsIdx]) : null;
+  const wtCols = wtColsIdx >= 0 ? extractColumnSet(metaResults[wtColsIdx]) : null;
+  const ttCols = ttColsIdx >= 0 ? extractColumnSet(metaResults[ttColsIdx]) : null;
+  const legacyGenreCols =
+    legacyColsIdx >= 0 ? extractColumnSet(metaResults[legacyColsIdx]) : null;
+  const bCols = bColsIdx >= 0 ? extractColumnSet(metaResults[bColsIdx]) : new Set<string>();
+  const bNotNullCols =
+    bColsIdx >= 0 ? extractNotNullColumnSet(metaResults[bColsIdx]) : new Set<string>();
+  const hasAnyBindings = bProbeIdx >= 0 && metaResults[bProbeIdx].length > 0;
+
+  const canUseNormalizedTaxonomy = Boolean(
+    hasNormalizedTaxonomy &&
+      wtCols?.has("work_id") &&
+      wtCols.has("term_id") &&
+      ttCols?.has("term_id"),
+  );
+
+  const genresJsonCol = pickCol(workCols, ["genres_json", "genres"]);
+  const legacyGenreWorkCol = legacyGenreCols
+    ? pickCol(legacyGenreCols, ["work_id", "workId"])
+    : null;
+  const legacyGenreValCol = legacyGenreCols
+    ? pickCol(legacyGenreCols, ["genre", "tag", "label", "name", "slug"])
+    : null;
+  const canUseLegacyGenres = Boolean(legacyGenresTable && legacyGenreWorkCol && legacyGenreValCol);
+
+  let taxonomyMode: DiscoveredSchema["taxonomyMode"] = "none";
+  if (genresJsonCol) {
+    taxonomyMode = "inline-json";
+  } else if (canUseNormalizedTaxonomy) {
+    taxonomyMode = "normalized";
+  } else if (canUseLegacyGenres) {
+    taxonomyMode = "legacy-table";
+  }
+
+  const taxonomyTermsMap = new Map<string, { id: string; label: string; rawLabel: string }>();
+  const canonicalToTermIds = new Map<string, string[]>();
+  const validGenreTermIds: string[] = [];
+  const invalidGenreTermIds: string[] = [];
+  if (canUseNormalizedTaxonomy) {
+    for (const row of taxonomyTermRows) {
+      const termId = typeof row.term_id === "string" ? row.term_id.trim() : "";
+      if (!termId) continue;
+      const cat =
+        typeof row.category === "string" ? row.category.trim().toLowerCase() : "genre";
+      if (cat !== "genre" && cat !== "theme" && cat !== "demographic") continue;
+      const rawLabel =
+        typeof row.label === "string" && row.label.trim() ? row.label.trim() : termId;
+      const bare = termId.includes(":") ? termId.slice(termId.indexOf(":") + 1) : termId;
+      const canonical =
+        canonicalizeCatalogToken("genre", rawLabel) ??
+        canonicalizeCatalogToken("genre", bare) ??
+        canonicalizeCatalogToken("genre", termId);
+      if (!canonical) {
+        invalidGenreTermIds.push(termId);
+        continue;
+      }
+      validGenreTermIds.push(termId);
+      taxonomyTermsMap.set(termId, {
+        id: canonical.id,
+        label: canonical.label,
+        rawLabel,
+      });
+      const list = canonicalToTermIds.get(canonical.id) ?? [];
+      list.push(termId);
+      canonicalToTermIds.set(canonical.id, list);
+    }
+  }
+  const hasTermCanonicalCollision = Array.from(canonicalToTermIds.values()).some(
+    (list) => list.length > 1,
+  );
+
+  const sourceStatus: Record<string, CatalogSourceStatus> = {};
+  const downSourceIds: string[] = [];
+  for (const row of sourceStatusRows) {
+    const sid =
+      typeof (row.source_id ?? row.id) === "string"
+        ? String(row.source_id ?? row.id)
+            .trim()
+            .toLowerCase()
+        : "";
+    if (!sid) continue;
+    const status = typeof row.status === "string" ? row.status : "unknown";
+    const degraded = row.degraded === 1 || row.degraded === true;
+    sourceStatus[sid] = { status, degraded };
+    if (isSourceDown(sourceStatus[sid])) {
+      downSourceIds.push(sid);
+    }
+  }
+
+  const snapshotId =
+    (typeof manifest.snapshot_id === "string" && manifest.snapshot_id) ||
+    (typeof manifest.source_sha256 === "string" && manifest.source_sha256) ||
+    (typeof manifest.created_at === "string" && `v3:${manifest.created_at}`) ||
+    ctx.fallbackSnapshotId;
+
+  return {
+    ok: true,
+    schema: {
+      snapshotId,
+      worksTable,
+      workCols,
+      workNotNullCols,
+      safeWorkCols,
+      workIdCol,
+      titleCol,
+      normalizedTitleCol: pickCol(workCols, ["normalized_title"]),
+      aliasesCol: pickCol(workCols, ["aliases_json", "aliases", "alternative_titles"]),
+      authorsCol: pickCol(workCols, ["authors_json", "authors"]),
+      singleAuthorCol: pickCol(workCols, ["author"]),
+      formatCol: pickCol(workCols, ["format", "type"]),
+      statusCol: pickCol(workCols, ["status"]),
+      contentRatingCol: pickCol(workCols, ["content_rating", "contentRating"]),
+      isNsfwCol: pickCol(workCols, ["is_nsfw", "isNsfw"]),
+      genresJsonCol,
+      taxonomyKnownCol: pickCol(workCols, ["taxonomy_known", "genres_known"]),
+      popularScoreCol: pickCol(workCols, ["popular_score", "popularScore"]),
+      latestChapterAtCol: pickCol(workCols, ["latest_chapter_at", "latestChapterAt"]),
+      hasPayloadCol: workCols.has("payload"),
+      lookupTable,
+      lookupHasKeyAndWorkId: Boolean(
+        lookupTable && lookupCols?.has("key") && lookupCols.has("work_id"),
+      ),
+      taxonomyMode,
+      taxonomyTermLabelCol: ttCols?.has("label") ? "tt.label" : "tt.term_id",
+      taxonomyTermCatCol: ttCols?.has("category") ? "tt.category" : "'genre'",
+      taxonomyTermsMap,
+      canonicalToTermIds,
+      validGenreTermIds,
+      invalidGenreTermIds,
+      hasTermCanonicalCollision,
+      legacyGenresTable,
+      legacyGenreWorkCol,
+      legacyGenreValCol,
+      legacyGenreHasCat: Boolean(legacyGenreCols?.has("category")),
+      bindingsTable,
+      bCols,
+      bNotNullCols,
+      bWorkCol: pickCol(bCols, ["work_id", "workId"]),
+      bSourceCol: pickCol(bCols, ["source_id", "sourceId"]),
+      bMangaCol: pickCol(bCols, ["source_manga_id", "sourceMangaId", "manga_id", "mangaId"]),
+      bIdCol: pickCol(bCols, ["binding_id", "bindingId", "id"]),
+      bConfCol: pickCol(bCols, ["confidence", "binding_confidence"]),
+      bAvailCol: pickCol(bCols, ["is_available", "isAvailable"]),
+      bLangCol: pickCol(bCols, ["language"]),
+      bUpdatedCol: pickCol(bCols, ["updated_at", "updatedAt", "last_synced_at"]),
+      bIsNsfwCol: pickCol(bCols, ["is_nsfw", "isNsfw"]),
+      bContentRatingCol: pickCol(bCols, ["content_rating", "contentRating"]),
+      hasAnyBindings,
+      sourceStatus,
+      downSourceIds,
+    },
+  };
+}
+
+function validateSchemaCapabilities(
+  schema: DiscoveredSchema,
+  params: {
+    hideNsfw: boolean;
+    q: string;
+    requestedSources: readonly string[];
+    requestedLanguages: readonly string[];
+    onlyAvailable: boolean;
+    includeGenreIds: readonly string[];
+    excludeGenreIds: readonly string[];
+    formatIds: readonly string[];
+    statusIds: readonly string[];
+  },
+): IndexedCatalogUnavailableReason | null {
+  // Fail closed when safe-mode content policy cannot be evaluated on indexed columns.
+  if (params.hideNsfw && !schema.contentRatingCol && !schema.isNsfwCol) {
+    return "unsupported-schema-version";
+  }
+
+  // Historical blob-only payload schemas that lack extracted indexed columns must fail closed
+  // instead of silently returning unsafe, truncated, or empty results.
+  if (schema.hasPayloadCol) {
+    if (!schema.contentRatingCol) {
+      return "unsupported-schema-version";
+    }
+    if (params.formatIds.length > 0 && !schema.formatCol) {
+      return "unsupported-schema-version";
+    }
+    if (params.statusIds.length > 0 && !schema.statusCol) {
+      return "unsupported-schema-version";
+    }
+    if (
+      (params.includeGenreIds.length > 0 || params.excludeGenreIds.length > 0) &&
+      schema.taxonomyMode === "none"
+    ) {
+      return "unsupported-schema-version";
+    }
+    if (params.q && !schema.normalizedTitleCol && !schema.aliasesCol) {
+      return "unsupported-schema-version";
+    }
+  }
+
+  if (
+    schema.bindingsTable &&
+    (params.requestedSources.length > 0 ||
+      params.requestedLanguages.length > 0 ||
+      params.onlyAvailable) &&
+    (!schema.bWorkCol || !schema.bSourceCol)
+  ) {
+    return "corrupt-database";
+  }
+
+  return null;
+}
+
+function buildWorkSafeFragment(schema: DiscoveredSchema): SqlFragment {
+  const parts: string[] = [];
+  if (schema.isNsfwCol) {
+    const col = `w.${quoteIdent(schema.isNsfwCol)}`;
+    parts.push(
+      schema.workNotNullCols.has(schema.isNsfwCol) ? `${col} = 0` : `(${col} = 0 OR ${col} IS NULL)`,
+    );
+  }
+  if (schema.contentRatingCol) {
+    parts.push(`w.${quoteIdent(schema.contentRatingCol)} COLLATE NOCASE = 'safe'`);
+  } else {
+    // Without content_rating, sanitizeRating returns 'unknown' -> never safe.
+    return { sql: "0 = 1", args: [] };
+  }
+  return { sql: parts.join(" AND "), args: [] };
+}
+
+function buildBindingLanguageMatch(
+  schema: DiscoveredSchema,
+  alias: string,
+  requestedLanguages: readonly string[],
+): SqlFragment {
+  if (requestedLanguages.length === 0) {
+    return { sql: "1 = 1", args: [] };
+  }
+  if (!schema.bLangCol) {
+    return { sql: "0 = 1", args: [] };
+  }
+  const colExpr = `${alias}.${quoteIdent(schema.bLangCol)}`;
+  const normExpr = `LOWER(TRIM(COALESCE(${colExpr}, '')))`;
+  const baseExpr = `CASE WHEN INSTR(${normExpr}, '-') > 0 THEN SUBSTR(${normExpr}, 1, INSTR(${normExpr}, '-') - 1) ELSE ${normExpr} END`;
+  const exactAndBaseTargets = Array.from(
+    new Set(
+      requestedLanguages.flatMap((lang) => {
+        const lower = lang.toLowerCase();
+        const base = lower.split("-")[0];
+        return base && base !== lower ? [lower, base] : [lower];
+      }),
+    ),
+  );
+  const rawTargets = requestedLanguages.map((l) => l.toLowerCase());
+  return {
+    sql: `${normExpr} != '' AND ${normExpr} != 'unknown' AND (${normExpr} IN (${placeholders(exactAndBaseTargets.length)}) OR ${baseExpr} IN (${placeholders(rawTargets.length)}))`,
+    args: [...exactAndBaseTargets, ...rawTargets],
+  };
+}
+
+function buildScopedBindingFragment(
+  schema: DiscoveredSchema,
+  alias: string,
+  params: {
+    requestedSources: readonly string[];
+    requestedLanguages: readonly string[];
+    hideNsfw: boolean;
+  },
+): SqlFragment {
+  const frags: SqlFragment[] = [];
+
+  if (params.requestedSources.length > 0) {
+    if (!schema.bSourceCol) {
+      return { sql: "0 = 1", args: [] };
+    }
+    frags.push({
+      sql: `${alias}.${quoteIdent(schema.bSourceCol)} COLLATE NOCASE IN (${placeholders(params.requestedSources.length)})`,
+      args: [...params.requestedSources],
+    });
+  }
+
+  if (params.requestedLanguages.length > 0) {
+    frags.push(buildBindingLanguageMatch(schema, alias, params.requestedLanguages));
+  }
+
+  if (params.hideNsfw) {
+    if (schema.bIsNsfwCol) {
+      frags.push({
+        sql: `COALESCE(${alias}.${quoteIdent(schema.bIsNsfwCol)}, 0) = 0`,
+        args: [],
+      });
+    }
+    if (schema.bContentRatingCol) {
+      const col = `${alias}.${quoteIdent(schema.bContentRatingCol)}`;
+      frags.push({
+        sql: `(${col} IS NULL OR TRIM(${col}) = '' OR ${col} COLLATE NOCASE = 'safe')`,
+        args: [],
+      });
+    }
+  }
+
+  return andFragments(frags);
+}
+
+function buildBindingAvailableFragment(schema: DiscoveredSchema, alias: string): SqlFragment {
+  const frags: SqlFragment[] = [];
+  if (schema.bAvailCol) {
+    const col = `${alias}.${quoteIdent(schema.bAvailCol)}`;
+    frags.push({
+      sql: schema.bNotNullCols.has(schema.bAvailCol) ? `${col} = 1` : `COALESCE(${col}, 1) = 1`,
+      args: [],
+    });
+  }
+  if (schema.downSourceIds.length > 0 && schema.bSourceCol) {
+    frags.push({
+      sql: `${alias}.${quoteIdent(schema.bSourceCol)} COLLATE NOCASE NOT IN (${placeholders(schema.downSourceIds.length)})`,
+      args: [...schema.downSourceIds],
+    });
+  }
+  return andFragments(frags);
+}
+
+function buildWorkHasBindingFragment(
+  schema: DiscoveredSchema,
+  bindingFilter: SqlFragment,
+): SqlFragment {
+  if (!schema.bindingsTable || !schema.bWorkCol || !schema.hasAnyBindings) {
+    return { sql: "0 = 1", args: [] };
+  }
+  const where = andFragments([
+    {
+      sql: `b.${quoteIdent(schema.bWorkCol)} = w.${quoteIdent(schema.workIdCol)}`,
+      args: [],
+    },
+    bindingFilter,
+  ]);
+  return {
+    sql: `EXISTS (SELECT 1 FROM ${quoteIdent(schema.bindingsTable)} b WHERE ${where.sql})`,
+    args: where.args,
+  };
+}
+
+function buildPerTextFieldMatch(expr: string, nq: string, tokens: readonly string[]): SqlFragment {
+  if (tokens.length <= 1) {
+    return {
+      sql: `INSTR(${expr}, ?) > 0`,
+      args: [nq],
+    };
+  }
+  const allTokensSql = tokens.map(() => `INSTR(${expr}, ?) > 0`).join(" AND ");
+  return {
+    sql: `(INSTR(${expr}, ?) > 0 OR (${allTokensSql}))`,
+    args: [nq, ...tokens],
+  };
+}
+
+function buildJsonArrayTextMatch(
+  colExpr: string,
+  nq: string,
+  tokens: readonly string[],
+  longestToken: string,
+): SqlFragment {
+  const elemExpr = "LOWER(TRIM(je.value))";
+  const elemMatch = buildPerTextFieldMatch(elemExpr, nq, tokens);
+  const fallbackMatch = buildPerTextFieldMatch(`LOWER(${colExpr})`, nq, tokens);
+  return {
+    sql: `${colExpr} IS NOT NULL AND INSTR(LOWER(${colExpr}), ?) > 0 AND ((json_valid(${colExpr}) AND json_type(${colExpr}) = 'array' AND EXISTS (SELECT 1 FROM json_each(${colExpr}) je WHERE je.type = 'text' AND (${elemMatch.sql}))) OR ((NOT json_valid(${colExpr}) OR json_type(${colExpr}) != 'array') AND (${fallbackMatch.sql})))`,
+    args: [longestToken, ...elemMatch.args, ...fallbackMatch.args],
+  };
+}
+
+function buildTextSearchFragment(schema: DiscoveredSchema, q: string): SqlFragment {
+  if (!q) return { sql: "1 = 1", args: [] };
+  const nq = normalizeTitle(q);
+  if (!nq) return { sql: "0 = 1", args: [] };
+
+  const tokens = nq.split(" ").filter(Boolean);
+  const longestToken = tokens.reduce((best, t) => (t.length > best.length ? t : best), "");
+  const branches: SqlFragment[] = [];
+
+  // Preserve indexed lookup prefix path when a `lookup` table exists.
+  if (schema.lookupTable && schema.lookupHasKeyAndWorkId && nq.length >= 2) {
+    branches.push({
+      sql: `w.${quoteIdent(schema.workIdCol)} IN (SELECT work_id FROM ${quoteIdent(schema.lookupTable)} WHERE (key >= ? AND key < ?) OR (key >= ? AND key < ?))`,
+      args: [`title:${nq}`, `title:${nq}\uffff`, `author:${nq}`, `author:${nq}\uffff`],
+    });
+  }
+
+  // Primary title / normalized_title match (exact, prefix, substring, or multi-token)
+  if (schema.normalizedTitleCol) {
+    const colExpr = `w.${quoteIdent(schema.normalizedTitleCol)}`;
+    const prefixFrag: SqlFragment = {
+      sql: `${colExpr} >= ? AND ${colExpr} < ?`,
+      args: [nq, `${nq}\uffff`],
+    };
+    const containsFrag = buildPerTextFieldMatch(colExpr, nq, tokens);
+    branches.push(orFragments([prefixFrag, containsFrag]));
+  } else {
+    branches.push(buildPerTextFieldMatch(`LOWER(w.${quoteIdent(schema.titleCol)})`, nq, tokens));
+  }
+
+  // Aliases match (per-element inside JSON array so multi-token queries never cross-match distinct aliases)
+  if (schema.aliasesCol) {
+    branches.push(
+      buildJsonArrayTextMatch(`w.${quoteIdent(schema.aliasesCol)}`, nq, tokens, longestToken),
+    );
+  }
+
+  // Authors match
+  if (schema.authorsCol) {
+    branches.push(
+      buildJsonArrayTextMatch(`w.${quoteIdent(schema.authorsCol)}`, nq, tokens, longestToken),
+    );
+  }
+  if (schema.singleAuthorCol) {
+    branches.push(
+      buildPerTextFieldMatch(`LOWER(COALESCE(w.${quoteIdent(schema.singleAuthorCol)}, ''))`, nq, tokens),
+    );
+  }
+
+  return orFragments(branches);
+}
+
+function buildPerTextFieldScore(
+  expr: string,
+  nq: string,
+  tokens: readonly string[],
+  weights: { exact: number; prefix: number; contains: number; token: number },
+): SqlFragment {
+  const args: SqlScalar[] = [nq, nq, `${nq}\uffff`, nq];
+  let tokenBranch = "";
+  if (tokens.length > 1) {
+    const allTokensSql = tokens.map(() => `INSTR(${expr}, ?) > 0`).join(" AND ");
+    tokenBranch = ` WHEN (${allTokensSql}) THEN ${weights.token}`;
+    args.push(...tokens);
+  }
+  return {
+    sql: `CASE WHEN ${expr} = ? THEN ${weights.exact} WHEN ${expr} >= ? AND ${expr} < ? THEN ${weights.prefix} WHEN INSTR(${expr}, ?) > 0 THEN ${weights.contains}${tokenBranch} ELSE 0.0 END`,
+    args,
+  };
+}
+
+function buildJsonArrayScoreExpr(
+  colExpr: string,
+  nq: string,
+  tokens: readonly string[],
+  longestToken: string,
+  weights: { exact: number; prefix: number; contains: number; token: number },
+): SqlFragment {
+  const elemScore = buildPerTextFieldScore("LOWER(TRIM(je.value))", nq, tokens, weights);
+  return {
+    sql: `CASE WHEN ${colExpr} IS NOT NULL AND INSTR(LOWER(${colExpr}), ?) > 0 AND json_valid(${colExpr}) AND json_type(${colExpr}) = 'array' THEN COALESCE((SELECT MAX(${elemScore.sql}) FROM json_each(${colExpr}) je WHERE je.type = 'text'), 0.0) ELSE 0.0 END`,
+    args: [longestToken, ...elemScore.args],
+  };
+}
+
+function buildRelevanceScoreExpr(schema: DiscoveredSchema, q: string): SqlFragment {
+  const nq = normalizeTitle(q);
+  if (!nq) return { sql: "0.0", args: [] };
+  const tokens = nq.split(" ").filter(Boolean);
+  const longestToken = tokens.reduce((best, t) => (t.length > best.length ? t : best), "");
+
+  const titleExpr = schema.normalizedTitleCol
+    ? `w.${quoteIdent(schema.normalizedTitleCol)}`
+    : `LOWER(TRIM(w.${quoteIdent(schema.titleCol)}))`;
+  const scoreParts: SqlFragment[] = [
+    buildPerTextFieldScore(titleExpr, nq, tokens, {
+      exact: 1.0,
+      prefix: 0.92,
+      contains: 0.84,
+      token: 0.78,
+    }),
+  ];
+
+  if (schema.aliasesCol) {
+    scoreParts.push(
+      buildJsonArrayScoreExpr(`w.${quoteIdent(schema.aliasesCol)}`, nq, tokens, longestToken, {
+        exact: 0.97,
+        prefix: 0.89,
+        contains: 0.8,
+        token: 0.74,
+      }),
+    );
+  }
+
+  if (schema.authorsCol) {
+    scoreParts.push(
+      buildJsonArrayScoreExpr(`w.${quoteIdent(schema.authorsCol)}`, nq, tokens, longestToken, {
+        exact: 0.94,
+        prefix: 0.87,
+        contains: 0.78,
+        token: 0.72,
+      }),
+    );
+  }
+
+  if (schema.singleAuthorCol) {
+    scoreParts.push(
+      buildPerTextFieldScore(
+        `LOWER(TRIM(COALESCE(w.${quoteIdent(schema.singleAuthorCol)}, '')))`,
+        nq,
+        tokens,
+        { exact: 0.94, prefix: 0.87, contains: 0.78, token: 0.72 },
+      ),
+    );
+  }
+
+  if (scoreParts.length === 1) {
+    return scoreParts[0];
+  }
+  return {
+    sql: `MAX(${scoreParts.map((p) => p.sql).join(", ")})`,
+    args: scoreParts.flatMap((p) => p.args),
+  };
+}
+
+function buildGenresKnownFragment(
+  schema: DiscoveredSchema,
+  validRawInlineGenres?: readonly string[],
+): SqlFragment {
+  const taxCol = schema.taxonomyKnownCol ? `w.${quoteIdent(schema.taxonomyKnownCol)}` : null;
+
+  if (schema.taxonomyMode === "normalized") {
+    const validTermsCheck: SqlFragment =
+      schema.validGenreTermIds.length > 0
+        ? {
+            sql: `EXISTS (SELECT 1 FROM "work_taxonomy" wt WHERE wt.work_id = w.${quoteIdent(schema.workIdCol)} AND wt.term_id IN (${placeholders(schema.validGenreTermIds.length)}))`,
+            args: [...schema.validGenreTermIds],
+          }
+        : { sql: "0 = 1", args: [] };
+
+    const invalidOnlyGuard: SqlFragment | null =
+      schema.invalidGenreTermIds.length > 0
+        ? {
+            sql: `NOT EXISTS (SELECT 1 FROM "work_taxonomy" wt WHERE wt.work_id = w.${quoteIdent(schema.workIdCol)} AND wt.term_id IN (${placeholders(schema.invalidGenreTermIds.length)})) OR (${validTermsCheck.sql})`,
+            args: [...schema.invalidGenreTermIds, ...validTermsCheck.args],
+          }
+        : null;
+
+    if (taxCol && schema.taxonomyKnownCol) {
+      const knownByFlagOrNull: SqlFragment = schema.workNotNullCols.has(schema.taxonomyKnownCol)
+        ? { sql: `${taxCol} = 1`, args: [] }
+        : {
+            sql: `(${taxCol} = 1 OR (${taxCol} IS NULL AND (${validTermsCheck.sql})))`,
+            args: [...validTermsCheck.args],
+          };
+      return invalidOnlyGuard ? andFragments([knownByFlagOrNull, invalidOnlyGuard]) : knownByFlagOrNull;
+    }
+
+    return validTermsCheck;
+  }
+
+  if (schema.taxonomyMode === "inline-json" && schema.genresJsonCol) {
+    const gCol = `w.${quoteIdent(schema.genresJsonCol)}`;
+    const validRawCheck: SqlFragment =
+      validRawInlineGenres && validRawInlineGenres.length > 0
+        ? {
+            sql: `EXISTS (SELECT 1 FROM json_each(${gCol}) je WHERE je.type = 'text' AND je.value IN (${placeholders(validRawInlineGenres.length)}))`,
+            args: [...validRawInlineGenres],
+          }
+        : {
+            sql: `EXISTS (SELECT 1 FROM json_each(${gCol}) je WHERE je.type = 'text' AND TRIM(je.value) != '' AND LOWER(TRIM(je.value)) != 'unknown')`,
+            args: [],
+          };
+
+    const jsonArrayKnown: SqlFragment = {
+      sql: `(${gCol} IS NOT NULL AND json_valid(${gCol}) AND json_type(${gCol}) = 'array' AND (NOT EXISTS (SELECT 1 FROM json_each(${gCol}) je WHERE je.type = 'text' AND TRIM(je.value) != '') OR (${validRawCheck.sql})))`,
+      args: validRawCheck.args,
+    };
+
+    if (taxCol) {
+      return {
+        sql: `(${jsonArrayKnown.sql}) OR (${gCol} IS NULL AND ${taxCol} = 1)`,
+        args: jsonArrayKnown.args,
+      };
+    }
+    return jsonArrayKnown;
+  }
+
+  if (
+    schema.taxonomyMode === "legacy-table" &&
+    schema.legacyGenresTable &&
+    schema.legacyGenreWorkCol &&
+    schema.legacyGenreValCol
+  ) {
+    const catFilter = schema.legacyGenreHasCat ? ` AND (g.category IS NULL OR g.category = 'genre')` : "";
+    const hasRows: SqlFragment = {
+      sql: `EXISTS (SELECT 1 FROM ${quoteIdent(schema.legacyGenresTable)} g WHERE g.${quoteIdent(schema.legacyGenreWorkCol)} = w.${quoteIdent(schema.workIdCol)}${catFilter} AND TRIM(COALESCE(g.${quoteIdent(schema.legacyGenreValCol)}, '')) != '' AND LOWER(TRIM(g.${quoteIdent(schema.legacyGenreValCol)})) != 'unknown')`,
+      args: [],
+    };
+    if (taxCol) {
+      return {
+        sql: `(${taxCol} = 1 OR (${taxCol} IS NULL AND (${hasRows.sql})))`,
+        args: hasRows.args,
+      };
+    }
+    return hasRows;
+  }
+
+  if (taxCol) {
+    return { sql: `${taxCol} = 1`, args: [] };
+  }
+  return { sql: "0 = 1", args: [] };
+}
+
+function buildWorkHasCanonicalGenreFragment(
+  schema: DiscoveredSchema,
+  canonicalGenreId: string,
+  canonicalToRawValues?: ReadonlyMap<string, string[]>,
+): SqlFragment {
+  if (schema.taxonomyMode === "normalized") {
+    const termIds = schema.canonicalToTermIds.get(canonicalGenreId) ?? [];
+    if (termIds.length === 0) return { sql: "0 = 1", args: [] };
+    return {
+      sql: `EXISTS (SELECT 1 FROM "work_taxonomy" wt WHERE wt.work_id = w.${quoteIdent(schema.workIdCol)} AND wt.term_id IN (${placeholders(termIds.length)}))`,
+      args: [...termIds],
+    };
+  }
+
+  if (schema.taxonomyMode === "inline-json" && schema.genresJsonCol) {
+    const gCol = `w.${quoteIdent(schema.genresJsonCol)}`;
+    const rawValues = canonicalToRawValues?.get(canonicalGenreId);
+    if (rawValues !== undefined) {
+      if (rawValues.length === 0) return { sql: "0 = 1", args: [] };
+      return {
+        sql: `(${gCol} IS NOT NULL AND json_valid(${gCol}) AND json_type(${gCol}) = 'array' AND EXISTS (SELECT 1 FROM json_each(${gCol}) je WHERE je.type = 'text' AND je.value IN (${placeholders(rawValues.length)})))`,
+        args: [...rawValues],
+      };
+    }
+    const aliases = expandKnownAliases([canonicalGenreId], KNOWN_GENRE_ALIASES);
+    return {
+      sql: `(${gCol} IS NOT NULL AND json_valid(${gCol}) AND json_type(${gCol}) = 'array' AND EXISTS (SELECT 1 FROM json_each(${gCol}) je WHERE je.type = 'text' AND LOWER(TRIM(je.value)) IN (${placeholders(aliases.length)})))`,
+      args: aliases,
+    };
+  }
+
+  if (
+    schema.taxonomyMode === "legacy-table" &&
+    schema.legacyGenresTable &&
+    schema.legacyGenreWorkCol &&
+    schema.legacyGenreValCol
+  ) {
+    const catFilter = schema.legacyGenreHasCat ? ` AND (g.category IS NULL OR g.category = 'genre')` : "";
+    const rawValues = canonicalToRawValues?.get(canonicalGenreId);
+    if (rawValues !== undefined) {
+      if (rawValues.length === 0) return { sql: "0 = 1", args: [] };
+      return {
+        sql: `EXISTS (SELECT 1 FROM ${quoteIdent(schema.legacyGenresTable)} g WHERE g.${quoteIdent(schema.legacyGenreWorkCol)} = w.${quoteIdent(schema.workIdCol)}${catFilter} AND g.${quoteIdent(schema.legacyGenreValCol)} IN (${placeholders(rawValues.length)}))`,
+        args: [...rawValues],
+      };
+    }
+    const aliases = expandKnownAliases([canonicalGenreId], KNOWN_GENRE_ALIASES);
+    return {
+      sql: `EXISTS (SELECT 1 FROM ${quoteIdent(schema.legacyGenresTable)} g WHERE g.${quoteIdent(schema.legacyGenreWorkCol)} = w.${quoteIdent(schema.workIdCol)}${catFilter} AND LOWER(TRIM(g.${quoteIdent(schema.legacyGenreValCol)})) IN (${placeholders(aliases.length)}))`,
+      args: aliases,
+    };
+  }
+
+  return { sql: "0 = 1", args: [] };
+}
+
+interface TaxonomyPredicateSet {
+  matched: SqlFragment;
+  excludedSolelyForUnknown: SqlFragment;
+}
+
+function buildTaxonomyPredicates(
+  schema: DiscoveredSchema,
+  params: {
+    includeGenreIds: readonly string[];
+    genreMode: "and" | "or";
+    genreExcludeMode: "and" | "or";
+    excludeGenreIds: readonly string[];
+    formatIds: readonly string[];
+    statusIds: readonly string[];
+    matchingRawFormats?: readonly string[];
+    unknownRawFormats?: readonly string[];
+    matchingRawStatuses?: readonly string[];
+    unknownRawStatuses?: readonly string[];
+    canonicalToRawGenres?: ReadonlyMap<string, string[]>;
+    validRawInlineGenres?: readonly string[];
+  },
+): TaxonomyPredicateSet {
+  const matchedFrags: SqlFragment[] = [];
+  const unknownFailBranches: SqlFragment[] = [];
+  const knownMismatchBranches: SqlFragment[] = [];
+
+  // 1. Genre include & exclude (Q9 + Q13)
+  const hasGenreFilter = params.includeGenreIds.length > 0 || params.excludeGenreIds.length > 0;
+  if (hasGenreFilter) {
+    const genresKnown = buildGenresKnownFragment(schema, params.validRawInlineGenres);
+    matchedFrags.push(genresKnown);
+    unknownFailBranches.push({
+      sql: `NOT (${genresKnown.sql})`,
+      args: [...genresKnown.args],
+    });
+
+    const genreMismatchParts: SqlFragment[] = [];
+
+    if (params.includeGenreIds.length > 0) {
+      if (params.genreMode === "or") {
+        const anyInc = orFragments(
+          params.includeGenreIds.map((id) =>
+            buildWorkHasCanonicalGenreFragment(schema, id, params.canonicalToRawGenres),
+          ),
+        );
+        matchedFrags.push(anyInc);
+        genreMismatchParts.push({ sql: `NOT (${anyInc.sql})`, args: [...anyInc.args] });
+      } else {
+        const allIncFrags = params.includeGenreIds.map((id) =>
+          buildWorkHasCanonicalGenreFragment(schema, id, params.canonicalToRawGenres),
+        );
+        const allInc = andFragments(allIncFrags);
+        matchedFrags.push(allInc);
+        genreMismatchParts.push({ sql: `NOT (${allInc.sql})`, args: [...allInc.args] });
+      }
+    }
+
+    if (params.excludeGenreIds.length > 0) {
+      const combine = params.genreExcludeMode === "and" ? andFragments : orFragments;
+      const anyExcl = combine(
+        params.excludeGenreIds.map((id) =>
+          buildWorkHasCanonicalGenreFragment(schema, id, params.canonicalToRawGenres),
+        ),
+      );
+      if (anyExcl.sql !== "0 = 1") {
+        matchedFrags.push({ sql: `NOT (${anyExcl.sql})`, args: [...anyExcl.args] });
+        genreMismatchParts.push(anyExcl);
+      }
+    }
+
+    if (genreMismatchParts.length > 0) {
+      knownMismatchBranches.push(andFragments([genresKnown, orFragments(genreMismatchParts)]));
+    }
+  }
+
+  // 2. Format filter (OR within formats, Q13 unknown rejected)
+  if (params.formatIds.length > 0) {
+    if (!schema.formatCol) {
+      matchedFrags.push({ sql: "0 = 1", args: [] });
+      unknownFailBranches.push({ sql: "1 = 1", args: [] });
+    } else {
+      const fCol = `w.${quoteIdent(schema.formatCol)}`;
+      let fmtMatch: SqlFragment;
+      let fmtUnknown: SqlFragment;
+      if (params.matchingRawFormats !== undefined && params.unknownRawFormats !== undefined) {
+        fmtMatch =
+          params.matchingRawFormats.length > 0
+            ? {
+                sql: `${fCol} IN (${placeholders(params.matchingRawFormats.length)})`,
+                args: [...params.matchingRawFormats],
+              }
+            : { sql: "0 = 1", args: [] };
+        fmtUnknown =
+          params.unknownRawFormats.length > 0
+            ? {
+                sql: `(${fCol} IS NULL OR ${fCol} IN (${placeholders(params.unknownRawFormats.length)}))`,
+                args: [...params.unknownRawFormats],
+              }
+            : { sql: `${fCol} IS NULL`, args: [] };
+      } else {
+        const aliases = expandKnownAliases(params.formatIds, KNOWN_FORMAT_ALIASES);
+        fmtMatch = {
+          sql: `LOWER(TRIM(COALESCE(${fCol}, ''))) IN (${placeholders(aliases.length)})`,
+          args: aliases,
+        };
+        fmtUnknown = {
+          sql: `(${fCol} IS NULL OR LOWER(TRIM(${fCol})) IN ('', 'unknown'))`,
+          args: [],
+        };
+      }
+      matchedFrags.push(fmtMatch);
+      unknownFailBranches.push(fmtUnknown);
+      knownMismatchBranches.push({
+        sql: `NOT (${fmtUnknown.sql}) AND NOT (${fmtMatch.sql})`,
+        args: [...fmtUnknown.args, ...fmtMatch.args],
+      });
+    }
+  }
+
+  // 3. Status filter (OR within statuses, Q13 unknown rejected)
+  if (params.statusIds.length > 0) {
+    if (!schema.statusCol) {
+      matchedFrags.push({ sql: "0 = 1", args: [] });
+      unknownFailBranches.push({ sql: "1 = 1", args: [] });
+    } else {
+      const sCol = `w.${quoteIdent(schema.statusCol)}`;
+      let stMatch: SqlFragment;
+      let stUnknown: SqlFragment;
+      if (params.matchingRawStatuses !== undefined && params.unknownRawStatuses !== undefined) {
+        stMatch =
+          params.matchingRawStatuses.length > 0
+            ? {
+                sql: `${sCol} IN (${placeholders(params.matchingRawStatuses.length)})`,
+                args: [...params.matchingRawStatuses],
+              }
+            : { sql: "0 = 1", args: [] };
+        stUnknown =
+          params.unknownRawStatuses.length > 0
+            ? {
+                sql: `(${sCol} IS NULL OR ${sCol} IN (${placeholders(params.unknownRawStatuses.length)}))`,
+                args: [...params.unknownRawStatuses],
+              }
+            : { sql: `${sCol} IS NULL`, args: [] };
+      } else {
+        const aliases = expandKnownAliases(params.statusIds, KNOWN_STATUS_ALIASES);
+        stMatch = {
+          sql: `LOWER(TRIM(COALESCE(${sCol}, ''))) IN (${placeholders(aliases.length)})`,
+          args: aliases,
+        };
+        stUnknown = {
+          sql: `(${sCol} IS NULL OR LOWER(TRIM(${sCol})) IN ('', 'unknown'))`,
+          args: [],
+        };
+      }
+      matchedFrags.push(stMatch);
+      unknownFailBranches.push(stUnknown);
+      knownMismatchBranches.push({
+        sql: `NOT (${stUnknown.sql}) AND NOT (${stMatch.sql})`,
+        args: [...stUnknown.args, ...stMatch.args],
+      });
+    }
+  }
+
+  const anyUnknown = orFragments(unknownFailBranches);
+  const anyKnownMismatch = orFragments(knownMismatchBranches);
+  const excludedSolelyForUnknown =
+    unknownFailBranches.length === 0
+      ? { sql: "0 = 1", args: [] }
+      : knownMismatchBranches.length === 0
+        ? anyUnknown
+        : {
+            sql: `(${anyUnknown.sql}) AND NOT (${anyKnownMismatch.sql})`,
+            args: [...anyUnknown.args, ...anyKnownMismatch.args],
+          };
+
+  return {
+    matched: andFragments(matchedFrags),
+    excludedSolelyForUnknown,
+  };
+}
+
+function buildLangPreferenceExpr(
+  schema: DiscoveredSchema,
+  alias: string,
+  preferredLanguages: readonly string[],
+): SqlFragment | null {
+  if (preferredLanguages.length === 0 || !schema.bLangCol) {
+    return null;
+  }
+  const colExpr = `${alias}.${quoteIdent(schema.bLangCol)}`;
+  const normExpr = `LOWER(TRIM(COALESCE(${colExpr}, '')))`;
+  const baseExpr = `CASE WHEN INSTR(${normExpr}, '-') > 0 THEN SUBSTR(${normExpr}, 1, INSTR(${normExpr}, '-') - 1) ELSE ${normExpr} END`;
+  const cases: string[] = [];
+  const args: SqlScalar[] = [];
+  for (let i = 0; i < preferredLanguages.length; i++) {
+    const pref = preferredLanguages[i].toLowerCase();
+    const basePref = pref.split("-")[0];
+    cases.push(`WHEN ${normExpr} = ? OR ${baseExpr} = ? OR ${baseExpr} = ? THEN ${i}`);
+    args.push(pref, pref, basePref);
+  }
+  return {
+    sql: `CASE WHEN ${normExpr} = '' THEN 999999 ${cases.join(" ")} ELSE 999999 END`,
+    args,
+  };
+}
+
+function buildLatestChapterMsExpr(
+  schema: DiscoveredSchema,
+  scopedBindingFilter: SqlFragment,
+): SqlFragment {
+  const workLatestSql = schema.latestChapterAtCol
+    ? sqlTimestampMs(`w.${quoteIdent(schema.latestChapterAtCol)}`)
+    : "NULL";
+
+  if (!schema.bindingsTable || !schema.bWorkCol || !schema.bUpdatedCol || !schema.hasAnyBindings) {
+    return { sql: workLatestSql, args: [] };
+  }
+
+  const where = andFragments([
+    {
+      sql: `b.${quoteIdent(schema.bWorkCol)} = w.${quoteIdent(schema.workIdCol)}`,
+      args: [],
+    },
+    scopedBindingFilter,
+  ]);
+
+  return {
+    sql: `COALESCE(${workLatestSql}, (SELECT MAX(${sqlTimestampMs(`b.${quoteIdent(schema.bUpdatedCol)}`)}) FROM ${quoteIdent(schema.bindingsTable)} b WHERE ${where.sql}))`,
+    args: where.args,
+  };
+}
+
+function buildBindingQualityExpr(
+  schema: DiscoveredSchema,
+  scopedBindingFilter: SqlFragment,
+  preferredLanguages: readonly string[],
+): SqlFragment {
+  if (!schema.bindingsTable || !schema.bWorkCol || !schema.hasAnyBindings) {
+    return { sql: "0", args: [] };
+  }
+
+  const whereScoped = andFragments([
+    {
+      sql: `b.${quoteIdent(schema.bWorkCol)} = w.${quoteIdent(schema.workIdCol)}`,
+      args: [],
+    },
+    scopedBindingFilter,
+  ]);
+
+  const confWeightSql = schema.bConfCol
+    ? `CASE UPPER(TRIM(COALESCE(b.${quoteIdent(schema.bConfCol)}, ''))) WHEN 'CONFIRMED' THEN 3 WHEN 'HIGH_CONFIDENCE' THEN 2 ELSE 1 END`
+    : "1";
+  const rawAvailSql = schema.bAvailCol ? `COALESCE(b.${quoteIdent(schema.bAvailCol)}, 1) = 1` : "1 = 1";
+  const availFilter = buildBindingAvailableFragment(schema, "b");
+  const langPref = buildLangPreferenceExpr(schema, "b", preferredLanguages);
+  const updatedMsSql = schema.bUpdatedCol
+    ? sqlTimestampMs(`b.${quoteIdent(schema.bUpdatedCol)}`)
+    : "NULL";
+  const sourceOrderSql = schema.bSourceCol
+    ? `LOWER(TRIM(COALESCE(b.${quoteIdent(schema.bSourceCol)}, '')))`
+    : "''";
+  const idOrderSql = schema.bIdCol
+    ? `CAST(COALESCE(b.${quoteIdent(schema.bIdCol)}, '') AS TEXT)`
+    : "''";
+
+  const whereAvail = andFragments([whereScoped, availFilter]);
+  const distinctKeySql =
+    schema.bSourceCol && schema.bMangaCol
+      ? `DISTINCT LOWER(TRIM(COALESCE(b.${quoteIdent(schema.bSourceCol)}, ''))) || char(31) || CAST(COALESCE(b.${quoteIdent(schema.bMangaCol)}, '') AS TEXT)`
+      : "*";
+
+  const subOrderClauses: string[] = [];
+  if (schema.bConfCol) {
+    subOrderClauses.push(`(${confWeightSql}) DESC`);
+  }
+  subOrderClauses.push(`(CASE WHEN ${availFilter.sql} THEN 1 ELSE 0 END) DESC`);
+  const subOrderArgs: SqlScalar[] = [...availFilter.args];
+  if (langPref) {
+    subOrderClauses.push(`(${langPref.sql}) ASC`);
+    subOrderArgs.push(...langPref.args);
+  }
+  if (schema.bUpdatedCol) {
+    subOrderClauses.push(`(CASE WHEN ${updatedMsSql} IS NULL THEN 0 ELSE 1 END) DESC`);
+    subOrderClauses.push(`(${updatedMsSql}) DESC`);
+  }
+  subOrderClauses.push(`${sourceOrderSql} ASC`, `${idOrderSql} ASC`);
+
+  const sql = `(
+    COALESCE((
+      SELECT (${confWeightSql}) * 100 + (CASE WHEN ${rawAvailSql} THEN 10 ELSE 0 END)
+      FROM ${quoteIdent(schema.bindingsTable)} b
+      WHERE ${whereScoped.sql}
+      ORDER BY ${subOrderClauses.join(", ")}
+      LIMIT 1
+    ), 0)
+    + MIN(9, (
+      SELECT COUNT(${distinctKeySql})
+      FROM ${quoteIdent(schema.bindingsTable)} b
+      WHERE ${whereAvail.sql}
+    ))
+  )`;
+
+  return {
+    sql,
+    args: [...whereScoped.args, ...subOrderArgs, ...whereAvail.args],
+  };
+}
+
+function buildOrderByFragment(
+  schema: DiscoveredSchema,
+  params: {
+    sort: CatalogSort;
+    q: string;
+    preferAvailable: boolean;
+    onlyAvailable: boolean;
+    scopedBindingFilter: SqlFragment;
+    workIsAvailableFrag: SqlFragment;
+    preferredLanguages: readonly string[];
+  },
+): SqlFragment {
+  const clauses: string[] = [];
+  const args: SqlScalar[] = [];
+
+  if (params.preferAvailable && !params.onlyAvailable && schema.hasAnyBindings) {
+    clauses.push(`(CASE WHEN ${params.workIsAvailableFrag.sql} THEN 1 ELSE 0 END) DESC`);
+    args.push(...params.workIsAvailableFrag.args);
+  }
+
+  const latestExpr = buildLatestChapterMsExpr(schema, params.scopedBindingFilter);
+
+  if (params.sort === "relevance" && params.q) {
+    const relExpr = buildRelevanceScoreExpr(schema, params.q);
+    clauses.push(`(${relExpr.sql}) DESC`);
+    args.push(...relExpr.args);
+  } else if (params.sort === "latest") {
+    clauses.push(`(CASE WHEN (${latestExpr.sql}) IS NULL THEN 0 ELSE 1 END) DESC`);
+    args.push(...latestExpr.args);
+    clauses.push(`(${latestExpr.sql}) DESC`);
+    args.push(...latestExpr.args);
+  } else if (params.sort === "title") {
+    clauses.push(`w.${quoteIdent(schema.titleCol)} COLLATE NOCASE ASC`);
+  }
+
+  if (schema.popularScoreCol) {
+    const popCol = `w.${quoteIdent(schema.popularScoreCol)}`;
+    if (!schema.workNotNullCols.has(schema.popularScoreCol)) {
+      clauses.push(`(CASE WHEN ${popCol} IS NULL THEN 0 ELSE 1 END) DESC`);
+    }
+    clauses.push(`${popCol} DESC`);
+  }
+
+  if (schema.hasAnyBindings) {
+    const bqExpr = buildBindingQualityExpr(
+      schema,
+      params.scopedBindingFilter,
+      params.preferredLanguages,
+    );
+    clauses.push(`(${bqExpr.sql}) DESC`);
+    args.push(...bqExpr.args);
+  }
+
+  if (params.sort !== "latest" && (schema.latestChapterAtCol || (schema.hasAnyBindings && schema.bUpdatedCol))) {
+    clauses.push(`(CASE WHEN (${latestExpr.sql}) IS NULL THEN 0 ELSE 1 END) DESC`);
+    args.push(...latestExpr.args);
+    clauses.push(`(${latestExpr.sql}) DESC`);
+    args.push(...latestExpr.args);
+  }
+
+  clauses.push(`w.${quoteIdent(schema.workIdCol)} ASC`);
+
+  return {
+    sql: clauses.join(", "),
+    args,
+  };
+}
+
+function sortFacetOptions(
+  map: Map<string, { label: string; count: number }>,
+): CatalogFacetOption[] {
+  return Array.from(map.entries(), ([id, value]) => ({
+    id,
+    label: value.label,
+    count: value.count,
+  })).sort(
+    (a, b) =>
+      b.count - a.count || a.label.localeCompare(b.label, "en") || a.id.localeCompare(b.id),
+  );
+}
+
+function sanitizeWorkRowForPage(
+  raw: Record<string, unknown>,
+  genresByWork: ReadonlyMap<string, string[]>,
+): {
+  work: CatalogWorkRecord;
+  coverFallback?: string;
+  chapterFallback?: string;
+} | null {
+  const workIdRaw = raw.work_id ?? raw.workId ?? raw.id;
+  const workId =
+    typeof workIdRaw === "string"
+      ? workIdRaw.trim()
+      : typeof workIdRaw === "number" && Number.isSafeInteger(workIdRaw)
+        ? String(workIdRaw)
+        : "";
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  if (!workId || !title) return null;
+
+  const aliases = dedupeStrings(
+    parseJsonStringArray(raw.aliases_json ?? raw.aliases ?? raw.alternative_titles),
+  );
+  const authors = dedupeStrings(
+    parseJsonStringArray(raw.authors_json ?? raw.authors) ??
+      (typeof raw.author === "string" && raw.author.trim() ? [raw.author.trim()] : []),
+  );
+
+  const formatRaw = raw.format ?? raw.type;
+  const statusRaw = raw.status;
+  const isNsfw = raw.is_nsfw === 1 || raw.is_nsfw === true || raw.isNsfw === true;
+  const contentRating = sanitizeRating(raw.content_rating ?? raw.contentRating, isNsfw);
+  const effectiveIsNsfw =
+    isNsfw || ["suggestive", "erotica", "pornographic"].includes(contentRating);
+
+  let genres = parseJsonStringArray(raw.genres_json ?? raw.genres);
+  if (genres !== undefined) {
+    genres = dedupeStrings(genres);
+  } else {
+    const taxonomyKnown =
+      raw.taxonomy_known === 1 ||
+      raw.taxonomy_known === true ||
+      raw.genres_known === 1 ||
+      raw.genres_known === true;
+    if (raw.taxonomy_known === 0 || raw.genres_known === 0) {
+      genres = undefined;
+    } else if (genresByWork.has(workId)) {
+      genres = dedupeStrings(genresByWork.get(workId));
+    } else if (taxonomyKnown) {
+      genres = [];
+    }
+  }
+
+  const synopsisCandidate = raw.synopsis_verified ?? raw.synopsisVerified;
+  const synopsisVerified =
+    typeof synopsisCandidate === "string" && synopsisCandidate.trim()
+      ? synopsisCandidate.trim()
+      : undefined;
+
+  const popRaw = raw.popular_score ?? raw.popularScore;
+  const popularScore =
+    typeof popRaw === "number" && Number.isFinite(popRaw) ? popRaw : undefined;
+
+  const latestRaw = raw.latest_chapter_at ?? raw.latestChapterAt;
+  const latestChapterAt =
+    typeof latestRaw === "string" || typeof latestRaw === "number" ? latestRaw : undefined;
+
+  const countRaw = raw.chapter_count ?? raw.chapterCount;
+  const chapterCount =
+    typeof countRaw === "number" && Number.isFinite(countRaw) ? countRaw : undefined;
+
+  const externalWorkIds = normalizeExternalWorkIds(
+    parseJsonObject(raw.external_work_ids ?? raw.externalWorkIds),
+  );
+
+  const coverFallback =
+    typeof raw.cover_url === "string" && raw.cover_url.trim() ? raw.cover_url.trim() : undefined;
+  const chapterFallback =
+    typeof raw.latest_chapter_num === "number" && Number.isFinite(raw.latest_chapter_num)
+      ? `Ch. ${raw.latest_chapter_num}`
+      : undefined;
+
+  return {
+    work: {
+      workId,
+      title,
+      aliases,
+      authors,
+      ...(typeof formatRaw === "string" && formatRaw.trim() ? { format: formatRaw.trim() } : {}),
+      ...(typeof statusRaw === "string" && statusRaw.trim() ? { status: statusRaw.trim() } : {}),
+      contentRating,
+      isNsfw: effectiveIsNsfw,
+      ...(genres !== undefined ? { genres } : {}),
+      ...(synopsisVerified ? { synopsisVerified } : {}),
+      ...(popularScore !== undefined ? { popularScore } : {}),
+      ...(latestChapterAt !== undefined ? { latestChapterAt } : {}),
+      ...(chapterCount !== undefined ? { chapterCount } : {}),
+      ...(externalWorkIds ? { externalWorkIds } : {}),
+    },
+    coverFallback,
+    chapterFallback,
+  };
+}
+
+function hydrateBindingRows(
+  rows: readonly Record<string, unknown>[],
+  workCoverFallback: ReadonlyMap<string, string>,
+  workChapterFallback: ReadonlyMap<string, string>,
+  params: {
+    requestedSources: readonly string[];
+    requestedLanguages: readonly string[];
+    preferredLanguages: readonly string[];
+    hideNsfw: boolean;
+    sourceStatus: Readonly<Record<string, CatalogSourceStatus>>;
+  },
+): Map<string, CatalogSourceBinding[]> {
+  const dedupByWork = new Map<string, Map<string, CatalogSourceBinding>>();
+
+  const matchesLang = (bindingLang: string | undefined): boolean => {
+    if (params.requestedLanguages.length === 0) return true;
+    const normBinding = typeof bindingLang === "string" ? bindingLang.trim().toLowerCase() : "";
+    if (!normBinding || normBinding === "unknown") return false;
+    const baseBinding = normBinding.split("-")[0];
+    return params.requestedLanguages.some((target) => {
+      const normTarget = target.toLowerCase();
+      const baseTarget = normTarget.split("-")[0];
+      return normBinding === normTarget || baseBinding === normTarget || normBinding === baseTarget;
+    });
+  };
+
+  for (const row of rows) {
+    const workIdRaw = row.work_id ?? row.workId;
+    const workId = workIdRaw !== undefined && workIdRaw !== null ? String(workIdRaw).trim() : "";
+    const sourceRaw = row.source_id ?? row.sourceId;
+    const sourceId = typeof sourceRaw === "string" ? sourceRaw.trim().toLowerCase() : "";
+    const sourceMangaId =
+      row.source_manga_id ?? row.sourceMangaId ?? row.manga_id ?? row.mangaId;
+    if (!workId || !sourceId || sourceMangaId === undefined || sourceMangaId === null) continue;
+
+    if (params.requestedSources.length > 0 && !params.requestedSources.includes(sourceId)) {
+      continue;
+    }
+
+    const langRaw = typeof row.language === "string" && row.language.trim() ? row.language.trim() : undefined;
+    if (!matchesLang(langRaw)) continue;
+
+    const isNsfw =
+      row.is_nsfw === 1 || row.is_nsfw === true || row.isNsfw === true
+        ? true
+        : row.is_nsfw === 0 || row.is_nsfw === false || row.isNsfw === false
+          ? false
+          : undefined;
+    const contentRatingRaw = row.content_rating ?? row.contentRating;
+    const contentRating =
+      typeof contentRatingRaw === "string" &&
+      VALID_RATINGS.has(contentRatingRaw.trim().toLowerCase() as CatalogContentRating)
+        ? (contentRatingRaw.trim().toLowerCase() as CatalogContentRating)
+        : undefined;
+
+    if (params.hideNsfw) {
+      if (isNsfw === true) continue;
+      if (contentRating !== undefined && contentRating !== "safe") continue;
+    }
+
+    const bindingIdRaw = row.binding_id ?? row.bindingId ?? row.id;
+    const bindingId =
+      bindingIdRaw !== undefined && bindingIdRaw !== null
+        ? String(bindingIdRaw)
+        : `${sourceId}:${String(sourceMangaId)}`;
+    const isAvailableRaw = row.is_available ?? row.isAvailable;
+    const isAvailable =
+      isAvailableRaw === undefined ? true : isAvailableRaw === 1 || isAvailableRaw === true;
+    const updatedRaw = row.updated_at ?? row.updatedAt ?? row.last_synced_at;
+    const coverRaw = row.cover_url ?? row.coverUrl ?? workCoverFallback.get(workId);
+    const chapterRaw =
+      row.latest_chapter_label ??
+      row.latestChapterLabel ??
+      row.latest_chapter ??
+      workChapterFallback.get(workId);
+
+    const candidate: CatalogSourceBinding = {
+      bindingId,
+      workId,
+      sourceId,
+      sourceMangaId: String(sourceMangaId),
+      confidence: sanitizeConfidence(row.confidence ?? row.binding_confidence),
+      ...(langRaw ? { language: langRaw } : {}),
+      isAvailable,
+      ...(typeof coverRaw === "string" && coverRaw.trim() ? { coverUrl: coverRaw.trim() } : {}),
+      ...(typeof chapterRaw === "string" && chapterRaw.trim()
+        ? { latestChapterLabel: chapterRaw.trim() }
+        : {}),
+      ...(typeof updatedRaw === "string" || typeof updatedRaw === "number"
+        ? { updatedAt: updatedRaw }
+        : {}),
+      ...(isNsfw !== undefined ? { isNsfw } : {}),
+      ...(contentRating !== undefined ? { contentRating } : {}),
+    };
+
+    const workMap = dedupByWork.get(workId) ?? new Map<string, CatalogSourceBinding>();
+    const dedupKey = `${sourceId}::${candidate.sourceMangaId}`;
+    const existing = workMap.get(dedupKey);
+    if (
+      !existing ||
+      compareBindings(candidate, existing, params.sourceStatus, params.preferredLanguages) < 0
+    ) {
+      workMap.set(dedupKey, candidate);
+    }
+    dedupByWork.set(workId, workMap);
+  }
+
+  const out = new Map<string, CatalogSourceBinding[]>();
+  for (const [workId, workMap] of dedupByWork.entries()) {
+    const sorted = Array.from(workMap.values()).sort((a, b) =>
+      compareBindings(a, b, params.sourceStatus, params.preferredLanguages),
+    );
+    out.set(workId, sorted);
+  }
+  return out;
+}
+
+/**
+ * Lightweight manifest-only status probe (avoids transferring work rows).
+ */
+export async function inspectIndexedCatalogStatus(
+  ctx: IndexedCatalogQueryContext,
+): Promise<IndexedCatalogStatusResponse> {
+  const discovered = await discoverSchema(ctx);
+  if (!discovered.ok) {
+    return { available: false, reason: discovered.reason };
+  }
+  const capabilityError = validateSchemaCapabilities(discovered.schema, {
+    hideNsfw: true,
+    q: "",
+    requestedSources: [],
+    requestedLanguages: [],
+    onlyAvailable: false,
+    includeGenreIds: [],
+    excludeGenreIds: [],
+    formatIds: [],
+    statusIds: [],
+  });
+  if (capabilityError) {
+    return { available: false, reason: capabilityError };
+  }
+  return {
+    available: true,
+    source: ctx.source,
+    snapshotId: discovered.schema.snapshotId,
+  };
+}
+
+/**
+ * Executes a full Unified Catalog query directly against SQLite / Turso Hrana using
+ * indexed SQL predicates, full-snapshot counts & base-scoped coverage facets,
+ * strict Q9/Q13 taxonomy semantics, and deterministic multi-page pagination.
+ */
+export async function executeIndexedCatalogQuery(
+  ctx: IndexedCatalogQueryContext,
+  request: CatalogQueryRequest = {},
+): Promise<IndexedCatalogQueryResponse> {
+  const hideNsfw = request.hideNsfw !== false;
+  const q = typeof request.q === "string" ? request.q.trim() : "";
+  const genreMode: "and" | "or" = request.genreMode === "or" ? "or" : "and";
+  const genreExcludeMode = request.genreExcludeMode === "and" ? "and" : "or";
+  const sort: CatalogSort = request.sort ?? (q ? "relevance" : "popular");
+  const page =
+    typeof request.page === "number" && Number.isInteger(request.page) && request.page >= 1
+      ? request.page
+      : 1;
+  const pageSize =
+    typeof request.pageSize === "number" &&
+    Number.isInteger(request.pageSize) &&
+    request.pageSize >= 1
+      ? Math.min(MAX_PAGE_SIZE, request.pageSize)
+      : DEFAULT_PAGE_SIZE;
+
+  const requestedSources = dedupeStrings(request.sources).map((s) => s.toLowerCase());
+  const requestedLanguages = dedupeStrings(request.languages).map((l) => l.toLowerCase());
+  const preferredLanguages = dedupeStrings(
+    requestedLanguages.length > 0 ? requestedLanguages : request.preferredLanguages,
+  ).map((l) => l.toLowerCase());
+
+  const { includeGenreIds, excludeGenreIds, formatIds, statusIds } =
+    normalizeQueryTaxonomy(request);
+  const preferAvailable = request.preferAvailable ?? request.surface === "jelajah";
+  const onlyAvailable = request.onlyAvailable === true;
+
+  const discovered = await discoverSchema(ctx);
+  if (!discovered.ok) {
+    return { available: false, reason: discovered.reason };
+  }
+  const schema = discovered.schema;
+
+  const capabilityError = validateSchemaCapabilities(schema, {
+    hideNsfw,
+    q,
+    requestedSources,
+    requestedLanguages,
+    onlyAvailable,
+    includeGenreIds,
+    excludeGenreIds,
+    formatIds,
+    statusIds,
+  });
+  if (capabilityError) {
+    return { available: false, reason: capabilityError };
+  }
+
+  // Track degraded sources in scope
+  const degradedSet = new Set<string>();
+  for (const [sourceId, entry] of Object.entries(schema.sourceStatus)) {
+    const normSourceId = sourceId.trim().toLowerCase();
+    if (requestedSources.length > 0 && !requestedSources.includes(normSourceId)) continue;
+    if (
+      entry?.degraded === true ||
+      (typeof entry?.status === "string" &&
+        DEGRADED_SOURCE_STATUSES.has(entry.status.trim().toLowerCase()))
+    ) {
+      degradedSet.add(normSourceId);
+    }
+  }
+  const degradedSources = Array.from(degradedSet).sort();
+
+  // Build base-scope predicates (hideNsfw, requestedSources, requestedLanguages, onlyAvailable, q)
+  const workSafeFrag = buildWorkSafeFragment(schema);
+  const scopedBindingFilter = buildScopedBindingFragment(schema, "b", {
+    requestedSources,
+    requestedLanguages,
+    hideNsfw,
+  });
+  const availBindingFilter = andFragments([
+    scopedBindingFilter,
+    buildBindingAvailableFragment(schema, "b"),
+  ]);
+  const workHasScopedBinding = buildWorkHasBindingFragment(schema, scopedBindingFilter);
+  const workIsAvailableFrag = buildWorkHasBindingFragment(schema, availBindingFilter);
+  const textSearchFrag = buildTextSearchFragment(schema, q);
+
+  const baseScopeWhere = andFragments([
+    hideNsfw ? workSafeFrag : null,
+    requestedSources.length > 0 || requestedLanguages.length > 0 ? workHasScopedBinding : null,
+    onlyAvailable ? workIsAvailableFrag : null,
+    q ? textSearchFrag : null,
+  ]);
+
+  // Roundtrip 3: Base-scoped coverage facets (BEFORE taxonomy filters & BEFORE pagination!)
+  const facetSpecs: SqlQuerySpec[] = [];
+  const formatFacetIdx = schema.formatCol ? facetSpecs.length : -1;
+  if (schema.formatCol) {
+    facetSpecs.push({
+      sql: `SELECT w.${quoteIdent(schema.formatCol)} AS val, COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql} GROUP BY w.${quoteIdent(schema.formatCol)} LIMIT ${MAX_FACET_RAW_ROWS + 1}`,
+      args: baseScopeWhere.args,
+      maxRows: MAX_FACET_RAW_ROWS + 1,
+      expectedCols: ["val", "cnt"],
+    });
+  }
+
+  const statusFacetIdx = schema.statusCol ? facetSpecs.length : -1;
+  if (schema.statusCol) {
+    facetSpecs.push({
+      sql: `SELECT w.${quoteIdent(schema.statusCol)} AS val, COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql} GROUP BY w.${quoteIdent(schema.statusCol)} LIMIT ${MAX_FACET_RAW_ROWS + 1}`,
+      args: baseScopeWhere.args,
+      maxRows: MAX_FACET_RAW_ROWS + 1,
+      expectedCols: ["val", "cnt"],
+    });
+  }
+
+  let genreFacetIdx = -1;
+  if (schema.taxonomyMode === "normalized" && schema.validGenreTermIds.length > 0) {
+    const genresKnown = buildGenresKnownFragment(schema);
+    const genreWhere = andFragments([baseScopeWhere, genresKnown]);
+    genreFacetIdx = facetSpecs.length;
+    if (!schema.hasTermCanonicalCollision) {
+      facetSpecs.push({
+        sql: `SELECT wt.term_id AS val, COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w JOIN "work_taxonomy" wt ON wt.work_id = w.${quoteIdent(schema.workIdCol)} WHERE ${genreWhere.sql} AND wt.term_id IN (${placeholders(schema.validGenreTermIds.length)}) GROUP BY wt.term_id LIMIT ${MAX_GENRE_FACET_RAW_ROWS + 1}`,
+        args: [...genreWhere.args, ...schema.validGenreTermIds],
+        maxRows: MAX_GENRE_FACET_RAW_ROWS + 1,
+        expectedCols: ["val", "cnt"],
+      });
+    } else {
+      const caseParts: string[] = [];
+      const caseArgs: SqlScalar[] = [];
+      for (const [termId, info] of schema.taxonomyTermsMap.entries()) {
+        caseParts.push("WHEN ? THEN ?");
+        caseArgs.push(termId, info.id);
+      }
+      const caseExpr = `CASE wt.term_id ${caseParts.join(" ")} ELSE NULL END`;
+      facetSpecs.push({
+        sql: `SELECT ${caseExpr} AS val, COUNT(DISTINCT w.${quoteIdent(schema.workIdCol)}) AS cnt FROM ${quoteIdent(schema.worksTable)} w JOIN "work_taxonomy" wt ON wt.work_id = w.${quoteIdent(schema.workIdCol)} WHERE ${genreWhere.sql} AND wt.term_id IN (${placeholders(schema.validGenreTermIds.length)}) GROUP BY val LIMIT ${MAX_GENRE_FACET_RAW_ROWS + 1}`,
+        args: [...caseArgs, ...genreWhere.args, ...schema.validGenreTermIds],
+        maxRows: MAX_GENRE_FACET_RAW_ROWS + 1,
+        expectedCols: ["val", "cnt"],
+      });
+    }
+  } else if (schema.taxonomyMode === "inline-json" && schema.genresJsonCol) {
+    const gCol = `w.${quoteIdent(schema.genresJsonCol)}`;
+    genreFacetIdx = facetSpecs.length;
+    facetSpecs.push({
+      sql: `SELECT je.value AS val, COUNT(DISTINCT w.${quoteIdent(schema.workIdCol)}) AS cnt FROM ${quoteIdent(schema.worksTable)} w, json_each(${gCol}) je WHERE ${baseScopeWhere.sql} AND ${gCol} IS NOT NULL AND json_valid(${gCol}) AND json_type(${gCol}) = 'array' AND je.type = 'text' GROUP BY je.value LIMIT ${MAX_GENRE_FACET_RAW_ROWS + 1}`,
+      args: baseScopeWhere.args,
+      maxRows: MAX_GENRE_FACET_RAW_ROWS + 1,
+      expectedCols: ["val", "cnt"],
+    });
+  } else if (
+    schema.taxonomyMode === "legacy-table" &&
+    schema.legacyGenresTable &&
+    schema.legacyGenreWorkCol &&
+    schema.legacyGenreValCol
+  ) {
+    const catFilter = schema.legacyGenreHasCat ? ` AND (g.category IS NULL OR g.category = 'genre')` : "";
+    const genresKnown = buildGenresKnownFragment(schema);
+    const genreWhere = andFragments([baseScopeWhere, genresKnown]);
+    genreFacetIdx = facetSpecs.length;
+    facetSpecs.push({
+      sql: `SELECT g.${quoteIdent(schema.legacyGenreValCol)} AS val, COUNT(DISTINCT w.${quoteIdent(schema.workIdCol)}) AS cnt FROM ${quoteIdent(schema.worksTable)} w JOIN ${quoteIdent(schema.legacyGenresTable)} g ON g.${quoteIdent(schema.legacyGenreWorkCol)} = w.${quoteIdent(schema.workIdCol)} WHERE ${genreWhere.sql}${catFilter} GROUP BY g.${quoteIdent(schema.legacyGenreValCol)} LIMIT ${MAX_GENRE_FACET_RAW_ROWS + 1}`,
+      args: genreWhere.args,
+      maxRows: MAX_GENRE_FACET_RAW_ROWS + 1,
+      expectedCols: ["val", "cnt"],
+    });
+  }
+
+  const facetResults = facetSpecs.length > 0 ? await ctx.executor.executeBatch(facetSpecs) : [];
+
+  // Process format facets & exact raw-value matching sets
+  const formatCounts = new Map<string, { label: string; count: number }>();
+  const matchingRawFormats: string[] = [];
+  const unknownRawFormats: string[] = [];
+  if (formatFacetIdx >= 0) {
+    const rows = facetResults[formatFacetIdx];
+    if (rows.length > MAX_FACET_RAW_ROWS) {
+      return { available: false, reason: "provider-error" };
+    }
+    for (const r of rows) {
+      const rawVal = typeof r.val === "string" ? r.val : null;
+      const cnt = Number(r.cnt ?? 0);
+      if (rawVal === null) continue;
+      const canonical = canonicalizeCatalogToken("format", rawVal);
+      if (!canonical) {
+        unknownRawFormats.push(rawVal);
+        continue;
+      }
+      if (formatIds.includes(canonical.id)) {
+        matchingRawFormats.push(rawVal);
+      }
+      const cur = formatCounts.get(canonical.id);
+      if (cur) cur.count += cnt;
+      else formatCounts.set(canonical.id, { label: canonical.label, count: cnt });
+    }
+  }
+
+  // Process status facets & exact raw-value matching sets
+  const statusCounts = new Map<string, { label: string; count: number }>();
+  const matchingRawStatuses: string[] = [];
+  const unknownRawStatuses: string[] = [];
+  if (statusFacetIdx >= 0) {
+    const rows = facetResults[statusFacetIdx];
+    if (rows.length > MAX_FACET_RAW_ROWS) {
+      return { available: false, reason: "provider-error" };
+    }
+    for (const r of rows) {
+      const rawVal = typeof r.val === "string" ? r.val : null;
+      const cnt = Number(r.cnt ?? 0);
+      if (rawVal === null) continue;
+      const canonical = canonicalizeCatalogToken("status", rawVal);
+      if (!canonical) {
+        unknownRawStatuses.push(rawVal);
+        continue;
+      }
+      if (statusIds.includes(canonical.id)) {
+        matchingRawStatuses.push(rawVal);
+      }
+      const cur = statusCounts.get(canonical.id);
+      if (cur) cur.count += cnt;
+      else statusCounts.set(canonical.id, { label: canonical.label, count: cnt });
+    }
+  }
+
+  // Process genre facets & raw-value canonical maps for inline-json / legacy-table
+  const genreCounts = new Map<string, { label: string; count: number }>();
+  const canonicalToRawGenres = new Map<string, string[]>();
+  const validRawInlineGenres: string[] = [];
+  if (genreFacetIdx >= 0) {
+    const rows = facetResults[genreFacetIdx];
+    if (rows.length > MAX_GENRE_FACET_RAW_ROWS) {
+      return { available: false, reason: "provider-error" };
+    }
+    if (schema.taxonomyMode === "normalized") {
+      if (!schema.hasTermCanonicalCollision) {
+        for (const r of rows) {
+          const termId = typeof r.val === "string" ? r.val : "";
+          const cnt = Number(r.cnt ?? 0);
+          const info = schema.taxonomyTermsMap.get(termId);
+          if (!info || cnt <= 0) continue;
+          const cur = genreCounts.get(info.id);
+          if (cur) cur.count += cnt;
+          else genreCounts.set(info.id, { label: info.label, count: cnt });
+        }
+      } else {
+        for (const r of rows) {
+          const cid = typeof r.val === "string" ? r.val : "";
+          const cnt = Number(r.cnt ?? 0);
+          if (!cid || cnt <= 0) continue;
+          const termId = schema.canonicalToTermIds.get(cid)?.[0];
+          const label = (termId ? schema.taxonomyTermsMap.get(termId)?.label : undefined) ?? cid;
+          genreCounts.set(cid, { label, count: cnt });
+        }
+      }
+    } else {
+      for (const r of rows) {
+        const rawVal = typeof r.val === "string" ? r.val : "";
+        const cnt = Number(r.cnt ?? 0);
+        if (!rawVal.trim() || cnt <= 0) continue;
+        const canonical = canonicalizeCatalogToken("genre", rawVal);
+        if (!canonical) continue;
+        validRawInlineGenres.push(rawVal);
+        const rawList = canonicalToRawGenres.get(canonical.id) ?? [];
+        rawList.push(rawVal);
+        canonicalToRawGenres.set(canonical.id, rawList);
+        const cur = genreCounts.get(canonical.id);
+        if (cur) cur.count += cnt;
+        else genreCounts.set(canonical.id, { label: canonical.label, count: cnt });
+      }
+      // If two distinct raw inline/legacy genre strings map to the same canonical ID,
+      // deduplicate per-work facet counts in SQL so one work is never double-counted.
+      const colliding = Array.from(canonicalToRawGenres.entries()).filter(
+        ([, raws]) => raws.length > 1,
+      );
+      if (colliding.length > 0 && schema.taxonomyMode === "inline-json" && schema.genresJsonCol) {
+        const gCol = `w.${quoteIdent(schema.genresJsonCol)}`;
+        const reCountSpecs: SqlQuerySpec[] = colliding.map(([, raws]) => ({
+          sql: `SELECT COUNT(DISTINCT w.${quoteIdent(schema.workIdCol)}) AS cnt FROM ${quoteIdent(schema.worksTable)} w, json_each(${gCol}) je WHERE ${baseScopeWhere.sql} AND ${gCol} IS NOT NULL AND json_valid(${gCol}) AND json_type(${gCol}) = 'array' AND je.type = 'text' AND je.value IN (${placeholders(raws.length)})`,
+          args: [...baseScopeWhere.args, ...raws],
+          maxRows: 1,
+          expectedCols: ["cnt"],
+        }));
+        const reCountResults = await ctx.executor.executeBatch(reCountSpecs);
+        colliding.forEach(([cid], idx) => {
+          const entry = genreCounts.get(cid);
+          if (entry) entry.count = Number(reCountResults[idx]?.[0]?.cnt ?? entry.count);
+        });
+      }
+    }
+  }
+
+  const facets: CatalogFacets = {
+    genres: sortFacetOptions(genreCounts),
+    formats: sortFacetOptions(formatCounts),
+    statuses: sortFacetOptions(statusCounts),
+  };
+
+  // Build strict Q9 / Q13 taxonomy predicates
+  const hasTaxonomyFilters =
+    includeGenreIds.length > 0 ||
+    excludeGenreIds.length > 0 ||
+    formatIds.length > 0 ||
+    statusIds.length > 0;
+
+  const taxonomyPreds = buildTaxonomyPredicates(schema, {
+    includeGenreIds,
+    genreMode,
+    genreExcludeMode,
+    excludeGenreIds,
+    formatIds,
+    statusIds,
+    ...(schema.formatCol ? { matchingRawFormats, unknownRawFormats } : {}),
+    ...(schema.statusCol ? { matchingRawStatuses, unknownRawStatuses } : {}),
+    ...(schema.taxonomyMode === "inline-json" || schema.taxonomyMode === "legacy-table"
+      ? { canonicalToRawGenres, validRawInlineGenres }
+      : {}),
+  });
+
+  const fullMatchedWhere = andFragments([baseScopeWhere, taxonomyPreds.matched]);
+  const orderByFrag = buildOrderByFragment(schema, {
+    sort,
+    q,
+    preferAvailable,
+    onlyAvailable,
+    scopedBindingFilter,
+    workIsAvailableFrag,
+    preferredLanguages,
+  });
+
+  const selectColsSql = schema.safeWorkCols.map((c) => `w.${quoteIdent(c)}`).join(", ");
+  const offset = (page - 1) * pageSize;
+
+  // Roundtrip 4: Exact totalMatched + exact sorted page slice (+ unknown-taxonomy count if taxonomy filtered)
+  const pageBatchSpecs: SqlQuerySpec[] = [
+    {
+      sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql}`,
+      args: fullMatchedWhere.args,
+      maxRows: 1,
+      expectedCols: ["cnt"],
+    },
+    {
+      sql: `SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql} ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`,
+      args: [...fullMatchedWhere.args, ...orderByFrag.args, pageSize, offset],
+      maxRows: pageSize,
+      expectedCols: schema.safeWorkCols,
+    },
+  ];
+
+  const unkCountIdx = hasTaxonomyFilters ? pageBatchSpecs.length : -1;
+  if (hasTaxonomyFilters) {
+    const unkWhere = andFragments([baseScopeWhere, taxonomyPreds.excludedSolelyForUnknown]);
+    pageBatchSpecs.push({
+      sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${unkWhere.sql}`,
+      args: unkWhere.args,
+      maxRows: 1,
+      expectedCols: ["cnt"],
+    });
+  }
+
+  const pageBatchResults = await ctx.executor.executeBatch(pageBatchSpecs);
+  const totalMatched = Number(pageBatchResults[0]?.[0]?.cnt ?? 0);
+  const pageWorkRows = pageBatchResults[1] ?? [];
+  const unknownTaxonomyExcludedCount =
+    unkCountIdx >= 0 ? Number(pageBatchResults[unkCountIdx]?.[0]?.cnt ?? 0) : 0;
+
+  // Roundtrip 5a: Hydrate bindings & taxonomy for ONLY the <= pageSize returned rows
+  let items: CatalogQueryItem[] = [];
+  if (pageWorkRows.length > 0) {
+    const pageWorkIds = pageWorkRows
+      .map((r) => r[schema.workIdCol])
+      .filter((id): id is string | number => typeof id === "string" || typeof id === "number")
+      .map((id) => String(id));
+
+    const hydrateSpecs: SqlQuerySpec[] = [];
+    let taxHydrateIdx = -1;
+    let bindHydrateIdx = -1;
+
+    if (schema.taxonomyMode === "normalized" && pageWorkIds.length > 0) {
+      const taxLimit = Math.max(pageWorkIds.length * 40, 500);
+      taxHydrateIdx = hydrateSpecs.length;
+      hydrateSpecs.push({
+        sql: `SELECT wt.work_id AS wid, ${schema.taxonomyTermLabelCol} AS label, ${schema.taxonomyTermCatCol} AS category FROM "work_taxonomy" wt JOIN "taxonomy_terms" tt ON tt.term_id = wt.term_id WHERE wt.work_id IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
+        args: [...pageWorkIds, taxLimit],
+        maxRows: taxLimit,
+        expectedCols: ["wid", "label", "category"],
+      });
+    } else if (
+      schema.taxonomyMode === "legacy-table" &&
+      schema.legacyGenresTable &&
+      schema.legacyGenreWorkCol &&
+      schema.legacyGenreValCol &&
+      pageWorkIds.length > 0
+    ) {
+      const taxLimit = Math.max(pageWorkIds.length * 40, 500);
+      taxHydrateIdx = hydrateSpecs.length;
+      hydrateSpecs.push({
+        sql: `SELECT ${quoteIdent(schema.legacyGenreWorkCol)} AS wid, ${quoteIdent(schema.legacyGenreValCol)} AS gval${schema.legacyGenreHasCat ? ", category" : ""} FROM ${quoteIdent(schema.legacyGenresTable)} WHERE ${quoteIdent(schema.legacyGenreWorkCol)} IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
+        args: [...pageWorkIds, taxLimit],
+        maxRows: taxLimit,
+        expectedCols: schema.legacyGenreHasCat ? ["wid", "gval", "category"] : ["wid", "gval"],
+      });
+    }
+
+    if (schema.bindingsTable && schema.bWorkCol && schema.hasAnyBindings && pageWorkIds.length > 0) {
+      const bindLimit = Math.max(pageWorkIds.length * 25, 500);
+      bindHydrateIdx = hydrateSpecs.length;
+      hydrateSpecs.push({
+        sql: `SELECT * FROM ${quoteIdent(schema.bindingsTable)} WHERE ${quoteIdent(schema.bWorkCol)} IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
+        args: [...pageWorkIds, bindLimit],
+        maxRows: bindLimit,
+      });
+    }
+
+    const hydrateResults =
+      hydrateSpecs.length > 0 ? await ctx.executor.executeBatch(hydrateSpecs) : [];
+
+    const genresByWork = new Map<string, string[]>();
+    if (taxHydrateIdx >= 0) {
+      const taxRows = hydrateResults[taxHydrateIdx] ?? [];
+      if (schema.taxonomyMode === "normalized") {
+        for (const r of taxRows) {
+          const cat = typeof r.category === "string" ? r.category.toLowerCase() : "genre";
+          if (cat !== "genre" && cat !== "theme" && cat !== "demographic") continue;
+          const wid = r.wid !== undefined && r.wid !== null ? String(r.wid) : "";
+          const label = typeof r.label === "string" ? r.label.trim() : "";
+          if (!wid || !label) continue;
+          const list = genresByWork.get(wid) ?? [];
+          list.push(label);
+          genresByWork.set(wid, list);
+        }
+      } else {
+        for (const r of taxRows) {
+          if (schema.legacyGenreHasCat && typeof r.category === "string" && r.category !== "genre") {
+            continue;
+          }
+          const wid = r.wid !== undefined && r.wid !== null ? String(r.wid) : "";
+          const gval = typeof r.gval === "string" ? r.gval.trim() : "";
+          if (!wid || !gval) continue;
+          const list = genresByWork.get(wid) ?? [];
+          list.push(gval);
+          genresByWork.set(wid, list);
+        }
+      }
+    }
+
+    const sanitizedPage: Array<{ work: CatalogWorkRecord }> = [];
+    const coverFallbacks = new Map<string, string>();
+    const chapterFallbacks = new Map<string, string>();
+    for (const row of pageWorkRows) {
+      const parsed = sanitizeWorkRowForPage(row, genresByWork);
+      if (!parsed) continue;
+      if (parsed.coverFallback) coverFallbacks.set(parsed.work.workId, parsed.coverFallback);
+      if (parsed.chapterFallback) chapterFallbacks.set(parsed.work.workId, parsed.chapterFallback);
+      sanitizedPage.push({ work: parsed.work });
+    }
+
+    const bindingsByWork =
+      bindHydrateIdx >= 0
+        ? hydrateBindingRows(hydrateResults[bindHydrateIdx] ?? [], coverFallbacks, chapterFallbacks, {
+            requestedSources,
+            requestedLanguages,
+            preferredLanguages,
+            hideNsfw,
+            sourceStatus: schema.sourceStatus,
+          })
+        : new Map<string, CatalogSourceBinding[]>();
+
+    items = sanitizedPage.map(({ work }) => {
+      const bindings = bindingsByWork.get(work.workId) ?? [];
+      const primaryBinding = bindings[0] ?? null;
+      const isAvailable = bindings.some(
+        (b) => b.isAvailable && !isSourceDown(schema.sourceStatus[b.sourceId]),
+      );
+      return {
+        ...work,
+        primaryBinding,
+        bindingConfidence: primaryBinding?.confidence ?? null,
+        bindings,
+        isAvailable,
+        availability: isAvailable ? "available" : "unavailable",
+        ...(q ? { relevanceScore: computeLexicalRelevance(q, work) } : {}),
+      };
+    });
+  }
+
+  // Roundtrip 5b: Empty-reason diagnostics ONLY when totalMatched === 0
+  let emptyReason: CatalogEmptyReason | null = null;
+  if (totalMatched === 0) {
+    if (request.unsupportedFilters && request.unsupportedFilters.length > 0) {
+      emptyReason = "unsupported-filters";
+    } else {
+      const diagSpecs: SqlQuerySpec[] = [];
+      let adultDiagIdx = -1;
+      let availDiagIdx = -1;
+
+      if (hideNsfw) {
+        // Adult works are outside safe baseScope, so evaluate taxonomy with canonical alias expansion.
+        const adultTaxPreds = buildTaxonomyPredicates(schema, {
+          includeGenreIds,
+          genreMode,
+          genreExcludeMode,
+          excludeGenreIds,
+          formatIds,
+          statusIds,
+        });
+        const adultBindingFilter = buildScopedBindingFragment(schema, "b", {
+          requestedSources,
+          requestedLanguages,
+          hideNsfw: requestedSources.length === 0,
+        });
+        const adultHasBinding = buildWorkHasBindingFragment(schema, adultBindingFilter);
+        const adultWhere = andFragments([
+          { sql: `NOT (${workSafeFrag.sql})`, args: workSafeFrag.args },
+          requestedSources.length > 0 || requestedLanguages.length > 0 ? adultHasBinding : null,
+          q ? textSearchFrag : null,
+          adultTaxPreds.matched,
+        ]);
+        adultDiagIdx = diagSpecs.length;
+        diagSpecs.push({
+          sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${adultWhere.sql}`,
+          args: adultWhere.args,
+          maxRows: 1,
+          expectedCols: ["cnt"],
+        });
+      }
+
+      if (onlyAvailable) {
+        const unavailWhere = andFragments([
+          hideNsfw ? workSafeFrag : null,
+          requestedSources.length > 0 || requestedLanguages.length > 0
+            ? workHasScopedBinding
+            : null,
+          q ? textSearchFrag : null,
+          taxonomyPreds.matched,
+          { sql: `NOT (${workIsAvailableFrag.sql})`, args: workIsAvailableFrag.args },
+        ]);
+        availDiagIdx = diagSpecs.length;
+        diagSpecs.push({
+          sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${unavailWhere.sql}`,
+          args: unavailWhere.args,
+          maxRows: 1,
+          expectedCols: ["cnt"],
+        });
+      }
+
+      const diagResults = diagSpecs.length > 0 ? await ctx.executor.executeBatch(diagSpecs) : [];
+      const hiddenByAdultSafeMode =
+        adultDiagIdx >= 0 ? Number(diagResults[adultDiagIdx]?.[0]?.cnt ?? 0) : 0;
+      const hiddenByAvailability =
+        availDiagIdx >= 0 ? Number(diagResults[availDiagIdx]?.[0]?.cnt ?? 0) : 0;
+
+      if (
+        hiddenByAdultSafeMode > 0 &&
+        (Boolean(q) || includeGenreIds.length > 0 || unknownTaxonomyExcludedCount === 0)
+      ) {
+        emptyReason = "adult-restricted";
+      } else if (
+        areAllScopedSourcesUnavailable(schema.sourceStatus, requestedSources, hiddenByAvailability)
+      ) {
+        emptyReason = "sources-unavailable";
+      } else if (hasTaxonomyFilters && unknownTaxonomyExcludedCount > 0) {
+        emptyReason = "unknown-taxonomy-excluded";
+      } else {
+        emptyReason = "no-matches";
+      }
+    }
+  }
+
+  const hasNextPage = offset + items.length < totalMatched;
+
+  const result: CatalogQueryResult = {
+    snapshotId: schema.snapshotId,
+    items,
+    facets,
+    page,
+    pageSize,
+    totalMatched,
+    hasNextPage,
+    degradedSources,
+    emptyReason,
+    appliedQuery: {
+      q,
+      sources: requestedSources,
+      genres: includeGenreIds,
+      genreMode,
+      excludedGenres: excludeGenreIds,
+      formats: formatIds,
+      statuses: statusIds,
+      languages: requestedLanguages,
+      hideNsfw,
+      sort,
+    },
+  };
+
+  return {
+    available: true,
+    source: ctx.source,
+    snapshotId: schema.snapshotId,
+    result,
+  };
+}
