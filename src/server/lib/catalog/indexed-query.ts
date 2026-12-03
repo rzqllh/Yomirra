@@ -1520,7 +1520,7 @@ function buildOrderByFragment(
   const latestExpr = buildLatestChapterMsExpr(schema, params.scopedBindingFilter);
 
   if (params.materializedRank) {
-    clauses.push("ranked.score DESC");
+    clauses.push("w.score DESC");
   } else if (params.sort === "relevance" && params.lexicalScores) {
     const projected = params.projectedScore;
     args.push(...projected.args);
@@ -2230,11 +2230,10 @@ export async function executeIndexedCatalogQuery(
   const selectColsSql = schema.safeWorkCols.map((c) => `w.${quoteIdent(c)}`).join(", ");
   const offset = (page - 1) * pageSize;
 
-  // Roundtrip 4: Exact totalMatched + exact sorted page slice (+ unknown-taxonomy count if taxonomy filtered)
+  // Resolve filtered text counts first so empty pages avoid repeating lexical predicates in the sort.
   const totalFromFacets = hasTaxonomyFilters ? null : baseTotal;
-  const pageBatchSpecs: SqlQuerySpec[] = [];
-  if (totalFromFacets === null) {
-    pageBatchSpecs.push({
+  const countSpec: SqlQuerySpec | null = totalFromFacets === null
+    ? {
       sql: hasTaxonomyFilters
         ? `SELECT COUNT(*) FILTER (WHERE ${taxonomyPreds.matched.sql}) AS cnt,
             COUNT(*) FILTER (WHERE ${taxonomyPreds.excludedSolelyForUnknown.sql}) AS unknown
@@ -2245,28 +2244,42 @@ export async function executeIndexedCatalogQuery(
         : fullMatchedWhere.args,
       maxRows: 1,
       expectedCols: hasTaxonomyFilters ? ["cnt", "unknown"] : ["cnt"],
-    });
-  }
-  const pageWorkIdx = pageBatchSpecs.length;
-  pageBatchSpecs.push({
+    }
+    : null;
+  const pageSpec: SqlQuerySpec = {
       sql: materializedRank
         ? `WITH ranked AS MATERIALIZED (
-            SELECT w.${quoteIdent(schema.workIdCol)} AS id, ${projectedScore.sql} AS score
+            SELECT ${[schema.workIdCol, schema.popularScoreCol, schema.latestChapterAtCol]
+              .filter((column): column is string => column !== null).map((column) => `w.${quoteIdent(column)}`).join(", ")},
+              ${projectedScore.sql} AS score
             FROM ${quoteIdent(schema.worksTable)} w WHERE ${workScope.sql}
-          ) SELECT ${selectColsSql} FROM ranked JOIN ${quoteIdent(schema.worksTable)} w
-          ON w.${quoteIdent(schema.workIdCol)}=ranked.id WHERE ranked.score > 0 ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`
+          ), page AS MATERIALIZED (
+            SELECT w.* FROM ranked w WHERE w.score > 0 ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?
+          ) SELECT ${schema.safeWorkCols.map((column) => `hydrated.${quoteIdent(column)}`).join(", ")}
+          FROM page w JOIN ${quoteIdent(schema.worksTable)} hydrated USING (${quoteIdent(schema.workIdCol)})
+          ORDER BY ${orderByFrag.sql}`
         : `SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql} ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`,
       args: [...(materializedRank ? [...projectedScore.args, ...workScope.args] : fullMatchedWhere.args),
-        ...orderByFrag.args, pageSize, offset],
+        ...orderByFrag.args, pageSize, offset, ...(materializedRank ? orderByFrag.args : [])],
       maxRows: pageSize,
       expectedCols: schema.safeWorkCols,
-  });
+  };
 
-  const pageBatchResults = await ctx.executor.executeBatch(pageBatchSpecs);
-  const totalMatched = totalFromFacets ?? Number(pageBatchResults[0]?.[0]?.cnt ?? 0);
-  const pageWorkRows = pageBatchResults[pageWorkIdx] ?? [];
+  let countRows: Record<string, unknown>[] = [];
+  let pageWorkRows: Record<string, unknown>[] = [];
+  if (countSpec && q && hasTaxonomyFilters) {
+    [countRows] = await ctx.executor.executeBatch([countSpec]);
+    if (offset < Number(countRows[0]?.cnt ?? 0)) {
+      [pageWorkRows] = await ctx.executor.executeBatch([pageSpec]);
+    }
+  } else if (countSpec) {
+    [countRows, pageWorkRows] = await ctx.executor.executeBatch([countSpec, pageSpec]);
+  } else if (offset < (totalFromFacets ?? 0)) {
+    [pageWorkRows] = await ctx.executor.executeBatch([pageSpec]);
+  }
+  const totalMatched = totalFromFacets ?? Number(countRows[0]?.cnt ?? 0);
   const unknownTaxonomyExcludedCount =
-    hasTaxonomyFilters ? Number(pageBatchResults[0]?.[0]?.unknown ?? 0) : 0;
+    hasTaxonomyFilters ? Number(countRows[0]?.unknown ?? 0) : 0;
 
   // Roundtrip 5a: Hydrate bindings & taxonomy for ONLY the <= pageSize returned rows
   let items: CatalogQueryItem[] = [];

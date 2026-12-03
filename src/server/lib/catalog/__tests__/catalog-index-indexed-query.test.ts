@@ -1045,6 +1045,16 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
     expect(q13Empty.local.emptyReason).toBe("unknown-taxonomy-excluded");
     expect(q13Empty.turso.emptyReason).toBe("unknown-taxonomy-excluded");
 
+    const request = { q: "Celestial Needle", excludedGenres: ["Harem"], pageSize: 1 };
+    const first = await runAcrossAllProviders(request);
+    const pastEnd = await runAcrossAllProviders({ ...request, page: 2 });
+    expect(first.turso.items.map(({ workId }) => workId)).toEqual(["mb:0565"]);
+    for (const page of [pastEnd.local, pastEnd.turso]) {
+      expect(page.totalMatched).toBe(1);
+      expect(page.items).toEqual([]);
+      expect(page.facets).toEqual(first.turso.facets);
+    }
+
     // Adult-restricted on #566 in safe mode
     const adultEmpty = await runAcrossAllProviders({
       q: "Astral Starweaver Adult Edition",
