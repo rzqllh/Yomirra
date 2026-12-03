@@ -1,6 +1,6 @@
 import { migrateV3Schema, backfillCatalogSearchText } from "../src/server/lib/catalog/schema-v3.mjs";
 import { createHash, randomUUID } from "node:crypto";
-import { link, realpath, unlink } from "node:fs/promises";
+import { link, readFile, realpath, stat, unlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
@@ -43,17 +43,24 @@ async function enrich(source, out, cohort) {
   const temporary = resolve(outDir, `.catalog-${randomUUID()}.sqlite`);
   let staged;
   try {
-    const { collectActiveCatalogCandidates, fetchCatalogObservation } = await vite.ssrLoadModule("/src/server/lib/catalog/source-enrichment.ts");
+    const { collectActiveCatalogCandidates, fetchCatalogObservation, readPreviewCatalogObservation } =
+      await vite.ssrLoadModule("/src/server/lib/catalog/source-enrichment.ts");
     const { openCatalogV3Database, planIncrementalSync, applyIncrementalSyncBatch, validateSlotSnapshot } =
       await vite.ssrLoadModule("/src/server/lib/catalog/incremental-sync.ts");
     const before = validateSlotSnapshot(source, { integrityCheck: "quick" });
     if (!before.valid) throw new Error(`Invalid base snapshot. ${before.reason}`);
 
-    const observed = await collectActiveCatalogCandidates(fetchCatalogObservation, cohort);
+    if (cohort.observation && (await stat(cohort.observation)).size > 512 * 1024) {
+      throw new Error("Preview observation exceeds the input budget");
+    }
+    const observed = cohort.observation
+      ? readPreviewCatalogObservation(JSON.parse((await readFile(cohort.observation, "utf8")).replace(/^\uFEFF/, "")), cohort.limit)
+      : await collectActiveCatalogCandidates(fetchCatalogObservation, cohort);
     const { candidates, requests, failure } = observed;
     const readable = candidates.filter((candidate) => candidate.bindings.length > 0);
     const sample = {
       provider: "mangadex", limit: cohort.limit, offset: cohort.offset, requests,
+      transport: cohort.observation ? "vercel-preview-source-adapter" : "official-api",
       observedWorks: candidates.length, verifiedReadable: readable.length,
       withFormat: candidates.filter((candidate) => candidate.work.format !== "unknown").length,
       withStatus: candidates.filter((candidate) => candidate.work.status).length,
@@ -122,12 +129,14 @@ async function enrich(source, out, cohort) {
 }
 
 const { values } = parseArgs({ options: { base: { type: "string" }, out: { type: "string" },
-  limit: { type: "string", default: "24" }, offset: { type: "string", default: "0" } } });
+  limit: { type: "string", default: "24" }, offset: { type: "string", default: "0" },
+  "preview-observation": { type: "string" } } });
 if (!values.base) throw new Error("Provide --base <v3-sqlite> and optionally --out <new-v3-sqlite>");
 const source = new DatabaseSync(await realpath(values.base), { readOnly: true });
 try {
   console.log(JSON.stringify({ baseline: coverage(source), ...(values.out
-    ? await enrich(source, values.out, { limit: Number(values.limit), offset: Number(values.offset) })
+    ? await enrich(source, values.out, { limit: Number(values.limit), offset: Number(values.offset),
+      observation: values["preview-observation"] })
     : { status: "COVERAGE_ONLY" }) }, null, 2));
 } finally {
   source.close();

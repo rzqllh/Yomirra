@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { collectActiveCatalogCandidates } from "../source-enrichment";
+import { collectActiveCatalogCandidates, readPreviewCatalogObservation } from "../source-enrichment";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const chapterId = "00000000-0000-4000-8000-000000000002";
@@ -14,6 +14,27 @@ const work = {
 };
 
 describe("source-native catalog enrichment", () => {
+  it("imports observed preview metadata while keeping taxonomy completeness and synopsis unknown", () => {
+    const chapter = { id: chapterId, mangaId: id, language: "id", date, chapterNumber: "12", pageCount: 20 };
+    const record = { id, strand: "latest", title: "Observed title", contentRating: "safe", format: "Manhwa",
+      status: "ONGOING", description: "Unlicensed synopsis", genres: ["Action"], chapters: [chapter] };
+    const observation = { preview: "https://yomirra-fixture-rzqllhs-projects.vercel.app",
+      provider: "mangadex", observedAt: date, records: [record] };
+    const [verified] = readPreviewCatalogObservation(observation).candidates;
+    expect(verified.work).toMatchObject({ format: "manhwa", status: "ongoing", taxonomyKnown: false });
+    expect(verified.work.synopsisVerified).toBeUndefined();
+    expect(verified.taxonomyTerms).toMatchObject([{ label: "Action", category: "raw", sourceProvenance: "mangadex" }]);
+    expect(verified.bindings).toMatchObject([{ sourceMangaId: id, confidence: "CONFIRMED" }]);
+    expect(verified.chapters).toMatchObject([{ sourceChapterId: chapterId, chapterNumber: 12 }]);
+
+    const [unverified] = readPreviewCatalogObservation({ ...observation,
+      records: [{ ...record, chapters: [{ ...chapter, mangaId: chapterId }] }],
+    }).candidates;
+    expect(unverified.bindings).toEqual([]);
+    expect(() => readPreviewCatalogObservation({ ...observation, preview: "https://unrelated.vercel.app" }))
+      .toThrow("INVALID_PREVIEW_OBSERVATION");
+  });
+
   it("keeps priority and confirms a binding only with a matching internal readable release", async () => {
     const request = vi.fn(async (url: URL) => url.pathname === "/manga"
       ? { result: "ok", data: [work] }

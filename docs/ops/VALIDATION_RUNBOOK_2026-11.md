@@ -17,6 +17,8 @@ The existing database already contains v2 tables. The rehearsal owns distinct `y
 
 To exercise runtime slot routing against the pilot, run `node scripts/rehearse-turso-hosted-runtime.mjs` with the staging URL and read token. The script calls `CatalogIndex` with a local Redis pointer fixture and maps two synthetic origins to the hosted pilot namespaces. It checks cache expiry, page restoration after rollback, unknown-pointer rejection and provider-reported writes. Native hosted acceptance requires two distinct authorized v3 origins and isolated Redis.
 
+For a bounded MangaDex cohort, collect detail and internal chapter metadata through the existing deployed Preview source adapter. Preserve the deployment origin, observation timestamp, source-native IDs, and verified parent and page-count evidence in the operator's observation file. Run `node scripts/enrich-catalog-v3.mjs --base <local-v3> --out <candidate-v3> --preview-observation <evidence.json>`. Then pass `--enriched <candidate-v3>` to the hosted pilot alongside the original `--base`. The pilot validates canonical provenance and source identities, imports only into its namespaced standby, verifies row fingerprints using the read-only credential and rehearses replay and rollback. Tag observations remain raw, completion remains unknown and synopsis text stays out of the import.
+
 ## Local Windows browser rehearsal
 
 The browser rehearsal used loopback-only Microsoft Garnet 2.2.14 with Lua transactions, catalog mode `off`, and fixture-backed active catalog scenarios. The CI parity gate remains the repository's Redis 7.2 service. Firebase validation ran separately against the demo Auth and Firestore emulators. [Garnet release](https://github.com/microsoft/garnet/releases)

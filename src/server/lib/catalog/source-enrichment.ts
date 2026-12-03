@@ -172,3 +172,66 @@ export async function collectActiveCatalogCandidates(
 
   return { candidates: [...candidates.values()], requests, failure };
 }
+
+export function readPreviewCatalogObservation(value: unknown, limit = maxWorks) {
+  const observation = object(value);
+  const observedAt = timestamp(observation.observedAt);
+  if (observation.provider !== sourceId || !observedAt || Date.parse(observedAt) > Date.now() ||
+      typeof observation.preview !== "string" ||
+      !/^https:\/\/yomirra-[a-z0-9]+-rzqllhs-projects\.vercel\.app$/.test(observation.preview) ||
+      !Number.isInteger(limit) || limit < 1 || limit > maxWorks ||
+      !Array.isArray(observation.records) || observation.records.length > maxWorks) {
+    throw new Error("INVALID_PREVIEW_OBSERVATION");
+  }
+
+  const candidates = new Map<string, IncrementalSyncCandidate>();
+  const usedReleases = new Set<string>();
+  for (const entry of observation.records.slice(0, limit)) {
+    const row = object(entry);
+    const id = identifier(row.id);
+    const title = string(row.title);
+    if (!id || !title || row.contentRating !== "safe" || candidates.has(id) ||
+        (row.strand !== "latest" && row.strand !== "popular")) continue;
+    const release = Array.isArray(row.chapters)
+      ? row.chapters.slice(0, 2).map(object).find((chapter) => {
+        const date = timestamp(chapter.date);
+        const releaseId = identifier(chapter.id);
+        return releaseId && !usedReleases.has(releaseId) && identifier(chapter.mangaId) === id &&
+          typeof chapter.language === "string" && languages.has(chapter.language) &&
+          typeof chapter.pageCount === "number" && Number.isSafeInteger(chapter.pageCount) && chapter.pageCount > 0 &&
+          date && date <= observedAt;
+      })
+      : undefined;
+    const publishedAt = timestamp(release?.date);
+    const chapterId = identifier(release?.id);
+    const label = string(release?.chapterNumber);
+    const chapterNumber = label && /^\d+(?:\.\d+)?$/.test(label) && Number.isFinite(Number(label)) ? Number(label) : undefined;
+    const status = string(row.status)?.toLowerCase();
+    const format = string(row.format)?.toLowerCase();
+    const labels = Array.isArray(row.genres) ? strings(row.genres.slice(0, 64), 64) : [];
+    const terms = new Map<string, CatalogTaxonomySyncInput>();
+    for (const name of labels) {
+      const termId = `${sourceId}:observed:${name.normalize("NFKC").toLowerCase()}`;
+      terms.set(termId, { termId, label: name, category: "raw", sourceProvenance: sourceId });
+    }
+    const chapter = release && chapterId && publishedAt ? {
+      sourceId, sourceChapterId: chapterId, language: string(release.language), publishedAt,
+      chapterNumber, chapterLabel: label, updatedAt: publishedAt,
+    } : null;
+    if (chapter) usedReleases.add(chapter.sourceChapterId);
+    candidates.set(id, {
+      hasNewUpdate: row.strand === "latest", isHot: row.strand === "popular",
+      work: {
+        workId: `${sourceId}:${id}`, provider: sourceId, title, updatedAt: observedAt,
+        format: formats.find((candidate) => format === candidate) ?? "unknown",
+        status: status && statuses.has(status) ? status : undefined,
+        aliases: Array.isArray(row.aliases) ? strings(row.aliases.slice(0, 100), 100) : [], authors: strings([row.author], 1),
+        contentRating: "safe", taxonomyKnown: false, latestChapterAt: publishedAt, latestChapterNum: chapterNumber,
+      },
+      taxonomyTerms: [...terms.values()],
+      bindings: chapter ? [{ sourceId, sourceMangaId: id, confidence: "CONFIRMED", isAvailable: true, lastSyncedAt: observedAt }] : [],
+      chapters: chapter ? [chapter] : [],
+    });
+  }
+  return { candidates: [...candidates.values()], requests: 0, failure: undefined };
+}
