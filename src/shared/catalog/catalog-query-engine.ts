@@ -296,7 +296,7 @@ export function isWorkSafe(work: Pick<CatalogWorkRecord, "contentRating" | "isNs
   return work.contentRating === "safe" && work.isNsfw !== true;
 }
 
-export function computeLexicalRelevance(query: string, work: CatalogWorkRecord): number {
+export function computeLexicalRelevance(query: string, work: Pick<CatalogWorkRecord, "title" | "aliases" | "authors">): number {
   const nq = normalizeTitle(query);
   if (!nq) return 0;
 
@@ -331,7 +331,7 @@ export function computeLexicalRelevance(query: string, work: CatalogWorkRecord):
         return;
       }
     }
-    if (nq.length >= 5) {
+    if (nq.length >= 5 && Math.min(nq.length, norm.length) / Math.max(nq.length, norm.length) >= 0.84) {
       const sim = similarity(nq, norm);
       if (sim >= 0.84) {
         best = Math.max(best, Number((0.65 * sim).toFixed(6)));

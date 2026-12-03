@@ -427,19 +427,22 @@ export function applyIncrementalSyncBatch(
   const defaultSyncedAt = options.syncedAt ?? new Date().toISOString();
   const updateManifest = options.updateManifest !== false;
 
+  const hasSearchProjection = db.prepare("PRAGMA table_info(works)").all().some((column) => column.name === "search_text_json");
   const upsertWorkStmt = db.prepare(`
     INSERT INTO works (
       work_id, provider, external_id, title, normalized_title,
+      ${hasSearchProjection ? "search_text_json," : ""}
       aliases_json, authors_json, format, status, content_rating,
       is_nsfw, synopsis_verified, cover_url, popular_score,
       chapter_count, latest_chapter_num, latest_chapter_at,
       taxonomy_known, updated_at, snapshot_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ${hasSearchProjection ? "?," : ""} ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(work_id) DO UPDATE SET
       provider = excluded.provider,
       external_id = excluded.external_id,
       title = excluded.title,
       normalized_title = excluded.normalized_title,
+      ${hasSearchProjection ? "search_text_json = excluded.search_text_json," : ""}
       aliases_json = excluded.aliases_json,
       authors_json = excluded.authors_json,
       format = excluded.format,
@@ -460,6 +463,7 @@ export function applyIncrementalSyncBatch(
       works.external_id IS NOT excluded.external_id OR
       works.title IS NOT excluded.title OR
       works.normalized_title IS NOT excluded.normalized_title OR
+      ${hasSearchProjection ? "works.search_text_json IS NOT excluded.search_text_json OR" : ""}
       works.aliases_json IS NOT excluded.aliases_json OR
       works.authors_json IS NOT excluded.authors_json OR
       works.format IS NOT excluded.format OR
@@ -592,6 +596,7 @@ export function applyIncrementalSyncBatch(
         w.externalId ?? null,
         w.title,
         resolveNormalizedWorkTitle(w),
+        ...(hasSearchProjection ? [JSON.stringify([w.title, ...(w.aliases ?? []), ...(w.authors ?? [])].map(normalizeTitle).filter(Boolean))] : []),
         aliasesJson,
         authorsJson,
         w.format,

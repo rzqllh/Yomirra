@@ -14,6 +14,7 @@ export const V3_TABLE_STATEMENTS = Object.freeze([
     external_id INTEGER,
     title TEXT NOT NULL,
     normalized_title TEXT NOT NULL,
+    search_text_json TEXT,
     aliases_json TEXT NOT NULL,
     authors_json TEXT NOT NULL,
     format TEXT NOT NULL,
@@ -99,6 +100,7 @@ export const V3_INDEXES_SQL = `${V3_INDEX_STATEMENTS.join(";\n")};`;
 export const V3_SCHEMA_SQL = `${V3_TABLES_SQL}\n${V3_INDEXES_SQL}`;
 
 const V3_ADDITIVE_WORK_COLUMNS = Object.freeze([
+  { name: "search_text_json", ddl: "TEXT" },
   { name: "normalized_title", ddl: "TEXT NOT NULL DEFAULT ''" },
   { name: "aliases_json", ddl: "TEXT NOT NULL DEFAULT '[]'" },
   { name: "authors_json", ddl: "TEXT NOT NULL DEFAULT '[]'" },

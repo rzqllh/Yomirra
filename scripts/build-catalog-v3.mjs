@@ -178,12 +178,12 @@ export async function buildCatalogV3(options = {}) {
 
     const insertWorkStmt = targetDb.prepare(`
       INSERT INTO works (
-        work_id, provider, external_id, title, normalized_title,
+        work_id, provider, external_id, title, normalized_title, search_text_json,
         aliases_json, authors_json, format, status, content_rating,
         is_nsfw, synopsis_verified, cover_url, popular_score,
         chapter_count, latest_chapter_num, latest_chapter_at,
         taxonomy_known, updated_at, snapshot_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const selectSql =
@@ -232,6 +232,7 @@ export async function buildCatalogV3(options = {}) {
         work.externalId,
         work.title,
         normalizedTitle,
+        JSON.stringify([work.title, ...work.aliases, ...(work.authors ?? [])].map(normalizeTitle).filter(Boolean)),
         JSON.stringify(work.aliases),
         JSON.stringify(work.authors ?? []),
         work.format,

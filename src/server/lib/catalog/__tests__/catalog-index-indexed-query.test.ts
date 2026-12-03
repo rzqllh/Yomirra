@@ -218,12 +218,12 @@ function buildLargeV3Fixture(dbPath: string): CatalogSnapshot {
 
   const insWork = db.prepare(`
     INSERT INTO works (
-      work_id, provider, external_id, title, normalized_title,
+      work_id, provider, external_id, title, normalized_title, search_text_json,
       aliases_json, authors_json, format, status, content_rating,
       is_nsfw, synopsis_verified, cover_url, popular_score,
       chapter_count, latest_chapter_num, latest_chapter_at,
       taxonomy_known, updated_at, snapshot_id
-    ) VALUES (?, 'mangabaka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, 'mangabaka', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insTax = db.prepare(
     "INSERT INTO work_taxonomy (work_id, term_id, source_provenance) VALUES (?, ?, 'canonical')",
@@ -278,6 +278,7 @@ function buildLargeV3Fixture(dbPath: string): CatalogSnapshot {
       spec.externalId,
       spec.title,
       normalizeTitle(spec.title),
+      JSON.stringify([spec.title, ...aliases, ...authors].map(normalizeTitle)),
       JSON.stringify(aliases),
       JSON.stringify(authors),
       spec.format,
@@ -535,7 +536,7 @@ function buildLargeV3Fixture(dbPath: string): CatalogSnapshot {
     workId: "mb:0565",
     externalId: 565,
     title: "Chronicles of the Astral Starweaver",
-    aliases: ["Bintang Penenun Langit", "Celestial Needle"],
+    aliases: ["Bintang Penenun Langit", "Célestial—Needle"],
     authors: ["Kurogane Haruto"],
     format: "manga",
     status: "ongoing",
@@ -795,6 +796,21 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
     expect(author.local.items.map((i) => i.workId)).toEqual(["mb:0565"]);
     expect(author.turso.items.map((i) => i.workId)).toEqual(["mb:0565"]);
 
+    const fuzzy = await runAcrossAllProviders({ q: "Celestial Neadle", sort: "relevance" });
+    expect(fuzzy.oracle.items.map((i) => i.workId)).toEqual(["mb:0565"]);
+    for (const actual of [fuzzy.local, fuzzy.turso]) {
+      expect(actual.items.map(({ workId, relevanceScore }) => ({ workId, relevanceScore }))).toEqual(
+        fuzzy.oracle.items.map(({ workId, relevanceScore }) => ({ workId, relevanceScore })),
+      );
+      expect(actual.totalMatched).toBe(fuzzy.oracle.totalMatched);
+      expect(actual.facets).toEqual(fuzzy.oracle.facets);
+    }
+    const combinedExcludes = await runAcrossAllProviders({
+      excludedGenres: ["Mystery", "Fantasy"], genreExcludeMode: "and", q: "Celestial Neadle",
+    });
+    expect(combinedExcludes.oracle.totalMatched).toBe(0);
+    expect(combinedExcludes.local.totalMatched).toBe(0);
+    expect(combinedExcludes.turso.facets).toEqual(combinedExcludes.oracle.facets);
     const reorderedAlias = await runAcrossAllProviders({ q: "Langit Bintang" });
     expect(reorderedAlias.local.items.map((i) => i.workId)).toEqual(["mb:0565"]);
     expect(reorderedAlias.turso.items.map((i) => i.workId)).toEqual(["mb:0565"]);

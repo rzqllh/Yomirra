@@ -903,178 +903,71 @@ function buildWorkHasBindingFragment(
   };
 }
 
-function buildPerTextFieldMatch(expr: string, nq: string, tokens: readonly string[]): SqlFragment {
-  if (tokens.length <= 1) {
-    return {
-      sql: `INSTR(${expr}, ?) > 0`,
-      args: [nq],
-    };
+const MAX_LEXICAL_CANDIDATES = 8_000;
+
+async function scoreLexicalMatches(
+  ctx: IndexedCatalogQueryContext,
+  schema: DiscoveredSchema,
+  query: string,
+): Promise<string | null> {
+  const normalized = normalizeTitle(query);
+  if (!normalized) return "{}";
+  const codePoints = Array.from(normalized);
+  const terms = new Set([normalized.split(" ").reduce((a, b) => a.length >= b.length ? a : b)]);
+  if (normalized.length >= 5) {
+    // An accepted edit distance leaves at least one of k + 1 disjoint query
+    // segments intact. Use a conservative integer bound for UTF-16 distance.
+    const segments = Math.ceil((normalized.length / 0.84) * 0.16) + 1;
+    for (let i = 0; i < segments; i += 1) {
+      const segment = codePoints.slice(
+        Math.floor(i * codePoints.length / segments),
+        Math.floor((i + 1) * codePoints.length / segments),
+      ).join("");
+      if (!segment) { terms.clear(); break; }
+      terms.add(segment);
+    }
   }
-  const allTokensSql = tokens.map(() => `INSTR(${expr}, ?) > 0`).join(" AND ");
-  return {
-    sql: `(INSTR(${expr}, ?) > 0 OR (${allTokensSql}))`,
-    args: [nq, ...tokens],
-  };
-}
-
-function buildJsonArrayTextMatch(
-  colExpr: string,
-  nq: string,
-  tokens: readonly string[],
-  longestToken: string,
-): SqlFragment {
-  const elemExpr = "LOWER(TRIM(je.value))";
-  const elemMatch = buildPerTextFieldMatch(elemExpr, nq, tokens);
-  const fallbackMatch = buildPerTextFieldMatch(`LOWER(${colExpr})`, nq, tokens);
-  return {
-    sql: `${colExpr} IS NOT NULL AND INSTR(LOWER(${colExpr}), ?) > 0 AND ((json_valid(${colExpr}) AND json_type(${colExpr}) = 'array' AND EXISTS (SELECT 1 FROM json_each(${colExpr}) je WHERE je.type = 'text' AND (${elemMatch.sql}))) OR ((NOT json_valid(${colExpr}) OR json_type(${colExpr}) != 'array') AND (${fallbackMatch.sql})))`,
-    args: [longestToken, ...elemMatch.args, ...fallbackMatch.args],
-  };
-}
-
-function buildTextSearchFragment(schema: DiscoveredSchema, q: string): SqlFragment {
-  if (!q) return { sql: "1 = 1", args: [] };
-  const nq = normalizeTitle(q);
-  if (!nq) return { sql: "0 = 1", args: [] };
-
-  const tokens = nq.split(" ").filter(Boolean);
-  const longestToken = tokens.reduce((best, t) => (t.length > best.length ? t : best), "");
-  const branches: SqlFragment[] = [];
-
-  // Preserve indexed lookup prefix path when a `lookup` table exists.
-  if (schema.lookupTable && schema.lookupHasKeyAndWorkId && nq.length >= 2) {
-    branches.push({
-      sql: `w.${quoteIdent(schema.workIdCol)} IN (SELECT work_id FROM ${quoteIdent(schema.lookupTable)} WHERE (key >= ? AND key < ?) OR (key >= ? AND key < ?))`,
-      args: [`title:${nq}`, `title:${nq}\uffff`, `author:${nq}`, `author:${nq}\uffff`],
+  const clauses: SqlFragment[] = [];
+  if (schema.workCols.has("search_text_json") && terms.size > 0) {
+    const projection = 'w."search_text_json"';
+    const pieces = [...terms];
+    clauses.push({
+      sql: `CASE WHEN ${projection} IS NULL OR NOT json_valid(${projection}) THEN 1
+        WHEN json_type(${projection}) <> 'array' THEN 1 ELSE EXISTS (
+        SELECT 1 FROM json_each(${projection}) term WHERE ${pieces.map(() => "INSTR(term.value, ?) > 0").join(" OR ")}
+      ) END`,
+      args: pieces,
     });
   }
-
-  // Primary title / normalized_title match (exact, prefix, substring, or multi-token)
-  if (schema.normalizedTitleCol) {
-    const colExpr = `w.${quoteIdent(schema.normalizedTitleCol)}`;
-    const prefixFrag: SqlFragment = {
-      sql: `${colExpr} >= ? AND ${colExpr} < ?`,
-      args: [nq, `${nq}\uffff`],
-    };
-    const containsFrag = buildPerTextFieldMatch(colExpr, nq, tokens);
-    branches.push(orFragments([prefixFrag, containsFrag]));
-  } else {
-    branches.push(buildPerTextFieldMatch(`LOWER(w.${quoteIdent(schema.titleCol)})`, nq, tokens));
+  const col = (name: string | null) => name ? `w.${quoteIdent(name)}` : "NULL";
+  if (clauses.length > 0 && schema.lookupTable && schema.lookupHasKeyAndWorkId) {
+    clauses[0] = orFragments([clauses[0], {
+      sql: `w.${quoteIdent(schema.workIdCol)} IN (SELECT work_id FROM ${quoteIdent(schema.lookupTable)} WHERE (key >= ? AND key < ?) OR (key >= ? AND key < ?))`,
+      args: [`title:${normalized}`, `title:${normalized}\uffff`, `author:${normalized}`, `author:${normalized}\uffff`],
+    }]);
   }
-
-  // Aliases match (per-element inside JSON array so multi-token queries never cross-match distinct aliases)
-  if (schema.aliasesCol) {
-    branches.push(
-      buildJsonArrayTextMatch(`w.${quoteIdent(schema.aliasesCol)}`, nq, tokens, longestToken),
-    );
+  const where = andFragments(clauses);
+  const [candidates] = await ctx.executor.executeBatch([{
+    sql: `SELECT ${col(schema.workIdCol)} AS id, ${col(schema.titleCol)} AS title,
+      ${col(schema.aliasesCol)} AS aliases, ${col(schema.authorsCol)} AS authors,
+      ${col(schema.singleAuthorCol)} AS author FROM ${quoteIdent(schema.worksTable)} w
+      WHERE ${where.sql} LIMIT ${MAX_LEXICAL_CANDIDATES + 1}`,
+    args: where.args,
+    maxRows: MAX_LEXICAL_CANDIDATES + 1,
+    expectedCols: ["id", "title", "aliases", "authors", "author"],
+  }]);
+  if (candidates.length > MAX_LEXICAL_CANDIDATES) return null;
+  const scores: Record<string, number> = Object.create(null);
+  for (const row of candidates) {
+    if (typeof row.title !== "string") continue;
+    const score = computeLexicalRelevance(query, {
+      title: row.title,
+      aliases: parseJsonStringArray(row.aliases) ?? [],
+      authors: parseJsonStringArray(row.authors) ?? (typeof row.author === "string" ? [row.author] : []),
+    });
+    if (score > 0) scores[String(row.id)] = score;
   }
-
-  // Authors match
-  if (schema.authorsCol) {
-    branches.push(
-      buildJsonArrayTextMatch(`w.${quoteIdent(schema.authorsCol)}`, nq, tokens, longestToken),
-    );
-  }
-  if (schema.singleAuthorCol) {
-    branches.push(
-      buildPerTextFieldMatch(`LOWER(COALESCE(w.${quoteIdent(schema.singleAuthorCol)}, ''))`, nq, tokens),
-    );
-  }
-
-  return orFragments(branches);
-}
-
-function buildPerTextFieldScore(
-  expr: string,
-  nq: string,
-  tokens: readonly string[],
-  weights: { exact: number; prefix: number; contains: number; token: number },
-): SqlFragment {
-  const args: SqlScalar[] = [nq, nq, `${nq}\uffff`, nq];
-  let tokenBranch = "";
-  if (tokens.length > 1) {
-    const allTokensSql = tokens.map(() => `INSTR(${expr}, ?) > 0`).join(" AND ");
-    tokenBranch = ` WHEN (${allTokensSql}) THEN ${weights.token}`;
-    args.push(...tokens);
-  }
-  return {
-    sql: `CASE WHEN ${expr} = ? THEN ${weights.exact} WHEN ${expr} >= ? AND ${expr} < ? THEN ${weights.prefix} WHEN INSTR(${expr}, ?) > 0 THEN ${weights.contains}${tokenBranch} ELSE 0.0 END`,
-    args,
-  };
-}
-
-function buildJsonArrayScoreExpr(
-  colExpr: string,
-  nq: string,
-  tokens: readonly string[],
-  longestToken: string,
-  weights: { exact: number; prefix: number; contains: number; token: number },
-): SqlFragment {
-  const elemScore = buildPerTextFieldScore("LOWER(TRIM(je.value))", nq, tokens, weights);
-  return {
-    sql: `CASE WHEN ${colExpr} IS NOT NULL AND INSTR(LOWER(${colExpr}), ?) > 0 AND json_valid(${colExpr}) AND json_type(${colExpr}) = 'array' THEN COALESCE((SELECT MAX(${elemScore.sql}) FROM json_each(${colExpr}) je WHERE je.type = 'text'), 0.0) ELSE 0.0 END`,
-    args: [longestToken, ...elemScore.args],
-  };
-}
-
-function buildRelevanceScoreExpr(schema: DiscoveredSchema, q: string): SqlFragment {
-  const nq = normalizeTitle(q);
-  if (!nq) return { sql: "0.0", args: [] };
-  const tokens = nq.split(" ").filter(Boolean);
-  const longestToken = tokens.reduce((best, t) => (t.length > best.length ? t : best), "");
-
-  const titleExpr = schema.normalizedTitleCol
-    ? `w.${quoteIdent(schema.normalizedTitleCol)}`
-    : `LOWER(TRIM(w.${quoteIdent(schema.titleCol)}))`;
-  const scoreParts: SqlFragment[] = [
-    buildPerTextFieldScore(titleExpr, nq, tokens, {
-      exact: 1.0,
-      prefix: 0.92,
-      contains: 0.84,
-      token: 0.78,
-    }),
-  ];
-
-  if (schema.aliasesCol) {
-    scoreParts.push(
-      buildJsonArrayScoreExpr(`w.${quoteIdent(schema.aliasesCol)}`, nq, tokens, longestToken, {
-        exact: 0.97,
-        prefix: 0.89,
-        contains: 0.8,
-        token: 0.74,
-      }),
-    );
-  }
-
-  if (schema.authorsCol) {
-    scoreParts.push(
-      buildJsonArrayScoreExpr(`w.${quoteIdent(schema.authorsCol)}`, nq, tokens, longestToken, {
-        exact: 0.94,
-        prefix: 0.87,
-        contains: 0.78,
-        token: 0.72,
-      }),
-    );
-  }
-
-  if (schema.singleAuthorCol) {
-    scoreParts.push(
-      buildPerTextFieldScore(
-        `LOWER(TRIM(COALESCE(w.${quoteIdent(schema.singleAuthorCol)}, '')))`,
-        nq,
-        tokens,
-        { exact: 0.94, prefix: 0.87, contains: 0.78, token: 0.72 },
-      ),
-    );
-  }
-
-  if (scoreParts.length === 1) {
-    return scoreParts[0];
-  }
-  return {
-    sql: `MAX(${scoreParts.map((p) => p.sql).join(", ")})`,
-    args: scoreParts.flatMap((p) => p.args),
-  };
+  return JSON.stringify(scores);
 }
 
 function buildGenresKnownFragment(
@@ -1534,7 +1427,7 @@ function buildOrderByFragment(
   schema: DiscoveredSchema,
   params: {
     sort: CatalogSort;
-    q: string;
+    lexicalScores: string | null;
     preferAvailable: boolean;
     onlyAvailable: boolean;
     scopedBindingFilter: SqlFragment;
@@ -1552,10 +1445,9 @@ function buildOrderByFragment(
 
   const latestExpr = buildLatestChapterMsExpr(schema, params.scopedBindingFilter);
 
-  if (params.sort === "relevance" && params.q) {
-    const relExpr = buildRelevanceScoreExpr(schema, params.q);
-    clauses.push(`(${relExpr.sql}) DESC`);
-    args.push(...relExpr.args);
+  if (params.sort === "relevance" && params.lexicalScores) {
+    clauses.push(`json_extract(?, '$.' || json_quote(CAST(w.${quoteIdent(schema.workIdCol)} AS TEXT))) DESC`);
+    args.push(params.lexicalScores);
   } else if (params.sort === "latest") {
     clauses.push(`(CASE WHEN (${latestExpr.sql}) IS NULL THEN 0 ELSE 1 END) DESC`);
     args.push(...latestExpr.args);
@@ -1946,7 +1838,12 @@ export async function executeIndexedCatalogQuery(
   ]);
   const workHasScopedBinding = buildWorkHasBindingFragment(schema, scopedBindingFilter);
   const workIsAvailableFrag = buildWorkHasBindingFragment(schema, availBindingFilter);
-  const textSearchFrag = buildTextSearchFragment(schema, q);
+  const lexicalScores = q ? await scoreLexicalMatches(ctx, schema, q) : null;
+  if (q && lexicalScores === null) return { available: false, reason: "provider-error" };
+  const textSearchFrag: SqlFragment = {
+    sql: `w.${quoteIdent(schema.workIdCol)} IN (SELECT key FROM json_each(?))`,
+    args: [lexicalScores ?? "{}"],
+  };
 
   const baseScopeWhere = andFragments([
     hideNsfw ? workSafeFrag : null,
@@ -2184,7 +2081,7 @@ export async function executeIndexedCatalogQuery(
   const fullMatchedWhere = andFragments([baseScopeWhere, taxonomyPreds.matched]);
   const orderByFrag = buildOrderByFragment(schema, {
     sort,
-    q,
+    lexicalScores,
     preferAvailable,
     onlyAvailable,
     scopedBindingFilter,
