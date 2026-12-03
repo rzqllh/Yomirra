@@ -26,7 +26,9 @@ function readSearchArray(raw) {
 export function backfillCatalogSearchText(db) {
   const select = db.prepare(`SELECT work_id, title, aliases_json, authors_json
     FROM works WHERE work_id > ? AND CASE WHEN json_valid(search_text_json)
-      THEN json_type(search_text_json, '$.title') IS NOT 'array' ELSE 1 END
+      THEN json_type(search_text_json, '$.title') IS NOT 'array'
+        OR json_type(search_text_json, '$.aliases') IS NOT 'array'
+        OR json_type(search_text_json, '$.authors') IS NOT 'array' ELSE 1 END
     ORDER BY work_id LIMIT 500`);
   const update = db.prepare("UPDATE works SET search_text_json = ? WHERE work_id = ?");
   let after = "";

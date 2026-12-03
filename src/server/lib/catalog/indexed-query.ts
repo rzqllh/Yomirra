@@ -905,6 +905,12 @@ function buildWorkHasBindingFragment(
 
 const MAX_LEXICAL_CANDIDATES = 8_000;
 
+const projectedTextShape = `CASE WHEN json_valid(w."search_text_json") THEN
+  json_type(w."search_text_json", '$.title') IS 'array' AND
+  json_type(w."search_text_json", '$.aliases') IS 'array' AND
+  json_type(w."search_text_json", '$.authors') IS 'array'
+  ELSE 0 END`;
+
 function buildProjectedLexicalScore(schema: DiscoveredSchema, query: string): SqlFragment {
   const normalized = normalizeTitle(query);
   if (!normalized || !schema.workCols.has("search_text_json")) return { sql: "0.0", args: [] };
@@ -924,9 +930,9 @@ function buildProjectedLexicalScore(schema: DiscoveredSchema, query: string): Sq
     return `COALESCE((SELECT MAX(CASE WHEN term.value = ? THEN ${exact}
       WHEN INSTR(term.value, ?) = 1 THEN ${prefix} WHEN INSTR(term.value, ?) > 0 THEN ${contains}
       ${tokenClause} ELSE 0.0 END)
-      FROM json_each(w."search_text_json", '$.${field}') term), 0.0)`;
+      FROM json_each(w."search_text_json", '$.${field}') term WHERE term.type = 'text'), 0.0)`;
   });
-  return { sql: `CASE WHEN json_valid(w."search_text_json") THEN MAX(${sql.join(", ")}) ELSE 0.0 END`, args };
+  return { sql: `CASE WHEN (${projectedTextShape}) THEN MAX(${sql.join(", ")}) ELSE 0.0 END`, args };
 }
 
 async function scoreLexicalMatches(
@@ -960,10 +966,10 @@ async function scoreLexicalMatches(
     const projection = 'w."search_text_json"';
     const pieces = [...terms];
     clauses.push({
-      sql: `CASE WHEN NOT json_valid(${projection}) THEN 1
-        WHEN json_type(${projection}, '$.title') IS NOT 'array' THEN 1
+      sql: `CASE WHEN NOT (${projectedTextShape}) THEN 1
         ${!canMatchFuzzy ? "ELSE 0" : `ELSE EXISTS (
-          SELECT 1 FROM json_each(${projection}) field JOIN json_each(field.value) term
+          SELECT 1 FROM json_each(${projection}) field
+          JOIN json_each(CASE WHEN field.type = 'array' THEN field.value ELSE '[]' END) term
           WHERE field.key IN ('title', 'aliases', 'authors') AND term.type = 'text'
             AND LENGTH(term.value) <= ?
             AND CASE WHEN LENGTH(CAST(term.value AS BLOB)) = LENGTH(term.value)
@@ -1789,11 +1795,10 @@ export async function inspectIndexedCatalogStatus(
   }
   const schema = discovered.schema;
   const unsupportedLexicalProjection = schema.workCols.has("search_text_json")
-    ? `WHERE CASE WHEN json_valid("search_text_json")
-        THEN json_type("search_text_json", '$.title') IS NOT 'array' ELSE 1 END`
+    ? `WHERE NOT (${projectedTextShape})`
     : "";
   const [unprojected] = await ctx.executor.executeBatch([{
-    sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} ${unsupportedLexicalProjection}
+    sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} w ${unsupportedLexicalProjection}
       LIMIT 1 OFFSET ${MAX_LEXICAL_CANDIDATES}`,
     maxRows: 1,
     expectedCols: ["missing"],
