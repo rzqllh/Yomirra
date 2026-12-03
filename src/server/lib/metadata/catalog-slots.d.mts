@@ -1,4 +1,4 @@
-export interface CatalogSlot{origin:string;token:string;snapshot:string}
+export interface CatalogSlot{origin:string;token:string;snapshot:string;namespace?:string}
 export interface CatalogSlots{primary:CatalogSlot;standby:CatalogSlot|null;pointer:boolean}
 export interface CatalogFreshnessAttestation{
   schemaVersion:1;

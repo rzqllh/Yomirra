@@ -27,6 +27,7 @@ function payload(cell:PipelineValue):MetadataWork{
   return decodeCatalogPayload(Buffer.from(cell.base64,"base64"));
 }
 async function request(c:Config,queries:Query[]):Promise<PipelineValue[][][]>{
+  if(c.namespace)throw Error("Legacy metadata lookup unavailable for a preview pilot slot");
   if(Date.now()<pausedUntil)throw Error("Catalog temporarily paused");
   if(!await reserveCatalogRequest())throw Error("Catalog admission unavailable");
   const response=await fetch(c.origin+"/v2/pipeline",{

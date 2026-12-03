@@ -728,6 +728,35 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
     await expect(index.getStatus()).resolves.toMatchObject({ available: false });
   });
 
+  it("queries only allowlisted pilot tables and rejects legacy snapshot loading", async () => {
+    const namespace = "yv3pilot_0123456789ab_b_";
+    const path = join(dir, "preview-pilot.sqlite");
+    const snapshot = buildLargeV3Fixture(path);
+    const { DatabaseSync } = getSqlite();
+    const db = new DatabaseSync(path);
+    for (const table of ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"]) {
+      db.exec(`ALTER TABLE ${table} RENAME TO ${namespace}${table}`);
+    }
+    db.exec(`CREATE TABLE ${namespace}lookup(key TEXT, work_id TEXT)`);
+    db.close();
+    const server = await startLoopbackHranaServer(path);
+    try {
+      const index = new CatalogIndex({ tursoSlot: { origin: server.origin, token: server.token,
+        snapshot: snapshot.snapshotId, namespace } });
+      await expect(index.loadAsync()).resolves.toMatchObject({ available: false, reason: "not-configured" });
+      await expect(index.getStatus()).resolves.toMatchObject({ available: true, snapshotId: snapshot.snapshotId });
+      const request = { q: "Starweaver", pageSize: 5 };
+      const actual = await index.query(request);
+      if (!actual.available) throw new Error(`Pilot query failed: ${actual.reason}`);
+      const expected = runCatalogQuery(snapshot, request);
+      expect(actual.result.items.map((work) => work.workId)).toEqual(expected.items.map((work) => work.workId));
+      expect(actual.result.facets).toEqual(expected.facets);
+      expect(server.stats.capturedSql.some((sql) => /"(?:works|lookup)"/.test(sql))).toBe(false);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("finds high-rank works outside old 250/500 scan limits, computes full counts & facets before pagination, and matches local SQLite + loopback Hrana + oracle", async () => {
     const { oracle, local, turso, hranaStats } = await runAcrossAllProviders({
       genres: ["Action", "Fantasy"],

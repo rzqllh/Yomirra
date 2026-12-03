@@ -50,3 +50,19 @@ it("accepts regional Turso Cloud hostnames for primary and standby slots",async(
   expect(active?.origin).toBe("https://standby-fixture.aws-ap-southeast-1.turso.io");
   expect(active?.snapshot).toBe(standby);
 });
+
+it("accepts an authorized pilot only on Preview with a read-only token", async () => {
+  const namespace = "yv3pilot_0123456789ab_b_";
+  const token = (access: string) => `fixture.${Buffer.from(JSON.stringify({ a: access })).toString("base64url")}.fixture`;
+  vi.stubEnv("YOMIRRA_TURSO_POINTER_ENABLED", "no");
+  vi.stubEnv("YOMIRRA_TURSO_PREVIEW_PILOT", namespace);
+  vi.stubEnv("YOMIRRA_TURSO_URL", "https://yomirra-catalog-76aa8abcf1d9-557b061677e8-org.region.turso.io");
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", token("ro"));
+  vi.stubEnv("VERCEL_ENV", "production");
+  expect(await currentTursoCatalog()).toBeNull();
+  vi.stubEnv("VERCEL_ENV", "preview");
+  expect(await currentTursoCatalog()).toMatchObject({ namespace, snapshot: primary });
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", token("rw"));
+  expect(await currentTursoCatalog()).toBeNull();
+  expect(state.get).not.toHaveBeenCalled();
+});

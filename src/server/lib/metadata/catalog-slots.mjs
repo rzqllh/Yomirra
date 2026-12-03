@@ -24,6 +24,16 @@ export function catalogSlots(env){
   if(env.YOMIRRA_MANGABAKA_METADATA!=="permitted"||env.YOMIRRA_TURSO_FREE_CONFIRMED!=="yes")return null;
   const primary=configuredSlot(env,"YOMIRRA_TURSO");
   if(!primary)return null;
+  if(env.YOMIRRA_TURSO_PREVIEW_PILOT){
+    const namespace=env.YOMIRRA_TURSO_PREVIEW_PILOT;
+    if(env.VERCEL_ENV!=="preview"||env.YOMIRRA_TURSO_POINTER_ENABLED==="yes"||
+       !/^yv3pilot_[a-f0-9]{12}_b_$/.test(namespace)||
+       !/^https:\/\/yomirra-catalog-76aa8abcf1d9-557b061677e8(?:-[a-z0-9]+)?(?:\.[a-z0-9-]+)?\.turso\.io$/.test(primary.origin))return null;
+    try{
+      if(JSON.parse(Buffer.from(primary.token.split(".")[1],"base64url")).a!=="ro")return null;
+    }catch{return null;}
+    return {primary:{...primary,namespace},standby:null,pointer:false};
+  }
   if(env.YOMIRRA_TURSO_POINTER_ENABLED!=="yes")return {primary,standby:null,pointer:false};
   const standby=configuredSlot(env,"YOMIRRA_TURSO_STANDBY");
   if(!standby||standby.origin===primary.origin||standby.snapshot===primary.snapshot)return null;

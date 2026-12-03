@@ -988,6 +988,7 @@ async function loadTursoV3Snapshot(
   queryHint: CatalogQueryRequest | undefined,
   options: { reserveBudget: boolean },
 ): Promise<CatalogIndexLoadResult> {
+  if (slot.namespace) return { available: false, reason: "not-configured" };
   if (!slot.origin || typeof slot.token !== "string" || !slot.token.trim()) {
     return { available: false, reason: "not-configured" };
   }
@@ -1531,11 +1532,22 @@ function createSqliteExecutor(db: ReadOnlySqliteDb): CatalogSqlExecutor {
   };
 }
 
-function createTursoHranaExecutor(endpoint: string, token: string): CatalogSqlExecutor {
+function createTursoHranaExecutor(endpoint: string, token: string, namespace?: string): CatalogSqlExecutor {
   const deadline = AbortSignal.timeout(TURSO_TIMEOUT_MS);
+  if (namespace && !/^yv3pilot_[a-f0-9]{12}_b_$/.test(namespace)) throw new Error("Invalid catalog pilot namespace");
+  const tables = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
+  const tablePattern = new RegExp(`"(${tables.join("|")})"`, "g");
   return {
     executeBatch(queries: readonly SqlQuerySpec[]): Promise<Record<string, unknown>[][]> {
-      return executeTursoPipeline(endpoint, token, queries, deadline);
+      const scoped = namespace ? queries.map((query) => {
+        if (query.sql === "SELECT name FROM sqlite_master WHERE type='table' LIMIT 512") {
+          return { ...query, sql: `SELECT substr(name, ${namespace.length + 1}) AS name FROM sqlite_master
+            WHERE type='table' AND name IN (${tables.map(() => "?").join(", ")}) LIMIT 512`,
+            args: tables.map((table) => namespace + table) };
+        }
+        return { ...query, sql: query.sql.replace(tablePattern, (_, table) => `"${namespace}${table}"`) };
+      }) : queries;
+      return executeTursoPipeline(endpoint, token, scoped, deadline);
     },
   };
 }
@@ -1656,7 +1668,7 @@ async function queryTursoV3Indexed(
         source: "turso-v3",
         fallbackSnapshotId: slot.snapshot || "turso-v3",
         expectedSnapshotId: slot.snapshot,
-        executor: createTursoHranaExecutor(endpoint, token),
+        executor: createTursoHranaExecutor(endpoint, token, slot.namespace),
       },
       request,
     );
@@ -1693,7 +1705,7 @@ async function inspectTursoV3Status(
       source: "turso-v3",
       fallbackSnapshotId: slot.snapshot || "turso-v3",
       expectedSnapshotId: slot.snapshot,
-      executor: createTursoHranaExecutor(endpoint, token),
+      executor: createTursoHranaExecutor(endpoint, token, slot.namespace),
     });
     if (!status.available) return status;
     return { available: true, source: "turso-v3", snapshotId: status.snapshotId };
