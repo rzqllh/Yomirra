@@ -21,6 +21,8 @@ For a bounded MangaDex cohort, run `scripts/collect-catalog-preview-cohort.ps1 -
 
 For that enriched standby, add `--pilot-evidence <hosted-pilot.json> --out <runtime-evidence.json>` to the read-only runtime rehearsal. It checks the confirmed binding count across Beranda, Populer and Jelajah, then verifies that Cari finds the same work selected from Jelajah. The bridge uses both pilot namespaces through one authorized origin with fixture routing and an in-process Redis pointer.
 
+Add `--loopback-redis-port <port>` when a disposable Redis-compatible server is listening on `127.0.0.1`. The rehearsal runs the application CAS and daily admission scripts under a random key prefix, validates that stale CAS leaves the pointer intact, checks the stored admission count, and removes its own keys before emitting the report. This covers Redis command execution with the two hosted namespaces. Native staging still requires distinct authorized Turso origins and a staging-scoped Redis endpoint.
+
 ## Local Windows browser rehearsal
 
 The browser rehearsal used loopback-only Microsoft Garnet 2.2.14 with Lua transactions, catalog mode `off`, and fixture-backed active catalog scenarios. The CI parity gate remains the repository's Redis 7.2 service. Firebase validation ran separately against the demo Auth and Firestore emulators. [Garnet release](https://github.com/microsoft/garnet/releases)

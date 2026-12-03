@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createServer } from "vite";
+import { CATALOG_POINTER_KEY, SWITCH_CATALOG_LUA } from "../src/server/lib/metadata/catalog-slots.mjs";
 import { readBoundedResponseJson } from "../src/server/lib/security/read-bounded-json.ts";
 
 const database = "yomirra-catalog-76aa8abcf1d9-557b061677e8";
-const { values } = parseArgs({ options: { "pilot-evidence": { type: "string" }, out: { type: "string" } } });
+const { values } = parseArgs({ options: {
+  "pilot-evidence": { type: "string" }, "loopback-redis-port": { type: "string" }, out: { type: "string" },
+} });
+const redisPort = values["loopback-redis-port"] === undefined ? null : Number(values["loopback-redis-port"]);
+assert(redisPort === null || Number.isInteger(redisPort) && redisPort > 0 && redisPort <= 65535,
+  "Expected a disposable loopback Redis port");
 let pilot = null;
 if (values["pilot-evidence"] !== undefined) {
   assert(values["pilot-evidence"].trim(), "Pilot evidence path is required");
@@ -46,6 +52,9 @@ const tables = /"(works|chapters|work_taxonomy|taxonomy_terms|source_bindings|co
 const writes = { reported: 0, rows: 0 };
 const requests = { a: 0, b: 0 };
 let adapterError;
+let loopback;
+const redisKeys = new Set([CATALOG_POINTER_KEY]);
+const bridgeKey = `yomirraRehearsalRedis:${randomUUID()}`;
 globalThis.fetch = async (url, init) => {
   try {
     const slot = slots.find((item) => String(url) === `${item.origin}/v2/pipeline`);
@@ -101,23 +110,46 @@ const vite = await createServer({ configFile: false, appType: "custom",
     resolveId(id) { if (id === "isolated-runtime-redis") return "\0isolated-runtime-redis"; },
     load(id) {
       if (id !== "\0isolated-runtime-redis") return;
-      return `export const isRedisConfigured=true;
+      return `const loopback=globalThis[${JSON.stringify(bridgeKey)}];
+        export const isRedisConfigured=true;
         export const isRedisCommandAllowed=()=>true;
         export const state={pointer:null,reads:0,reservations:0};
         export const redis={get(key){if(key!=="yomirra:catalog:active-snapshot:v1")throw Error("unexpected pointer key");
-          state.reads++;return state.pointer;},eval(_script,count,key,cap){
+          state.reads++;return loopback ? loopback.get(key) : state.pointer;},eval(script,count,key,cap){
           if(count!==1||!key.startsWith("yomirra:catalog:admission:")||cap!==1000)throw Error("unexpected admission key");
-          state.reservations++;return 1;}};`;
+          state.reservations++;return loopback ? loopback.eval(script,count,key,cap) : 1;}};`;
     },
   }] });
 const realNow = Date.now;
+let evidence;
 try {
+  if (redisPort !== null) {
+    const { default: Redis } = await import("ioredis");
+    loopback = new Redis(redisPort, "127.0.0.1", {
+      keyPrefix: `yomirra:rehearsal:${randomUUID()}:`, lazyConnect: true, enableOfflineQueue: false,
+      maxRetriesPerRequest: 0, connectTimeout: 2_000, commandTimeout: 2_000, retryStrategy: () => null,
+    });
+    await loopback.connect();
+    globalThis[bridgeKey] = {
+      get: (key) => loopback.get(key),
+      eval: (script, count, key, cap) => {
+        redisKeys.add(key);
+        return loopback.eval(script, count, key, cap);
+      },
+    };
+  }
   const { state } = await vite.ssrLoadModule("@/server/lib/cache/redis");
   const { CatalogIndex } = await vite.ssrLoadModule("/src/server/lib/catalog/catalog-index.ts");
   const { catalogSlots } = await vite.ssrLoadModule("/src/server/lib/metadata/catalog-slots.mjs");
   assert.equal(catalogSlots({ ...process.env, YOMIRRA_TURSO_URL: endpoint.origin,
     YOMIRRA_TURSO_STANDBY_URL: endpoint.origin }), null);
   const index = new CatalogIndex();
+  const movePointer = async (from, to) => {
+    if (!loopback) { state.pointer = to; return; }
+    assert.equal(Number(await loopback.eval(SWITCH_CATALOG_LUA, 1, CATALOG_POINTER_KEY,
+      from, to, primary.snapshot)), 1);
+    await loopback.expire(CATALOG_POINTER_KEY, 120);
+  };
   let offset = 0;
   Date.now = () => realNow() + offset;
   const query = async (slot, expected) => {
@@ -132,7 +164,12 @@ try {
     return { slot: slot.id, totalMatched: expected, pageHash: digest(result.result.items) };
   };
   const before = await query(primary, 128);
-  state.pointer = standby.snapshot;
+  await movePointer(primary.snapshot, standby.snapshot);
+  if (loopback) {
+    assert.equal(Number(await loopback.eval(SWITCH_CATALOG_LUA, 1, CATALOG_POINTER_KEY,
+      primary.snapshot, "unexpected-snapshot", primary.snapshot)), 0);
+    assert.equal(await loopback.get(CATALOG_POINTER_KEY), standby.snapshot);
+  }
   const cached = await query(primary, 128);
   assert.deepEqual(cached, before);
   assert.equal(state.reads, 1);
@@ -158,28 +195,41 @@ try {
       consumerQueries.push({ surface, matches: result.result.totalMatched, elapsedMs: Math.round(performance.now() - started) });
     }
   }
-  state.pointer = primary.snapshot;
+  await movePointer(standby.snapshot, primary.snapshot);
   offset += 30_001;
   const restored = await query(primary, 128);
   assert.deepEqual(restored, before);
-  state.pointer = "unknown-snapshot";
+  await movePointer(primary.snapshot, "unknown-snapshot");
   offset += 30_001;
   const beforeInvalid = { ...requests };
   assert.deepEqual(await index.query(), { available: false, reason: "not-configured" });
   assert.deepEqual(requests, beforeInvalid);
   assert.equal(state.reads, 4);
   assert.equal(state.reservations, 4 + consumerQueries.length);
-  const evidence = { database, run, timestamp: new Date().toISOString(),
+  const redisAdmissionCount = loopback
+    ? (await Promise.all([...redisKeys].filter((key) => key !== CATALOG_POINTER_KEY)
+      .map((key) => loopback.get(key)))).reduce((sum, count) => sum + Number(count), 0)
+    : null;
+  if (loopback) assert.equal(redisAdmissionCount, state.reservations);
+  evidence = { database, run, timestamp: new Date().toISOString(),
     runtime: "CatalogIndex.query with configured runtime provider and pointer resolver",
     adapter: "two synthetic origins forwarded to existing hosted pilot namespaces via read-only credential",
-    pointer: "in-process Redis fixture; actual runtime positive cache TTL exercised with injected clock",
+    pointer: loopback ? "disposable loopback Redis with application CAS and admission scripts; cache TTL uses injected clock"
+      : "in-process Redis fixture; actual runtime positive cache TTL exercised with injected clock",
     nativeHostedDualSlot: "BLOCKED: runtime rejects same-origin slots; no authorized second v3 origin",
-    before, cached, after, restored, consumerQueries, unknownPointerRejected: true, requests, providerWriteCounters: writes };
-  await writeFile(values.out ?? "artifacts/assessment-2026-12-01/evidence/followup-turso-runtime-dual-slot.json",
-    `${JSON.stringify(evidence, null, 2)}\n`);
-  console.log(JSON.stringify(evidence));
+    before, cached, after, restored, consumerQueries, redisAdmissionCount,
+    unknownPointerRejected: true, requests, providerWriteCounters: writes };
 } finally {
   Date.now = realNow;
   globalThis.fetch = fetchHosted;
-  await vite.close();
+  delete globalThis[bridgeKey];
+  try {
+    if (loopback?.status === "ready") await loopback.del(...redisKeys);
+  } finally {
+    loopback?.disconnect();
+    await vite.close();
+  }
 }
+await writeFile(values.out ?? "artifacts/assessment-2026-12-01/evidence/followup-turso-runtime-dual-slot.json",
+  `${JSON.stringify(evidence, null, 2)}\n`);
+console.log(JSON.stringify(evidence));
