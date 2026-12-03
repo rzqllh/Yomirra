@@ -911,28 +911,49 @@ const projectedTextShape = `CASE WHEN json_valid(w."search_text_json") THEN
   json_type(w."search_text_json", '$.authors') IS 'array'
   ELSE 0 END`;
 
+function projectionContains(term: string): string {
+  const projection = 'w."search_text_json"';
+  const withoutKeys = ["title", "aliases", "authors"].reduce((sql, key) =>
+    key.includes(term) ? `REPLACE(${sql}, '"${key}":', '')` : sql, projection);
+  return `INSTR(${withoutKeys}, ?) > 0`;
+}
+
+function buildProjectedLexicalMatch(schema: DiscoveredSchema, query: string): SqlFragment {
+  const normalized = normalizeTitle(query);
+  if (!normalized || !schema.workCols.has("search_text_json")) return { sql: "0", args: [] };
+  const tokens = normalized.split(" ");
+  const longestToken = tokens.reduce((a, b) => a.length >= b.length ? a : b);
+  return {
+    sql: `CASE WHEN ${projectionContains(longestToken)} AND (${projectedTextShape})
+      THEN EXISTS (SELECT 1 FROM json_tree(w."search_text_json") term
+        WHERE term.type = 'text' AND term.path IN ('$.title', '$.aliases', '$.authors')
+          AND ${tokens.map(() => "INSTR(term.value, ?) > 0").join(" AND ")})
+      ELSE 0 END`,
+    args: [longestToken, ...tokens],
+  };
+}
+
 function buildProjectedLexicalScore(schema: DiscoveredSchema, query: string): SqlFragment {
   const normalized = normalizeTitle(query);
   if (!normalized || !schema.workCols.has("search_text_json")) return { sql: "0.0", args: [] };
   const tokens = normalized.split(" ");
-  const fields = [
-    ["title", 1, 0.92, 0.84, 0.78],
-    ["aliases", 0.97, 0.89, 0.8, 0.74],
-    ["authors", 0.94, 0.87, 0.78, 0.72],
-  ] as const;
-  const args: SqlScalar[] = [];
-  const sql = fields.map(([field, exact, prefix, contains, token]) => {
-    args.push(normalized, normalized, normalized);
-    const tokenClause = tokens.length > 1
-      ? `WHEN ${tokens.map(() => "INSTR(term.value, ?) > 0").join(" AND ")} THEN ${token}`
-      : "";
-    if (tokenClause) args.push(...tokens);
-    return `COALESCE((SELECT MAX(CASE WHEN term.value = ? THEN ${exact}
-      WHEN INSTR(term.value, ?) = 1 THEN ${prefix} WHEN INSTR(term.value, ?) > 0 THEN ${contains}
-      ${tokenClause} ELSE 0.0 END)
-      FROM json_each(w."search_text_json", '$.${field}') term WHERE term.type = 'text'), 0.0)`;
-  });
-  return { sql: `CASE WHEN (${projectedTextShape}) THEN MAX(${sql.join(", ")}) ELSE 0.0 END`, args };
+  const longestToken = tokens.reduce((a, b) => a.length >= b.length ? a : b);
+  const weight = (title: number, alias: number, author: number) =>
+    `CASE term.path WHEN '$.title' THEN ${title} WHEN '$.aliases' THEN ${alias} ELSE ${author} END`;
+  const tokenClause = tokens.length > 1
+    ? `WHEN ${tokens.map(() => "INSTR(term.value, ?) > 0").join(" AND ")} THEN ${weight(0.78, 0.74, 0.72)}`
+    : "";
+  return {
+    sql: `CASE WHEN ${projectionContains(longestToken)} AND (${projectedTextShape}) THEN COALESCE((
+      SELECT MAX(CASE WHEN term.value = ? THEN ${weight(1, 0.97, 0.94)}
+        WHEN INSTR(term.value, ?) = 1 THEN ${weight(0.92, 0.89, 0.87)}
+        WHEN INSTR(term.value, ?) > 0 THEN ${weight(0.84, 0.8, 0.78)}
+        ${tokenClause} ELSE 0.0 END)
+      FROM json_tree(w."search_text_json") term
+      WHERE term.type = 'text' AND term.path IN ('$.title', '$.aliases', '$.authors')
+    ), 0.0) ELSE 0.0 END`,
+    args: [longestToken, normalized, normalized, normalized, ...(tokenClause ? tokens : [])],
+  };
 }
 
 async function scoreLexicalMatches(
@@ -940,7 +961,7 @@ async function scoreLexicalMatches(
   schema: DiscoveredSchema,
   query: string,
   scope: SqlFragment,
-  projectedScore: SqlFragment,
+  projectedMatch: SqlFragment,
 ): Promise<string | null> {
   const normalized = normalizeTitle(query);
   if (!normalized) return "{}";
@@ -967,7 +988,8 @@ async function scoreLexicalMatches(
     const pieces = [...terms];
     clauses.push({
       sql: `CASE WHEN NOT (${projectedTextShape}) THEN 1
-        ${!canMatchFuzzy ? "ELSE 0" : `ELSE EXISTS (
+        ${!canMatchFuzzy ? "ELSE 0" : `ELSE (${pieces.map(projectionContains).join(" OR ")})
+        AND EXISTS (
           SELECT 1 FROM json_each(${projection}) field
           JOIN json_each(CASE WHEN field.type = 'array' THEN field.value ELSE '[]' END) term
           WHERE field.key IN ('title', 'aliases', 'authors') AND term.type = 'text'
@@ -975,13 +997,14 @@ async function scoreLexicalMatches(
             AND CASE WHEN LENGTH(CAST(term.value AS BLOB)) = LENGTH(term.value)
               THEN LENGTH(term.value) ELSE 2 * LENGTH(term.value) END >= ?
             AND (${pieces.map(() => "INSTR(term.value, ?) > 0").join(" OR ")})
-        ) AND (${projectedScore.sql}) = 0`}
+        ) AND (${projectedMatch.sql}) = 0`}
         END`,
       args: !canMatchFuzzy ? [] : [
+        ...pieces,
         maxComparableLength,
         Math.ceil((normalized.length * 84) / 100),
         ...pieces,
-        ...projectedScore.args,
+        ...projectedMatch.args,
       ],
     });
   }
@@ -1493,8 +1516,14 @@ function buildOrderByFragment(
   const latestExpr = buildLatestChapterMsExpr(schema, params.scopedBindingFilter);
 
   if (params.sort === "relevance" && params.lexicalScores) {
-    clauses.push(`MAX((${params.projectedScore.sql}), COALESCE(json_extract(?, '$.' || json_quote(CAST(w.${quoteIdent(schema.workIdCol)} AS TEXT))), 0.0)) DESC`);
-    args.push(...params.projectedScore.args, params.lexicalScores);
+    const projected = params.projectedScore;
+    args.push(...projected.args);
+    if (params.lexicalScores === "{}") {
+      clauses.push(`(${projected.sql}) DESC`);
+    } else {
+      clauses.push(`MAX((${projected.sql}), COALESCE(json_extract(?, '$.' || json_quote(CAST(w.${quoteIdent(schema.workIdCol)} AS TEXT))), 0.0)) DESC`);
+      args.push(params.lexicalScores);
+    }
   } else if (params.sort === "latest") {
     clauses.push(`(CASE WHEN (${latestExpr.sql}) IS NULL THEN 0 ELSE 1 END) DESC`);
     args.push(...latestExpr.args);
@@ -1902,30 +1931,53 @@ export async function executeIndexedCatalogQuery(
     onlyAvailable ? workIsAvailableFrag : null,
   ]);
   const projectedScore = buildProjectedLexicalScore(schema, q);
-  const matchScores = (scores: string): SqlFragment => ({
-    sql: `((${projectedScore.sql}) > 0 OR w.${quoteIdent(schema.workIdCol)} IN (SELECT key FROM json_each(?)))`,
-    args: [...projectedScore.args, scores],
+  const projectedMatch = buildProjectedLexicalMatch(schema, q);
+  const matchScores = (scores: string): SqlFragment => scores === "{}" ? projectedMatch : ({
+    sql: `((${projectedMatch.sql}) OR w.${quoteIdent(schema.workIdCol)} IN (SELECT key FROM json_each(?)))`,
+    args: [...projectedMatch.args, scores],
   });
-  const lexicalScores = q ? await scoreLexicalMatches(ctx, schema, q, workScope, projectedScore) : null;
+  const lexicalScores = q ? await scoreLexicalMatches(ctx, schema, q, workScope, projectedMatch) : null;
   if (q && lexicalScores === null) return { available: false, reason: "provider-error" };
   const baseScopeWhere = andFragments([workScope, lexicalScores ? matchScores(lexicalScores) : null]);
 
   // Roundtrip 3: Base-scoped coverage facets (BEFORE taxonomy filters & BEFORE pagination!)
   const facetSpecs: SqlQuerySpec[] = [];
+  const combinedFacets = Boolean(q && schema.formatCol && schema.statusCol);
   const formatFacetIdx = schema.formatCol ? facetSpecs.length : -1;
-  if (schema.formatCol) {
+  const formatColumn = schema.formatCol ? quoteIdent(schema.formatCol) : null;
+  const statusColumn = schema.statusCol ? quoteIdent(schema.statusCol) : null;
+
+  if (combinedFacets) {
+    const limit = MAX_FACET_RAW_ROWS + 1;
     facetSpecs.push({
-      sql: `SELECT w.${quoteIdent(schema.formatCol)} AS val, COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql} GROUP BY w.${quoteIdent(schema.formatCol)} LIMIT ${MAX_FACET_RAW_ROWS + 1}`,
+      sql: `WITH scoped AS MATERIALIZED (
+        SELECT w.${formatColumn} AS format, w.${statusColumn} AS status
+        FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql}
+      )
+      SELECT 'format' AS kind, val, cnt FROM (
+        SELECT format AS val, COUNT(*) AS cnt FROM scoped GROUP BY format LIMIT ${limit}
+      )
+      UNION ALL
+      SELECT 'status' AS kind, val, cnt FROM (
+        SELECT status AS val, COUNT(*) AS cnt FROM scoped GROUP BY status LIMIT ${limit}
+      )`,
+      args: baseScopeWhere.args,
+      maxRows: limit * 2,
+      expectedCols: ["kind", "val", "cnt"],
+    });
+  } else if (formatColumn) {
+    facetSpecs.push({
+      sql: `SELECT w.${formatColumn} AS val, COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql} GROUP BY w.${formatColumn} LIMIT ${MAX_FACET_RAW_ROWS + 1}`,
       args: baseScopeWhere.args,
       maxRows: MAX_FACET_RAW_ROWS + 1,
       expectedCols: ["val", "cnt"],
     });
   }
 
-  const statusFacetIdx = schema.statusCol ? facetSpecs.length : -1;
-  if (schema.statusCol) {
+  const statusFacetIdx = combinedFacets ? formatFacetIdx : statusColumn ? facetSpecs.length : -1;
+  if (statusColumn && !combinedFacets) {
     facetSpecs.push({
-      sql: `SELECT w.${quoteIdent(schema.statusCol)} AS val, COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql} GROUP BY w.${quoteIdent(schema.statusCol)} LIMIT ${MAX_FACET_RAW_ROWS + 1}`,
+      sql: `SELECT w.${statusColumn} AS val, COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql} GROUP BY w.${statusColumn} LIMIT ${MAX_FACET_RAW_ROWS + 1}`,
       args: baseScopeWhere.args,
       maxRows: MAX_FACET_RAW_ROWS + 1,
       expectedCols: ["val", "cnt"],
@@ -1988,12 +2040,22 @@ export async function executeIndexedCatalogQuery(
 
   const facetResults = facetSpecs.length > 0 ? await ctx.executor.executeBatch(facetSpecs) : [];
 
+  const rowsForFacet = (index: number, kind: "format" | "status") => {
+    const rows = facetResults[index] ?? [];
+    return combinedFacets ? rows.filter((row) => row.kind === kind) : rows;
+  };
+  const baseTotal = formatFacetIdx >= 0
+    ? rowsForFacet(formatFacetIdx, "format").reduce((sum, row) => sum + Number(row.cnt), 0)
+    : statusFacetIdx >= 0
+      ? rowsForFacet(statusFacetIdx, "status").reduce((sum, row) => sum + Number(row.cnt), 0)
+      : null;
+
   // Process format facets & exact raw-value matching sets
   const formatCounts = new Map<string, { label: string; count: number }>();
   const matchingRawFormats: string[] = [];
   const unknownRawFormats: string[] = [];
   if (formatFacetIdx >= 0) {
-    const rows = facetResults[formatFacetIdx];
+    const rows = rowsForFacet(formatFacetIdx, "format");
     if (rows.length > MAX_FACET_RAW_ROWS) {
       return { available: false, reason: "provider-error" };
     }
@@ -2020,7 +2082,7 @@ export async function executeIndexedCatalogQuery(
   const matchingRawStatuses: string[] = [];
   const unknownRawStatuses: string[] = [];
   if (statusFacetIdx >= 0) {
-    const rows = facetResults[statusFacetIdx];
+    const rows = rowsForFacet(statusFacetIdx, "status");
     if (rows.length > MAX_FACET_RAW_ROWS) {
       return { available: false, reason: "provider-error" };
     }
@@ -2152,20 +2214,23 @@ export async function executeIndexedCatalogQuery(
   const offset = (page - 1) * pageSize;
 
   // Roundtrip 4: Exact totalMatched + exact sorted page slice (+ unknown-taxonomy count if taxonomy filtered)
-  const pageBatchSpecs: SqlQuerySpec[] = [
-    {
+  const totalFromFacets = hasTaxonomyFilters ? null : baseTotal;
+  const pageBatchSpecs: SqlQuerySpec[] = [];
+  if (totalFromFacets === null) {
+    pageBatchSpecs.push({
       sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql}`,
       args: fullMatchedWhere.args,
       maxRows: 1,
       expectedCols: ["cnt"],
-    },
-    {
+    });
+  }
+  const pageWorkIdx = pageBatchSpecs.length;
+  pageBatchSpecs.push({
       sql: `SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql} ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`,
       args: [...fullMatchedWhere.args, ...orderByFrag.args, pageSize, offset],
       maxRows: pageSize,
       expectedCols: schema.safeWorkCols,
-    },
-  ];
+  });
 
   const unkCountIdx = hasTaxonomyFilters ? pageBatchSpecs.length : -1;
   if (hasTaxonomyFilters) {
@@ -2179,8 +2244,8 @@ export async function executeIndexedCatalogQuery(
   }
 
   const pageBatchResults = await ctx.executor.executeBatch(pageBatchSpecs);
-  const totalMatched = Number(pageBatchResults[0]?.[0]?.cnt ?? 0);
-  const pageWorkRows = pageBatchResults[1] ?? [];
+  const totalMatched = totalFromFacets ?? Number(pageBatchResults[0]?.[0]?.cnt ?? 0);
+  const pageWorkRows = pageBatchResults[pageWorkIdx] ?? [];
   const unknownTaxonomyExcludedCount =
     unkCountIdx >= 0 ? Number(pageBatchResults[unkCountIdx]?.[0]?.cnt ?? 0) : 0;
 
@@ -2335,7 +2400,7 @@ export async function executeIndexedCatalogQuery(
           requestedSources.length > 0 || requestedLanguages.length > 0 ? adultHasBinding : null,
           adultTaxPreds.matched,
         ]);
-        const adultScores = q ? await scoreLexicalMatches(ctx, schema, q, adultScope, projectedScore) : null;
+        const adultScores = q ? await scoreLexicalMatches(ctx, schema, q, adultScope, projectedMatch) : null;
         if (q && adultScores === null) return { available: false, reason: "provider-error" };
         const adultWhere = andFragments([adultScope, adultScores ? matchScores(adultScores) : null]);
         adultDiagIdx = diagSpecs.length;
@@ -2356,7 +2421,7 @@ export async function executeIndexedCatalogQuery(
           taxonomyPreds.matched,
           { sql: `NOT (${workIsAvailableFrag.sql})`, args: workIsAvailableFrag.args },
         ]);
-        const unavailableScores = q ? await scoreLexicalMatches(ctx, schema, q, unavailScope, projectedScore) : null;
+        const unavailableScores = q ? await scoreLexicalMatches(ctx, schema, q, unavailScope, projectedMatch) : null;
         if (q && unavailableScores === null) return { available: false, reason: "provider-error" };
         const unavailWhere = andFragments([unavailScope, unavailableScores ? matchScores(unavailableScores) : null]);
         availDiagIdx = diagSpecs.length;
