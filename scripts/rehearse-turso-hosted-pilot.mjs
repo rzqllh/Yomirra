@@ -115,6 +115,25 @@ async function addManifest(slot, size) {
   }]);
 }
 
+async function verifySlot(slot, size) {
+  const columns = Object.keys(sample[0]);
+  const [{ rows }] = await pipeline([{
+    sql: `SELECT ${columns.join(", ")} FROM ${slot.prefix}works ORDER BY work_id LIMIT ?`,
+    args: [size + 1], maxRows: size + 1,
+  }]);
+  assert.equal(digest(rows), digest(sample.slice(0, size)), "Hosted slot content differs from its local pilot sample");
+  const [{ rows: manifests }] = await pipeline([{
+    sql: `SELECT schema_version, source_sha256, license, provider, works_count
+      FROM ${slot.prefix}coverage_manifest WHERE snapshot_id=?`,
+    args: [slot.snapshot], maxRows: 1,
+  }]);
+  assert.deepEqual(manifests[0], {
+    schema_version: 3, source_sha256: metadata.source_sha256,
+    license: metadata.license, provider: metadata.provider, works_count: size,
+  });
+  return digest(rows);
+}
+
 async function selected() {
   const [{ rows }] = await pipeline([{ sql: `SELECT snapshot FROM ${pointer} WHERE id=1`, maxRows: 1 }]);
   return rows[0]?.snapshot;
@@ -166,6 +185,7 @@ try {
   assert.equal(replayB, 0);
   await addManifest(slotA, 128);
   await addManifest(slotB, 160);
+  const slotFingerprints = { a: await verifySlot(slotA, 128), b: await verifySlot(slotB, 160) };
   await pipeline([
     { sql: `CREATE TABLE IF NOT EXISTS ${pointer} (id INTEGER PRIMARY KEY CHECK(id=1), snapshot TEXT NOT NULL)`, maxRows: 0 },
     { sql: `INSERT INTO ${pointer} VALUES (1, ?) ON CONFLICT(id) DO NOTHING`, args: [slotA.snapshot], maxRows: 0 },
@@ -185,6 +205,7 @@ try {
   }
   const rolledBack = await query(slotA, { sort: "title", page: 2, pageSize: 10 });
   assert.equal(rolledBack.matched, before.matched);
+  assert.equal(await verifySlot(slotA, 128), slotFingerprints.a);
   const [{ rows: plan }] = await pipeline([{
     sql: `EXPLAIN QUERY PLAN SELECT work_id FROM ${slotA.prefix}works
       WHERE is_nsfw=0 AND content_rating='safe' COLLATE NOCASE ORDER BY popular_score DESC LIMIT 10`,
@@ -193,7 +214,8 @@ try {
   const [{ rows: storage }] = await pipeline([{
     sql: "SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()", maxRows: 1,
   }]);
-  const evidence = { database, run, existingTablesPreserved: true, workCounts: { slotA: 128, slotB: 160 },
+  const evidence = { database, run, namespaceIsolation: "writes restricted to pilot tables", slotFingerprints,
+    workCounts: { slotA: 128, slotB: 160 },
     retainedMetadata: "MangaBaka canonical fields with license and source hash",
     coverage: { confirmedBindings: 0, chapters: 0, completeTaxonomy: 0, verifiedSynopses: 0 },
     writes: { initialA, initialB, deltaB, replayB },

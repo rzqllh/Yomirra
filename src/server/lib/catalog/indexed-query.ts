@@ -915,7 +915,7 @@ function projectionContains(term: string): string {
   const projection = 'w."search_text_json"';
   const withoutKeys = ["title", "aliases", "authors"].reduce((sql, key) =>
     key.includes(term) ? `REPLACE(${sql}, '"${key}":', '')` : sql, projection);
-  return `INSTR(${withoutKeys}, ?) > 0`;
+  return `(INSTR(${withoutKeys}, ?) > 0 OR INSTR(${projection}, CHAR(92)) > 0)`;
 }
 
 function buildProjectedLexicalMatch(schema: DiscoveredSchema, query: string): SqlFragment {

@@ -278,7 +278,8 @@ function buildLargeV3Fixture(dbPath: string): CatalogSnapshot {
       spec.externalId,
       spec.title,
       normalizeTitle(spec.title),
-      JSON.stringify({ title: [normalizeTitle(spec.title)], aliases: aliases.map(normalizeTitle), authors: authors.map(normalizeTitle) }),
+      JSON.stringify({ title: [normalizeTitle(spec.title)], aliases: aliases.map(normalizeTitle), authors: authors.map(normalizeTitle) })
+        .replace("celestial", String.raw`\u0063elestial`),
       JSON.stringify(aliases),
       JSON.stringify(authors),
       spec.format,
