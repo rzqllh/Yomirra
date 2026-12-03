@@ -458,7 +458,6 @@ export function useLibraryCatalog() {
       activeSourceMetadata?.adapterVersion ?? activeSourceMetadata?.version ?? "",
       supportsProviderFilters ? filtersQuery.status : "unsupported",
       filtersQuery.dataUpdatedAt,
-      filtersQuery.errorUpdatedAt,
     ],
     [
       activeSourceMetadata?.adapterVersion,
@@ -466,7 +465,6 @@ export function useLibraryCatalog() {
       supportsProviderFilters,
       filtersQuery.status,
       filtersQuery.dataUpdatedAt,
-      filtersQuery.errorUpdatedAt,
     ],
   );
 

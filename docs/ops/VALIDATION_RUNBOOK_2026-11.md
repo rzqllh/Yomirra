@@ -17,6 +17,10 @@ The existing database already contains v2 tables. The rehearsal owns distinct `y
 
 To exercise runtime slot routing against the pilot, run `node scripts/rehearse-turso-hosted-runtime.mjs` with the staging URL and read token. The script calls `CatalogIndex` with a local Redis pointer fixture and maps two synthetic origins to the hosted pilot namespaces. It checks cache expiry, page restoration after rollback, unknown-pointer rejection and provider-reported writes. Native hosted acceptance requires two distinct authorized v3 origins and isolated Redis.
 
+## Local Windows browser rehearsal
+
+The browser rehearsal used loopback-only Microsoft Garnet 2.2.14 with Lua transactions, catalog mode `off`, and fixture-backed active catalog scenarios. The CI parity gate remains the repository's Redis 7.2 service. Firebase validation ran separately against the demo Auth and Firestore emulators. [Garnet release](https://github.com/microsoft/garnet/releases)
+
 ## Production access and health
 
 From an owner browser session, open `https://www.yomirra.web.id`, confirm the deployed build is current, and verify `/api/health/live` plus `/api/health` return JSON with `status: ok` and `redis: ok`. Confirm `/manifest.webmanifest`, `/sw.js`, `/api/sources`, `/library`, `/search`, `/popular`, `/sources`, `/settings`, `/bookmark`, `/downloads`, and `/help` load without the Vercel Security Checkpoint. Record UTC time, HTTP status, and the relevant response fields. Repeat on the production host alias and primary custom domain.

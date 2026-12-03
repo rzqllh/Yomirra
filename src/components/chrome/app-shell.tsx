@@ -16,7 +16,9 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useDelayedFlag } from "@/shared/hooks/use-delayed-flag"
 import { navigationTiming, transitions } from "@/shared/lib/motion/tokens"
 import {
+  cancelLibraryEntryScroll,
   commitNavigationParent,
+  recordLibraryHistoryTraversal,
   endNavigationIntent,
   isNavigationIntentComplete,
   NAVIGATION_INTENT_EVENT,
@@ -58,8 +60,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
 
     window.addEventListener(NAVIGATION_INTENT_EVENT, handleNavigationIntent)
+    window.addEventListener("popstate", recordLibraryHistoryTraversal)
+    window.addEventListener("wheel", cancelLibraryEntryScroll, { passive: true })
+    window.addEventListener("touchmove", cancelLibraryEntryScroll, { passive: true })
+    window.addEventListener("keydown", cancelLibraryEntryScroll)
     return () => {
       window.removeEventListener(NAVIGATION_INTENT_EVENT, handleNavigationIntent)
+      window.removeEventListener("popstate", recordLibraryHistoryTraversal)
+      window.removeEventListener("wheel", cancelLibraryEntryScroll)
+      window.removeEventListener("touchmove", cancelLibraryEntryScroll)
+      window.removeEventListener("keydown", cancelLibraryEntryScroll)
     }
   }, [])
 

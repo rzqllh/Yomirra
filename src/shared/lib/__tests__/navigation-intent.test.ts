@@ -7,6 +7,8 @@ import {
   getNavigationPathname,
   isNavigationIntentComplete,
   NAVIGATION_INTENT_EVENT,
+  recordLibraryHistoryTraversal,
+  restoreLibraryEntryScroll,
 } from "../navigation-intent";
 
 describe("navigation intent", () => {
@@ -67,6 +69,42 @@ describe("navigation intent", () => {
       window.history.replaceState(savedState, "", saved);
       expect(getNavigationParentHref()).toBe(shelf);
     } finally {
+      window.history.replaceState(startState, "", startHref);
+    }
+  });
+
+  it("restores Jelajah's stored scroll only on the matching history entry", () => {
+    const startHref = window.location.href;
+    const startState = window.history.state;
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const position = vi.spyOn(window, "scrollY", "get").mockReturnValue(1800);
+    const extent = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(1000);
+    try {
+      window.history.replaceState({ routerEntry: true }, "", "/library?source=mangadex");
+      beginNavigationIntent("/manga/mangadex/one");
+      const entry = window.history.state;
+      position.mockReturnValue(500);
+
+      window.history.replaceState(entry, "", "/library?source=other");
+      restoreLibraryEntryScroll();
+      expect(scroll).not.toHaveBeenCalled();
+
+      window.history.replaceState(entry, "", "/library?source=mangadex");
+      restoreLibraryEntryScroll();
+      expect(scroll).not.toHaveBeenCalled();
+
+      recordLibraryHistoryTraversal(new PopStateEvent("popstate", { state: entry }));
+      expect(restoreLibraryEntryScroll()).toBe(false);
+      expect(scroll).not.toHaveBeenCalled();
+      extent.mockReturnValue(4000);
+      restoreLibraryEntryScroll();
+      restoreLibraryEntryScroll();
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 1800, behavior: "instant" });
+      expect(window.history.state).toMatchObject({ routerEntry: true, yomirraLibraryScroll: null });
+    } finally {
+      scroll.mockRestore();
+      position.mockRestore();
+      extent.mockRestore();
       window.history.replaceState(startState, "", startHref);
     }
   });

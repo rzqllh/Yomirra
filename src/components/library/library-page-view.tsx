@@ -7,6 +7,7 @@ import { CatalogControls } from "@/components/ui/catalog-controls";
 import { LibrarySkeleton } from "@/components/skeletons/library-skeleton";
 import { DestinationHeader } from "@/components/chrome/header";
 import { useLibraryCatalog } from "@/shared/hooks/use-library-catalog";
+import { cancelLibraryEntryScroll, restoreLibraryEntryScroll } from "@/shared/lib/navigation-intent";
 import { LibraryToolbar } from "./library-toolbar";
 import { LibraryStatusRail } from "./library-status-rail";
 import { LibraryResults } from "./library-results";
@@ -15,6 +16,25 @@ import { AppliedFilters } from "@/components/ui/applied-filters";
 
 export function LibraryPageView() {
   const catalog = useLibraryCatalog();
+  const hasRenderedResults = catalog.isMounted && !catalog.isLoading && catalog.mangas.length > 0;
+
+  React.useEffect(() => {
+    if (!hasRenderedResults || typeof window === "undefined") return;
+    let observer: ResizeObserver | undefined;
+    let timeout: number | undefined;
+    const cancel = () => {
+      cancelLibraryEntryScroll();
+      observer?.disconnect();
+      window.clearTimeout(timeout);
+    };
+    const frame = window.requestAnimationFrame(() => {
+      if (restoreLibraryEntryScroll()) { cancel(); return; }
+      observer = new ResizeObserver(() => { if (restoreLibraryEntryScroll()) cancel(); });
+      observer.observe(document.body);
+      timeout = window.setTimeout(cancel, 1_000);
+    });
+    return () => { window.cancelAnimationFrame(frame); cancel(); };
+  }, [hasRenderedResults]);
 
   if (!catalog.isMounted) {
     return (
