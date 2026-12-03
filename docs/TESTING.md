@@ -204,6 +204,8 @@ Jalankan regresi browser produksi `e2e/discovery-search-contract.spec.ts` pada C
 
 Mode Unified Catalog tetap `off` untuk rilis optimasi. `node scripts/rehearse-turso-v3-staging.mjs --out <file-bukti.json>` menjalankan latihan slot, query, dan rollback lokal dari salinan SQLite. `--hosted-audit` dapat memeriksa skema staging terisolasi menggunakan token baca khusus staging. Latihan lokal mencatat baris respons dan perkiraan perubahan indeks. Ukur baris baca dan tulis yang ditagihkan dari penghitung provider saat staging hosted tersedia.
 
+Jalankan `catalog-index-indexed-query.test.ts` untuk memeriksa urutan, facet, dan pencarian normalisasi/fuzzy di SQLite dan loopback Hrana. Fixture berskala besar memeriksa kecocokan langsung melewati anggaran kandidat fuzzy. Bangun ulang snapshot v3 lama dengan `build-catalog-v3.mjs` untuk mengisi proyeksi pencarian sebelum uji staging. Uji kata umum, alias beraksen, salah ketik, dan kueri yang dibatasi sumber pada katalog terisi. Catat waktu dan fallback aktual per kueri.
+
 Ukur cakupan v3 dengan `node scripts/enrich-catalog-v3.mjs --base <katalog-v3.sqlite>`. Tambahkan `--out <kandidat-baru.sqlite>` untuk mencoba batch sumber terbatas. Jumlah karya dasar, metadata, taksonomi lengkap, sinopsis terverifikasi, chapter, dan binding terkonfirmasi dilaporkan terpisah. Jalankan fixture import dan replay dengan `node --test scripts/__tests__/enrich-catalog-v3.test.mjs`. Aktivasi memerlukan cakupan kohor, validasi read/write Turso staging yang terisi, rollback teruji, dan persetujuan pemilik.
 
 ## Regresi keamanan data bacaan
