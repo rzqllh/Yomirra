@@ -131,7 +131,12 @@ export async function GET(request: NextRequest) {
 
   const data = parsed.data;
   const hideNsfw = readOptions.hideNsfw !== false;
-  const parsedIntent = extractDiscoverySearchIntent(data.q, { hideNsfw });
+  const parsedIntent = extractDiscoverySearchIntent(data.q, {
+    hideNsfw,
+    allowLearnedRecommendation: mode === "active" &&
+      data.genres.length === 0 && data.excludedGenres.length === 0 &&
+      data.formats.length === 0 && data.statuses.length === 0,
+  });
   const effectiveQ = parsedIntent.applied ? parsedIntent.textQuery : data.q;
 
   const effectiveGenres =
@@ -196,7 +201,7 @@ export async function GET(request: NextRequest) {
 
   const intentDiagnostics = {
     applied: parsedIntent.applied,
-    parser: "deterministic-bilingual" as const,
+    parser: parsedIntent.learnedRecommendation ? "learned-genre-recommendation" : "deterministic-bilingual",
     residualQuery: effectiveQ,
     extractedGenres: parsedIntent.extractedGenres,
     excludedGenres: parsedIntent.excludedGenres,

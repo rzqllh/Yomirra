@@ -8,6 +8,7 @@ import {
 } from "@/shared/catalog/catalog-query-engine";
 import { similarity } from "@/shared/lib/search-intelligence";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
+import { predictRecommendationGenre } from "./learned-recommendation";
 
 export type DiscoveryIntentConfidence = "high" | "medium" | "low";
 
@@ -26,10 +27,12 @@ export interface BilingualDiscoveryIntent {
 
 export interface ParseDiscoveryIntentOptions {
   hideNsfw?: boolean;
+  allowLearnedRecommendation?: boolean;
 }
 
 export interface ExtractedDiscoverySearchIntent {
   applied: boolean;
+  learnedRecommendation?: true;
   intent: BilingualDiscoveryIntent;
   textQuery: string;
   extractedGenres: string[];
@@ -933,15 +936,37 @@ export function parseBilingualDiscoveryIntent(
 }
 
 /**
- * Deterministic rule-based wrapper (not model-based AI) over `parseBilingualDiscoveryIntent`.
- * Applies extracted constraints ONLY when structured discovery intent is unambiguous so
- * ordinary comic titles such as "Solo Leveling", "Action Mask", or "School Rumble" stay untouched.
+ * Apply learned intent only for the explicit recommendation command.
+ * Ordinary title and filter parsing stays on the existing deterministic path.
  */
 export function extractDiscoverySearchIntent(
   rawQuery: string,
   options?: ParseDiscoveryIntentOptions,
 ): ExtractedDiscoverySearchIntent {
   const trimmed = typeof rawQuery === "string" ? rawQuery.trim() : "";
+  const recommendation = /^(?:recommend|rekomendasi):\s+(.+)$/i.exec(trimmed);
+  if (recommendation) {
+    const genre = options?.allowLearnedRecommendation
+      ? predictRecommendationGenre(recommendation[1])
+      : undefined;
+    const intent = parseBilingualDiscoveryIntent("", options);
+    return {
+      applied: Boolean(genre),
+      ...(genre ? { learnedRecommendation: true as const } : {}),
+      intent: genre ? {
+        ...intent,
+        catalogRequest: { ...intent.catalogRequest, genres: [genre] },
+        extractedGenres: [genre],
+        confidence: "medium",
+        matchedSignals: ["learned-recommendation"],
+      } : intent,
+      textQuery: genre ? "" : trimmed,
+      extractedGenres: genre ? [genre] : [],
+      excludedGenres: [],
+      extractedFormats: [],
+      extractedStatuses: [],
+    };
+  }
   const intent = parseBilingualDiscoveryIntent(trimmed, options);
   if (!trimmed) {
     return {

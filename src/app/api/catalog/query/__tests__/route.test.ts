@@ -303,4 +303,21 @@ describe("GET /api/catalog/query", () => {
     expect(literalJson.intent.residualQuery).toBe("Action Legend");
     expect(literalJson.items.map((item: { workId: string }) => item.workId)).toEqual(["w-safe"]);
   });
+
+  it("retrieves catalog matches from a learned recommendation and honors explicit filters", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "yomirra-route-model-"));
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
+    vi.stubEnv("YOMIRRA_CATALOG_V3_PATH", await createSampleV3Db(tempDir));
+    const query = encodeURIComponent("rekomendasi: petualangan naga dan penyihir");
+    const response = await GET(new NextRequest(`https://yomirra.local/api/catalog/query?q=${query}`));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.intent).toMatchObject({ parser: "learned-genre-recommendation", extractedGenres: ["Fantasy"] });
+    expect(body.items.map((item: { workId: string }) => item.workId)).toEqual(["w-safe"]);
+
+    const constrained = await GET(new NextRequest(`https://yomirra.local/api/catalog/query?q=${query}&excludedGenres=fantasy`));
+    const constrainedBody = await constrained.json();
+    expect(constrainedBody.intent.applied).toBe(false);
+    expect(constrainedBody.appliedQuery.excludedGenres).toEqual(["fantasy"]);
+  });
 });
