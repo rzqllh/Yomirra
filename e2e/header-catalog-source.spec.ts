@@ -41,6 +41,13 @@ async function openDetail(page: Page, path: string) {
   return main;
 }
 
+test("Sumber shows separate notices for WestManga and MangaDex", async ({ page }) => {
+  await openDetail(page, "/sources");
+  const notice = page.getByRole("complementary", { name: "Pemberitahuan sumber" });
+  await expect(notice.getByRole("listitem").filter({ hasText: /WestManga.*pilih sumber lain/ })).toBeVisible();
+  await expect(notice.getByRole("listitem").filter({ hasText: /MangaDex.*cari judul yang sama/ })).toBeVisible();
+});
+
 async function expectHeading(page: Page, name: string) {
   const main = page.getByRole("main");
   await expect(main).toHaveCount(1);

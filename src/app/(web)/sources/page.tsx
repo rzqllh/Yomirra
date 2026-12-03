@@ -4,7 +4,7 @@ import * as React from "react"
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
-import { HardDrives, ShieldWarning } from "@phosphor-icons/react";
+import { HardDrives, ShieldWarning, WarningCircle } from "@phosphor-icons/react";
 import { SourceListSkeleton } from "@/components/skeletons/source-list-skeleton";
 import { EmptyState } from "@/components/states/empty-state";
 import { SearchInput } from "@/components/ui/search-input";
@@ -134,6 +134,20 @@ export default function SourcesPage() {
               Sumber nonaktif tidak dipakai di Beranda, Jelajah, dan Populer. Kamu tetap bisa memilihnya secara manual saat mencari.
             </p>
           </div>
+
+          <aside
+            aria-labelledby="source-notice-title"
+            className="flex items-start gap-2.5 rounded-xl border border-status-warning-fg/20 bg-status-warning-bg p-3.5 text-sm"
+          >
+            <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-status-warning-fg" />
+            <div className="space-y-1">
+              <h2 id="source-notice-title" className="font-semibold text-text-primary">Pemberitahuan sumber</h2>
+              <ul className="space-y-1 text-text-secondary">
+                <li><strong className="text-text-primary">WestManga</strong> pernah menolak permintaan Yomirra. Jika katalog gagal dimuat, pilih sumber lain.</li>
+                <li><strong className="text-text-primary">MangaDex</strong> dapat menampilkan judul meski sampul atau babnya belum tersedia. Jika bab gagal dibuka, cari judul yang sama di sumber lain.</li>
+              </ul>
+            </div>
+          </aside>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <SearchInput
