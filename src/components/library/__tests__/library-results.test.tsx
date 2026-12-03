@@ -30,6 +30,39 @@ const baseProps: LibraryResultsProps = {
 };
 
 describe("LibraryResults pagination-aware empty states", () => {
+  it("offers an explicit source switch when the current source rejects requests", () => {
+    const onSourceChange = vi.fn();
+    const refetch = vi.fn();
+    render(
+      <LibraryResults
+        {...baseProps}
+        activeSourceId="westmanga"
+        sourceOptions={[
+          { value: "westmanga", label: "WestManga" },
+          { value: "shinigami", label: "Shinigami" },
+        ]}
+        isError
+        error={{ code: "UPSTREAM_BLOCKED" }}
+        refetch={refetch}
+        onSourceChange={onSourceChange}
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: "Ganti sumber" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Shinigami" }));
+    expect(onSourceChange).toHaveBeenCalledWith("shinigami");
+    expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps retry available for a temporary upstream error", () => {
+    const refetch = vi.fn();
+    render(<LibraryResults {...baseProps} isError error={{ code: "UPSTREAM_TIMEOUT" }} refetch={refetch} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
   it("renders pagination and next-page action when active filters return empty on a page with hasNextPage=true", () => {
     const setPage = vi.fn();
     const onResetFilters = vi.fn();

@@ -1,9 +1,16 @@
+function getCatalogErrorCode(error: unknown): string {
+  return typeof error === "object" && error !== null && "code" in error
+    && typeof error.code === "string" ? error.code : "UNKNOWN";
+}
+
+export function shouldChangeCatalogSource(error: unknown): boolean {
+  const code = getCatalogErrorCode(error);
+  return code === "UPSTREAM_BLOCKED" || code === "SOURCE_DISABLED";
+}
+
 /** Map machine-readable errors to safe user guidance, never raw upstream content. */
 export function getCatalogErrorMessage(error: unknown): string {
-  const code = typeof error === "object" && error !== null && "code" in error
-    && typeof error.code === "string" ? error.code : "UNKNOWN";
-
-  switch (code) {
+  switch (getCatalogErrorCode(error)) {
     case "UPSTREAM_BLOCKED":
       return "Sumber ini menolak permintaan Yomirra. Pilih sumber lain untuk sementara.";
     case "UPSTREAM_TIMEOUT":

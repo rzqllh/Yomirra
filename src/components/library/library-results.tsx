@@ -12,6 +12,12 @@ import {
 } from "@phosphor-icons/react";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { MANGA_GRID_CLASS, MANGA_COMPACT_GRID_CLASS } from "@/components/komik/manga-grid";
 import { ShelfCard } from "@/components/komik/card";
 import { CompactCard } from "@/components/komik/card/compact-card";
@@ -30,7 +36,7 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
-import { getCatalogErrorMessage } from "@/shared/sources/catalog-error-message";
+import { getCatalogErrorMessage, shouldChangeCatalogSource } from "@/shared/sources/catalog-error-message";
 import { transitions } from "@/shared/lib/motion/tokens";
 
 export interface LibraryResultsProps {
@@ -43,6 +49,8 @@ export interface LibraryResultsProps {
   mangas: any[];
   viewMode: "grid" | "list" | "compact";
   activeSourceId: string;
+  sourceOptions?: { value: string; label: string }[];
+  onSourceChange?: (sourceId: string) => void;
   libraryItems: Record<string, any>;
   selectedCollections: string[];
   selectedGenres: string[];
@@ -73,6 +81,8 @@ export function LibraryResults({
   mangas,
   viewMode,
   activeSourceId,
+  sourceOptions,
+  onSourceChange,
   libraryItems: _libraryItems,
   selectedCollections,
   selectedGenres,
@@ -139,15 +149,38 @@ export function LibraryResults({
   }
 
   if (isError && mangas.length === 0) {
+    const alternatives = sourceOptions?.filter(({ value }) => value !== activeSourceId) ?? [];
+    const changeSource = shouldChangeCatalogSource(error);
     return (
       <EmptyState
         icon={<SmileySad size={40} className="text-text-muted" weight="duotone" />}
         title="Katalog gagal dimuat"
         description={getCatalogErrorMessage(error)}
         action={
-          <Button onClick={() => refetch()} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
-            Coba lagi
-          </Button>
+          changeSource ? (
+            onSourceChange && alternatives.length > 0 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="accent" className="mt-4 rounded-xl font-bold">Ganti sumber</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="center">
+                  {alternatives.map(({ value, label }) => (
+                    <DropdownMenuItem key={value} className="min-h-11" onSelect={() => onSourceChange(value)}>
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button onClick={() => router.push("/sources")} variant="accent" className="mt-4 rounded-xl font-bold">
+                Atur sumber
+              </Button>
+            )
+          ) : (
+            <Button onClick={() => refetch()} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
+              Coba lagi
+            </Button>
+          )
         }
       />
     );

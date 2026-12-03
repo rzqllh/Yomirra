@@ -18,6 +18,7 @@ import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
 import { resolveMangaCardWork } from "@/shared/lib/work-resolution";
 import { MangaCover } from "../manga-cover";
 import { BookmarkButton } from "../bookmark-button";
+import { Button } from "@/components/ui/button";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { useUpdateStore, getUpdateKey } from "@/shared/store/update-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
@@ -597,9 +598,6 @@ export function MangaCard({
     const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)) : "";
 
     const badgesList: React.ReactNode[] = [
-      noEligibleSource ? (
-        <span key="unavailable" className="text-2xs font-semibold text-status-error-fg">Sumber tidak tersedia</span>
-      ) : null,
       publicationStatusLabel ? (
         <span
           key="status"
@@ -668,7 +666,6 @@ export function MangaCard({
                 mangaId={manga.id}
                 alt={manga.title}
                 priority={priority}
-                fallbackTitle={manga.title}
                 imageClassName={mangaCardInteraction.coverImage}
               />
             </MangaCardCoverFrame>
@@ -701,12 +698,30 @@ export function MangaCard({
               </div>
             </div>
 
-            {/* Row 2: Capped Badge Row to prevent height shifts */}
-            <div className="flex min-h-5 items-center gap-2 mt-1">
-              <MangaCardMeta className="truncate font-semibold shrink-0">
+            <div className="mt-1 flex flex-col items-start gap-1">
+              <MangaCardMeta className="font-semibold">
                 {manga.latestChapter || "Bab terbaru belum tersedia"}
               </MangaCardMeta>
-              <CollapsibleBadgeRow badges={badgesList} maxVisible={2} />
+              {noEligibleSource && (
+                <MangaCardMeta className="font-semibold text-status-error-fg">
+                  Sumber tidak tersedia
+                </MangaCardMeta>
+              )}
+              {badgesList.some(Boolean) && (
+                <div className="flex flex-wrap items-center gap-1.5">{badgesList}</div>
+              )}
+              {noEligibleSource && !allowCatalogNavigation && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11"
+                  aria-haspopup="dialog"
+                  onClick={() => setIsFallbackDialogOpen(true)}
+                >
+                  Cari sumber lain
+                </Button>
+              )}
             </div>
 
             {/* Row 3: Metrics */}
@@ -763,6 +778,7 @@ export function MangaCard({
             onOpenChange={setIsFallbackDialogOpen}
             title={manga.title}
             sourceName={sourceDisplayName}
+            promptSourceChoice
           />
         )}
       </motion.article>

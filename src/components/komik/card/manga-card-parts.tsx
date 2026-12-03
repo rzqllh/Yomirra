@@ -23,6 +23,7 @@ export interface DeadSourceFallbackDialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   sourceName: string;
+  promptSourceChoice?: boolean;
 }
 
 export function DeadSourceFallbackDialog({
@@ -30,6 +31,7 @@ export function DeadSourceFallbackDialog({
   onOpenChange,
   title,
   sourceName,
+  promptSourceChoice = false,
 }: DeadSourceFallbackDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -37,18 +39,27 @@ export function DeadSourceFallbackDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Compass size={20} weight="regular" className="text-accent" />
-            Sumber Tidak Aktif
+            {promptSourceChoice ? "Pilih sumber lain" : "Sumber Tidak Aktif"}
           </DialogTitle>
-          <DialogDescription>
-            Komik &ldquo;{title}&rdquo; tersimpan dari sumber{" "}
-            <span className="font-semibold text-text-primary">{sourceName}</span>, tetapi sumber ini sedang dinonaktifkan atau belum tersedia.
-          </DialogDescription>
+          {promptSourceChoice ? (
+            <DialogDescription>
+              &ldquo;{title}&rdquo; belum bisa dibuka dari kartu ini. Pilih sumber lain di bagian Sumber pencarian untuk mencari judul yang sama.
+            </DialogDescription>
+          ) : (
+            <DialogDescription>
+              Komik &ldquo;{title}&rdquo; tersimpan dari sumber{" "}
+              <span className="font-semibold text-text-primary">{sourceName}</span>, tetapi sumber ini sedang dinonaktifkan atau belum tersedia.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
         <div className="flex flex-col gap-2.5 pt-2">
           <Button asChild variant="primary" className="w-full min-h-11 font-bold">
-            <Link href={`/search?q=${encodeURIComponent(title)}`}>
-              Cari di Sumber Aktif Lain
+            <Link
+              href={`/search?q=${encodeURIComponent(title)}${promptSourceChoice ? "#sumber-pencarian" : ""}`}
+              onClick={() => onOpenChange(false)}
+            >
+              {promptSourceChoice ? "Buka pilihan sumber" : "Cari di Sumber Aktif Lain"}
             </Link>
           </Button>
           <Button asChild variant="outline" className="w-full min-h-11">

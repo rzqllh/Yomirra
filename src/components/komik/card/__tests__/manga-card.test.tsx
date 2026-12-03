@@ -238,6 +238,34 @@ describe("MangaCard", () => {
     }
   );
 
+  it("keeps compact reading availability and publication status visible with a direct recovery action", () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["mangadex"] });
+    const title = "A long title that should appear once beside the missing cover";
+    render(
+      <MangaCard
+        viewMode="compact"
+        sourceId="mangadex"
+        manga={{
+          id: "compact-source-recovery",
+          title,
+          coverUrl: "",
+          description: "A source-specific result.",
+          status: "ONGOING",
+        }}
+      />
+    );
+    expect(screen.getAllByText(title)).toHaveLength(1);
+    expect(screen.getByText("Sampul tidak tersedia")).toBeTruthy();
+    expect(screen.getByText("Bab terbaru belum tersedia")).toBeTruthy();
+    expect(screen.getByText("Sumber tidak tersedia")).toBeTruthy();
+    expect(screen.getByText("Sedang terbit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cari sumber lain" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText(/Pilih sumber lain di bagian Sumber pencarian/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Buka pilihan sumber" }).getAttribute("href"))
+      .toBe(`/search?q=${encodeURIComponent(title)}#sumber-pencarian`);
+  });
+
   it("lazily hydrates and sanitizes a missing compact-card synopsis", async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },

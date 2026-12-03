@@ -103,6 +103,8 @@ export function LibraryPageView() {
           mangas={catalog.mangas}
           viewMode={catalog.viewMode}
           activeSourceId={catalog.activeSourceId}
+          sourceOptions={catalog.sourceOptions}
+          onSourceChange={catalog.changeSource}
           libraryItems={catalog.libraryItems}
           selectedCollections={catalog.selectedCollections}
           selectedGenres={catalog.selectedGenres}

@@ -20,7 +20,7 @@ export function SearchSourceRail({
   if (searchableSources.length === 0) return null;
 
   return (
-    <div className="space-y-3">
+    <div id="sumber-pencarian" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-1 text-sm text-text-secondary">
         <span className="font-semibold text-text-primary">Sumber pencarian</span>
         <span>
