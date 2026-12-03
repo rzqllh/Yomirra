@@ -1946,6 +1946,9 @@ export async function executeIndexedCatalogQuery(
   const lexicalScores = q ? await scoreLexicalMatches(ctx, schema, q, workScope, projectedMatch) : null;
   if (q && lexicalScores === null) return { available: false, reason: "provider-error" };
   const baseScopeWhere = andFragments([workScope, lexicalScores ? matchScores(lexicalScores) : null]);
+  const hasTaxonomyFilters = includeGenreIds.length > 0 || excludeGenreIds.length > 0 ||
+    formatIds.length > 0 || statusIds.length > 0;
+  const offset = (page - 1) * pageSize;
 
   // Roundtrip 3: Base-scoped coverage facets (BEFORE taxonomy filters & BEFORE pagination!)
   const facetSpecs: SqlQuerySpec[] = [];
@@ -1954,7 +1957,46 @@ export async function executeIndexedCatalogQuery(
   const formatColumn = schema.formatCol ? quoteIdent(schema.formatCol) : null;
   const statusColumn = schema.statusCol ? quoteIdent(schema.statusCol) : null;
 
-  if (combinedFacets) {
+  const canMaterializeRank = sort === "relevance" && lexicalScores === "{}" &&
+    !hasTaxonomyFilters && !schema.hasAnyBindings && schema.workIdIsSolePrimaryKey;
+  let shareRankWithFacets = combinedFacets && canMaterializeRank && normalizeTitle(q).length === 1;
+  if (shareRankWithFacets && !schema.workNotNullCols.has(schema.workIdCol)) {
+    const [missingIds] = await ctx.executor.executeBatch([{
+      sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} WHERE ${quoteIdent(schema.workIdCol)} IS NULL LIMIT 1`,
+      maxRows: 1,
+      expectedCols: ["missing"],
+    }]);
+    shareRankWithFacets = missingIds.length === 0;
+  }
+
+  if (shareRankWithFacets) {
+    const limit = MAX_FACET_RAW_ROWS + 1;
+    const id = quoteIdent(schema.workIdCol);
+    const tieColumns = [schema.popularScoreCol, schema.latestChapterAtCol]
+      .filter((column): column is string => column !== null).map((column) => `, w.${quoteIdent(column)}`).join("");
+    const order = buildOrderByFragment(schema, {
+      sort, lexicalScores, projectedScore, materializedRank: true, preferAvailable, onlyAvailable,
+      scopedBindingFilter, workIsAvailableFrag, preferredLanguages,
+    });
+    facetSpecs.push({
+      sql: `WITH scoped AS MATERIALIZED (
+        SELECT w.${formatColumn} AS format, w.${statusColumn} AS status, w.${id}${tieColumns},
+          ${projectedScore.sql} AS score FROM ${quoteIdent(schema.worksTable)} w WHERE ${workScope.sql}
+      ), page AS MATERIALIZED (
+        SELECT w.* FROM scoped w WHERE w.score > 0 ORDER BY ${order.sql} LIMIT ? OFFSET ?
+      )
+      SELECT 'format' AS kind, val, cnt FROM (
+        SELECT format AS val, COUNT(*) AS cnt FROM scoped WHERE score > 0 GROUP BY format LIMIT ${limit}
+      ) UNION ALL
+      SELECT 'status' AS kind, val, cnt FROM (
+        SELECT status AS val, COUNT(*) AS cnt FROM scoped WHERE score > 0 GROUP BY status LIMIT ${limit}
+      ) UNION ALL
+      SELECT 'page' AS kind, w.${id} AS val, ROW_NUMBER() OVER (ORDER BY ${order.sql}) AS cnt FROM page w`,
+      args: [...projectedScore.args, ...workScope.args, ...order.args, pageSize, offset, ...order.args],
+      maxRows: limit * 2 + pageSize,
+      expectedCols: ["kind", "val", "cnt"],
+    });
+  } else if (combinedFacets) {
     const limit = MAX_FACET_RAW_ROWS + 1;
     facetSpecs.push({
       sql: `WITH scoped AS MATERIALIZED (
@@ -2185,12 +2227,6 @@ export async function executeIndexedCatalogQuery(
   };
 
   // Build strict Q9 / Q13 taxonomy predicates
-  const hasTaxonomyFilters =
-    includeGenreIds.length > 0 ||
-    excludeGenreIds.length > 0 ||
-    formatIds.length > 0 ||
-    statusIds.length > 0;
-
   const taxonomyPreds = buildTaxonomyPredicates(schema, {
     includeGenreIds,
     genreMode,
@@ -2206,8 +2242,7 @@ export async function executeIndexedCatalogQuery(
   });
 
   const fullMatchedWhere = andFragments([baseScopeWhere, taxonomyPreds.matched]);
-  let materializedRank = sort === "relevance" && lexicalScores === "{}" &&
-    !hasTaxonomyFilters && !schema.hasAnyBindings && schema.workIdIsSolePrimaryKey && (baseTotal ?? 0) > 10_000;
+  let materializedRank = !shareRankWithFacets && canMaterializeRank && (baseTotal ?? 0) > 10_000;
   if (materializedRank && !schema.workNotNullCols.has(schema.workIdCol)) {
     const [missingIds] = await ctx.executor.executeBatch([{
       sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} WHERE ${quoteIdent(schema.workIdCol)} IS NULL LIMIT 1`,
@@ -2229,7 +2264,6 @@ export async function executeIndexedCatalogQuery(
   });
 
   const selectColsSql = schema.safeWorkCols.map((c) => `w.${quoteIdent(c)}`).join(", ");
-  const offset = (page - 1) * pageSize;
 
   // Resolve filtered text counts first so empty pages avoid repeating lexical predicates in the sort.
   const totalFromFacets = hasTaxonomyFilters ? null : baseTotal;
@@ -2268,7 +2302,23 @@ export async function executeIndexedCatalogQuery(
 
   let countRows: Record<string, unknown>[] = [];
   let pageWorkRows: Record<string, unknown>[] = [];
-  if (countSpec && q && hasTaxonomyFilters) {
+  const sharedIds = shareRankWithFacets ? facetResults[formatFacetIdx].filter((row) => row.kind === "page")
+    .sort((a, b) => Number(a.cnt) - Number(b.cnt)).map((row) => row.val) : null;
+  if (sharedIds?.every((id): id is string | number => typeof id === "string" || typeof id === "number")) {
+    if (sharedIds.length > 0) {
+      const [rows] = await ctx.executor.executeBatch([{
+        sql: `SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE w.${quoteIdent(schema.workIdCol)} IN (${placeholders(sharedIds.length)})`,
+        args: sharedIds,
+        maxRows: pageSize,
+        expectedCols: schema.safeWorkCols,
+      }]);
+      const byId = new Map(rows.map((row) => [row[schema.workIdCol], row]));
+      pageWorkRows = sharedIds.flatMap((id) => { const row = byId.get(id); return row ? [row] : []; });
+      if (pageWorkRows.length !== sharedIds.length) {
+        [pageWorkRows] = await ctx.executor.executeBatch([pageSpec]);
+      }
+    }
+  } else if (countSpec && q && hasTaxonomyFilters) {
     [countRows] = await ctx.executor.executeBatch([countSpec]);
     if (offset < Number(countRows[0]?.cnt ?? 0)) {
       [pageWorkRows] = await ctx.executor.executeBatch([pageSpec]);

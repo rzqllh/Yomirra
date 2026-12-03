@@ -788,6 +788,9 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
         '[]', '[]', 'manga', 'unknown', 'safe', 0, '2026-11-01', (SELECT snapshot_id FROM coverage_manifest)
       FROM seq
     `);
+    db.exec(`UPDATE works SET aliases_json = '["Ω"]',
+      search_text_json = json_set(search_text_json, '$.aliases', json('["ω"]'))
+      WHERE work_id IN ('broad:00001', 'broad:00002', 'broad:00003', 'broad:10001')`);
     db.exec("UPDATE coverage_manifest SET works_count = (SELECT COUNT(*) FROM works)");
     db.close();
     const local = new CatalogIndex({ dbPath: broadPath });
@@ -805,6 +808,11 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
         expect(second.result.items.map((row) => row.workId)).toEqual(["broad:00003", "broad:00004", "broad:00005"]);
         expect(second.result.facets).toEqual(first.result.facets);
         expect(second.result.facets.formats).toContainEqual({ id: "manga", label: "Manga", count: 10001 });
+        const singleLetter = await index.query({ q: "Ω", page: 2, pageSize: 2 });
+        if (!singleLetter.available) throw new Error("Expected single-letter catalog page");
+        expect(singleLetter.result.totalMatched).toBe(4);
+        expect(singleLetter.result.items.map((row) => row.workId)).toEqual(["broad:00003", "broad:10001"]);
+        expect(singleLetter.result.facets.formats).toEqual([{ id: "manga", label: "Manga", count: 4 }]);
         const author = await index.query({ q: "author", pageSize: 3 });
         expect(author.available).toBe(true);
         if (author.available) {
@@ -812,6 +820,7 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
         }
       }
       expect(server.stats.capturedSql.some((sql) => sql.includes("WITH ranked AS MATERIALIZED"))).toBe(true);
+      expect(server.stats.capturedSql.some((sql) => sql.includes("ROW_NUMBER() OVER"))).toBe(true);
       const nullable = new DatabaseSync(broadPath);
       nullable.exec("UPDATE works SET work_id = NULL WHERE work_id = 'broad:10001'");
       nullable.close();
@@ -821,6 +830,11 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
       expect(historicalShape.result.totalMatched).toBe(10001);
       expect(historicalShape.result.items.map((row) => row.workId)).toEqual(["broad:00003", "broad:00004", "broad:00005"]);
       expect(server.stats.capturedSql.some((sql) => sql.includes("WITH ranked AS MATERIALIZED"))).toBe(false);
+      const nullableSingleLetter = await hosted.query({ q: "Ω", page: 2, pageSize: 2 });
+      if (!nullableSingleLetter.available) throw new Error("Expected nullable single-letter catalog page");
+      expect(nullableSingleLetter.result.totalMatched).toBe(4);
+      expect(nullableSingleLetter.result.items.map((row) => row.workId)).toEqual(["broad:00002", "broad:00003"]);
+      expect(server.stats.capturedSql.some((sql) => sql.includes("ROW_NUMBER() OVER"))).toBe(false);
     } finally {
       await server.close();
     }
