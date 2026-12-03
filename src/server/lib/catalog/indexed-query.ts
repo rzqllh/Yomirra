@@ -149,6 +149,7 @@ interface DiscoveredSchema {
   workNotNullCols: Set<string>;
   safeWorkCols: string[];
   workIdCol: string;
+  workIdIsSolePrimaryKey: boolean;
   titleCol: string;
   normalizedTitleCol: string | null;
   aliasesCol: string | null;
@@ -552,6 +553,7 @@ async function discoverSchema(
   if (safeWorkCols.length === 0 || !workIdCol || !titleCol) {
     return { ok: false, reason: "corrupt-database" };
   }
+  const workPrimaryKey = metaResults[worksColsIdx].filter((row) => Number(row.pk) > 0);
 
   const taxonomyTermRows = ttRowsIdx >= 0 ? metaResults[ttRowsIdx] : [];
   if (taxonomyTermRows.length > MAX_TAXONOMY_TERMS) {
@@ -669,6 +671,7 @@ async function discoverSchema(
       workNotNullCols,
       safeWorkCols,
       workIdCol,
+      workIdIsSolePrimaryKey: workPrimaryKey.length === 1 && workPrimaryKey[0].name === workIdCol,
       titleCol,
       normalizedTitleCol: pickCol(workCols, ["normalized_title"]),
       aliasesCol: pickCol(workCols, ["aliases_json", "aliases", "alternative_titles"]),
@@ -1498,6 +1501,7 @@ function buildOrderByFragment(
     sort: CatalogSort;
     lexicalScores: string | null;
     projectedScore: SqlFragment;
+    materializedRank?: boolean;
     preferAvailable: boolean;
     onlyAvailable: boolean;
     scopedBindingFilter: SqlFragment;
@@ -1515,7 +1519,9 @@ function buildOrderByFragment(
 
   const latestExpr = buildLatestChapterMsExpr(schema, params.scopedBindingFilter);
 
-  if (params.sort === "relevance" && params.lexicalScores) {
+  if (params.materializedRank) {
+    clauses.push("ranked.score DESC");
+  } else if (params.sort === "relevance" && params.lexicalScores) {
     const projected = params.projectedScore;
     args.push(...projected.args);
     if (params.lexicalScores === "{}") {
@@ -2199,10 +2205,21 @@ export async function executeIndexedCatalogQuery(
   });
 
   const fullMatchedWhere = andFragments([baseScopeWhere, taxonomyPreds.matched]);
+  let materializedRank = sort === "relevance" && lexicalScores === "{}" &&
+    !hasTaxonomyFilters && !schema.hasAnyBindings && schema.workIdIsSolePrimaryKey && (baseTotal ?? 0) > 10_000;
+  if (materializedRank && !schema.workNotNullCols.has(schema.workIdCol)) {
+    const [missingIds] = await ctx.executor.executeBatch([{
+      sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} WHERE ${quoteIdent(schema.workIdCol)} IS NULL LIMIT 1`,
+      maxRows: 1,
+      expectedCols: ["missing"],
+    }]);
+    materializedRank = missingIds.length === 0;
+  }
   const orderByFrag = buildOrderByFragment(schema, {
     sort,
     lexicalScores,
     projectedScore,
+    materializedRank,
     preferAvailable,
     onlyAvailable,
     scopedBindingFilter,
@@ -2218,36 +2235,38 @@ export async function executeIndexedCatalogQuery(
   const pageBatchSpecs: SqlQuerySpec[] = [];
   if (totalFromFacets === null) {
     pageBatchSpecs.push({
-      sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql}`,
-      args: fullMatchedWhere.args,
+      sql: hasTaxonomyFilters
+        ? `SELECT COUNT(*) FILTER (WHERE ${taxonomyPreds.matched.sql}) AS cnt,
+            COUNT(*) FILTER (WHERE ${taxonomyPreds.excludedSolelyForUnknown.sql}) AS unknown
+           FROM ${quoteIdent(schema.worksTable)} w WHERE ${baseScopeWhere.sql}`
+        : `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql}`,
+      args: hasTaxonomyFilters
+        ? [...taxonomyPreds.matched.args, ...taxonomyPreds.excludedSolelyForUnknown.args, ...baseScopeWhere.args]
+        : fullMatchedWhere.args,
       maxRows: 1,
-      expectedCols: ["cnt"],
+      expectedCols: hasTaxonomyFilters ? ["cnt", "unknown"] : ["cnt"],
     });
   }
   const pageWorkIdx = pageBatchSpecs.length;
   pageBatchSpecs.push({
-      sql: `SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql} ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`,
-      args: [...fullMatchedWhere.args, ...orderByFrag.args, pageSize, offset],
+      sql: materializedRank
+        ? `WITH ranked AS MATERIALIZED (
+            SELECT w.${quoteIdent(schema.workIdCol)} AS id, ${projectedScore.sql} AS score
+            FROM ${quoteIdent(schema.worksTable)} w WHERE ${workScope.sql}
+          ) SELECT ${selectColsSql} FROM ranked JOIN ${quoteIdent(schema.worksTable)} w
+          ON w.${quoteIdent(schema.workIdCol)}=ranked.id WHERE ranked.score > 0 ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`
+        : `SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE ${fullMatchedWhere.sql} ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`,
+      args: [...(materializedRank ? [...projectedScore.args, ...workScope.args] : fullMatchedWhere.args),
+        ...orderByFrag.args, pageSize, offset],
       maxRows: pageSize,
       expectedCols: schema.safeWorkCols,
   });
-
-  const unkCountIdx = hasTaxonomyFilters ? pageBatchSpecs.length : -1;
-  if (hasTaxonomyFilters) {
-    const unkWhere = andFragments([baseScopeWhere, taxonomyPreds.excludedSolelyForUnknown]);
-    pageBatchSpecs.push({
-      sql: `SELECT COUNT(*) AS cnt FROM ${quoteIdent(schema.worksTable)} w WHERE ${unkWhere.sql}`,
-      args: unkWhere.args,
-      maxRows: 1,
-      expectedCols: ["cnt"],
-    });
-  }
 
   const pageBatchResults = await ctx.executor.executeBatch(pageBatchSpecs);
   const totalMatched = totalFromFacets ?? Number(pageBatchResults[0]?.[0]?.cnt ?? 0);
   const pageWorkRows = pageBatchResults[pageWorkIdx] ?? [];
   const unknownTaxonomyExcludedCount =
-    unkCountIdx >= 0 ? Number(pageBatchResults[unkCountIdx]?.[0]?.cnt ?? 0) : 0;
+    hasTaxonomyFilters ? Number(pageBatchResults[0]?.[0]?.unknown ?? 0) : 0;
 
   // Roundtrip 5a: Hydrate bindings & taxonomy for ONLY the <= pageSize returned rows
   let items: CatalogQueryItem[] = [];

@@ -770,17 +770,21 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
     expect(hranaStats.capturedSql.some((sql) => /\bdescription\b/i.test(sql))).toBe(false);
   });
 
-  it("serves broad exact matches past the fuzzy budget and rejects oversized unprojected snapshots", async () => {
+  it("ranks and paginates broad exact matches past the fuzzy budget on unbound snapshots", async () => {
     const broadPath = join(dir, "broad-v3.sqlite");
     buildLargeV3Fixture(broadPath);
     const { DatabaseSync } = getSqlite();
     const db = new DatabaseSync(broadPath);
     db.exec(`
-      WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < 8001)
+      DELETE FROM source_bindings;
+      WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < 10001)
       INSERT INTO works (work_id, provider, title, normalized_title, search_text_json,
         aliases_json, authors_json, format, status, content_rating, is_nsfw, updated_at, snapshot_id)
-      SELECT printf('broad:%05d', n), 'fixture', 'Orchard xx', 'orchard xx',
-        '{"title":["orchard xx"],"aliases":[],"authors":[]}',
+      SELECT printf('broad:%05d', n), 'fixture',
+        CASE WHEN n = 10001 THEN 'XX' ELSE 'Orchard xx' END,
+        CASE WHEN n = 10001 THEN 'xx' ELSE 'orchard xx' END,
+        CASE WHEN n = 10001 THEN '{"title":["xx"],"aliases":[],"authors":[]}'
+          ELSE '{"title":["orchard xx"],"aliases":[],"authors":[]}' END,
         '[]', '[]', 'manga', 'unknown', 'safe', 0, '2026-11-01', (SELECT snapshot_id FROM coverage_manifest)
       FROM seq
     `);
@@ -793,18 +797,30 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
         tursoSlot: { origin: server.origin, token: server.token, snapshot: oracleSnapshot.snapshotId },
       });
       for (const index of [local, hosted]) {
-        const exact = await index.query({ q: "xx", page: 2, pageSize: 3 });
-        expect(exact.available).toBe(true);
-        if (!exact.available) continue;
-        expect(exact.result.totalMatched).toBe(8001);
-        expect(exact.result.items.map((row) => row.workId)).toEqual(["broad:00004", "broad:00005", "broad:00006"]);
-        expect(exact.result.facets.formats).toContainEqual({ id: "manga", label: "Manga", count: 8001 });
+        const first = await index.query({ q: "xx", pageSize: 3 });
+        const second = await index.query({ q: "xx", page: 2, pageSize: 3 });
+        if (!first.available || !second.available) throw new Error("Expected both catalog pages");
+        expect(first.result.items.map((row) => row.workId)).toEqual(["broad:10001", "broad:00001", "broad:00002"]);
+        expect(second.result.totalMatched).toBe(10001);
+        expect(second.result.items.map((row) => row.workId)).toEqual(["broad:00003", "broad:00004", "broad:00005"]);
+        expect(second.result.facets).toEqual(first.result.facets);
+        expect(second.result.facets.formats).toContainEqual({ id: "manga", label: "Manga", count: 10001 });
         const author = await index.query({ q: "author", pageSize: 3 });
         expect(author.available).toBe(true);
         if (author.available) {
           expect(author.result.totalMatched).toBe(runCatalogQuery(oracleSnapshot, { q: "author" }).totalMatched);
         }
       }
+      expect(server.stats.capturedSql.some((sql) => sql.includes("WITH ranked AS MATERIALIZED"))).toBe(true);
+      const nullable = new DatabaseSync(broadPath);
+      nullable.exec("UPDATE works SET work_id = NULL WHERE work_id = 'broad:10001'");
+      nullable.close();
+      server.stats.reset();
+      const historicalShape = await hosted.query({ q: "xx", page: 2, pageSize: 3 });
+      if (!historicalShape.available) throw new Error("Expected nullable historical catalog to remain queryable");
+      expect(historicalShape.result.totalMatched).toBe(10001);
+      expect(historicalShape.result.items.map((row) => row.workId)).toEqual(["broad:00003", "broad:00004", "broad:00005"]);
+      expect(server.stats.capturedSql.some((sql) => sql.includes("WITH ranked AS MATERIALIZED"))).toBe(false);
     } finally {
       await server.close();
     }
