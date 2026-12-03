@@ -208,7 +208,7 @@ export class DoujinDesuSource implements MangaSource {
     const items = await this.fetchDecrypted<DoujinMangaItem[]>("/manga", params);
     let mangaList = Array.isArray(items) ? [...items] : [];
     const partial = mangaList.some(item =>
-      ((includedGenres.length > 1 || excludedGenres.length > 0) && !Array.isArray(item.manga_genres)) ||
+      ((includedGenres.length > 0 || excludedGenres.length > 0) && !Array.isArray(item.manga_genres)) ||
       (statuses.length > 0 && !item.status) ||
       (formats.length > 0 && !item.type)
     );
@@ -223,9 +223,7 @@ export class DoujinDesuSource implements MangaSource {
 
       mangaList = mangaList.filter((item) => {
         const genreKeys = Array.isArray(item.manga_genres) ? getItemGenreKeys(item) : undefined;
-        // A single native inclusion is already established by the provider.
-        const remainingIncludes = nativeInclude && normalizedIncludes.length === 1 ? [] : normalizedIncludes;
-        return matchesGenreFilter(genreKeys, remainingIncludes, normalizedExcludes, includeMode, excludeMode);
+        return matchesGenreFilter(genreKeys, normalizedIncludes, normalizedExcludes, includeMode, excludeMode);
       });
     }
 

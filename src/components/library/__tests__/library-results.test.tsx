@@ -46,7 +46,7 @@ describe("LibraryResults pagination-aware empty states", () => {
     );
 
     expect(screen.getByText("Belum ada kecocokan di halaman ini")).toBeTruthy();
-    expect(screen.getByText("Coba lanjut ke halaman berikutnya atau ubah filter aktif.")).toBeTruthy();
+    expect(screen.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.")).toBeTruthy();
     expect(screen.queryByText("Tidak ada yang cocok")).toBeNull();
     expect(screen.getByRole("navigation", { name: "Paginasi" })).toBeTruthy();
 
