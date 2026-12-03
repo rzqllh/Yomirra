@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import { createServer } from "vite";
+import { restoreHostedPilotPrimary, withHostedPilotStandby } from "./lib/hosted-pilot-pointer.mjs";
 import { V3_INDEX_STATEMENTS, V3_TABLE_STATEMENTS } from "../src/server/lib/catalog/schema-v3.mjs";
 import { readBoundedResponseJson } from "../src/server/lib/security/read-bounded-json.ts";
 
@@ -137,16 +138,16 @@ async function verifySlot(slot, size) {
   return digest(rows);
 }
 
-async function selected() {
-  const [{ rows }] = await pipeline([{ sql: `SELECT snapshot FROM ${pointer} WHERE id=1`, maxRows: 1 }], undefined, readerToken);
+async function selected(credential = readerToken) {
+  const [{ rows }] = await pipeline([{ sql: `SELECT snapshot FROM ${pointer} WHERE id=1`, maxRows: 1 }], undefined, credential);
   return rows[0]?.snapshot;
 }
 
-async function switchSlot(from, to) {
+async function compareAndSet(from, to) {
   const [{ changes }] = await pipeline([{
     sql: `UPDATE ${pointer} SET snapshot=? WHERE id=1 AND snapshot=?`, args: [to.snapshot, from.snapshot], maxRows: 0,
   }]);
-  assert.equal(changes, 1, "Pilot pointer compare-and-set failed");
+  return changes;
 }
 
 const vite = await createServer({ configFile: false, appType: "custom",
@@ -195,17 +196,21 @@ try {
   ]);
   const before = await query(slotA, { sort: "title", page: 2, pageSize: 10 });
   assert.equal(before.matched, 128);
-  let after;
-  let exact;
-  try {
-    await switchSlot(slotA, slotB);
-    after = await query(slotB, { sort: "title", page: 2, pageSize: 10 });
-    assert.equal(after.matched, 160);
-    exact = await query(slotB, { q: sample[155].title, pageSize: 5 });
-    assert(exact.matched > 0);
-  } finally {
-    if (await selected() === slotB.snapshot) await switchSlot(slotB, slotA);
-  }
+  const { after, exact } = await withHostedPilotStandby({
+    activate: async () => {
+      assert.equal(await compareAndSet(slotA, slotB), 1, "Pilot pointer compare-and-set failed");
+    },
+    verify: async () => {
+      const after = await query(slotB, { sort: "title", page: 2, pageSize: 10 });
+      assert.equal(after.matched, 160);
+      const exact = await query(slotB, { q: sample[155].title, pageSize: 5 });
+      assert(exact.matched > 0);
+      return { after, exact };
+    },
+    restore: () => restoreHostedPilotPrimary({
+      compareAndSet, readWithWriter: () => selected(token), standby: slotB, primary: slotA,
+    }),
+  });
   const rolledBack = await query(slotA, { sort: "title", page: 2, pageSize: 10 });
   assert.equal(rolledBack.matched, before.matched);
   assert.equal(await verifySlot(slotA, 128), slotFingerprints.a);
