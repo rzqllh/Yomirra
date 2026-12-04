@@ -1,0 +1,32 @@
+# Yomirra Production Caddyfile (OCI Always Free / native Node host)
+# Requires /etc/yomirra/caddy.env with:
+#   YOMIRRA_APEX_DOMAIN=yomirra.web.id
+#   YOMIRRA_PROD_DOMAIN=www.yomirra.web.id
+#   YOMIRRA_TRUSTED_PROXY_SECRET=<32+-char-secret-matching-yomirra.env>
+
+{$YOMIRRA_APEX_DOMAIN:yomirra.web.id} {
+  redir https://{$YOMIRRA_PROD_DOMAIN:www.yomirra.web.id}{uri} 308
+}
+
+{$YOMIRRA_PROD_DOMAIN:www.yomirra.web.id} {
+  encode zstd gzip
+
+  header {
+    -Server
+  }
+
+  reverse_proxy 127.0.0.1:3000 {
+    # Overwrite incoming client-supplied forwarding headers so rate limiting
+    # uses the peer IP observed at Caddy + fails closed without secret match.
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+    header_up X-Forwarded-Host {host}
+    header_up X-Yomirra-Proxy-Secret {$YOMIRRA_TRUSTED_PROXY_SECRET}
+
+    header_up -Forwarded
+    header_up -CF-Connecting-IP
+    header_up -True-Client-IP
+    header_up -X-Vercel-Forwarded-For
+  }
+}

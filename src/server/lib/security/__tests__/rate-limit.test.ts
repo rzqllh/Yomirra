@@ -26,6 +26,7 @@ describe("route rate-limit policies", () => {
     mockIsRedisConfigured = true;
     vi.stubEnv("NODE_ENV", "production");
     delete process.env.TRUSTED_PROXY_PROVIDER;
+    delete process.env.TRUSTED_PROXY_SECRET;
     delete process.env.VERCEL;
   });
 
@@ -211,6 +212,67 @@ describe("route rate-limit policies", () => {
     });
     expect(getRateLimitIdentity(fallbackReq)).toBe("203.0.113.8");
     expect(getRateLimitIdentity(new Request("https://yomirra.example/api/sources"))).toBe("unknown");
+  });
+
+  it("extracts trusted proxy IP and enforces proxy secret for caddy and nginx", () => {
+    const spoofedReq = new Request("https://yomirra.example/api/catalog/query", {
+      headers: {
+        "x-forwarded-for": "198.51.100.1, 203.0.113.44",
+        "x-real-ip": "192.0.2.55",
+      },
+    });
+
+    vi.stubEnv("TRUSTED_PROXY_PROVIDER", "caddy");
+    expect(getRateLimitIdentity(spoofedReq)).toBe("192.0.2.55");
+
+    vi.stubEnv("TRUSTED_PROXY_PROVIDER", "nginx");
+    expect(getRateLimitIdentity(spoofedReq)).toBe("192.0.2.55");
+
+    vi.stubEnv("TRUSTED_PROXY_SECRET", "staging-proxy-secret-v1");
+    expect(getRateLimitIdentity(spoofedReq)).toBe("untrusted-proxy");
+
+    const badSecretReq = new Request("https://yomirra.example/api/catalog/query", {
+      headers: {
+        "x-real-ip": "192.0.2.55",
+        "x-yomirra-proxy-secret": "wrong-secret",
+      },
+    });
+    expect(getRateLimitIdentity(badSecretReq)).toBe("untrusted-proxy");
+
+    const validIpv4PortReq = new Request("https://yomirra.example/api/catalog/query", {
+      headers: {
+        "x-real-ip": "192.0.2.55:8443",
+        "x-forwarded-for": "198.51.100.1",
+        "x-yomirra-proxy-secret": "staging-proxy-secret-v1",
+      },
+    });
+    expect(getRateLimitIdentity(validIpv4PortReq)).toBe("192.0.2.55");
+
+    const validIpv6BracketReq = new Request("https://yomirra.example/api/catalog/query", {
+      headers: {
+        "x-real-ip": "[2001:db8::1]:443",
+        "x-yomirra-proxy-secret": "staging-proxy-secret-v1",
+      },
+    });
+    expect(getRateLimitIdentity(validIpv6BracketReq)).toBe("2001:db8::1");
+
+    vi.stubEnv("TRUSTED_PROXY_PROVIDER", "caddy");
+    const validIpv6RawReq = new Request("https://yomirra.example/api/catalog/query", {
+      headers: {
+        "x-real-ip": "2001:db8::42",
+        "x-yomirra-proxy-secret": "staging-proxy-secret-v1",
+      },
+    });
+    expect(getRateLimitIdentity(validIpv6RawReq)).toBe("2001:db8::42");
+
+    const invalidInjectionReq = new Request("https://yomirra.example/api/catalog/query", {
+      headers: {
+        "x-real-ip": "not-an-ip-injection;drop",
+        "x-forwarded-for": "evil.header.value",
+        "x-yomirra-proxy-secret": "staging-proxy-secret-v1",
+      },
+    });
+    expect(getRateLimitIdentity(invalidInjectionReq)).toBe("unknown");
   });
 
   it("sweeps expired localCounters and evicts LRU entries at MAX_LOCAL_COUNTERS without DoS", async () => {

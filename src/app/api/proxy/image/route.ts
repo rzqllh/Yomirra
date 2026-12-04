@@ -150,6 +150,12 @@ export async function GET(request: NextRequest) {
     });
     return isPrivateResponse ? limited(imageResponse) : imageResponse;
   } catch (error) {
+    if (error instanceof Error && error.message.includes("SECURITY_REJECTED")) {
+      return limited(new NextResponse("Forbidden: Unsafe image URL", {
+        status: 403,
+        headers: { "Cache-Control": "private, no-store" },
+      }));
+    }
     logger.error("Image proxy error", { errorType: error instanceof Error ? error.name : "Unknown" });
     return limited(new NextResponse("Internal Server Error", {
       status: 500,
