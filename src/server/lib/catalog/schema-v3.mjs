@@ -5,12 +5,61 @@
 
 import { normalizeTitle } from "../../../shared/lib/normalize-title.mjs";
 
+const FLAT_SEARCH_DELIM = "\x1f";
+
+function asciiCharBitMask(char) {
+  const code = char.charCodeAt(0);
+  if (code >= 97 && code <= 122) return 1n << BigInt(code - 97);
+  if (code >= 48 && code <= 57) return 1n << BigInt(26 + (code - 48));
+  return 0n;
+}
+
+/**
+ * Compute 36-bit ASCII `[a-z0-9]` containment (`asciiCharMask`) and exact single-char
+ * (`exact1CharMask`) bitmasks using BigInt arithmetic (never JS 32-bit `<<`).
+ */
+export function computeAsciiCharMasks(title, aliases = [], authors = []) {
+  const normTitle = normalizeTitle(typeof title === "string" ? title : "");
+  const normAliases = (Array.isArray(aliases) ? aliases : []).map(normalizeTitle).filter(Boolean);
+  const normAuthors = (Array.isArray(authors) ? authors : []).map(normalizeTitle).filter(Boolean);
+
+  let asciiMask = 0n;
+  let exactMask = 0n;
+
+  const scan = (str) => {
+    for (let i = 0; i < str.length; i += 1) {
+      asciiMask |= asciiCharBitMask(str[i]);
+    }
+    if (str.length === 1) {
+      exactMask |= asciiCharBitMask(str);
+    }
+  };
+
+  if (normTitle) scan(normTitle);
+  for (const alias of normAliases) scan(alias);
+  for (const author of normAuthors) scan(author);
+
+  return {
+    asciiCharMask: Number(asciiMask),
+    exact1CharMask: Number(exactMask),
+  };
+}
+
 export function serializeCatalogSearchText(title, aliases, authors) {
   return JSON.stringify({
     title: [normalizeTitle(title)],
     aliases: aliases.map(normalizeTitle),
     authors: authors.map(normalizeTitle),
   });
+}
+
+export function serializeCatalogFlatFields(aliases = [], authors = []) {
+  const normAliases = (Array.isArray(aliases) ? aliases : []).map(normalizeTitle).filter(Boolean);
+  const normAuthors = (Array.isArray(authors) ? authors : []).map(normalizeTitle).filter(Boolean);
+  return {
+    normAliasesFlat: normAliases.length ? `${FLAT_SEARCH_DELIM}${normAliases.join(FLAT_SEARCH_DELIM)}${FLAT_SEARCH_DELIM}` : "",
+    normAuthorsFlat: normAuthors.length ? `${FLAT_SEARCH_DELIM}${normAuthors.join(FLAT_SEARCH_DELIM)}${FLAT_SEARCH_DELIM}` : "",
+  };
 }
 
 function readSearchArray(raw) {
@@ -24,13 +73,23 @@ function readSearchArray(raw) {
 }
 
 export function backfillCatalogSearchText(db) {
+  const cols = new Set(db.prepare("PRAGMA table_info(works)").all().map((c) => c.name));
+  const hasFlatCols = cols.has("norm_aliases_flat") && cols.has("norm_authors_flat");
+  const hasMaskCols = cols.has("ascii_char_mask") && cols.has("exact_1char_mask");
   const select = db.prepare(`SELECT work_id, title, aliases_json, authors_json
-    FROM works WHERE work_id > ? AND CASE WHEN json_valid(search_text_json)
-      THEN json_type(search_text_json, '$.title') IS NOT 'array'
-        OR json_type(search_text_json, '$.aliases') IS NOT 'array'
-        OR json_type(search_text_json, '$.authors') IS NOT 'array' ELSE 1 END
+    FROM works WHERE work_id > ? AND (
+      ${hasFlatCols ? "norm_aliases_flat IS NULL OR norm_authors_flat IS NULL OR" : ""}
+      ${hasMaskCols ? "ascii_char_mask IS NULL OR exact_1char_mask IS NULL OR" : ""}
+      CASE WHEN json_valid(search_text_json)
+        THEN json_type(search_text_json, '$.title') IS NOT 'array'
+          OR json_type(search_text_json, '$.aliases') IS NOT 'array'
+          OR json_type(search_text_json, '$.authors') IS NOT 'array' ELSE 1 END
+    )
     ORDER BY work_id LIMIT 500`);
-  const update = db.prepare("UPDATE works SET search_text_json = ? WHERE work_id = ?");
+  const assignments = ["search_text_json = ?"];
+  if (hasFlatCols) assignments.push("norm_aliases_flat = ?", "norm_authors_flat = ?");
+  if (hasMaskCols) assignments.push("ascii_char_mask = ?", "exact_1char_mask = ?");
+  const update = db.prepare(`UPDATE works SET ${assignments.join(", ")} WHERE work_id = ?`);
   let after = "";
   db.exec("BEGIN");
   try {
@@ -38,7 +97,20 @@ export function backfillCatalogSearchText(db) {
       const rows = select.all(after);
       if (!rows.length) break;
       for (const row of rows) {
-        update.run(serializeCatalogSearchText(row.title, readSearchArray(row.aliases_json), readSearchArray(row.authors_json)), row.work_id);
+        const aliases = readSearchArray(row.aliases_json);
+        const authors = readSearchArray(row.authors_json);
+        const searchJson = serializeCatalogSearchText(row.title, aliases, authors);
+        const args = [searchJson];
+        if (hasFlatCols) {
+          const flat = serializeCatalogFlatFields(aliases, authors);
+          args.push(flat.normAliasesFlat, flat.normAuthorsFlat);
+        }
+        if (hasMaskCols) {
+          const masks = computeAsciiCharMasks(row.title, aliases, authors);
+          args.push(masks.asciiCharMask, masks.exact1CharMask);
+        }
+        args.push(row.work_id);
+        update.run(...args);
       }
       after = rows.at(-1).work_id;
     }
@@ -59,6 +131,10 @@ export const V3_TABLE_STATEMENTS = Object.freeze([
     title TEXT NOT NULL,
     normalized_title TEXT NOT NULL,
     search_text_json TEXT,
+    norm_aliases_flat TEXT,
+    norm_authors_flat TEXT,
+    ascii_char_mask INTEGER,
+    exact_1char_mask INTEGER,
     aliases_json TEXT NOT NULL,
     authors_json TEXT NOT NULL,
     format TEXT NOT NULL,
@@ -129,10 +205,12 @@ export const V3_INDEX_STATEMENTS = Object.freeze([
   `CREATE INDEX IF NOT EXISTS idx_work_taxonomy_term_work ON work_taxonomy(term_id, work_id)`,
   `CREATE INDEX IF NOT EXISTS idx_works_browse ON works(format, status, is_nsfw, popular_score DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_works_normalized_title ON works(normalized_title)`,
-  `CREATE INDEX IF NOT EXISTS idx_works_safe_popular ON works(is_nsfw, content_rating COLLATE NOCASE, popular_score DESC, work_id ASC)`,
+  `CREATE INDEX IF NOT EXISTS idx_works_safe_popular ON works(is_nsfw, content_rating COLLATE NOCASE, popular_score DESC, work_id ASC, normalized_title)`,
   `CREATE INDEX IF NOT EXISTS idx_works_safe_latest ON works(is_nsfw, content_rating COLLATE NOCASE, latest_chapter_at DESC, popular_score DESC, work_id ASC)`,
   `CREATE INDEX IF NOT EXISTS idx_works_safe_title ON works(is_nsfw, content_rating COLLATE NOCASE, title COLLATE NOCASE ASC, popular_score DESC, work_id ASC)`,
-  `CREATE INDEX IF NOT EXISTS idx_works_safe_facets ON works(is_nsfw, content_rating COLLATE NOCASE, taxonomy_known, format, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_works_safe_facets ON works(is_nsfw, content_rating COLLATE NOCASE, taxonomy_known, format, status, ascii_char_mask)`,
+  `CREATE INDEX IF NOT EXISTS idx_works_missing_search_meta ON works(work_id) WHERE norm_aliases_flat IS NULL OR norm_authors_flat IS NULL OR ascii_char_mask IS NULL OR exact_1char_mask IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_works_exact_1char ON works(work_id, exact_1char_mask) WHERE exact_1char_mask IS NOT NULL AND exact_1char_mask != 0`,
   `CREATE INDEX IF NOT EXISTS idx_source_bindings_work ON source_bindings(work_id)`,
   `CREATE INDEX IF NOT EXISTS idx_source_bindings_source_avail_work ON source_bindings(source_id COLLATE NOCASE, is_available, work_id)`,
   `CREATE INDEX IF NOT EXISTS idx_source_bindings_work_avail_conf ON source_bindings(work_id, is_available, confidence)`,
@@ -143,8 +221,65 @@ export const V3_TABLES_SQL = `${V3_TABLE_STATEMENTS.join(";\n")};`;
 export const V3_INDEXES_SQL = `${V3_INDEX_STATEMENTS.join(";\n")};`;
 export const V3_SCHEMA_SQL = `${V3_TABLES_SQL}\n${V3_INDEXES_SQL}`;
 
+/**
+ * Opt-in external-content FTS5 trigram virtual table & sync triggers for full-scale lexical
+ * and fuzzy prefiltering. Kept outside `V3_TABLE_STATEMENTS` / `applyV3Tables` so fixtures
+ * that insert raw rows directly into `works` stay unaffected.
+ */
+export const V3_FTS_TABLE_SQL = `CREATE VIRTUAL TABLE IF NOT EXISTS works_fts USING fts5(
+  normalized_title,
+  norm_aliases_flat,
+  norm_authors_flat,
+  content='works',
+  content_rowid='rowid',
+  columnsize=0,
+  tokenize='trigram'
+)`;
+
+export const V3_FTS_TRIGGER_STATEMENTS = Object.freeze([
+  `CREATE TRIGGER IF NOT EXISTS trg_works_fts_ai AFTER INSERT ON works BEGIN
+    INSERT INTO works_fts(rowid, normalized_title, norm_aliases_flat, norm_authors_flat)
+    VALUES (new.rowid, new.normalized_title, new.norm_aliases_flat, new.norm_authors_flat);
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_works_fts_ad AFTER DELETE ON works BEGIN
+    INSERT INTO works_fts(works_fts, rowid, normalized_title, norm_aliases_flat, norm_authors_flat)
+    VALUES ('delete', old.rowid, old.normalized_title, old.norm_aliases_flat, old.norm_authors_flat);
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_works_fts_au AFTER UPDATE OF normalized_title, norm_aliases_flat, norm_authors_flat ON works
+  WHEN old.normalized_title IS NOT new.normalized_title
+    OR old.norm_aliases_flat IS NOT new.norm_aliases_flat
+    OR old.norm_authors_flat IS NOT new.norm_authors_flat
+  BEGIN
+    INSERT INTO works_fts(works_fts, rowid, normalized_title, norm_aliases_flat, norm_authors_flat)
+    VALUES ('delete', old.rowid, old.normalized_title, old.norm_aliases_flat, old.norm_authors_flat);
+    INSERT INTO works_fts(rowid, normalized_title, norm_aliases_flat, norm_authors_flat)
+    VALUES (new.rowid, new.normalized_title, new.norm_aliases_flat, new.norm_authors_flat);
+  END`,
+]);
+
+export function prefixFtsDdl(sql, namespace = "") {
+  if (!namespace) return sql;
+  return sql
+    .replace(/\bworks_fts\b/g, `${namespace}works_fts`)
+    .replace(/\btrg_works_fts_(ai|ad|au)\b/g, (_, suffix) => `${namespace}trg_works_fts_${suffix}`)
+    .replace(/(ON\s+)works\b/g, `$1${namespace}works`)
+    .replace(/(content=')works(')/g, `$1${namespace}works$2`);
+}
+
+export function applyV3FtsIndex(db) {
+  db.exec(`${V3_FTS_TABLE_SQL};`);
+  db.exec(`INSERT INTO works_fts(works_fts) VALUES('rebuild');`);
+  for (const triggerSql of V3_FTS_TRIGGER_STATEMENTS) {
+    db.exec(`${triggerSql};`);
+  }
+}
+
 const V3_ADDITIVE_WORK_COLUMNS = Object.freeze([
   { name: "search_text_json", ddl: "TEXT" },
+  { name: "norm_aliases_flat", ddl: "TEXT" },
+  { name: "norm_authors_flat", ddl: "TEXT" },
+  { name: "ascii_char_mask", ddl: "INTEGER" },
+  { name: "exact_1char_mask", ddl: "INTEGER" },
   { name: "normalized_title", ddl: "TEXT NOT NULL DEFAULT ''" },
   { name: "aliases_json", ddl: "TEXT NOT NULL DEFAULT '[]'" },
   { name: "authors_json", ddl: "TEXT NOT NULL DEFAULT '[]'" },
@@ -179,7 +314,7 @@ const V3_INDEX_SPECS = Object.freeze([
   {
     name: "idx_works_safe_popular",
     table: "works",
-    requiredCols: ["is_nsfw", "content_rating", "popular_score", "work_id"],
+    requiredCols: ["is_nsfw", "content_rating", "popular_score", "work_id", "normalized_title"],
     sql: V3_INDEX_STATEMENTS[3],
   },
   {
@@ -197,32 +332,44 @@ const V3_INDEX_SPECS = Object.freeze([
   {
     name: "idx_works_safe_facets",
     table: "works",
-    requiredCols: ["is_nsfw", "content_rating", "taxonomy_known", "format", "status"],
+    requiredCols: ["is_nsfw", "content_rating", "taxonomy_known", "format", "status", "ascii_char_mask"],
     sql: V3_INDEX_STATEMENTS[6],
+  },
+  {
+    name: "idx_works_missing_search_meta",
+    table: "works",
+    requiredCols: ["work_id", "norm_aliases_flat", "norm_authors_flat", "ascii_char_mask", "exact_1char_mask"],
+    sql: V3_INDEX_STATEMENTS[7],
+  },
+  {
+    name: "idx_works_exact_1char",
+    table: "works",
+    requiredCols: ["work_id", "exact_1char_mask"],
+    sql: V3_INDEX_STATEMENTS[8],
   },
   {
     name: "idx_source_bindings_work",
     table: "source_bindings",
     requiredCols: ["work_id"],
-    sql: V3_INDEX_STATEMENTS[7],
+    sql: V3_INDEX_STATEMENTS[9],
   },
   {
     name: "idx_source_bindings_source_avail_work",
     table: "source_bindings",
     requiredCols: ["source_id", "is_available", "work_id"],
-    sql: V3_INDEX_STATEMENTS[8],
+    sql: V3_INDEX_STATEMENTS[10],
   },
   {
     name: "idx_source_bindings_work_avail_conf",
     table: "source_bindings",
     requiredCols: ["work_id", "is_available", "confidence"],
-    sql: V3_INDEX_STATEMENTS[9],
+    sql: V3_INDEX_STATEMENTS[11],
   },
   {
     name: "idx_chapters_work_num",
     table: "chapters",
     requiredCols: ["work_id", "chapter_number"],
-    sql: V3_INDEX_STATEMENTS[10],
+    sql: V3_INDEX_STATEMENTS[12],
   },
 ]);
 

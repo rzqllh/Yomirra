@@ -1,4 +1,13 @@
+export function computeAsciiCharMasks(
+  title: string,
+  aliases?: readonly string[],
+  authors?: readonly string[],
+): { asciiCharMask: number; exact1CharMask: number };
 export function serializeCatalogSearchText(title: string, aliases: readonly string[], authors: readonly string[]): string;
+export function serializeCatalogFlatFields(
+  aliases?: readonly string[],
+  authors?: readonly string[],
+): { normAliasesFlat: string; normAuthorsFlat: string };
 export function backfillCatalogSearchText(db: V3SqliteMigrator): void;
 
 export const SCHEMA_V3_VERSION: 3;
@@ -8,6 +17,10 @@ export const V3_INDEX_STATEMENTS: readonly string[];
 export const V3_TABLES_SQL: string;
 export const V3_INDEXES_SQL: string;
 export const V3_SCHEMA_SQL: string;
+export const V3_FTS_TABLE_SQL: string;
+export const V3_FTS_TRIGGER_STATEMENTS: readonly string[];
+export function prefixFtsDdl(sql: string, namespace?: string): string;
+export function applyV3FtsIndex(db: V3SqliteExecutor): void;
 
 export interface V3SqliteStatement {
   all(...params: unknown[]): Array<Record<string, unknown>>;

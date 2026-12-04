@@ -1,12 +1,14 @@
-import { serializeCatalogSearchText } from "./schema-v3.mjs";
+import {
+  applyV3Schema,
+  computeAsciiCharMasks,
+  extractVerifiedSynopsis,
+  SCHEMA_V3_VERSION,
+  serializeCatalogFlatFields,
+  serializeCatalogSearchText,
+} from "./schema-v3.mjs";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import type { ComicFormat } from "@/shared/lib/metadata-catalog";
 import type { MangaItem } from "@/shared/sources/source-types";
-import {
-  applyV3Schema,
-  extractVerifiedSynopsis,
-  SCHEMA_V3_VERSION,
-} from "./schema-v3.mjs";
 
 export type SyncTier = 1 | 2 | 3;
 
@@ -428,22 +430,29 @@ export function applyIncrementalSyncBatch(
   const defaultSyncedAt = options.syncedAt ?? new Date().toISOString();
   const updateManifest = options.updateManifest !== false;
 
-  const hasSearchProjection = db.prepare("PRAGMA table_info(works)").all().some((column) => column.name === "search_text_json");
+  const workTableCols = new Set(db.prepare("PRAGMA table_info(works)").all().map((column) => String(column.name)));
+  const hasSearchProjection = workTableCols.has("search_text_json");
+  const hasFlatSearchCols = workTableCols.has("norm_aliases_flat") && workTableCols.has("norm_authors_flat");
+  const hasMaskCols = workTableCols.has("ascii_char_mask") && workTableCols.has("exact_1char_mask");
   const upsertWorkStmt = db.prepare(`
     INSERT INTO works (
       work_id, provider, external_id, title, normalized_title,
       ${hasSearchProjection ? "search_text_json," : ""}
+      ${hasFlatSearchCols ? "norm_aliases_flat, norm_authors_flat," : ""}
+      ${hasMaskCols ? "ascii_char_mask, exact_1char_mask," : ""}
       aliases_json, authors_json, format, status, content_rating,
       is_nsfw, synopsis_verified, cover_url, popular_score,
       chapter_count, latest_chapter_num, latest_chapter_at,
       taxonomy_known, updated_at, snapshot_id
-    ) VALUES (?, ?, ?, ?, ?, ${hasSearchProjection ? "?," : ""} ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ${hasSearchProjection ? "?," : ""} ${hasFlatSearchCols ? "?, ?," : ""} ${hasMaskCols ? "?, ?," : ""} ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(work_id) DO UPDATE SET
       provider = excluded.provider,
       external_id = excluded.external_id,
       title = excluded.title,
       normalized_title = excluded.normalized_title,
       ${hasSearchProjection ? "search_text_json = excluded.search_text_json," : ""}
+      ${hasFlatSearchCols ? "norm_aliases_flat = excluded.norm_aliases_flat, norm_authors_flat = excluded.norm_authors_flat," : ""}
+      ${hasMaskCols ? "ascii_char_mask = excluded.ascii_char_mask, exact_1char_mask = excluded.exact_1char_mask," : ""}
       aliases_json = excluded.aliases_json,
       authors_json = excluded.authors_json,
       format = excluded.format,
@@ -465,6 +474,8 @@ export function applyIncrementalSyncBatch(
       works.title IS NOT excluded.title OR
       works.normalized_title IS NOT excluded.normalized_title OR
       ${hasSearchProjection ? "works.search_text_json IS NOT excluded.search_text_json OR" : ""}
+      ${hasFlatSearchCols ? "works.norm_aliases_flat IS NOT excluded.norm_aliases_flat OR works.norm_authors_flat IS NOT excluded.norm_authors_flat OR" : ""}
+      ${hasMaskCols ? "works.ascii_char_mask IS NOT excluded.ascii_char_mask OR works.exact_1char_mask IS NOT excluded.exact_1char_mask OR" : ""}
       works.aliases_json IS NOT excluded.aliases_json OR
       works.authors_json IS NOT excluded.authors_json OR
       works.format IS NOT excluded.format OR
@@ -591,6 +602,8 @@ export function applyIncrementalSyncBatch(
             : 0
           : 0;
 
+      const flatFields = hasFlatSearchCols ? serializeCatalogFlatFields(w.aliases ?? [], w.authors ?? []) : null;
+      const charMasks = hasMaskCols ? computeAsciiCharMasks(w.title, w.aliases ?? [], w.authors ?? []) : null;
       const workRes = upsertWorkStmt.run(
         w.workId,
         w.provider ?? "mangabaka",
@@ -598,6 +611,8 @@ export function applyIncrementalSyncBatch(
         w.title,
         resolveNormalizedWorkTitle(w),
         ...(hasSearchProjection ? [serializeCatalogSearchText(w.title, w.aliases ?? [], w.authors ?? [])] : []),
+        ...(flatFields ? [flatFields.normAliasesFlat, flatFields.normAuthorsFlat] : []),
+        ...(charMasks ? [charMasks.asciiCharMask, charMasks.exact1CharMask] : []),
         aliasesJson,
         authorsJson,
         w.format,

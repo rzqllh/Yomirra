@@ -1,6 +1,15 @@
 import { readBoundedResponseJson } from "@/server/lib/security/read-bounded-json";
-import type { ComicFormat } from "@/shared/lib/metadata-catalog";
-import type { CatalogChapterSyncInput, CatalogTaxonomySyncInput, IncrementalSyncCandidate } from "./incremental-sync";
+import { decodeCatalogPayload } from "@/server/lib/metadata/catalog-payload.mjs";
+import { normalizeTitle } from "@/shared/lib/normalize-title.mjs";
+import type { ComicFormat, MetadataWork } from "@/shared/lib/metadata-catalog";
+import type {
+  CatalogChapterSyncInput,
+  CatalogTaxonomySyncInput,
+  ContentRating,
+  IncrementalSyncCandidate,
+  SqliteDatabaseLike,
+} from "./incremental-sync";
+import { resolveProviderTaxonomy } from "./taxonomy-contract";
 
 const origin = "https://api.mangadex.org";
 const sourceId = "mangadex";
@@ -234,4 +243,374 @@ export function readPreviewCatalogObservation(value: unknown, limit = maxWorks) 
     });
   }
   return { candidates: [...candidates.values()], requests: 0, failure: undefined };
+}
+
+export interface CanonicalIdentityCandidateInput {
+  title: string;
+  aliases?: readonly string[];
+  authors?: readonly string[];
+  format?: string | null;
+}
+
+export interface CanonicalIdentityMatchResult {
+  matched: boolean;
+  reason?: string;
+  workId?: string;
+  externalId?: number;
+  canonicalWork?: MetadataWork;
+  confidence?: "CONFIRMED" | "HIGH_CONFIDENCE";
+  matchSignals?: string[];
+  formatReconciled?: boolean;
+}
+
+function normalizeAuthorText(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/['’`]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function extractAuthorSignals(authors: readonly string[] | undefined): {
+  tokens: Set<string>;
+  compactNames: Set<string>;
+  hasLatin: boolean;
+} {
+  const tokens = new Set<string>();
+  const compactNames = new Set<string>();
+  let hasLatin = false;
+  for (const raw of authors ?? []) {
+    if (typeof raw !== "string") continue;
+    for (const part of raw.split(/[,/&|;]+/)) {
+      const n = normalizeAuthorText(part);
+      if (!n) continue;
+      if (/[a-z]/.test(n)) hasLatin = true;
+      const compact = n.replace(/\s+/g, "");
+      if (compact.length >= 3) compactNames.add(compact);
+      const parts = n.split(/\s+/).filter((t) => t.length >= 2);
+      for (let i = 0; i < parts.length; i += 1) {
+        tokens.add(parts[i]);
+        if (i + 1 < parts.length) {
+          tokens.add(`${parts[i]}${parts[i + 1]}`);
+        }
+      }
+      if (parts.length === 2) {
+        // Handle East Asian family/given order reversal (e.g. "Bi Yeon" vs "Yeon-Bi").
+        compactNames.add(`${parts[1]}${parts[0]}`);
+      }
+    }
+  }
+  return { tokens, compactNames, hasLatin };
+}
+
+function hasNonLatinText(value: string): boolean {
+  return /[^\u0000-\u007f]/.test(value);
+}
+
+/**
+ * Evaluates a candidate against a single canonical MangaBaka work using Q10 identity rules.
+ * Never merges solely on single normalized title similarity.
+ */
+export function evaluateCanonicalCorroboration(
+  candidate: CanonicalIdentityCandidateInput,
+  canonical: MetadataWork,
+  distinctTitleHits: number,
+): {
+  corroborated: boolean;
+  signals: string[];
+  formatReconciled: boolean;
+  authorConflict: boolean;
+} {
+  const candFmt = candidate.format ? candidate.format.trim().toLowerCase() : "";
+  const formatMatches = !candFmt || candFmt === "unknown" || candFmt === canonical.format;
+
+  const candAuth = extractAuthorSignals(candidate.authors);
+  const mbAuth = extractAuthorSignals(canonical.authors);
+  const authorTokenOverlap = [...candAuth.tokens].some((t) => mbAuth.tokens.has(t));
+  const authorCompactOverlap = [...candAuth.compactNames].some((c) => mbAuth.compactNames.has(c));
+  const authorOverlap = authorTokenOverlap || authorCompactOverlap;
+  // Compare conflicts when both sides provide Latin author names (CJK vs pinyin lacks overlap without transliteration).
+  const authorConflict =
+    candAuth.hasLatin &&
+    mbAuth.hasLatin &&
+    !authorOverlap;
+
+  const candRawNonLatin = new Set(
+    [candidate.title, ...(candidate.aliases ?? [])]
+      .filter((v): v is string => typeof v === "string" && hasNonLatinText(v))
+      .map((v) => v.normalize("NFKC").toLowerCase().trim()),
+  );
+  const mbRawNonLatin = new Set(
+    [canonical.title, ...canonical.aliases]
+      .filter((v) => hasNonLatinText(v))
+      .map((v) => v.normalize("NFKC").toLowerCase().trim()),
+  );
+  const nonLatinExact = [...candRawNonLatin].some((v) => mbRawNonLatin.has(v));
+
+  const signals: string[] = [];
+  if (authorOverlap) signals.push("author-overlap");
+  if (nonLatinExact) signals.push("non-latin-exact-alias");
+  if (distinctTitleHits >= 2) signals.push(`multi-title-hits:${distinctTitleHits}`);
+  if (formatMatches && candFmt) signals.push("format-match");
+
+  if (authorConflict) {
+    return { corroborated: false, signals, formatReconciled: false, authorConflict: true };
+  }
+
+  // Cross-format reconciliation (e.g. scanlator calling a Chinese manhua "manhwa")
+  // is allowed only when corroborated by author overlap or an exact non-Latin alias.
+  const canReconcileFormat = !formatMatches && (authorOverlap || nonLatinExact);
+  if (!formatMatches && !canReconcileFormat) {
+    return { corroborated: false, signals, formatReconciled: false, authorConflict: false };
+  }
+
+  const corroborated =
+    authorOverlap ||
+    nonLatinExact ||
+    (formatMatches && distinctTitleHits >= 2);
+
+  return {
+    corroborated,
+    signals,
+    formatReconciled: canReconcileFormat,
+    authorConflict: false,
+  };
+}
+
+/**
+ * Resolves a source work against a read-only MangaBaka v2 SQLite database under Q10 rules.
+ */
+export function resolveCanonicalWorkFromSqlite(
+  db: SqliteDatabaseLike,
+  candidate: CanonicalIdentityCandidateInput,
+): CanonicalIdentityMatchResult {
+  const normTitles = [
+    ...new Set(
+      [candidate.title, ...(candidate.aliases ?? [])]
+        .map((t) => normalizeTitle(t))
+        .filter((t): t is string => Boolean(t)),
+    ),
+  ];
+  if (normTitles.length === 0) {
+    return { matched: false, reason: "empty-title" };
+  }
+
+  const lookupStmt = db.prepare("SELECT work_id FROM lookup WHERE key = ? LIMIT 12");
+  const getWorkStmt = db.prepare("SELECT id, payload FROM works WHERE id = ?");
+
+  const hitsByWork = new Map<number, number>();
+  for (const nt of normTitles) {
+    for (const row of lookupStmt.all(`title:${nt}`)) {
+      const wid = Number(row.work_id);
+      if (Number.isSafeInteger(wid) && wid > 0) {
+        hitsByWork.set(wid, (hitsByWork.get(wid) ?? 0) + 1);
+      }
+    }
+  }
+
+  if (hitsByWork.size === 0) {
+    return { matched: false, reason: "no-lookup-hit" };
+  }
+
+  const corroborated: Array<{
+    workId: string;
+    externalId: number;
+    canonicalWork: MetadataWork;
+    signals: string[];
+    formatReconciled: boolean;
+  }> = [];
+
+  for (const [wid, hitCount] of hitsByWork.entries()) {
+    const row = getWorkStmt.get(wid);
+    if (!row) continue;
+    let decoded: MetadataWork;
+    try {
+      const rawPayload =
+        typeof row.payload === "string" || Buffer.isBuffer(row.payload)
+          ? row.payload
+          : ArrayBuffer.isView(row.payload)
+            ? Buffer.from(row.payload.buffer, row.payload.byteOffset, row.payload.byteLength)
+            : row.payload;
+      decoded = decodeCatalogPayload(rawPayload);
+    } catch {
+      continue;
+    }
+    const check = evaluateCanonicalCorroboration(candidate, decoded, hitCount);
+    if (check.corroborated) {
+      corroborated.push({
+        workId: `mangabaka:${decoded.externalId}`,
+        externalId: decoded.externalId,
+        canonicalWork: decoded,
+        signals: check.signals,
+        formatReconciled: check.formatReconciled,
+      });
+    }
+  }
+
+  if (corroborated.length === 1) {
+    const match = corroborated[0];
+    return {
+      matched: true,
+      workId: match.workId,
+      externalId: match.externalId,
+      canonicalWork: match.canonicalWork,
+      confidence: "CONFIRMED",
+      matchSignals: match.signals,
+      formatReconciled: match.formatReconciled,
+    };
+  }
+
+  return {
+    matched: false,
+    reason: corroborated.length > 1 ? "ambiguous-multiple" : "uncorroborated",
+  };
+}
+
+export interface MultiSourceCohortRecord {
+  sourceId: string;
+  sourceMangaId: string;
+  strand: "latest" | "popular";
+  observedAt: string;
+  title: string;
+  aliases?: readonly string[];
+  authors?: readonly string[];
+  format?: string | null;
+  status?: string | null;
+  contentRating?: ContentRating | null;
+  coverUrl?: string | null;
+  popularScore?: number | null;
+  rawGenres?: readonly string[];
+  fromDetailEndpoint: boolean;
+  canonicalMatch?: {
+    workId: string;
+    externalId: number;
+    title: string;
+    aliases: readonly string[];
+    authors: readonly string[];
+    format: ComicFormat;
+    contentRating: ContentRating;
+  } | null;
+  verifiedChapter?: {
+    sourceChapterId: string;
+    chapterNumber?: number | null;
+    chapterLabel?: string | null;
+    language?: string;
+    publishedAt?: string | null;
+    updatedAt?: string;
+    pageCount: number;
+  } | null;
+}
+
+/**
+ * Converts a verified multi-source observation into a provenance-preserving `IncrementalSyncCandidate`.
+ * Never copies unverified descriptions or elevates unproven content ratings.
+ */
+export function buildMultiSourceCandidate(
+  record: MultiSourceCohortRecord,
+): IncrementalSyncCandidate {
+  const sid = record.sourceId.trim().toLowerCase();
+  const taxonomy = resolveProviderTaxonomy({
+    sourceId: sid,
+    rawTags: record.rawGenres ?? [],
+    fromDetailEndpoint: record.fromDetailEndpoint,
+  });
+
+  const taxonomyTerms: CatalogTaxonomySyncInput[] = [
+    ...taxonomy.canonicalTerms.map((term) => ({
+      termId: term.termId,
+      label: term.label,
+      category: term.category,
+      sourceProvenance: sid,
+    })),
+    ...taxonomy.rawTerms.map((term) => ({
+      termId: term.termId,
+      label: term.label,
+      category: "raw",
+      sourceProvenance: sid,
+    })),
+  ];
+
+  const match = record.canonicalMatch;
+  const resolvedFormat: ComicFormat | "unknown" = match?.format
+    ? match.format
+    : formats.find((f) => f === String(record.format ?? "").trim().toLowerCase()) ?? "unknown";
+
+  let resolvedRating: ContentRating = "unknown";
+  if (match?.contentRating && ["safe", "suggestive", "erotica", "pornographic"].includes(match.contentRating)) {
+    resolvedRating = match.contentRating;
+  } else if (record.contentRating && ["safe", "suggestive", "erotica", "pornographic"].includes(record.contentRating)) {
+    resolvedRating = record.contentRating;
+  }
+  if (taxonomy.hasAdultWarningTag && resolvedRating === "safe") {
+    resolvedRating = "suggestive";
+  }
+
+  const normStatus = String(record.status ?? "").trim().toLowerCase();
+  const resolvedStatus = statuses.has(normStatus) ? normStatus : undefined;
+
+  const workId = match ? match.workId : `${sid}:${record.sourceMangaId}`;
+  const provider = match ? "mangabaka" : sid;
+  const title = match ? match.title : record.title.trim();
+  const aliases = strings(
+    [...(match?.aliases ?? []), ...(record.aliases ?? [])],
+    100,
+  );
+  const authors = strings(
+    [...(match?.authors ?? []), ...(record.authors ?? [])],
+    20,
+  );
+
+  const chapter = record.verifiedChapter && record.verifiedChapter.pageCount > 0
+    ? {
+        sourceId: sid,
+        sourceChapterId: record.verifiedChapter.sourceChapterId,
+        chapterNumber: record.verifiedChapter.chapterNumber ?? undefined,
+        chapterLabel: record.verifiedChapter.chapterLabel ?? undefined,
+        language: record.verifiedChapter.language ?? (sid === "shinigami" || sid === "komiku-ii" ? "id" : "en"),
+        publishedAt: timestamp(record.verifiedChapter.publishedAt) ?? record.observedAt,
+        updatedAt: timestamp(record.verifiedChapter.updatedAt) ?? record.observedAt,
+      }
+    : null;
+
+  return {
+    hasNewUpdate: record.strand === "latest",
+    isHot: record.strand === "popular",
+    work: {
+      workId,
+      provider,
+      ...(match ? { externalId: match.externalId } : {}),
+      title,
+      aliases,
+      authors,
+      format: resolvedFormat,
+      ...(resolvedStatus ? { status: resolvedStatus } : {}),
+      contentRating: resolvedRating,
+      ...(typeof record.coverUrl === "string" && record.coverUrl.startsWith("https://")
+        ? { coverUrl: record.coverUrl }
+        : {}),
+      ...(typeof record.popularScore === "number" && Number.isFinite(record.popularScore)
+        ? { popularScore: record.popularScore }
+        : {}),
+      chapterCount: chapter ? 1 : 0,
+      ...(chapter?.publishedAt ? { latestChapterAt: chapter.publishedAt } : {}),
+      ...(chapter?.chapterNumber !== undefined ? { latestChapterNum: chapter.chapterNumber } : {}),
+      taxonomyKnown: taxonomy.taxonomyKnown,
+      updatedAt: record.observedAt,
+    },
+    taxonomyTerms,
+    bindings: chapter
+      ? [
+          {
+            sourceId: sid,
+            sourceMangaId: record.sourceMangaId,
+            confidence: "CONFIRMED",
+            titleMatchScore: match ? 1 : 0,
+            lastSyncedAt: record.observedAt,
+            isAvailable: true,
+          },
+        ]
+      : [],
+    chapters: chapter ? [chapter] : [],
+  };
 }

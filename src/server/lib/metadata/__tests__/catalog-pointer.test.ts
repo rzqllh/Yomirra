@@ -66,3 +66,29 @@ it("accepts an authorized pilot only on Preview with a read-only token", async (
   expect(await currentTursoCatalog()).toBeNull();
   expect(state.get).not.toHaveBeenCalled();
 });
+
+it("supports dual namespaces on shared Turso origin with staging pointer isolation and read-only token enforcement", async () => {
+  const token = (access: string) => `fixture.${Buffer.from(JSON.stringify({ a: access })).toString("base64url")}.fixture`;
+  const roToken = token("ro");
+  vi.stubEnv("YOMIRRA_CATALOG_POINTER_KEY", "yomirra:staging:catalog:active-snapshot:v1");
+  vi.stubEnv("YOMIRRA_TURSO_URL", "https://shared-stage.aws-ap-southeast-1.turso.io");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_URL", "https://shared-stage.aws-ap-southeast-1.turso.io");
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", roToken);
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", roToken);
+  vi.stubEnv("YOMIRRA_TURSO_NAMESPACE", "yv3stage_a_");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_NAMESPACE", "yv3stage_b_");
+
+  state.get.mockResolvedValueOnce(standby);
+  const resolved = await currentTursoCatalog();
+  expect(resolved).toMatchObject({ namespace: "yv3stage_b_", snapshot: standby });
+  expect(state.get).toHaveBeenCalledWith("yomirra:staging:catalog:active-snapshot:v1");
+
+  // Rejects arbitrary/untrusted pointer keys or write tokens on namespaced slots
+  resetCatalogPointerForTests();
+  vi.stubEnv("YOMIRRA_CATALOG_POINTER_KEY", "yomirra:arbitrary:evil");
+  expect(await currentTursoCatalog()).toBeNull();
+
+  vi.stubEnv("YOMIRRA_CATALOG_POINTER_KEY", "yomirra:staging:catalog:active-snapshot:v1");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", token("rw"));
+  expect(await currentTursoCatalog()).toBeNull();
+});

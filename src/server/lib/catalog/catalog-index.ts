@@ -1534,8 +1534,10 @@ function createSqliteExecutor(db: ReadOnlySqliteDb): CatalogSqlExecutor {
 
 function createTursoHranaExecutor(endpoint: string, token: string, namespace?: string): CatalogSqlExecutor {
   const deadline = AbortSignal.timeout(TURSO_TIMEOUT_MS);
-  if (namespace && !/^yv3pilot_[a-f0-9]{12}_b_$/.test(namespace)) throw new Error("Invalid catalog pilot namespace");
-  const tables = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
+  if (namespace && !/^(?:yv3pilot_[a-f0-9]{12}_[ab]_|yv3stage_[ab]_|yv3_[ab]_)$/.test(namespace)) {
+    throw new Error("Invalid catalog namespace");
+  }
+  const tables = ["works", "works_fts", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
   const tablePattern = new RegExp(`"(${tables.join("|")})"`, "g");
   return {
     executeBatch(queries: readonly SqlQuerySpec[]): Promise<Record<string, unknown>[][]> {
@@ -1554,19 +1556,21 @@ function createTursoHranaExecutor(endpoint: string, token: string, namespace?: s
 
 function openValidatedReadOnlySqlite(
   dbPath: string,
-): { ok: true; db: ReadOnlySqliteDb } | { ok: false; reason: CatalogUnavailableReason } {
+): { ok: true; db: ReadOnlySqliteDb; versionKey: string } | { ok: false; reason: CatalogUnavailableReason } {
   const sqlite = getBuiltinSqlite();
   if (!sqlite) {
     return { ok: false, reason: "sqlite-unavailable" };
   }
 
   let resolvedPath: string;
+  let versionKey: string;
   try {
     resolvedPath = resolve(dbPath);
     const stat = statSync(resolvedPath);
     if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_DB_FILE_BYTES) {
       return { ok: false, reason: "invalid-file" };
     }
+    versionKey = `sqlite:${resolvedPath}:${stat.size}:${stat.mtimeMs}`;
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     return {
@@ -1576,7 +1580,7 @@ function openValidatedReadOnlySqlite(
   }
 
   try {
-    return { ok: true, db: new sqlite.DatabaseSync(resolvedPath, { readOnly: true }) };
+    return { ok: true, db: new sqlite.DatabaseSync(resolvedPath, { readOnly: true }), versionKey };
   } catch {
     return { ok: false, reason: "corrupt-database" };
   }
@@ -1590,12 +1594,13 @@ async function queryV3SqliteIndexed(
   if (!opened.ok) {
     return { available: false, reason: opened.reason };
   }
-  const { db } = opened;
+  const { db, versionKey } = opened;
   try {
     return await executeIndexedCatalogQuery(
       {
         source: "sqlite-v3",
         fallbackSnapshotId: "sqlite-v3",
+        cacheKey: versionKey,
         executor: createSqliteExecutor(db),
       },
       request,
@@ -1621,11 +1626,12 @@ async function inspectV3SqliteStatus(
   if (!opened.ok) {
     return { available: false, reason: opened.reason };
   }
-  const { db } = opened;
+  const { db, versionKey } = opened;
   try {
     const status = await inspectIndexedCatalogStatus({
       source: "sqlite-v3",
       fallbackSnapshotId: "sqlite-v3",
+      cacheKey: versionKey,
       executor: createSqliteExecutor(db),
     });
     if (!status.available) return status;
@@ -1639,6 +1645,12 @@ async function inspectV3SqliteStatus(
       // ignore close errors
     }
   }
+}
+
+function buildTursoSchemaCacheKey(endpoint: string, slot: CatalogSlot): string | undefined {
+  // Only cache schemas for TLS remote Turso slots pinned by an explicit snapshot or host-level caching env.
+  if (!endpoint.startsWith("https://")) return undefined;
+  return `turso:${endpoint}:${slot.namespace ?? "default"}:${slot.snapshot ?? "latest"}`;
 }
 
 async function queryTursoV3Indexed(
@@ -1668,6 +1680,7 @@ async function queryTursoV3Indexed(
         source: "turso-v3",
         fallbackSnapshotId: slot.snapshot || "turso-v3",
         expectedSnapshotId: slot.snapshot,
+        cacheKey: buildTursoSchemaCacheKey(endpoint, slot),
         executor: createTursoHranaExecutor(endpoint, token, slot.namespace),
       },
       request,
@@ -1705,6 +1718,7 @@ async function inspectTursoV3Status(
       source: "turso-v3",
       fallbackSnapshotId: slot.snapshot || "turso-v3",
       expectedSnapshotId: slot.snapshot,
+      cacheKey: buildTursoSchemaCacheKey(endpoint, slot),
       executor: createTursoHranaExecutor(endpoint, token, slot.namespace),
     });
     if (!status.available) return status;
