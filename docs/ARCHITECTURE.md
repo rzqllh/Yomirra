@@ -111,7 +111,7 @@ Redis menyimpan metadata manga publik yang ditemukan dari trusted server-side so
 
 Catalog tidak menyimpan user library, history, progress, account data, atau raw client payload.
 
-Pencarian discovery bilingual (ID/EN) ditangani secara **deterministik berbasis aturan** (bukan model AI) tanpa dependency eksternal melalui `src/shared/lib/search/discovery-intent.ts`, dikonsumsi langsung di hook Cari (`use-search-catalog.ts`) dan `/api/catalog/query` (`intent.parser: "deterministic-bilingual"`), serta mempertahankan judul literal seperti `"Solo Leveling"`. Akses publik `/api/ai/*` ditutup fail-closed (`403 AI_PUBLIC_DISABLED`) oleh `src/server/lib/ai/public-ai-gate.ts` dan flag AI search/semantic default `false`. Normal search tetap berjalan tanpa embedding.
+Pencarian discovery bilingual (ID/EN) ditangani oleh parser intent deterministik (`src/shared/lib/search/discovery-intent.ts`, `intent.parser: "deterministic-bilingual"`) serta opsi semantic retrieval in-process (`src/server/lib/search/semantic-model.ts`, `semantic-retrieval.ts` memakai `Xenova/multilingual-e5-small` q8 dan RRF `k=60` di atas metadata aman terverifikasi tanpa sinopsis tidak terverifikasi, pra-filter Q13/NSFW, abstention unboosted `raw`/z-score, dan fallback otomatis ke jalur deterministik saat dimatikan/timeout/low-confidence), yang mempertahankan judul literal seperti `"Solo Leveling"`. Akses publik `/api/ai/*` ditutup fail-closed (`403 AI_PUBLIC_DISABLED`) oleh `src/server/lib/ai/public-ai-gate.ts`. Normal search tetap berjalan tanpa embedding.
 
 ### Popular aggregation
 
@@ -213,7 +213,7 @@ Antrian unduhan eksplisit berhenti membuat follow-up timer ketika tidak ada peke
 
 Normal cover dirender melalui shared `MangaCover`.
 
-Source/reader flow memakai signed image proxy (`v2` HMAC dengan URL + referer); produksi fail-closed dengan `SECURITY_CONFIG_ERROR` bila `IMAGE_PROXY_SECRET` tidak tersedia (tanpa weak default). `ReaderImage` dan preload `PagedReader` memakai `unoptimized` pada URL `/api/proxy/image` agar mode hemat kuota maupun default tidak membakar kuota Image Optimization host. Pelacakan halaman dan visibilitas chapter pada Reader memakai `useReaderSession` (`IntersectionObserver`) dan gerbang penyelesaian tunggal `canCompleteChapter`.
+Source/reader flow memakai signed image proxy (`v2` HMAC dengan URL + referer) beserta `safeFetch`/validasi redirect di `src/server/lib/security/outbound-policy.ts`; signature tidak valid maupun penolakan SSRF (`SECURITY_REJECTED`) mengembalikan HTTP `403` (`Cache-Control: private, no-store`), sedangkan produksi fail-closed dengan `SECURITY_CONFIG_ERROR` bila `IMAGE_PROXY_SECRET` tidak tersedia (tanpa weak default). `ReaderImage` dan preload `PagedReader` memakai `unoptimized` pada URL `/api/proxy/image` agar mode hemat kuota maupun default tidak membakar kuota Image Optimization host. Pelacakan halaman dan visibilitas chapter pada Reader memakai `useReaderSession` (`IntersectionObserver`) dan gerbang penyelesaian tunggal `canCompleteChapter`.
 
 ## 12. Firebase sync
 
@@ -244,7 +244,7 @@ Privileged behavior tetap server-side:
 
 - admin authorization memakai common server guard; browser admin memakai short-lived signed HttpOnly session;
 - reusable upstream credential di-resolve hanya saat adapter benar-benar melakukan request, sehingga missing optional configuration gagal tertutup tanpa merusak konstruksi registry source lain;
-- `src/server/lib/security/rate-limit.ts` menjadi policy boundary tunggal untuk namespace, limit, fail-open/fail-closed, dan response headers pada route yang sensitif/mahal;
+- `src/server/lib/security/rate-limit.ts` menjadi policy boundary tunggal untuk namespace, limit, fail-open/fail-closed, ekstraksi IP klien (`TRUSTED_PROXY_PROVIDER` `caddy`/`nginx` hanya memercayai forwarding header bila `x-yomirra-proxy-secret` cocok secara SHA-256 `timingSafeEqual` dengan `TRUSTED_PROXY_SECRET`, gagal tertutup ke bucket `"untrusted-proxy"` bila tidak valid), dan response headers pada route yang sensitif/mahal; deployment host native Node berada di `deploy/native-node/` (`yomirra.service`, `Caddyfile.*`, `deploy.sh`, zero-restart `--catalog-snapshot` `rollback.sh`);
 - public search dan image proxy dipisahkan dari admin mutation/expensive operation agar availability policy tidak tercampur;
 - browser security header memakai CSP report-only lebih dulu untuk mengobservasi kebutuhan Next.js/Firebase/PWA sebelum enforcement;
 - generic public error tidak meneruskan raw exception/upstream detail; digest/correlation signal yang aman boleh dipertahankan;
