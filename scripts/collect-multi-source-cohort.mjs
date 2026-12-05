@@ -28,13 +28,35 @@ function mergeConservativeRating(a, b) {
   return ra >= rb ? (a ?? "unknown") : (b ?? "unknown");
 }
 
+const PLACEHOLDER_METADATA = new Set([
+  "-",
+  "--",
+  "---",
+  "?",
+  "??",
+  "field kosong",
+  "kosong",
+  "unknown",
+  "n/a",
+  "na",
+  "none",
+  "null",
+  "tidak ada",
+  "belum diketahui",
+  "tba",
+]);
+
+function isPlaceholderMetadata(value) {
+  return PLACEHOLDER_METADATA.has(value.normalize("NFKC").toLowerCase().trim());
+}
+
 function uniqueStrings(values, limit = 100) {
   const out = [];
   const seen = new Set();
   for (const v of values) {
     if (typeof v !== "string") continue;
     const t = v.trim();
-    if (!t || seen.has(t)) continue;
+    if (!t || isPlaceholderMetadata(t) || seen.has(t)) continue;
     seen.add(t);
     out.push(t);
     if (out.length >= limit) break;
@@ -55,28 +77,29 @@ function extractGenreNames(raw) {
   return uniqueStrings(names, 50);
 }
 
-function splitDelimitedValue(text) {
+function splitDelimitedValue(text, { splitCommas = false } = {}) {
+  const pattern = splitCommas ? /\s*[|;•·]\s*|\s+[\/+]\s+|,\s+/ : /\s*[|;•·]\s*|\s+[\/+]\s+/;
   return String(text ?? "")
-    .split(/\s*[|;]\s*|\s+\/\s+|,\s+/)
+    .split(pattern)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => s.length > 0 && !isPlaceholderMetadata(s));
 }
 
-function extractStringList(raw) {
+function extractStringList(raw, options = {}) {
   if (Array.isArray(raw)) {
     const out = [];
     for (const item of raw) {
       if (typeof item === "string" && item.trim()) {
-        out.push(...splitDelimitedValue(item));
+        out.push(...splitDelimitedValue(item, options));
       } else if (item && typeof item === "object") {
         const val = item.title ?? item.name ?? item.value;
-        if (typeof val === "string" && val.trim()) out.push(...splitDelimitedValue(val));
+        if (typeof val === "string" && val.trim()) out.push(...splitDelimitedValue(val, options));
       }
     }
     return uniqueStrings(out, 100);
   }
   if (typeof raw === "string" && raw.trim()) {
-    return uniqueStrings(splitDelimitedValue(raw), 100);
+    return uniqueStrings(splitDelimitedValue(raw, options), 100);
   }
   return [];
 }
@@ -351,7 +374,7 @@ async function collectShinigami({ helpers, canonicalCtx }) {
     const authors = extractStringList([
       merged.author,
       ...(Array.isArray(merged.taxonomy?.Author) ? merged.taxonomy.Author : []),
-    ]);
+    ], { splitCommas: true });
     const format = normalizeFormat(
       merged.taxonomy?.Format?.[0]?.name ??
         merged.taxonomy?.Format?.[0]?.slug ??
@@ -513,7 +536,7 @@ async function collectAsuraScans({ helpers, canonicalCtx }) {
       ...(Array.isArray(detail?.alternative_titles) ? detail.alternative_titles : []),
       detail?.alt_titles,
     ]);
-    const authors = extractStringList([raw.author, detail?.author]);
+    const authors = extractStringList([raw.author, detail?.author], { splitCommas: true });
     const format = normalizeFormat(merged.type);
     const rawGenres = extractGenreNames(detail?.genres?.length ? detail.genres : raw.genres);
     const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {
@@ -659,7 +682,7 @@ async function collectKomikuII({ helpers, canonicalCtx }) {
     const merged = { ...raw, ...(detail ?? {}) };
     const title = String(merged.title ?? slug).trim();
     const aliases = extractStringList([merged.alt, detail?.alt]);
-    const authors = extractStringList([merged.author, merged.artist]);
+    const authors = extractStringList([merged.author, merged.artist], { splitCommas: true });
     const format = normalizeFormat(merged.type);
     const rawGenres = extractGenreNames(detail?.genres?.length ? detail.genres : raw.genres);
     const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {

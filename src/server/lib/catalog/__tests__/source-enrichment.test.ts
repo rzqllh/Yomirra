@@ -185,6 +185,40 @@ describe("Q10 canonical corroboration and multi-source candidates", () => {
     });
     expect(titleOnly).toEqual({ matched: false, reason: "uncorroborated" });
 
+    // Non-Latin exact script + multi-title + format corroborates across studio/pinyin spelling variance,
+    // and placeholder authors ("Field Kosong", "?") never cause false conflicts.
+    const w2 = {
+      provider: "mangabaka" as const,
+      externalId: 202,
+      title: "The Devil Butler",
+      aliases: ["Magic Emperor", "Devil Housekeeper", "魔皇大管家"],
+      authors: ["Bao Ke Ai", "Ye Xiao"],
+      format: "manhua" as const,
+      contentRating: "safe" as const,
+    };
+    const w2Pre = {
+      ...w2,
+      externalId: 203,
+      title: "The Devil Butler (Pre-serialization)",
+    };
+    db.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(2, encodeCatalogPayload(w2));
+    db.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(3, encodeCatalogPayload(w2Pre));
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:magic emperor", 2);
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:devil housekeeper", 2);
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:magic emperor", 3);
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:devil housekeeper", 3);
+    const disambiguated = resolveCanonicalWorkFromSqlite(db, {
+      title: "Magic Emperor",
+      aliases: ["Devil Housekeeper", "魔皇大管家"],
+      authors: ["Field Kosong", "No two comics (studio)"],
+      format: "manhua",
+    });
+    expect(disambiguated).toMatchObject({
+      matched: true,
+      workId: "mangabaka:202",
+      confidence: "CONFIRMED",
+    });
+
     db.close();
   });
 

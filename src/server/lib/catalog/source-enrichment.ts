@@ -264,9 +264,23 @@ export interface CanonicalIdentityMatchResult {
   formatReconciled?: boolean;
 }
 
+const AUTHOR_PLACEHOLDERS = new Set([
+  "field kosong",
+  "kosong",
+  "unknown",
+  "n a",
+  "na",
+  "none",
+  "null",
+  "tidak ada",
+  "belum diketahui",
+  "tba",
+]);
+
 function normalizeAuthorText(raw: string): string {
   return raw
     .normalize("NFKC")
+    .replace(/\([^)]{1,32}\)/g, " ")
     .toLowerCase()
     .replace(/['’`]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -283,9 +297,9 @@ function extractAuthorSignals(authors: readonly string[] | undefined): {
   let hasLatin = false;
   for (const raw of authors ?? []) {
     if (typeof raw !== "string") continue;
-    for (const part of raw.split(/[,/&|;]+/)) {
+    for (const part of raw.split(/[,/&|;+]+/)) {
       const n = normalizeAuthorText(part);
-      if (!n) continue;
+      if (!n || AUTHOR_PLACEHOLDERS.has(n)) continue;
       if (/[a-z]/.test(n)) hasLatin = true;
       const compact = n.replace(/\s+/g, "");
       if (compact.length >= 3) compactNames.add(compact);
@@ -355,7 +369,9 @@ export function evaluateCanonicalCorroboration(
   if (distinctTitleHits >= 2) signals.push(`multi-title-hits:${distinctTitleHits}`);
   if (formatMatches && candFmt) signals.push("format-match");
 
-  if (authorConflict) {
+  // Require author match unless exact non-Latin title + format + multi-title corroborate (pen-name transliteration / studio variance).
+  const transliterationCorroborated = nonLatinExact && formatMatches && distinctTitleHits >= 2;
+  if (authorConflict && !transliterationCorroborated) {
     return { corroborated: false, signals, formatReconciled: false, authorConflict: true };
   }
 
@@ -387,11 +403,30 @@ interface CorroboratedCandidateEntry {
   formatReconciled: boolean;
 }
 
+const SIDE_PUBLICATION_RE = /\((?:pre-?serialization|pilot|one-?shot|anthology|promo)\)|\bofficial comic anthology\b|\banthology comic\b/i;
+
 function finalizeCorroboratedMatch(
   corroborated: readonly CorroboratedCandidateEntry[],
+  candidateTitle?: string,
 ): CanonicalIdentityMatchResult {
-  if (corroborated.length === 1) {
-    const match = corroborated[0];
+  let pool = corroborated;
+  if (pool.length > 1 && !(candidateTitle && SIDE_PUBLICATION_RE.test(candidateTitle))) {
+    const primaryPool = pool.filter((entry) => !SIDE_PUBLICATION_RE.test(entry.canonicalWork.title));
+    if (primaryPool.length > 0) {
+      pool = primaryPool;
+    }
+  }
+  if (pool.length > 1 && candidateTitle) {
+    const normCand = normalizeTitle(candidateTitle);
+    if (normCand) {
+      const exactPrimary = pool.filter((entry) => normalizeTitle(entry.canonicalWork.title) === normCand);
+      if (exactPrimary.length === 1) {
+        pool = exactPrimary;
+      }
+    }
+  }
+  if (pool.length === 1) {
+    const match = pool[0];
     return {
       matched: true,
       workId: match.workId,
@@ -405,7 +440,7 @@ function finalizeCorroboratedMatch(
 
   return {
     matched: false,
-    reason: corroborated.length > 1 ? "ambiguous-multiple" : "uncorroborated",
+    reason: pool.length > 1 ? "ambiguous-multiple" : "uncorroborated",
   };
 }
 
@@ -548,6 +583,31 @@ export async function resolveCanonicalWorkFromTurso(
   }
 
   if (workRows.length === 0) {
+    const ftsQueryTokens = (normalizeTitle(candidate.title) || "")
+      .split(/\s+/)
+      .filter((tok) => tok.length >= 2)
+      .slice(0, 6);
+    if (ftsQueryTokens.length > 0) {
+      const ftsMatch = ftsQueryTokens.map((tok) => `"${tok.replace(/"/g, "")}"`).join(" AND ");
+      try {
+        const [ftsRes] = await transport.execute([
+          {
+            sql: `SELECT work_id, external_id, title, aliases_json, authors_json, format, content_rating
+              FROM "${namespace}works"
+              WHERE rowid IN (SELECT rowid FROM "${namespace}works_fts" WHERE "${namespace}works_fts" MATCH ? LIMIT 24)
+                AND provider = 'mangabaka'
+              LIMIT 24`,
+            args: [ftsMatch],
+          },
+        ]);
+        workRows = ftsRes?.rows ?? [];
+      } catch {
+        workRows = [];
+      }
+    }
+  }
+
+  if (workRows.length === 0) {
     return { matched: false, reason: "no-lookup-hit" };
   }
 
@@ -581,7 +641,7 @@ export async function resolveCanonicalWorkFromTurso(
     }
   }
 
-  return finalizeCorroboratedMatch(corroborated);
+  return finalizeCorroboratedMatch(corroborated, candidate.title);
 }
 
 /**
@@ -642,7 +702,7 @@ export function resolveCanonicalWorkFromSqlite(
     }
   }
 
-  return finalizeCorroboratedMatch(corroborated);
+  return finalizeCorroboratedMatch(corroborated, candidate.title);
 }
 
 export interface MultiSourceCohortRecord {
