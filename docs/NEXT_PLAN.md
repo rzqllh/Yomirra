@@ -558,6 +558,14 @@ The planned 7–14-day observation period is an operational measurement activity
 
 Do not hold a validated replacement release solely to wait for the Vercel observation window.
 
+### 4.8 Cloudflare Workers Free experimental evaluation (2026-12-05)
+
+Branch `experiment/cloudflare-workers-free` executed a live Rp0 staging experiment at `https://yomirra-cf-staging.rzqllh-labs.workers.dev` (`@opennextjs/cloudflare@1.20.20`, `wrangler@4.171.0`, `staticAssetsIncrementalCache` + `ASSETS` + `AI`) while leaving `main`, `yomirra.vercel.app`, and `deploy/native-node/` untouched:
+
+- **Proved feasible (`PASS` / `PASS_WITH_LIMITATIONS`):** Isolated `.env`-free OpenNext build (`9.64 MiB` / `9874.10 KiB` uncompressed vs Cloudflare's `64 MiB` uncompressed limit effective `2026-09-04`, i.e., `15.1%`; `2974.35 KiB` gz shown for reference; `18 ms` startup; `0` leaks across `2,056` files), read-only Turso `/v2/pipeline` atomic swap/rollback via Upstash REST (`yomirra:cf-staging:`), 5/5 SSRF `403` (`global_fetch_strictly_public` + DoH validation), and Cloudflare Workers AI `@cf/baai/bge-m3` (`9/9` semantic eval gates PASS, `nDCG@5 0.7303`, live edge `inferMs 125–184 ms`).
+- **Measured Workers Free monolith blockers (`FAIL`):** `48/69` (`69.6%`) live invocations exceeded the `10 ms` Free Plan CPU guarantee (`p50=37 ms`, `p95=717 ms`, `max=1200 ms`, Error `1102` risk under load), `128 MB` isolate memory envelope, uncaught client `ReferenceError: e is not defined` (`next-themes` `Function.toString()` + Wrangler `keepNames`), direct CDN `net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin` (`images.unoptimized: true`), `/_vercel/speed-insights/script.js` 404, Cloudflare Terms Section 2.8 media proxy exposure on `/api/proxy/image`, `ADULT_SESSION_COOKIE` fail-closed disabled, and a narrow public-to-public DNS TOCTOU gap.
+- **Decision:** **`NO_GO_WORKERS_FREE_MONOLITH`** — do **not** promote the monolithic Next.js OpenNext bundle to Cloudflare Workers Free. Retain Workers AI `@cf/baai/bge-m3` via server-side REST (`<= 10k` Free Neurons/day) and evaluate genuinely Rp0 hosting alternatives / minimal non-monolith splitting where payment-free eligibility holds (since OCI A1 pay-as-you-go/verification is payment-blocked for Rp0 accounts without an eligible card).
+
 **Completion gate:** A real replacement deployment passes functionality, security, workload capacity, Rp0 feasibility, and rollback rehearsal. Production migration is marked complete only after authorized cutover and actual production verification.
 
 ---
