@@ -73,7 +73,7 @@ export default async function RootLayout({
                     <ErrorBoundary>
                       {children}
                       {modal}
-                      <SpeedInsights />
+                      {process.env.VERCEL === "1" ? <SpeedInsights /> : null}
                     </ErrorBoundary>
                   </AppShell>
                 </BootGate>

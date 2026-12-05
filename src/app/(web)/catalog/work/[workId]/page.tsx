@@ -1,3 +1,5 @@
+import {cache} from "react";
+import type {Metadata} from "next";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {getReviewedCatalogWork} from "@/shared/lib/reviewed-catalog";
@@ -13,7 +15,11 @@ import { CatalogBackButton } from "@/components/komik/catalog-back-button";
 import type {MangaDetail} from "@/shared/sources/source-types";
 
 export const dynamic="force-dynamic";
-export const metadata={title:"Katalog karya - Yomirra",robots:{index:false,follow:false}};
+
+const FAIL_CLOSED_METADATA: Metadata={
+  title:"Katalog karya - Yomirra",
+  robots:{index:false,follow:false},
+};
 
 const SAFE_DYNAMIC_WORK_ID_RE = /^[a-z0-9][a-z0-9._:-]{1,239}$/i;
 
@@ -28,6 +34,76 @@ function decodeWorkIdSegment(raw: string): string | null {
     return null;
   }
   return decoded;
+}
+
+const loadDynamicCatalogWork=cache(async (workId: string)=>{
+  const readOptions=await getServerReadOptions();
+  const hideNsfw=readOptions.hideNsfw!==false;
+  const catalogRes=await queryCatalogIndex({workIds:[workId],hideNsfw,page:1,pageSize:1});
+  if(!catalogRes.available||catalogRes.result.items.length===0)return null;
+
+  const item=catalogRes.result.items[0];
+  if(hideNsfw&&(item.isNsfw||item.contentRating!=="safe"))return null;
+
+  const sources=await getRuntimeSources();
+  const sourceById=new Map(sources.map(source=>[source.id.toLowerCase(),source]));
+  const verifiedBindings=item.bindings.filter(binding=>{
+    if(!binding.isAvailable)return false;
+    if(binding.confidence!=="CONFIRMED"&&binding.confidence!=="HIGH_CONFIDENCE")return false;
+    const source=sourceById.get(binding.sourceId.toLowerCase());
+    return Boolean(source&&!source.isDynamic&&isDiscoverySourceSystemEligible(source)&&isSourceContentVisible(source,hideNsfw));
+  }).slice(0,8);
+
+  return {item,sourceById,verifiedBindings};
+});
+
+function buildCatalogWorkDescription(item:{
+  title:string;
+  synopsisVerified?:string;
+  format?:string;
+  status?:string;
+  authors:string[];
+}):string{
+  const rawSynopsis=typeof item.synopsisVerified==="string"
+    ? item.synopsisVerified.replace(/\s+/g," ").trim()
+    : "";
+  if(rawSynopsis){
+    if(rawSynopsis.length<=160)return rawSynopsis;
+    const cut=rawSynopsis.slice(0,157);
+    const lastSpace=cut.lastIndexOf(" ");
+    return `${(lastSpace>100?cut.slice(0,lastSpace):cut).trimEnd()}...`;
+  }
+  const metaParts=[item.format,item.status,item.authors.slice(0,3).join(", ")].filter(Boolean);
+  return metaParts.length>0
+    ? `${item.title} (${metaParts.join(" · ")}) di katalog Yomirra.`
+    : `${item.title} di katalog komik Yomirra.`;
+}
+
+export async function generateMetadata({params}:{params:Promise<{workId:string}>}):Promise<Metadata>{
+  const {workId: rawWorkId}=await params;
+  if(getReviewedCatalogWork(rawWorkId))return FAIL_CLOSED_METADATA;
+
+  const workId=decodeWorkIdSegment(rawWorkId);
+  if(!workId)return FAIL_CLOSED_METADATA;
+
+  try{
+    const loaded=await loadDynamicCatalogWork(workId);
+    if(!loaded)return FAIL_CLOSED_METADATA;
+
+    const {item,verifiedBindings}=loaded;
+    if(item.isNsfw||item.contentRating!=="safe")return FAIL_CLOSED_METADATA;
+
+    return {
+      title:`${item.title} - Yomirra`,
+      description:buildCatalogWorkDescription(item),
+      alternates:{canonical:"/catalog/work/"+encodeURIComponent(workId)},
+      robots:verifiedBindings.length>0
+        ? {index:true,follow:true}
+        : {index:false,follow:true},
+    };
+  }catch{
+    return FAIL_CLOSED_METADATA;
+  }
 }
 
 export default async function ReviewedWorkPage({params}:{params:Promise<{workId:string}>}){
@@ -67,22 +143,10 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
   const workId=decodeWorkIdSegment(rawWorkId);
   if(!workId)notFound();
 
-  const readOptions=await getServerReadOptions();
-  const hideNsfw=readOptions.hideNsfw!==false;
-  const catalogRes=await queryCatalogIndex({workIds:[workId],hideNsfw,page:1,pageSize:1});
-  if(!catalogRes.available||catalogRes.result.items.length===0)notFound();
+  const loaded=await loadDynamicCatalogWork(workId);
+  if(!loaded)notFound();
 
-  const item=catalogRes.result.items[0];
-  if(hideNsfw&&(item.isNsfw||item.contentRating!=="safe"))notFound();
-
-  const sources=await getRuntimeSources();
-  const sourceById=new Map(sources.map(source=>[source.id.toLowerCase(),source]));
-  const verifiedBindings=item.bindings.filter(binding=>{
-    if(!binding.isAvailable)return false;
-    if(binding.confidence!=="CONFIRMED"&&binding.confidence!=="HIGH_CONFIDENCE")return false;
-    const source=sourceById.get(binding.sourceId.toLowerCase());
-    return Boolean(source&&!source.isDynamic&&isDiscoverySourceSystemEligible(source)&&isSourceContentVisible(source,hideNsfw));
-  }).slice(0,8);
+  const {item,sourceById,verifiedBindings}=loaded;
 
   const metaParts=[item.format,item.status,item.authors.slice(0,3).join(", ")].filter(Boolean);
   const returnTo="/catalog/work/"+encodeURIComponent(workId);

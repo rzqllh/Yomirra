@@ -48,7 +48,7 @@ vi.mock("@/components/komik/catalog-back-button", () => ({
   CatalogBackButton: () => <button type="button">Kembali</button>,
 }));
 
-import ReviewedWorkPage from "../page";
+import ReviewedWorkPage, { generateMetadata } from "../page";
 
 describe("/catalog/work/[workId] page", () => {
   beforeEach(() => {
@@ -198,5 +198,210 @@ describe("/catalog/work/[workId] page", () => {
     expect(mocks.queryCatalogIndex).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Reviewed Static Title" })).toBeTruthy();
     expect(screen.getByTestId("reviewed-bookmark")).toBeTruthy();
+  });
+
+  describe("generateMetadata", () => {
+    it("returns indexable work-specific metadata with trimmed synopsisVerified when safe and bound", async () => {
+      const longSynopsis =
+        "  Kisah   pendekar   muda yang menemukan mesin nano dari masa depan untuk bangkit dari klan terlemah dan menaklukkan sekte bela diri di seluruh benua tengah.  ";
+      mocks.queryCatalogIndex.mockResolvedValueOnce({
+        available: true,
+        source: "turso-v3",
+        snapshotId: "snap-1",
+        result: {
+          items: [
+            {
+              workId: "mangabaka:145",
+              title: "Nano Machine",
+              aliases: [],
+              authors: ["Hanjung Wolya"],
+              format: "manhwa",
+              status: "ongoing",
+              contentRating: "safe",
+              isNsfw: false,
+              synopsisVerified: longSynopsis,
+              bindings: [
+                {
+                  bindingId: "shinigami:nano-1",
+                  workId: "mangabaka:145",
+                  sourceId: "shinigami",
+                  sourceMangaId: "nano-1",
+                  confidence: "CONFIRMED",
+                  isAvailable: true,
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      const meta = await generateMetadata({
+        params: Promise.resolve({ workId: "mangabaka%3A145" }),
+      });
+
+      expect(meta.title).toBe("Nano Machine - Yomirra");
+      expect(typeof meta.description).toBe("string");
+      expect((meta.description as string).length).toBeLessThanOrEqual(160);
+      expect(meta.description).not.toContain("  ");
+      expect(meta.description).toContain("Kisah pendekar muda");
+      expect(meta.alternates).toEqual({ canonical: "/catalog/work/mangabaka%3A145" });
+      expect(meta.robots).toEqual({ index: true, follow: true });
+    });
+
+    it("falls back to safe format/status/authors summary when synopsisVerified is absent", async () => {
+      mocks.queryCatalogIndex.mockResolvedValueOnce({
+        available: true,
+        source: "turso-v3",
+        snapshotId: "snap-1",
+        result: {
+          items: [
+            {
+              workId: "mangabaka:200",
+              title: "Solo Leveling",
+              aliases: [],
+              authors: ["Chu-Gong", "DUBU"],
+              format: "manhwa",
+              status: "completed",
+              contentRating: "safe",
+              isNsfw: false,
+              description: "UNVERIFIED EXTERNAL DESCRIPTION MUST NOT APPEAR",
+              bindings: [
+                {
+                  bindingId: "shinigami:sl-1",
+                  workId: "mangabaka:200",
+                  sourceId: "shinigami",
+                  sourceMangaId: "sl-1",
+                  confidence: "HIGH_CONFIDENCE",
+                  isAvailable: true,
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      const meta = await generateMetadata({
+        params: Promise.resolve({ workId: "mangabaka:200" }),
+      });
+
+      expect(meta.title).toBe("Solo Leveling - Yomirra");
+      expect(meta.description).toBe("Solo Leveling (manhwa · completed · Chu-Gong, DUBU) di katalog Yomirra.");
+      expect(meta.description).not.toContain("UNVERIFIED EXTERNAL DESCRIPTION");
+      expect(meta.alternates).toEqual({ canonical: "/catalog/work/mangabaka%3A200" });
+      expect(meta.robots).toEqual({ index: true, follow: true });
+    });
+
+    it("returns noindex, follow for safe metadata-only works with zero verified bindings", async () => {
+      mocks.queryCatalogIndex.mockResolvedValueOnce({
+        available: true,
+        source: "turso-v3",
+        snapshotId: "snap-1",
+        result: {
+          items: [
+            {
+              workId: "mangabaka:300",
+              title: "Metadata Only Work",
+              aliases: [],
+              authors: ["Author Three"],
+              format: "manga",
+              status: "ongoing",
+              contentRating: "safe",
+              isNsfw: false,
+              bindings: [
+                {
+                  bindingId: "komiku-ii:m-300",
+                  workId: "mangabaka:300",
+                  sourceId: "komiku-ii",
+                  sourceMangaId: "m-300",
+                  confidence: "UNVERIFIED",
+                  isAvailable: true,
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      const meta = await generateMetadata({
+        params: Promise.resolve({ workId: "mangabaka:300" }),
+      });
+
+      expect(meta.title).toBe("Metadata Only Work - Yomirra");
+      expect(meta.description).toBe("Metadata Only Work (manga · ongoing · Author Three) di katalog Yomirra.");
+      expect(meta.alternates).toEqual({ canonical: "/catalog/work/mangabaka%3A300" });
+      expect(meta.robots).toEqual({ index: false, follow: true });
+    });
+
+    it("fails closed with noindex, nofollow on malformed, missing, unavailable, reviewed, or NSFW works", async () => {
+      const malformedMeta = await generateMetadata({
+        params: Promise.resolve({ workId: "../etc/passwd" }),
+      });
+      expect(malformedMeta).toEqual({
+        title: "Katalog karya - Yomirra",
+        robots: { index: false, follow: false },
+      });
+      expect(mocks.queryCatalogIndex).not.toHaveBeenCalled();
+
+      mocks.queryCatalogIndex.mockResolvedValueOnce({
+        available: false,
+        reason: "provider-error",
+      });
+      expect(
+        await generateMetadata({ params: Promise.resolve({ workId: "mangabaka:404" }) }),
+      ).toEqual({
+        title: "Katalog karya - Yomirra",
+        robots: { index: false, follow: false },
+      });
+
+      mocks.queryCatalogIndex.mockResolvedValueOnce({
+        available: true,
+        source: "turso-v3",
+        snapshotId: "snap-1",
+        result: { items: [] },
+      });
+      expect(
+        await generateMetadata({ params: Promise.resolve({ workId: "mangabaka:405" }) }),
+      ).toEqual({
+        title: "Katalog karya - Yomirra",
+        robots: { index: false, follow: false },
+      });
+
+      mocks.getServerReadOptions.mockResolvedValueOnce({ hideNsfw: false });
+      mocks.queryCatalogIndex.mockResolvedValueOnce({
+        available: true,
+        source: "turso-v3",
+        snapshotId: "snap-1",
+        result: {
+          items: [
+            {
+              workId: "mangabaka:999",
+              title: "Adult Work",
+              aliases: [],
+              authors: [],
+              contentRating: "erotica",
+              isNsfw: true,
+              bindings: [],
+            },
+          ],
+        },
+      });
+      expect(
+        await generateMetadata({ params: Promise.resolve({ workId: "mangabaka:999" }) }),
+      ).toEqual({
+        title: "Katalog karya - Yomirra",
+        robots: { index: false, follow: false },
+      });
+
+      mocks.getReviewedCatalogWork.mockReturnValueOnce({
+        workId: "reviewed-1",
+        bindings: [{ sourceId: "shinigami", mangaId: "sh-rev-1", evidence: "official" }],
+      });
+      expect(
+        await generateMetadata({ params: Promise.resolve({ workId: "reviewed-1" }) }),
+      ).toEqual({
+        title: "Katalog karya - Yomirra",
+        robots: { index: false, follow: false },
+      });
+    });
   });
 });
