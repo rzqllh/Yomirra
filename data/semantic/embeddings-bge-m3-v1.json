@@ -1,0 +1,7599 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-04T15:58:05.983Z",
+  "modelId": "@cf/baai/bge-m3",
+  "license": "MIT (BAAI/bge-m3 via Cloudflare Workers AI)",
+  "dims": 1024,
+  "quantization": "int8-unit-127",
+  "snapshotId": "1d18e4d766de61a1e2a8af0ec4b3d81d5976619d47a0e5c23496e6f1f62bea4f",
+  "sourceSha256": "76aa8abcf1d9c4754a724bb1296974268a40775a89fa95d839711caf02e01881",
+  "verifiedMetadataOnly": true,
+  "unverifiedSynopsisCount": 0,
+  "verifiedSynopsisCount": 0,
+  "safeOnly": true,
+  "entriesCount": 500,
+  "enrichedCount": 68,
+  "binaryBytes": 512000,
+  "totalPromptTokens": null,
+  "timingsMs": {
+    "encodePassages": 10370.7,
+    "total": 10480.9
+  },
+  "entries": [
+    {
+      "workId": "mangabaka:10986",
+      "format": "manhua",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "fantasy"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:1291",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "fantasy",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:14",
+      "format": "manhua",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "animals",
+        "comedy",
+        "fantasy",
+        "slice-of-life",
+        "supernatural",
+        "tragedy"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:1432",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "drama",
+        "fantasy",
+        "isekai",
+        "shounen",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:1436",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "fantasy",
+        "reincarnation",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:145",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "fantasy",
+        "historical",
+        "martial-arts",
+        "romance",
+        "sci-fi",
+        "supernatural",
+        "wuxia"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:1464",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "isekai",
+        "school"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:1465",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "drama",
+        "fantasy",
+        "isekai",
+        "psychological",
+        "sci-fi",
+        "supernatural",
+        "tragedy"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:1746",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "drama",
+        "fantasy",
+        "martial-arts",
+        "shounen",
+        "wuxia"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:186256",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "psychological"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:1882",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "drama",
+        "romance",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:189437",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "romance",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:2060",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "mystery",
+        "psychological",
+        "shounen",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:24176",
+      "format": "manga",
+      "status": "completed",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "office-workers",
+        "slice-of-life",
+        "superhero"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:24944",
+      "format": "manhua",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "fantasy",
+        "video-games"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:267",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "martial-arts",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:2992",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "demons",
+        "drama",
+        "fantasy",
+        "isekai",
+        "magic",
+        "monster-girls",
+        "monsters",
+        "reincarnation",
+        "survival"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:3031",
+      "format": "manhua",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "drama",
+        "fantasy",
+        "horror",
+        "shounen",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:3205",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "demons",
+        "drama",
+        "fantasy",
+        "harem",
+        "isekai",
+        "magic",
+        "martial-arts",
+        "reincarnation",
+        "school"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:3391",
+      "format": "manhwa",
+      "status": "completed",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "drama",
+        "fantasy",
+        "isekai"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:353534",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "drama",
+        "fantasy",
+        "martial-arts",
+        "regression",
+        "revenge"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:35401",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "adventure",
+        "fantasy",
+        "shounen",
+        "video-games"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:354853",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "drama",
+        "fantasy",
+        "romance",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii",
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        },
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:3802",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "fantasy",
+        "isekai",
+        "shounen",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:40074",
+      "format": "manhua",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "fantasy",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:42364",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "fantasy",
+        "romance"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:44327",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "fantasy"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:457",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "fantasy",
+        "magic"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:45848",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "fantasy",
+        "murim",
+        "shounen",
+        "video-games"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:46922",
+      "format": "manhwa",
+      "status": "completed",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "murim",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:49799",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "fantasy",
+        "murim"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:50281",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "reincarnation"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:513814",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "martial-arts",
+        "seinen",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:515724",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "martial-arts"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:52115",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "murim",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:5307",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "drama",
+        "fantasy",
+        "isekai",
+        "romance",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:547234",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "drama",
+        "fantasy",
+        "isekai",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii",
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        },
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:5574",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "demons",
+        "fantasy",
+        "isekai",
+        "magic",
+        "monsters",
+        "reincarnation",
+        "romance",
+        "school",
+        "video-games",
+        "villainess"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:56117",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "adventure",
+        "fantasy",
+        "isekai",
+        "magic",
+        "reincarnation"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:57",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "fantasy",
+        "martial-arts",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:576290",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "drama",
+        "shounen",
+        "supernatural"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:578542",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:581542",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "drama",
+        "fantasy",
+        "josei",
+        "romance"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:587206",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "harem",
+        "romance",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:598497",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "fantasy",
+        "mystery",
+        "shoujo"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:600072",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "fantasy",
+        "romance",
+        "shoujo",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:604318",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "fantasy",
+        "shoujo"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:6774",
+      "format": "manhwa",
+      "status": "cancelled",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "comedy",
+        "fantasy"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "asurascans"
+      ],
+      "bindings": [
+        {
+          "sourceId": "asurascans",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:6968",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:7044",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "fantasy",
+        "psychological",
+        "video-games"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:79723",
+      "format": "manga",
+      "status": "completed",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "drama",
+        "fantasy",
+        "isekai",
+        "monsters",
+        "reincarnation",
+        "video-games"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:80033",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "drama",
+        "martial-arts",
+        "sports"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:808",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "mystery",
+        "romance"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:836",
+      "format": "manhwa",
+      "status": "hiatus",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "crime",
+        "drama",
+        "school"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:89",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "crossdressing",
+        "demons",
+        "fantasy",
+        "isekai",
+        "magic",
+        "monsters",
+        "romance",
+        "school"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:90215",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "drama",
+        "romance",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:9051",
+      "format": "manhua",
+      "status": "completed",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "crossdressing",
+        "drama",
+        "isekai",
+        "martial-arts"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:920",
+      "format": "manhua",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "adventure",
+        "drama",
+        "fantasy",
+        "martial-arts",
+        "romance",
+        "supernatural",
+        "wuxia"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:944",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "girls-love",
+        "gyaru",
+        "music",
+        "romance",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangabaka:97870",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "drama",
+        "fantasy",
+        "shounen"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "komiku-ii",
+        "shinigami"
+      ],
+      "bindings": [
+        {
+          "sourceId": "komiku-ii",
+          "isAvailable": true
+        },
+        {
+          "sourceId": "shinigami",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:990",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "drama",
+        "romance",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangadex:164eff7a-e949-4edf-8531-1664d2a8771d",
+      "format": "manga",
+      "status": "completed",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "magic",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangadex:65208a20-4253-42c8-b0e7-56524bbe795b",
+      "format": "manhua",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "drama",
+        "mecha",
+        "sci-fi",
+        "time-travel"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangadex:6670ee28-f26d-4b61-b49c-d71149cd5a6e",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "drama",
+        "ghosts",
+        "horror",
+        "monsters",
+        "mystery",
+        "psychological",
+        "school",
+        "slice-of-life",
+        "supernatural",
+        "thriller",
+        "tragedy"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangadex:a5d0ff08-b329-4b7a-99bc-5842de7feda0",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "fantasy",
+        "magic"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8",
+      "format": "manga",
+      "status": "completed",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "comedy",
+        "romance",
+        "school",
+        "slice-of-life"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangadex:dc07afaa-643a-4bf4-a9d0-b21ecc101736",
+      "format": "manhwa",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "drama",
+        "fantasy",
+        "isekai",
+        "reincarnation",
+        "reverse-harem",
+        "romance"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "en"
+      ]
+    },
+    {
+      "workId": "mangadex:e78a489b-6632-4d61-b00b-5206f5b8b22b",
+      "format": "manga",
+      "status": "ongoing",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": true,
+      "genreIds": [
+        "action",
+        "comedy",
+        "demons",
+        "fantasy",
+        "isekai",
+        "monsters",
+        "reincarnation",
+        "samurai"
+      ],
+      "hasAvailableBinding": true,
+      "sources": [
+        "mangadex"
+      ],
+      "bindings": [
+        {
+          "sourceId": "mangadex",
+          "isAvailable": true
+        }
+      ],
+      "languages": [
+        "id"
+      ]
+    },
+    {
+      "workId": "mangabaka:1",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10001",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10004",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10006",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10007",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10008",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100156",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10016",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10017",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10018",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10021",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10030",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10034",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100351",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10036",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10043",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100506",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10054",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10055",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10062",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100634",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10067",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1007",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10092",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10094",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10101",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10102",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10110",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10111",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10112",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:101140",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10117",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10126",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10135",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10137",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10138",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10140",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10148",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10155",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:101561",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1016",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10182",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10201",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10204",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10205",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10207",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10215",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10216",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10218",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10222",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10230",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10238",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10239",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1024",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10240",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10245",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10246",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10247",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1025",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10256",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10269",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1027",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:102767",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:102806",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10282",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10296",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10298",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:102993",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103056",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10335",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10357",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103741",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10377",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10396",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103989",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:104019",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:104031",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:104209",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10433",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10434",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10439",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10441",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:104775",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10496",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1051",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1052",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10545",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1055",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105650",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10569",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105795",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1058",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10581",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105844",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105845",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105863",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10587",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105898",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10594",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106000",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10602",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10608",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106341",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10642",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10645",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10647",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10651",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10655",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106570",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106571",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106580",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106628",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106729",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106769",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10679",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10692",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106933",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107066",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10710",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107154",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107155",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107363",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107364",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107448",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1075",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10772",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107890",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1079",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107991",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108017",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108106",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108112",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108188",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10826",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108302",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10843",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10854",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108742",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108744",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108767",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108768",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108782",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108805",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108817",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10884",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10888",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10893",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108947",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10898",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10899",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10900",
+      "format": "manhwa",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100000",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100128",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10032",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100945",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10099",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1014",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10144",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:101757",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:102014",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:102069",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1021",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10270",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10311",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10313",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103680",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103724",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103740",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10376",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103846",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:103997",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1041",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:104207",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:104212",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10454",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10455",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10456",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10457",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105585",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10573",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10586",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10589",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105908",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:105915",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10603",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10628",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10631",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10633",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10654",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:106646",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10749",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1076",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107608",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:107609",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108006",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108223",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10851",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:108661",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109033",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109040",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109152",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109202",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109349",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109390",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109433",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109436",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109437",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:109438",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:110368",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11041",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:110614",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11062",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:110671",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11068",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11075",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11088",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:110985",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1110",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1121",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:112248",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1135",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11359",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:113681",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:113772",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:114307",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11455",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11459",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:114599",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11491",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11498",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:115196",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:115545",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11587",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11605",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:11608",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:116817",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1170",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:117184",
+      "format": "manhua",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100004",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100006",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100007",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100008",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100009",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100011",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100015",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100016",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100018",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10002",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100022",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100024",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100025",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100026",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100029",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100033",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100034",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100035",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100036",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100041",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100042",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100045",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100047",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100048",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100053",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100054",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100055",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100056",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100057",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100063",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100065",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100066",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100067",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100070",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100071",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100072",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100074",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100078",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100084",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100086",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100091",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100092",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100093",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100094",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100095",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100096",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100097",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100099",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1001",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10010",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100100",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100104",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100105",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100107",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100108",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100109",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100110",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100111",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100115",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100116",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100117",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100124",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10013",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100136",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100139",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100142",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100143",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100144",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100145",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100160",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100163",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100164",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100176",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100177",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100180",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100181",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100182",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100183",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100185",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100186",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100191",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100195",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100197",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100198",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100199",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:1002",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10020",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100201",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100204",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100219",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10022",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100221",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100225",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100226",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100227",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100228",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100229",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100231",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100234",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100236",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100237",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10024",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100240",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100242",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100249",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100252",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100255",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100256",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100258",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100259",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100261",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100262",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100263",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100265",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100266",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100267",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10027",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100270",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100271",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100272",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100273",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100276",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100277",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100278",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100280",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100281",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100282",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100285",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100286",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100290",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100292",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100295",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100296",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100297",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100299",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100300",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100302",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100303",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100304",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100305",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100306",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100307",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100313",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100316",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100318",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100319",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100320",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100323",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100328",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10033",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100339",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100340",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100343",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100345",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100346",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100347",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100348",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100349",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100352",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100362",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100366",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100367",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100368",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100370",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100373",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100374",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100375",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100376",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100377",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100378",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100381",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100382",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100383",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100384",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100385",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100389",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10040",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100404",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100405",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10041",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100410",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100411",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100412",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100414",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100417",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100418",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100425",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100426",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100427",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100428",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:10044",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    },
+    {
+      "workId": "mangabaka:100442",
+      "format": "manga",
+      "status": "unknown",
+      "contentRating": "safe",
+      "isNsfw": false,
+      "taxonomyKnown": false,
+      "genreIds": [],
+      "hasAvailableBinding": false,
+      "sources": [],
+      "bindings": [],
+      "languages": []
+    }
+  ]
+}

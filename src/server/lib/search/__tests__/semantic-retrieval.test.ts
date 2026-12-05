@@ -4,7 +4,17 @@ import type {
   CatalogQueryItem,
   CatalogQueryResult,
 } from "@/shared/catalog/catalog-query-engine";
-import { l2Normalize, quantizeUnitVectorInt8, resolveSemanticCacheDir, SEMANTIC_MODEL_DIMS, setSemanticEmbedderForTests } from "../semantic-model";
+import {
+  clearSemanticModelCacheForTests,
+  embedSemanticQuery,
+  getSemanticExtractor,
+  getSemanticModelStatus,
+  l2Normalize,
+  quantizeUnitVectorInt8,
+  resolveSemanticCacheDir,
+  SEMANTIC_MODEL_DIMS,
+  setSemanticEmbedderForTests,
+} from "../semantic-model";
 import {
   augmentCatalogResultWithSemanticRetrieval,
   clearSemanticIndexCacheForTests,
@@ -118,8 +128,10 @@ describe("semantic-retrieval (hybrid RRF + pre-filter + exact pinning + fallback
   });
 
   afterEach(() => {
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for("__cloudflare-context__")];
     vi.unstubAllEnvs();
     clearSemanticIndexCacheForTests();
+    clearSemanticModelCacheForTests();
     setSemanticEmbedderForTests(null);
   });
 
@@ -663,5 +675,163 @@ describe("semantic-retrieval (hybrid RRF + pre-filter + exact pinning + fallback
     vi.stubEnv("YOMIRRA_SEMANTIC_CACHE_DIR", "");
     vi.stubEnv("HF_HOME", "");
     expect(resolveSemanticCacheDir()).toBeUndefined();
+  });
+
+  it("uses Workers AI env.AI and ASSETS.fetch in Cloudflare Workers runtime without loading ONNX", async () => {
+    const dims = 1024;
+    const targetVec = new Float32Array(dims);
+    targetVec[0] = 1;
+    const normTarget = l2Normalize(targetVec);
+
+    const entryMeta = {
+      modelId: "@cf/baai/bge-m3",
+      dims,
+      verifiedMetadataOnly: true,
+      unverifiedSynopsisCount: 0,
+      safeOnly: true,
+      snapshotId: "snap-workers-1",
+      entries: [
+        {
+          workId: "w:cf-hit",
+          format: "manhwa",
+          status: "ongoing",
+          contentRating: "safe",
+          isNsfw: false,
+          taxonomyKnown: true,
+          genreIds: ["action"],
+          hasAvailableBinding: true,
+          sources: ["komiku-ii"],
+          bindings: [{ sourceId: "komiku-ii", isAvailable: true }],
+          languages: ["id"],
+        },
+        ...Array.from({ length: 18 }, (_, i) => ({
+          workId: `w:cf-bg-${i}`,
+          format: "manhwa",
+          status: "ongoing",
+          contentRating: "safe",
+          isNsfw: false,
+          taxonomyKnown: true,
+          genreIds: ["comedy"],
+          hasAvailableBinding: true,
+          sources: ["komiku-ii"],
+          bindings: [{ sourceId: "komiku-ii", isAvailable: true }],
+          languages: ["id"],
+        })),
+      ],
+    };
+
+    const vectors = new Int8Array(entryMeta.entries.length * dims);
+    vectors.set(quantizeUnitVectorInt8(normTarget), 0);
+    for (let i = 1; i < entryMeta.entries.length; i += 1) {
+      const bg = new Float32Array(dims);
+      bg[(i % 20) + 10] = 1;
+      vectors.set(quantizeUnitVectorInt8(l2Normalize(bg)), i * dims);
+    }
+
+    const aiCalls: Array<{ model: string; input: unknown }> = [];
+    const assetPaths: string[] = [];
+
+    (globalThis as Record<symbol, unknown>)[Symbol.for("__cloudflare-context__")] = {
+      env: {
+        AI: {
+          run: async (model: string, input: unknown) => {
+            aiCalls.push({ model, input });
+            return { data: [Array.from(normTarget)] };
+          },
+        },
+        ASSETS: {
+          fetch: async (req: RequestInfo | URL) => {
+            const url = new URL(req.toString());
+            assetPaths.push(url.pathname);
+            if (url.pathname === "/semantic/embeddings-bge-m3-v1.json") {
+              return new Response(JSON.stringify(entryMeta), { status: 200 });
+            }
+            if (url.pathname === "/semantic/embeddings-bge-m3-v1.bin") {
+              return new Response(Buffer.from(vectors.buffer), { status: 200 });
+            }
+            return new Response("Not Found", { status: 404 });
+          },
+        },
+      },
+    };
+
+    vi.stubEnv("YOMIRRA_SEMANTIC_PROVIDER", "workers-ai");
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ID", "@cf/baai/bge-m3");
+
+    await expect(getSemanticExtractor()).rejects.toThrow(/unsupported in Cloudflare Workers/i);
+    expect(getSemanticModelStatus()).toMatchObject({
+      modelId: "@cf/baai/bge-m3",
+      provider: "workers-ai",
+      dims: 1024,
+      loaded: true,
+    });
+
+    const { result, semantic } = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: "action reincarnation manhwa",
+      catalogRequest: { hideNsfw: true, page: 1, pageSize: 5 },
+      baseResult: emptyBaseResult(5),
+      hydrateWorkIds: async (ids) => ({
+        available: true,
+        items: ids.map((id) => makeCatalogItem(id, "CF Match", { genres: ["Action"] })),
+      }),
+    });
+
+    expect(assetPaths).toEqual([
+      "/semantic/embeddings-bge-m3-v1.json",
+      "/semantic/embeddings-bge-m3-v1.bin",
+    ]);
+    expect(aiCalls).toEqual([
+      {
+        model: "@cf/baai/bge-m3",
+        input: { text: ["action reincarnation manhwa"] },
+      },
+    ]);
+    expect(semantic.applied).toBe(true);
+    expect(semantic.modelId).toBe("@cf/baai/bge-m3");
+    expect(result.items[0]?.workId).toBe("w:cf-hit");
+  });
+
+  it("fails closed on mixed-model or dimension mismatch when loading semantic index", async () => {
+    (globalThis as Record<symbol, unknown>)[Symbol.for("__cloudflare-context__")] = {
+      env: {
+        AI: {
+          run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.01)] }),
+        },
+        ASSETS: {
+          fetch: async (req: RequestInfo | URL) => {
+            const url = new URL(req.toString());
+            if (url.pathname === "/semantic/embeddings-bge-m3-v1.json") {
+              return new Response(
+                JSON.stringify({
+                  modelId: "Xenova/multilingual-e5-small",
+                  dims: 384,
+                  verifiedMetadataOnly: true,
+                  unverifiedSynopsisCount: 0,
+                  snapshotId: "snap-wrong",
+                  entries: [],
+                }),
+                { status: 200 },
+              );
+            }
+            return new Response(new Uint8Array(0), { status: 200 });
+          },
+        },
+      },
+    };
+
+    vi.stubEnv("YOMIRRA_SEMANTIC_PROVIDER", "workers-ai");
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ID", "@cf/baai/bge-m3");
+
+    const { semantic } = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: "dark fantasy vengeance",
+      catalogRequest: { hideNsfw: true, page: 1, pageSize: 5 },
+      baseResult: emptyBaseResult(5),
+      hydrateWorkIds: async () => ({ available: true, items: [] }),
+    });
+
+    expect(semantic.applied).toBe(false);
+    expect(semantic.reason).toBe("model-index-mismatch");
+    const embedCheck = await embedSemanticQuery("dark fantasy vengeance");
+    expect(embedCheck.ok).toBe(true);
   });
 });

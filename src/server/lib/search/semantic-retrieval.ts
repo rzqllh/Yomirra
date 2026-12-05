@@ -1,6 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { performance } from "node:perf_hooks";
 import {
   canonicalizeCatalogToken,
   normalizeQueryTaxonomy,
@@ -9,13 +6,18 @@ import {
   type CatalogQueryResult,
 } from "@/shared/catalog/catalog-query-engine";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
+import { getWorkersEnv, isCloudflareWorkersRuntime } from "../runtime/cloudflare";
 import {
   dotInt8WithFloat,
   embedSemanticQuery,
   isSemanticModelEnabled,
-  SEMANTIC_MODEL_DIMS,
-  SEMANTIC_MODEL_ID,
+  resolveSemanticModelConfig,
+  type SemanticModelProfile,
 } from "./semantic-model";
+
+function nowMs(): number {
+  return globalThis.performance?.now?.() ?? Date.now();
+}
 
 export const SEMANTIC_RRF_K = 60;
 export const EXACT_LEXICAL_PIN_THRESHOLD = 0.94;
@@ -101,7 +103,9 @@ export type HydrateWorkIdsFn = (
 ) => Promise<{ available: true; items: CatalogQueryItem[] } | { available: false; reason?: string }>;
 
 let cachedIndex: CachedPreparedIndex | null = null;
+let cachedIndexModelId: string | null = null;
 let loadingIndexPromise: Promise<CachedPreparedIndex | null> | null = null;
+let lastIndexFailureReason: string | null = null;
 let testIndexOverride: CachedPreparedIndex | null = null;
 
 function prepareEntries(data: SemanticIndexData): CachedPreparedIndex {
@@ -143,42 +147,107 @@ export function setSemanticIndexForTests(data: SemanticIndexData | null): void {
 
 export function clearSemanticIndexCacheForTests(): void {
   cachedIndex = null;
+  cachedIndexModelId = null;
   loadingIndexPromise = null;
+  lastIndexFailureReason = null;
   testIndexOverride = null;
+}
+
+async function readSemanticAssetPair(
+  profile: SemanticModelProfile,
+): Promise<{ metaRaw: string; binBuf: Uint8Array } | null> {
+  const assets = getWorkersEnv()?.ASSETS;
+  if (assets && typeof assets.fetch === "function") {
+    const [metaRes, binRes] = await Promise.all([
+      assets.fetch(new URL(`/semantic/${profile.metaFilename}`, "https://yomirra.invalid")),
+      assets.fetch(new URL(`/semantic/${profile.binFilename}`, "https://yomirra.invalid")),
+    ]);
+    if (!metaRes.ok || !binRes.ok) {
+      return null;
+    }
+    const [metaRaw, binAb] = await Promise.all([metaRes.text(), binRes.arrayBuffer()]);
+    return { metaRaw, binBuf: new Uint8Array(binAb) };
+  }
+
+  if (isCloudflareWorkersRuntime()) {
+    return null;
+  }
+
+  const [{ readFile }, { join }] = await Promise.all([
+    import("node:fs/promises"),
+    import("node:path"),
+  ]);
+  const metaPath =
+    process.env.YOMIRRA_SEMANTIC_META_PATH?.trim() ||
+    join(process.cwd(), "data", "semantic", profile.metaFilename);
+  const binPath =
+    process.env.YOMIRRA_SEMANTIC_BIN_PATH?.trim() ||
+    join(process.cwd(), "data", "semantic", profile.binFilename);
+
+  const [metaRaw, binRaw] = await Promise.all([readFile(metaPath, "utf8"), readFile(binPath)]);
+  return {
+    metaRaw,
+    binBuf: new Uint8Array(binRaw.buffer, binRaw.byteOffset, binRaw.byteLength),
+  };
 }
 
 export async function loadSemanticIndex(): Promise<CachedPreparedIndex | null> {
   if (testIndexOverride) return testIndexOverride;
-  if (cachedIndex) return cachedIndex;
+
+  const profile = resolveSemanticModelConfig();
+  if (cachedIndex && cachedIndexModelId === profile.modelId) {
+    return cachedIndex;
+  }
+  if (cachedIndex && cachedIndexModelId !== profile.modelId) {
+    cachedIndex = null;
+    cachedIndexModelId = null;
+  }
   if (loadingIndexPromise) return loadingIndexPromise;
 
+  lastIndexFailureReason = null;
   loadingIndexPromise = (async () => {
     try {
-      const metaPath =
-        process.env.YOMIRRA_SEMANTIC_META_PATH?.trim() ||
-        join(process.cwd(), "data", "semantic", "embeddings-v1.json");
-      const binPath =
-        process.env.YOMIRRA_SEMANTIC_BIN_PATH?.trim() ||
-        join(process.cwd(), "data", "semantic", "embeddings-v1.bin");
+      if (profile.dims <= 0 || !profile.metaFilename || !profile.binFilename) {
+        lastIndexFailureReason = "unsupported-model";
+        return null;
+      }
 
-      const [metaRaw, binBuf] = await Promise.all([readFile(metaPath, "utf8"), readFile(binPath)]);
-      const meta = JSON.parse(metaRaw) as Partial<SemanticIndexData>;
+      const loaded = await readSemanticAssetPair(profile);
+      if (!loaded) {
+        lastIndexFailureReason = "index-unavailable";
+        return null;
+      }
+
+      const meta = JSON.parse(loaded.metaRaw) as Partial<SemanticIndexData>;
       if (
         !meta ||
-        meta.dims !== SEMANTIC_MODEL_DIMS ||
         meta.verifiedMetadataOnly !== true ||
         meta.unverifiedSynopsisCount !== 0 ||
         !Array.isArray(meta.entries)
       ) {
+        lastIndexFailureReason = "invalid-index-metadata";
         return null;
       }
-      if (binBuf.byteLength !== meta.entries.length * SEMANTIC_MODEL_DIMS) {
+
+      const metaModelId = typeof meta.modelId === "string" ? meta.modelId.trim() : "";
+      if (metaModelId !== profile.modelId || meta.dims !== profile.dims) {
+        lastIndexFailureReason = "model-index-mismatch";
         return null;
       }
-      const vectors = new Int8Array(binBuf.buffer, binBuf.byteOffset, binBuf.byteLength);
+
+      if (loaded.binBuf.byteLength !== meta.entries.length * profile.dims) {
+        lastIndexFailureReason = "vector-byte-length-mismatch";
+        return null;
+      }
+
+      const vectors = new Int8Array(
+        loaded.binBuf.buffer,
+        loaded.binBuf.byteOffset,
+        loaded.binBuf.byteLength,
+      );
       const data: SemanticIndexData = {
-        modelId: typeof meta.modelId === "string" ? meta.modelId : SEMANTIC_MODEL_ID,
-        dims: SEMANTIC_MODEL_DIMS,
+        modelId: profile.modelId,
+        dims: profile.dims,
         verifiedMetadataOnly: true,
         unverifiedSynopsisCount: 0,
         safeOnly: meta.safeOnly === true,
@@ -187,8 +256,11 @@ export async function loadSemanticIndex(): Promise<CachedPreparedIndex | null> {
         vectors,
       };
       cachedIndex = prepareEntries(data);
+      cachedIndexModelId = profile.modelId;
+      lastIndexFailureReason = null;
       return cachedIndex;
     } catch {
+      lastIndexFailureReason = lastIndexFailureReason ?? "index-unavailable";
       return null;
     } finally {
       loadingIndexPromise = null;
@@ -300,7 +372,7 @@ function makeDiag(
   return {
     applied: false,
     abstained: false,
-    modelId: SEMANTIC_MODEL_ID,
+    modelId: resolveSemanticModelConfig().modelId,
     eligibleCount: 0,
     candidateCount: 0,
     hydratedCount: 0,
@@ -309,7 +381,7 @@ function makeDiag(
     topScore: null,
     zScore: null,
     inferMs: 0,
-    totalMs: Number((performance.now() - startMs).toFixed(2)),
+    totalMs: Number((nowMs() - startMs).toFixed(2)),
     cacheHit: false,
     ...partial,
   };
@@ -328,7 +400,7 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
   hydrateWorkIds: HydrateWorkIdsFn;
   timeoutMs?: number;
 }): Promise<SemanticAugmentResult> {
-  const startMs = performance.now();
+  const startMs = nowMs();
   const {
     rawQuery,
     catalogRequest,
@@ -378,11 +450,29 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
     };
   }
 
+  const activeProfile = resolveSemanticModelConfig();
   const indexData = await loadSemanticIndex();
   if (!indexData) {
     return {
       result: baseResult,
-      semantic: makeDiag({ enabled: true, reason: "index-unavailable" }, startMs),
+      semantic: makeDiag(
+        {
+          enabled: true,
+          modelId: activeProfile.modelId,
+          reason: lastIndexFailureReason ?? "index-unavailable",
+        },
+        startMs,
+      ),
+    };
+  }
+
+  if (!testIndexOverride && indexData.data.modelId !== activeProfile.modelId) {
+    return {
+      result: baseResult,
+      semantic: makeDiag(
+        { enabled: true, modelId: activeProfile.modelId, reason: "model-index-mismatch" },
+        startMs,
+      ),
     };
   }
 
@@ -412,6 +502,21 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
 
   const qVec = embedOutcome.vector;
   const dims = indexData.data.dims;
+  if (qVec.length !== dims) {
+    return {
+      result: baseResult,
+      semantic: makeDiag(
+        {
+          enabled: true,
+          reason: "model-index-mismatch",
+          eligibleCount: eligible.length,
+          inferMs: embedOutcome.inferMs,
+          cacheHit: embedOutcome.cacheHit,
+        },
+        startMs,
+      ),
+    };
+  }
   const vectors = indexData.data.vectors;
   const hideNsfw = constraintRequest.hideNsfw !== false;
   const topLexicalScore = baseResult.items.reduce(
@@ -500,11 +605,20 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       ? (maxRaw - bgMean) / bgStd
       : null;
 
+  const thresholds =
+    testIndexOverride && testIndexOverride.data.modelId !== activeProfile.modelId
+      ? {
+          strongAbs: SEMANTIC_STRONG_ABS_SCORE,
+          minAbs: SEMANTIC_MIN_ABS_SCORE,
+          minZ: SEMANTIC_MIN_Z_SCORE,
+        }
+      : activeProfile.thresholds;
+
   const passesAbstention =
     bgCount >= SEMANTIC_MIN_ELIGIBLE_FOR_Z
-      ? maxRaw >= SEMANTIC_STRONG_ABS_SCORE ||
-        (maxRaw >= SEMANTIC_MIN_ABS_SCORE && (zScore ?? 0) >= SEMANTIC_MIN_Z_SCORE)
-      : maxRaw >= SEMANTIC_MIN_ABS_SCORE;
+      ? maxRaw >= thresholds.strongAbs ||
+        (maxRaw >= thresholds.minAbs && (zScore ?? 0) >= thresholds.minZ)
+      : maxRaw >= thresholds.minAbs;
 
   if (!passesAbstention) {
     return {
