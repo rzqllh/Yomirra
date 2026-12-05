@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {isRedisConfigured,isRedisCommandAllowed,redis} from "@/server/lib/cache/redis";
+import {ensureRedisReady,isRedisConfigured,isRedisCommandAllowed,redis} from "@/server/lib/cache/redis";
 import {catalogSlots,selectCatalogSlot,resolveCatalogPointerKey,type CatalogSlot} from "./catalog-slots.mjs";
 
 let observed:{key:string;until:number;slot:CatalogSlot|null}|undefined;
@@ -19,7 +19,10 @@ export async function currentTursoCatalog():Promise<CatalogSlot|null>{
   if(flight?.key===key)return flight.promise;
   const promise=(async()=>{
     let slot:CatalogSlot|null=null;
-    try{slot=selectCatalogSlot(slots,await redis.get(pointerKey));}catch{}
+    try{
+      if(typeof ensureRedisReady==="function")await ensureRedisReady();
+      slot=selectCatalogSlot(slots,await redis.get(pointerKey));
+    }catch{}
     observed={key,until:Date.now()+(slot?30000:5000),slot};
     return slot;
   })();

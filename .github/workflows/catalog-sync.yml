@@ -73,6 +73,7 @@ jobs:
         run: |
           node scripts/collect-multi-source-cohort.mjs \
             --allow-missing-canonical \
+            --turso-namespace "${{ github.event.inputs.namespace || 'yv3stage_b_' }}" \
             --skip-preview-if-missing \
             --out /tmp/cohort.json
           node scripts/sync-turso-catalog.mjs \

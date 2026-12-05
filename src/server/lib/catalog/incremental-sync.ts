@@ -516,7 +516,32 @@ export function applyIncrementalSyncBatch(
   `);
 
   const existingBindingStmt = db.prepare(
-    "SELECT work_id FROM source_bindings WHERE source_id = ? AND source_manga_id = ?"
+    `SELECT b.work_id, w.provider AS owner_provider
+     FROM source_bindings b
+     LEFT JOIN works w ON w.work_id = b.work_id
+     WHERE b.source_id = ? AND b.source_manga_id = ?`
+  );
+  const migrateTaxonomyStmt = db.prepare(
+    `INSERT OR IGNORE INTO work_taxonomy (work_id, term_id, source_provenance)
+     SELECT ?, term_id, source_provenance FROM work_taxonomy WHERE work_id = ?`
+  );
+  const markPromotedTaxonomyStmt = db.prepare(
+    `UPDATE works SET taxonomy_known = 1
+     WHERE work_id = ? AND taxonomy_known = 0
+       AND EXISTS (SELECT 1 FROM works ow WHERE ow.work_id = ? AND ow.taxonomy_known = 1)
+       AND EXISTS (SELECT 1 FROM work_taxonomy wt WHERE wt.work_id = ?)`
+  );
+  const migrateChaptersStmt = db.prepare(
+    `UPDATE chapters SET work_id = ?
+     WHERE work_id = ? AND NOT EXISTS (
+       SELECT 1 FROM chapters c2
+       WHERE c2.work_id = ? AND c2.source_id = chapters.source_id AND c2.source_chapter_id = chapters.source_chapter_id
+     )`
+  );
+  const cleanupOrphanSourceWorkStmt = db.prepare(
+    `DELETE FROM works
+     WHERE work_id = ? AND provider != 'mangabaka'
+       AND NOT EXISTS (SELECT 1 FROM source_bindings b WHERE b.work_id = ?)`
   );
   const upsertBindingStmt = db.prepare(`
     INSERT INTO source_bindings (
@@ -524,11 +549,13 @@ export function applyIncrementalSyncBatch(
       confidence, title_match_score, last_synced_at, is_available
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(source_id, source_manga_id) DO UPDATE SET
+      work_id = excluded.work_id,
       confidence = excluded.confidence,
       title_match_score = excluded.title_match_score,
       last_synced_at = excluded.last_synced_at,
       is_available = excluded.is_available
     WHERE
+      source_bindings.work_id IS NOT excluded.work_id OR
       source_bindings.confidence IS NOT excluded.confidence OR
       source_bindings.title_match_score IS NOT excluded.title_match_score OR
       source_bindings.last_synced_at IS NOT excluded.last_synced_at OR
@@ -650,10 +677,23 @@ export function applyIncrementalSyncBatch(
         taxonomyLinksProcessed += 1;
       }
 
+      const targetProvider = w.provider ?? "mangabaka";
+      const promotedFromWorkIds = new Set<string>();
       for (const binding of item.bindings) {
-        const existing = existingBindingStmt.get(binding.sourceId, binding.sourceMangaId);
-        if (existing && existing.work_id !== w.workId) {
-          throw new Error("Source binding already belongs to another work");
+        const existing = existingBindingStmt.get(binding.sourceId, binding.sourceMangaId) as
+          | { work_id?: unknown; owner_provider?: unknown }
+          | undefined;
+        const existingWorkId = typeof existing?.work_id === "string" ? existing.work_id : null;
+        const ownerProvider = typeof existing?.owner_provider === "string" ? existing.owner_provider : null;
+        if (existingWorkId && existingWorkId !== w.workId) {
+          const canPromoteSourceNative =
+            targetProvider === "mangabaka" &&
+            ownerProvider !== null &&
+            ownerProvider !== "mangabaka";
+          if (!canPromoteSourceNative) {
+            throw new Error("Source binding already belongs to another work");
+          }
+          promotedFromWorkIds.add(existingWorkId);
         }
         const bindingId =
           binding.bindingId ?? `${binding.sourceId}:${binding.sourceMangaId}`;
@@ -669,6 +709,12 @@ export function applyIncrementalSyncBatch(
         );
         bindingsChanges += Number(bindRes.changes);
         bindingsProcessed += 1;
+      }
+      for (const oldWorkId of promotedFromWorkIds) {
+        workTaxChanges += Number(migrateTaxonomyStmt.run(w.workId, oldWorkId).changes);
+        worksChanges += Number(markPromotedTaxonomyStmt.run(w.workId, oldWorkId, w.workId).changes);
+        chaptersChanges += Number(migrateChaptersStmt.run(w.workId, oldWorkId, w.workId).changes);
+        worksChanges += Number(cleanupOrphanSourceWorkStmt.run(oldWorkId, oldWorkId).changes);
       }
 
       for (const chapter of item.chapters) {

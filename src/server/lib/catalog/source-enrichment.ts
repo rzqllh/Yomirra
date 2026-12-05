@@ -1,7 +1,8 @@
 import { readBoundedResponseJson } from "@/server/lib/security/read-bounded-json";
 import { decodeCatalogPayload } from "@/server/lib/metadata/catalog-payload.mjs";
+import { VALID_TURSO_NAMESPACE_RE } from "@/server/lib/metadata/catalog-slots.mjs";
 import { normalizeTitle } from "@/shared/lib/normalize-title.mjs";
-import type { ComicFormat, MetadataWork } from "@/shared/lib/metadata-catalog";
+import { comicFormat, type ComicFormat, type MetadataWork } from "@/shared/lib/metadata-catalog";
 import type {
   CatalogChapterSyncInput,
   CatalogTaxonomySyncInput,
@@ -378,6 +379,211 @@ export function evaluateCanonicalCorroboration(
   };
 }
 
+interface CorroboratedCandidateEntry {
+  workId: string;
+  externalId: number;
+  canonicalWork: MetadataWork;
+  signals: string[];
+  formatReconciled: boolean;
+}
+
+function finalizeCorroboratedMatch(
+  corroborated: readonly CorroboratedCandidateEntry[],
+): CanonicalIdentityMatchResult {
+  if (corroborated.length === 1) {
+    const match = corroborated[0];
+    return {
+      matched: true,
+      workId: match.workId,
+      externalId: match.externalId,
+      canonicalWork: match.canonicalWork,
+      confidence: "CONFIRMED",
+      matchSignals: match.signals,
+      formatReconciled: match.formatReconciled,
+    };
+  }
+
+  return {
+    matched: false,
+    reason: corroborated.length > 1 ? "ambiguous-multiple" : "uncorroborated",
+  };
+}
+
+function collectNormalizedCandidateTitles(candidate: CanonicalIdentityCandidateInput): string[] {
+  return [
+    ...new Set(
+      [candidate.title, ...(candidate.aliases ?? [])]
+        .map((t) => normalizeTitle(t))
+        .filter((t): t is string => Boolean(t)),
+    ),
+  ];
+}
+
+function parseJsonStringArray(raw: unknown): string[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function tursoRowToMetadataWork(
+  row: Record<string, unknown>,
+): { workId: string; canonicalWork: MetadataWork } | null {
+  const workId = typeof row.work_id === "string" ? row.work_id.trim() : "";
+  const title = typeof row.title === "string" ? row.title.trim() : "";
+  const fmt = typeof row.format === "string" ? comicFormat(row.format) : undefined;
+  if (!workId || !title || !fmt) return null;
+
+  const rawExtId =
+    row.external_id !== null && row.external_id !== undefined
+      ? Number(row.external_id)
+      : workId.startsWith("mangabaka:")
+        ? Number(workId.slice("mangabaka:".length))
+        : NaN;
+  if (!Number.isSafeInteger(rawExtId) || rawExtId <= 0) return null;
+
+  const rawRating = typeof row.content_rating === "string" ? row.content_rating.trim().toLowerCase() : "unknown";
+  const contentRating = (
+    rawRating === "safe" ||
+    rawRating === "suggestive" ||
+    rawRating === "erotica" ||
+    rawRating === "pornographic"
+      ? rawRating
+      : "unknown"
+  ) as MetadataWork["contentRating"];
+
+  return {
+    workId,
+    canonicalWork: {
+      provider: "mangabaka",
+      externalId: rawExtId,
+      title,
+      aliases: parseJsonStringArray(row.aliases_json),
+      authors: parseJsonStringArray(row.authors_json),
+      format: fmt,
+      contentRating,
+    },
+  };
+}
+
+export interface TursoCanonicalTransport {
+  execute(
+    specs: { sql: string; args?: (string | number | null)[] }[],
+  ): Promise<{ rows: Record<string, unknown>[] }[]>;
+}
+
+/**
+ * Resolves a source work against Schema v3 tables on hosted Turso HTTP v3
+ * without downloading the local multi-gigabyte canonical SQLite database.
+ */
+export async function resolveCanonicalWorkFromTurso(
+  transport: TursoCanonicalTransport,
+  namespace: string,
+  candidate: CanonicalIdentityCandidateInput & { sourceId?: string; sourceMangaId?: string },
+): Promise<CanonicalIdentityMatchResult> {
+  if (!VALID_TURSO_NAMESPACE_RE.test(namespace)) {
+    return { matched: false, reason: "invalid-namespace" };
+  }
+
+  const sid = candidate.sourceId?.trim().toLowerCase();
+  const smid = candidate.sourceMangaId?.trim();
+  if (sid && smid) {
+    try {
+      const [bindingRes] = await transport.execute([
+        {
+          sql: `SELECT w.work_id, w.external_id, w.title, w.aliases_json, w.authors_json, w.format, w.content_rating
+            FROM "${namespace}source_bindings" b
+            JOIN "${namespace}works" w ON w.work_id = b.work_id
+            WHERE b.source_id = ? AND b.source_manga_id = ? AND w.provider = 'mangabaka'
+            LIMIT 2`,
+          args: [sid, smid],
+        },
+      ]);
+      const bindingRows = bindingRes?.rows ?? [];
+      if (bindingRows.length === 1) {
+        const mapped = tursoRowToMetadataWork(bindingRows[0]);
+        if (mapped) {
+          return {
+            matched: true,
+            workId: mapped.workId,
+            externalId: mapped.canonicalWork.externalId,
+            canonicalWork: mapped.canonicalWork,
+            confidence: "CONFIRMED",
+            matchSignals: ["existing-source-binding"],
+            formatReconciled: false,
+          };
+        }
+      }
+    } catch {
+      return { matched: false, reason: "turso-lookup-error" };
+    }
+  }
+
+  const normTitles = collectNormalizedCandidateTitles(candidate);
+  if (normTitles.length === 0) {
+    return { matched: false, reason: "empty-title" };
+  }
+
+  const queryTitles = normTitles.slice(0, 12);
+  const placeholders = queryTitles.map(() => "?").join(", ");
+  let workRows: Record<string, unknown>[] = [];
+  try {
+    const [lookupRes] = await transport.execute([
+      {
+        sql: `SELECT work_id, external_id, title, aliases_json, authors_json, format, content_rating
+          FROM "${namespace}works"
+          WHERE normalized_title IN (${placeholders}) AND provider = 'mangabaka'
+          LIMIT 24`,
+        args: queryTitles,
+      },
+    ]);
+    workRows = lookupRes?.rows ?? [];
+  } catch {
+    return { matched: false, reason: "turso-lookup-error" };
+  }
+
+  if (workRows.length === 0) {
+    return { matched: false, reason: "no-lookup-hit" };
+  }
+
+  const candTitleSet = new Set(normTitles);
+  const corroborated: CorroboratedCandidateEntry[] = [];
+  for (const row of workRows) {
+    const mapped = tursoRowToMetadataWork(row);
+    if (!mapped) continue;
+    const workTitleNorms = new Set(
+      [mapped.canonicalWork.title, ...mapped.canonicalWork.aliases]
+        .map((t) => normalizeTitle(t))
+        .filter((t): t is string => Boolean(t)),
+    );
+    let distinctTitleHits = 0;
+    for (const nt of candTitleSet) {
+      if (workTitleNorms.has(nt)) distinctTitleHits += 1;
+    }
+    const check = evaluateCanonicalCorroboration(
+      candidate,
+      mapped.canonicalWork,
+      Math.max(1, distinctTitleHits),
+    );
+    if (check.corroborated) {
+      corroborated.push({
+        workId: mapped.workId,
+        externalId: mapped.canonicalWork.externalId,
+        canonicalWork: mapped.canonicalWork,
+        signals: check.signals,
+        formatReconciled: check.formatReconciled,
+      });
+    }
+  }
+
+  return finalizeCorroboratedMatch(corroborated);
+}
+
 /**
  * Resolves a source work against a read-only MangaBaka v2 SQLite database under Q10 rules.
  */
@@ -385,13 +591,7 @@ export function resolveCanonicalWorkFromSqlite(
   db: SqliteDatabaseLike,
   candidate: CanonicalIdentityCandidateInput,
 ): CanonicalIdentityMatchResult {
-  const normTitles = [
-    ...new Set(
-      [candidate.title, ...(candidate.aliases ?? [])]
-        .map((t) => normalizeTitle(t))
-        .filter((t): t is string => Boolean(t)),
-    ),
-  ];
+  const normTitles = collectNormalizedCandidateTitles(candidate);
   if (normTitles.length === 0) {
     return { matched: false, reason: "empty-title" };
   }
@@ -413,13 +613,7 @@ export function resolveCanonicalWorkFromSqlite(
     return { matched: false, reason: "no-lookup-hit" };
   }
 
-  const corroborated: Array<{
-    workId: string;
-    externalId: number;
-    canonicalWork: MetadataWork;
-    signals: string[];
-    formatReconciled: boolean;
-  }> = [];
+  const corroborated: CorroboratedCandidateEntry[] = [];
 
   for (const [wid, hitCount] of hitsByWork.entries()) {
     const row = getWorkStmt.get(wid);
@@ -448,23 +642,7 @@ export function resolveCanonicalWorkFromSqlite(
     }
   }
 
-  if (corroborated.length === 1) {
-    const match = corroborated[0];
-    return {
-      matched: true,
-      workId: match.workId,
-      externalId: match.externalId,
-      canonicalWork: match.canonicalWork,
-      confidence: "CONFIRMED",
-      matchSignals: match.signals,
-      formatReconciled: match.formatReconciled,
-    };
-  }
-
-  return {
-    matched: false,
-    reason: corroborated.length > 1 ? "ambiguous-multiple" : "uncorroborated",
-  };
+  return finalizeCorroboratedMatch(corroborated);
 }
 
 export interface MultiSourceCohortRecord {

@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, promisify } from "node:util";
 import { createServer } from "vite";
+import { createReadOnlyTursoTransportFromEnv } from "./sync-turso-catalog.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -144,14 +145,21 @@ function normalizeFormat(raw) {
   return undefined;
 }
 
-function resolveOptionalCanonical(helpers, canonicalDb, payload) {
-  if (!canonicalDb) {
-    return { matched: false, reason: "canonical-db-unavailable" };
+async function resolveOptionalCanonical(helpers, canonicalCtx, payload) {
+  if (canonicalCtx?.canonicalDb) {
+    return helpers.resolveCanonicalWorkFromSqlite(canonicalCtx.canonicalDb, payload);
   }
-  return helpers.resolveCanonicalWorkFromSqlite(canonicalDb, payload);
+  if (canonicalCtx?.tursoTransport && canonicalCtx?.tursoNamespace) {
+    return helpers.resolveCanonicalWorkFromTurso(
+      canonicalCtx.tursoTransport,
+      canonicalCtx.tursoNamespace,
+      payload,
+    );
+  }
+  return { matched: false, reason: "canonical-db-unavailable" };
 }
 
-async function collectMangadexViaPreview({ previewOrigin, previewCachePath, refreshPreview, skipPreviewIfMissing = false, helpers, canonicalDb }) {
+async function collectMangadexViaPreview({ previewOrigin, previewCachePath, refreshPreview, skipPreviewIfMissing = false, helpers, canonicalCtx }) {
   const observedAt = new Date().toISOString();
   const hasCache = existsSync(resolve(previewCachePath));
   if (!refreshPreview && skipPreviewIfMissing && !hasCache) {
@@ -226,7 +234,9 @@ async function collectMangadexViaPreview({ previewOrigin, previewCachePath, refr
     const aliases = extractStringList(rec.aliases);
     const authors = extractStringList(rec.author);
     const format = normalizeFormat(rec.format);
-    const canonical = resolveOptionalCanonical(helpers, canonicalDb, {
+    const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {
+      sourceId: "mangadex",
+      sourceMangaId: rec.id,
       title: rec.title,
       aliases,
       authors,
@@ -294,7 +304,7 @@ async function collectMangadexViaPreview({ previewOrigin, previewCachePath, refr
   };
 }
 
-async function collectShinigami({ helpers, canonicalDb }) {
+async function collectShinigami({ helpers, canonicalCtx }) {
   const base = "https://api.shinigami.io";
   const observedAt = new Date().toISOString();
   const [latestRes, popularRes] = await Promise.all([
@@ -355,7 +365,9 @@ async function collectShinigami({ helpers, canonicalDb }) {
           ? detail.taxonomy.Genre
           : raw.taxonomy?.Genre,
     );
-    const canonical = resolveOptionalCanonical(helpers, canonicalDb, {
+    const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {
+      sourceId: "shinigami",
+      sourceMangaId: id,
       title,
       aliases,
       authors,
@@ -457,7 +469,7 @@ async function collectShinigami({ helpers, canonicalDb }) {
   };
 }
 
-async function collectAsuraScans({ helpers, canonicalDb }) {
+async function collectAsuraScans({ helpers, canonicalCtx }) {
   const base = "https://api.asurascans.com/api";
   const observedAt = new Date().toISOString();
   const [latestRes, popularRes] = await Promise.all([
@@ -504,7 +516,9 @@ async function collectAsuraScans({ helpers, canonicalDb }) {
     const authors = extractStringList([raw.author, detail?.author]);
     const format = normalizeFormat(merged.type);
     const rawGenres = extractGenreNames(detail?.genres?.length ? detail.genres : raw.genres);
-    const canonical = resolveOptionalCanonical(helpers, canonicalDb, {
+    const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {
+      sourceId: "asurascans",
+      sourceMangaId: slug,
       title,
       aliases,
       authors,
@@ -609,7 +623,7 @@ async function collectAsuraScans({ helpers, canonicalDb }) {
   };
 }
 
-async function collectKomikuII({ helpers, canonicalDb }) {
+async function collectKomikuII({ helpers, canonicalCtx }) {
   const base = "https://01.komiku.asia/api/v2";
   const observedAt = new Date().toISOString();
   const [p1, p2] = await Promise.all([
@@ -648,7 +662,9 @@ async function collectKomikuII({ helpers, canonicalDb }) {
     const authors = extractStringList([merged.author, merged.artist]);
     const format = normalizeFormat(merged.type);
     const rawGenres = extractGenreNames(detail?.genres?.length ? detail.genres : raw.genres);
-    const canonical = resolveOptionalCanonical(helpers, canonicalDb, {
+    const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {
+      sourceId: "komiku-ii",
+      sourceMangaId: compoundId,
       title,
       aliases,
       authors,
@@ -873,6 +889,7 @@ async function run() {
       "allow-missing-canonical": { type: "boolean", default: false },
       "skip-preview-if-missing": { type: "boolean", default: false },
       canonical: { type: "string", default: DEFAULT_CANONICAL_DB },
+      "turso-namespace": { type: "string", default: "" },
       out: { type: "string", default: DEFAULT_OUT },
     },
   });
@@ -883,6 +900,20 @@ async function run() {
     throw new Error(`Canonical SQLite database not found: ${canonicalPath}`);
   }
   const canonicalDb = canonicalExists ? new DatabaseSync(canonicalPath, { readOnly: true }) : null;
+  let tursoFallback = null;
+  const requestedTursoNs = values["turso-namespace"].trim() || process.env.YOMIRRA_TURSO_NAMESPACE?.trim() || "";
+  if (!canonicalDb && requestedTursoNs) {
+    try {
+      tursoFallback = createReadOnlyTursoTransportFromEnv({ namespace: requestedTursoNs });
+    } catch {
+      tursoFallback = null;
+    }
+  }
+  const canonicalCtx = {
+    canonicalDb,
+    tursoTransport: tursoFallback ? { execute: tursoFallback.execute } : null,
+    tursoNamespace: tursoFallback?.namespace ?? "",
+  };
   const vite = await createServer({
     configFile: false,
     appType: "custom",
@@ -895,6 +926,7 @@ async function run() {
     const enrichment = await vite.ssrLoadModule("/src/server/lib/catalog/source-enrichment.ts");
     const helpers = {
       resolveCanonicalWorkFromSqlite: enrichment.resolveCanonicalWorkFromSqlite,
+      resolveCanonicalWorkFromTurso: enrichment.resolveCanonicalWorkFromTurso,
       buildMultiSourceCandidate: enrichment.buildMultiSourceCandidate,
     };
 
@@ -905,11 +937,11 @@ async function run() {
         refreshPreview: values["refresh-preview"],
         skipPreviewIfMissing: values["skip-preview-if-missing"],
         helpers,
-        canonicalDb,
+        canonicalCtx,
       }),
-      collectShinigami({ helpers, canonicalDb }),
-      collectAsuraScans({ helpers, canonicalDb }),
-      collectKomikuII({ helpers, canonicalDb }),
+      collectShinigami({ helpers, canonicalCtx }),
+      collectAsuraScans({ helpers, canonicalCtx }),
+      collectKomikuII({ helpers, canonicalCtx }),
     ]);
 
     const perSourceRuns = [mangadex, shinigami, asurascans, komikuII];
@@ -948,6 +980,8 @@ async function run() {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
       canonicalDbAvailable: Boolean(canonicalDb),
+      canonicalTursoAvailable: Boolean(tursoFallback),
+      canonicalLookupMode: canonicalDb ? "sqlite" : tursoFallback ? "turso-ro" : "none",
       samplingPlan: {
         mangadex: "24 works via authorized Vercel Preview adapter (12 latest + 12 popular)",
         shinigami: "28 works direct HTTPS (14 latest + 14 popular, deduplicated)",

@@ -1486,4 +1486,77 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
       await rm(rotDir, { recursive: true, force: true });
     }
   });
+
+  it("enforces Q13 action/manhwa filtering, safe workIds lookup, and join-free normalized taxonomy hydration", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "yomirra-action-manhwa-"));
+    try {
+      const dbPath = join(dir, "tax.sqlite");
+      const sqlite = getSqlite();
+      const db = new sqlite.DatabaseSync(dbPath);
+      try {
+        applyV3Schema(db);
+        db.exec(`
+          INSERT INTO coverage_manifest (
+            snapshot_id, schema_version, created_at, source_sha256, license, provider,
+            works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count
+          ) VALUES ('snap-tax-1', 3, '2026-12-02T00:00:00Z', 'sha-tax', 'CC-BY-NC-SA-4.0', 'mangabaka', 3, 1, 0, 2, 0);
+          INSERT INTO works (
+            work_id, provider, title, normalized_title, norm_aliases_flat, norm_authors_flat,
+            aliases_json, authors_json, format, status, content_rating, is_nsfw,
+            popular_score, taxonomy_known, ascii_char_mask, exact_1char_mask, search_text_json, updated_at, snapshot_id
+          ) VALUES
+            ('mangabaka:10', 'mangabaka', 'Safe Action Manhwa', 'safe action manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 100, 1, 0, 0, '{"title":["safe action manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1'),
+            ('mangabaka:11', 'mangabaka', 'Unknown Tax Manhwa', 'unknown tax manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 90, 0, 0, 0, '{"title":["unknown tax manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1'),
+            ('mangabaka:12', 'mangabaka', 'Adult Action Manhwa', 'adult action manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'erotica', 1, 80, 1, 0, 0, '{"title":["adult action manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1');
+          INSERT INTO taxonomy_terms (term_id, label, category, aliases_json) VALUES
+            ('canonical:action', 'Action', 'genre', '[]'),
+            ('custom:regression-tag', 'Regression Custom', 'theme', '[]');
+          INSERT INTO work_taxonomy (work_id, term_id, source_provenance) VALUES
+            ('mangabaka:10', 'canonical:action', 'shinigami'),
+            ('mangabaka:10', 'custom:regression-tag', 'shinigami'),
+            ('mangabaka:12', 'canonical:action', 'shinigami');
+          INSERT INTO source_bindings (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
+          VALUES ('shinigami:s-10', 'mangabaka:10', 'shinigami', 's-10', 'CONFIRMED', 1, '2026-12-02T00:00:00Z', 1);
+        `);
+      } finally {
+        db.close();
+      }
+
+      const hrana = await startLoopbackHranaServer(dbPath);
+      try {
+        clearDiscoveredSchemaCacheForTests();
+        const slot = { origin: hrana.origin, token: hrana.token, snapshot: "snap-tax-1" };
+
+        const actionManhwa = await queryCatalogIndex(
+          { genres: ["action"], formats: ["manhwa"], hideNsfw: true, page: 1, pageSize: 10 },
+          { tursoSlot: slot },
+        );
+        expect(actionManhwa.available).toBe(true);
+        if (actionManhwa.available) {
+          expect(actionManhwa.result.totalMatched).toBe(1);
+          expect(actionManhwa.result.items[0].workId).toBe("mangabaka:10");
+          expect(actionManhwa.result.items[0].genres).toEqual(
+            expect.arrayContaining(["Action", "Regression Custom"]),
+          );
+        }
+        // Hydration must not JOIN taxonomy_terms at query time
+        expect(
+          hrana.stats.capturedSql.some((s) => s.includes("JOIN \"taxonomy_terms\"") && s.includes("work_id IN")),
+        ).toBe(false);
+
+        const adultWorkLookup = await queryCatalogIndex(
+          { workIds: ["mangabaka:12"], hideNsfw: true, page: 1, pageSize: 1 },
+          { tursoSlot: slot },
+        );
+        expect(adultWorkLookup.available).toBe(true);
+        if (adultWorkLookup.available) {
+          expect(adultWorkLookup.result.items).toHaveLength(0);
+        }
+      } finally {
+        await hrana.close();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

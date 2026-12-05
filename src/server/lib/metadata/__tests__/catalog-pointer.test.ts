@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {beforeEach,afterEach,it,expect,vi} from "vitest";
-const state=vi.hoisted(()=>({get:vi.fn(),allowed:true}));
-vi.mock("@/server/lib/cache/redis",()=>({isRedisConfigured:true,isRedisCommandAllowed:()=>state.allowed,redis:{get:state.get}}));
+const state=vi.hoisted(()=>({get:vi.fn(),allowed:true,ensureReady:vi.fn(async()=>{})}));
+vi.mock("@/server/lib/cache/redis",()=>({isRedisConfigured:true,isRedisCommandAllowed:()=>state.allowed,ensureRedisReady:state.ensureReady,redis:{get:state.get}}));
 import {currentTursoCatalog,resetCatalogPointerForTests} from "../catalog-pointer";
 const primary="a".repeat(64),standby="b".repeat(64);
 beforeEach(()=>{

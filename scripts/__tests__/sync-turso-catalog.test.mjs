@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { V3_INDEX_STATEMENTS, V3_TABLE_STATEMENTS } from "../../src/server/lib/catalog/schema-v3.mjs";
-import { runIncrementalTursoSync } from "../sync-turso-catalog.mjs";
+import { createReadOnlyTursoTransportFromEnv, runIncrementalTursoSync } from "../sync-turso-catalog.mjs";
 
 const TABLE_NAMES = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
 const TABLE_PATTERN = new RegExp(`\\b(${TABLE_NAMES.join("|")})\\b`, "g");
@@ -178,4 +178,170 @@ test("rejects unauthorized namespace", async () => {
     }),
     /Disallowed sync namespace/,
   );
+});
+
+test("createReadOnlyTursoTransportFromEnv enforces ro token, allowed host, and namespace", () => {
+  const mkJwt = (access) =>
+    `eyJhbGciOiJFZERTQSJ9.${Buffer.from(JSON.stringify({ a: access })).toString("base64url")}.sig`;
+  const allowedUrl = "https://yomirra-catalog-76aa8abcf1d9-557b061677e8-org.aws-ap-southeast-1.turso.io";
+
+  assert.throws(
+    () =>
+      createReadOnlyTursoTransportFromEnv({
+        namespace: "yv3stage_x_",
+        env: {
+          YOMIRRA_TURSO_URL: allowedUrl,
+          YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro"),
+        },
+      }),
+    /Disallowed namespace/,
+  );
+
+  assert.throws(
+    () =>
+      createReadOnlyTursoTransportFromEnv({
+        namespace: "yv3stage_b_",
+        env: {
+          YOMIRRA_TURSO_URL: "https://evil-host.turso.io",
+          YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro"),
+        },
+      }),
+    /Unauthorized Turso origin/,
+  );
+
+  assert.throws(
+    () =>
+      createReadOnlyTursoTransportFromEnv({
+        namespace: "yv3stage_b_",
+        env: {
+          YOMIRRA_TURSO_URL: allowedUrl,
+          YOMIRRA_TURSO_READ_TOKEN: mkJwt("rw"),
+        },
+      }),
+    /read-only \(ro\) token/,
+  );
+
+  const roTransport = createReadOnlyTursoTransportFromEnv({
+    namespace: "yv3stage_b_",
+    env: {
+      YOMIRRA_TURSO_URL: allowedUrl,
+      YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro"),
+    },
+  });
+  assert.equal(roTransport?.namespace, "yv3stage_b_");
+  assert.equal(typeof roTransport?.execute, "function");
+});
+
+test("promotes source-native bindings to corroborated mangabaka works without conflictRejected and preserves exact manifest counts without scanning works", async () => {
+  const ns = "yv3stage_b_";
+  const db = new DatabaseSync(":memory:");
+  const executedSql = [];
+  const baseTransport = createNamespaceSqliteTransport(db, ns);
+  const transport = {
+    async execute(specs, opts) {
+      for (const s of specs) executedSql.push(s.sql);
+      return baseTransport.execute(specs, opts);
+    },
+  };
+  seedBase(db, ns);
+
+  // Add a second canonical work mangabaka:20 and an unmerged source-native work shinigami:sh-20
+  db.exec(`
+    INSERT INTO "${ns}works" (work_id, provider, external_id, title, normalized_title, aliases_json, authors_json, format, status, content_rating, is_nsfw, popular_score, chapter_count, taxonomy_known, updated_at, snapshot_id)
+    VALUES
+      ('mangabaka:20', 'mangabaka', 20, 'Canonical Twenty', 'canonical twenty', '[]', '["Author Twenty"]', 'manhwa', 'ongoing', 'safe', 0, 100, 0, 0, '2026-06-01T00:00:00.000Z', 'base-snap'),
+      ('shinigami:sh-20', 'shinigami', NULL, 'Canonical Twenty', 'canonical twenty', '[]', '["Author Twenty"]', 'manhwa', 'ongoing', 'unknown', 1, 10, 1, 1, '2026-06-01T12:00:00.000Z', 'base-snap');
+    INSERT INTO "${ns}taxonomy_terms" (term_id, label, category, aliases_json) VALUES ('canonical:action', 'Action', 'genre', '[]');
+    INSERT INTO "${ns}work_taxonomy" (work_id, term_id, source_provenance) VALUES ('shinigami:sh-20', 'canonical:action', 'shinigami');
+    INSERT INTO "${ns}source_bindings" (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
+    VALUES
+      ('shinigami:sh-20', 'shinigami:sh-20', 'shinigami', 'sh-20', 'CONFIRMED', 0, '2026-06-01T12:00:00.000Z', 1),
+      ('asurascans:as-10', 'mangabaka:10', 'asurascans', 'as-10', 'CONFIRMED', 1, '2026-06-01T12:00:00.000Z', 1);
+    INSERT INTO "${ns}chapters" (chapter_pk, work_id, source_id, source_chapter_id, chapter_number, language, published_at, updated_at)
+    VALUES ('shinigami:shinigami:sh-20:ch-1', 'shinigami:sh-20', 'shinigami', 'ch-1', 1, 'id', '2026-06-01T12:00:00.000Z', '2026-06-01T12:00:00.000Z');
+    UPDATE "${ns}coverage_manifest" SET works_count = 3, bindings_count = 2, chapters_count = 1, taxonomy_known_count = 2, verified_synopsis_count = 0;
+  `);
+
+  // Promote shinigami:sh-20 -> mangabaka:20, while also attempting a secondary-binding steal from mangabaka:10
+  const res = await runIncrementalTursoSync({
+    namespace: ns,
+    candidates: [
+      {
+        hasNewUpdate: true,
+        work: {
+          workId: "mangabaka:20",
+          provider: "mangabaka",
+          externalId: 20,
+          title: "Canonical Twenty",
+          format: "manhwa",
+          contentRating: "safe",
+          taxonomyKnown: true,
+          updatedAt: "2026-06-02T00:00:00.000Z",
+        },
+        taxonomyTerms: [{ termId: "canonical:action", label: "Action", category: "genre", sourceProvenance: "shinigami" }],
+        bindings: [{ sourceId: "shinigami", sourceMangaId: "sh-20", confidence: "CONFIRMED", isAvailable: true }],
+        chapters: [{ sourceId: "shinigami", sourceChapterId: "ch-2", chapterNumber: 2, language: "id", publishedAt: "2026-06-02T00:00:00.000Z", updatedAt: "2026-06-02T00:00:00.000Z" }],
+      },
+      {
+        hasNewUpdate: true,
+        work: {
+          workId: "mangabaka:20",
+          provider: "mangabaka",
+          externalId: 20,
+          title: "Canonical Twenty",
+          format: "manhwa",
+          contentRating: "safe",
+          updatedAt: "2026-06-02T00:00:00.000Z",
+        },
+        // Secondary binding belongs to mangabaka:10 -> MUST be conflictRejected!
+        bindings: [
+          { sourceId: "komiku-ii", sourceMangaId: "k-new", confidence: "CONFIRMED", isAvailable: true },
+          { sourceId: "asurascans", sourceMangaId: "as-10", confidence: "CONFIRMED", isAvailable: true },
+        ],
+      },
+    ],
+    transport,
+    nowIso: "2026-06-02T01:00:00.000Z",
+  });
+
+  assert.equal(res.status, "SYNCED");
+  assert.deepEqual(res.conflictRejected, ["mangabaka:20"]);
+  assert.equal(db.prepare(`SELECT work_id FROM "${ns}source_bindings" WHERE source_id='shinigami' AND source_manga_id='sh-20'`).get().work_id, "mangabaka:20");
+  assert.equal(db.prepare(`SELECT work_id FROM "${ns}works" WHERE work_id='shinigami:sh-20'`).get(), undefined);
+  assert.equal(db.prepare(`SELECT COUNT(*) AS cnt FROM "${ns}chapters" WHERE work_id='mangabaka:20'`).get().cnt, 2);
+
+  // Verify delta manifest counts match actual table counts without scanning works!
+  const latestManifest = db.prepare(`SELECT works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count FROM "${ns}coverage_manifest" ORDER BY created_at DESC LIMIT 1`).get();
+  assert.equal(latestManifest.works_count, db.prepare(`SELECT COUNT(*) AS c FROM "${ns}works"`).get().c);
+  assert.equal(latestManifest.bindings_count, db.prepare(`SELECT COUNT(*) AS c FROM "${ns}source_bindings"`).get().c);
+  assert.equal(latestManifest.chapters_count, db.prepare(`SELECT COUNT(*) AS c FROM "${ns}chapters"`).get().c);
+  assert.equal(latestManifest.taxonomy_known_count, db.prepare(`SELECT COUNT(*) AS c FROM "${ns}works" WHERE taxonomy_known = 1`).get().c);
+  assert.equal(latestManifest.verified_synopsis_count, db.prepare(`SELECT COUNT(*) AS c FROM "${ns}works" WHERE synopsis_verified IS NOT NULL`).get().c);
+  assert.equal(executedSql.some((sql) => sql.includes("synopsis_verified IS NOT NULL")), false);
+
+  // Demotion attempt (source-native trying to overwrite canonical mangabaka binding) must be rejected
+  const demoteRes = await runIncrementalTursoSync({
+    namespace: ns,
+    candidates: [
+      {
+        hasNewUpdate: true,
+        work: {
+          workId: "shinigami:sh-20",
+          provider: "shinigami",
+          title: "Canonical Twenty",
+          format: "manhwa",
+          contentRating: "unknown",
+          updatedAt: "2026-06-03T00:00:00.000Z",
+        },
+        bindings: [{ sourceId: "shinigami", sourceMangaId: "sh-20", confidence: "CONFIRMED", isAvailable: true }],
+      },
+    ],
+    transport,
+    nowIso: "2026-06-03T00:00:00.000Z",
+  });
+  assert.equal(demoteRes.status, "UNCHANGED");
+  assert.deepEqual(demoteRes.conflictRejected, ["shinigami:sh-20"]);
+  assert.equal(demoteRes.totalChanges, 0);
+
+  db.close();
 });

@@ -7,6 +7,7 @@ import {
   evaluateCanonicalCorroboration,
   readPreviewCatalogObservation,
   resolveCanonicalWorkFromSqlite,
+  resolveCanonicalWorkFromTurso,
 } from "../source-enrichment";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -223,5 +224,81 @@ describe("Q10 canonical corroboration and multi-source candidates", () => {
     expect(candidate.taxonomyTerms?.some((t) => t.termId === "canonical:action" && t.category === "genre")).toBe(true);
     expect(candidate.chapters).toMatchObject([{ sourceId: "shinigami", sourceChapterId: "ch-10", chapterNumber: 10 }]);
     expect(candidate.bindings).toMatchObject([{ sourceId: "shinigami", sourceMangaId: "sh-1", confidence: "CONFIRMED" }]);
+  });
+
+  it("resolves canonical works via bounded indexed Turso lookups without scanning", async () => {
+    const executedSql: string[] = [];
+    const transport = {
+      async execute(specs: { sql: string; args?: (string | number | null)[] }[]) {
+        for (const s of specs) executedSql.push(s.sql);
+        const first = specs[0];
+        if (first.sql.includes("source_bindings")) {
+          if (first.args?.[0] === "shinigami" && first.args?.[1] === "sh-bound") {
+            return [
+              {
+                rows: [
+                  {
+                    work_id: "mangabaka:777",
+                    external_id: 777,
+                    title: "Bound Canonical Title",
+                    aliases_json: JSON.stringify(["Alt Seven"]),
+                    authors_json: JSON.stringify(["Writer Seven"]),
+                    format: "manhwa",
+                    content_rating: "safe",
+                  },
+                ],
+              },
+            ];
+          }
+          return [{ rows: [] }];
+        }
+        return [
+          {
+            rows: [
+              {
+                work_id: "mangabaka:888",
+                external_id: 888,
+                title: "Top Tier Providence",
+                aliases_json: JSON.stringify(["Ding Ji Qi Yun"]),
+                authors_json: JSON.stringify(["Cheng Shi"]),
+                format: "manhua",
+                content_rating: "safe",
+              },
+            ],
+          },
+        ];
+      },
+    };
+
+    const byBinding = await resolveCanonicalWorkFromTurso(transport, "yv3stage_b_", {
+      sourceId: "shinigami",
+      sourceMangaId: "sh-bound",
+      title: "Different Scan Title",
+    });
+    expect(byBinding).toMatchObject({
+      matched: true,
+      workId: "mangabaka:777",
+      externalId: 777,
+      matchSignals: ["existing-source-binding"],
+    });
+
+    const byTitleAndAuthor = await resolveCanonicalWorkFromTurso(transport, "yv3stage_b_", {
+      sourceId: "asurascans",
+      sourceMangaId: "top-tier-new",
+      title: "Top Tier Providence",
+      authors: ["Cheng Shi"],
+      format: "manhwa",
+    });
+    expect(byTitleAndAuthor).toMatchObject({
+      matched: true,
+      workId: "mangabaka:888",
+      formatReconciled: true,
+    });
+    expect(executedSql.every((sql) => /\bLIMIT\s+(?:2|24)\b/.test(sql))).toBe(true);
+
+    const badNs = await resolveCanonicalWorkFromTurso(transport, "yv3stage_b_; DROP TABLE works", {
+      title: "Top Tier Providence",
+    });
+    expect(badNs).toEqual({ matched: false, reason: "invalid-namespace" });
   });
 });

@@ -186,7 +186,7 @@ export async function runIncrementalTursoSync({
   const [manifestRes] = await transport.execute(
     [
       {
-        sql: `SELECT snapshot_id, schema_version, created_at, source_sha256, license, provider FROM "${ns}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
+        sql: `SELECT snapshot_id, schema_version, created_at, source_sha256, license, provider, works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count FROM "${ns}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
       },
     ],
     { write: false },
@@ -194,6 +194,11 @@ export async function runIncrementalTursoSync({
   track([manifestRes]);
   const prevManifest = manifestRes.rows[0];
   assert(prevManifest && Number(prevManifest.schema_version) === 3, "Target slot must have a schema_version=3 manifest");
+
+  const trackedWorkStates = new Map();
+  let worksDelta = 0;
+  let taxonomyKnownDelta = 0;
+  let verifiedSynopsisDelta = 0;
 
   for (const cand of ordered) {
     const work = cand.work;
@@ -210,10 +215,11 @@ export async function runIncrementalTursoSync({
     }
     worksConsidered += 1;
 
-    const primaryBinding = (cand.bindings ?? [])[0];
+    const targetProvider = work.provider ?? "mangabaka";
+    const bindings = cand.bindings ?? [];
     const readSpecs = [
       {
-        sql: `SELECT work_id, provider, title, format, status, content_rating, aliases_json, authors_json, taxonomy_known, synopsis_verified, cover_url, popular_score, chapter_count, latest_chapter_num, latest_chapter_at, updated_at, snapshot_id FROM "${ns}works" WHERE work_id = ? LIMIT 1`,
+        sql: `SELECT work_id, provider, title, normalized_title, format, status, content_rating, aliases_json, authors_json, taxonomy_known, synopsis_verified, cover_url, popular_score, chapter_count, latest_chapter_num, latest_chapter_at, updated_at, snapshot_id FROM "${ns}works" WHERE work_id = ? LIMIT 1`,
         args: [work.workId],
       },
       {
@@ -221,19 +227,43 @@ export async function runIncrementalTursoSync({
         args: [work.workId],
       },
     ];
-    if (primaryBinding) {
+    if (bindings.length > 0) {
+      const pairPreds = bindings.map(() => "(b.source_id = ? AND b.source_manga_id = ?)").join(" OR ");
       readSpecs.push({
-        sql: `SELECT work_id FROM "${ns}source_bindings" WHERE source_id = ? AND source_manga_id = ? LIMIT 1`,
-        args: [primaryBinding.sourceId, primaryBinding.sourceMangaId],
+        sql: `SELECT b.source_id, b.source_manga_id, b.work_id, w.provider AS owner_provider, w.taxonomy_known AS owner_taxonomy_known, w.synopsis_verified AS owner_synopsis_verified
+          FROM "${ns}source_bindings" b
+          LEFT JOIN "${ns}works" w ON w.work_id = b.work_id
+          WHERE ${pairPreds}`,
+        args: bindings.flatMap((b) => [b.sourceId, b.sourceMangaId]),
       });
     }
     const readRes = await transport.execute(readSpecs, { write: false });
     track(readRes);
     const current = readRes[0].rows[0];
     const existingTermIds = new Set(readRes[1].rows.map((r) => r.term_id));
-    const existingBindingOwner = primaryBinding ? readRes[2]?.rows[0]?.work_id : undefined;
+    const bindingRows = bindings.length > 0 ? (readRes[2]?.rows ?? []) : [];
 
-    if ((existingBindingOwner && existingBindingOwner !== work.workId) || (current && current.provider !== work.provider)) {
+    let hasBindingConflict = Boolean(current && current.provider !== targetProvider);
+    const promotableOwners = new Map();
+    if (!hasBindingConflict) {
+      for (const own of bindingRows) {
+        if (!own.work_id || own.work_id === work.workId) continue;
+        const canPromoteSourceNative =
+          targetProvider === "mangabaka" &&
+          typeof own.owner_provider === "string" &&
+          own.owner_provider !== "" &&
+          own.owner_provider !== "mangabaka";
+        if (!canPromoteSourceNative) {
+          hasBindingConflict = true;
+          break;
+        }
+        promotableOwners.set(own.work_id, {
+          taxonomyKnown: own.owner_taxonomy_known === 1 ? 1 : 0,
+          synopsisKnown: own.owner_synopsis_verified !== null && own.owner_synopsis_verified !== undefined ? 1 : 0,
+        });
+      }
+    }
+    if (hasBindingConflict) {
       conflictRejected.push(work.workId);
       continue;
     }
@@ -265,7 +295,8 @@ export async function runIncrementalTursoSync({
     const contentRating = current ? current.content_rating : (work.contentRating ?? "unknown");
     const isNsfw = contentRating === "safe" ? 0 : 1;
     const synopsisVerified = current?.synopsis_verified ?? (work.verifiedFirstPartyDescription ? work.synopsisVerified ?? null : null);
-    const taxonomyKnown = (current?.taxonomy_known === 1 || Boolean(work.taxonomyKnown)) ? 1 : 0;
+    const anyPromotedTaxonomyKnown = [...promotableOwners.values()].some((m) => m.taxonomyKnown === 1);
+    const taxonomyKnown = (current?.taxonomy_known === 1 || Boolean(work.taxonomyKnown) || anyPromotedTaxonomyKnown) ? 1 : 0;
     const latestAt =
       current?.latest_chapter_at && (!work.latestChapterAt || current.latest_chapter_at > work.latestChapterAt)
         ? current.latest_chapter_at
@@ -376,8 +407,8 @@ export async function runIncrementalTursoSync({
       writeSpecs.push({
         sql: `INSERT INTO "${ns}source_bindings" (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(binding_id) DO UPDATE SET confidence=excluded.confidence, title_match_score=excluded.title_match_score, last_synced_at=excluded.last_synced_at, is_available=excluded.is_available
-          WHERE confidence IS NOT excluded.confidence OR title_match_score IS NOT excluded.title_match_score OR last_synced_at IS NOT excluded.last_synced_at OR is_available IS NOT excluded.is_available`,
+          ON CONFLICT(source_id, source_manga_id) DO UPDATE SET work_id=excluded.work_id, confidence=excluded.confidence, title_match_score=excluded.title_match_score, last_synced_at=excluded.last_synced_at, is_available=excluded.is_available
+          WHERE work_id IS NOT excluded.work_id OR confidence IS NOT excluded.confidence OR title_match_score IS NOT excluded.title_match_score OR last_synced_at IS NOT excluded.last_synced_at OR is_available IS NOT excluded.is_available`,
         args: [bindingId, work.workId, b.sourceId, b.sourceMangaId, b.confidence, b.titleMatchScore ?? 0, b.lastSyncedAt ?? updatedAt, b.isAvailable === false ? 0 : 1],
       });
       perSourceCheckpoints[b.sourceId] = {
@@ -398,8 +429,68 @@ export async function runIncrementalTursoSync({
       });
     }
 
+    const cleanupIndexes = [];
+    for (const [oldWorkId, ownerMeta] of promotableOwners.entries()) {
+      writeSpecs.push(
+        {
+          sql: `INSERT OR IGNORE INTO "${ns}work_taxonomy" (work_id, term_id, source_provenance)
+            SELECT ?, term_id, source_provenance FROM "${ns}work_taxonomy" WHERE work_id = ?`,
+          args: [work.workId, oldWorkId],
+        },
+        {
+          sql: `UPDATE "${ns}chapters" SET work_id = ?
+            WHERE work_id = ? AND NOT EXISTS (
+              SELECT 1 FROM "${ns}chapters" c2
+              WHERE c2.work_id = ? AND c2.source_id = "${ns}chapters".source_id AND c2.source_chapter_id = "${ns}chapters".source_chapter_id
+            )`,
+          args: [work.workId, oldWorkId, work.workId],
+        },
+      );
+      cleanupIndexes.push({
+        idx: writeSpecs.length,
+        oldWorkId,
+        ownerMeta,
+      });
+      writeSpecs.push({
+        sql: `DELETE FROM "${ns}works"
+          WHERE work_id = ? AND provider != 'mangabaka'
+            AND NOT EXISTS (SELECT 1 FROM "${ns}source_bindings" b WHERE b.work_id = ?)`,
+        args: [oldWorkId, oldWorkId],
+      });
+    }
+
+    if (!trackedWorkStates.has(work.workId)) {
+      trackedWorkStates.set(work.workId, {
+        exists: Boolean(current),
+        taxonomyKnown: current?.taxonomy_known === 1 ? 1 : 0,
+        synopsisKnown: current?.synopsis_verified !== null && current?.synopsis_verified !== undefined ? 1 : 0,
+      });
+    }
+
     const writeRes = await transport.execute(writeSpecs, { write: true });
     track(writeRes);
+    if ((writeRes[0]?.changes ?? 0) > 0) {
+      const prev = trackedWorkStates.get(work.workId);
+      const nextSyn = synopsisVerified !== null && synopsisVerified !== undefined ? 1 : 0;
+      if (!prev.exists) {
+        worksDelta += 1;
+      }
+      taxonomyKnownDelta += taxonomyKnown - prev.taxonomyKnown;
+      verifiedSynopsisDelta += nextSyn - prev.synopsisKnown;
+      trackedWorkStates.set(work.workId, {
+        exists: true,
+        taxonomyKnown,
+        synopsisKnown: nextSyn,
+      });
+    }
+    for (const c of cleanupIndexes) {
+      if ((writeRes[c.idx]?.changes ?? 0) > 0) {
+        worksDelta -= 1;
+        taxonomyKnownDelta -= c.ownerMeta.taxonomyKnown;
+        verifiedSynopsisDelta -= c.ownerMeta.synopsisKnown;
+        trackedWorkStates.set(c.oldWorkId, { exists: false, taxonomyKnown: 0, synopsisKnown: 0 });
+      }
+    }
     worksApplied += 1;
     processedKeys.add(itemKey);
   }
@@ -425,21 +516,36 @@ export async function runIncrementalTursoSync({
   // Update manifest counts ONLY if actual row mutations happened (preserves 0-change idempotent replay).
   let nextSnapshotId = prevManifest.snapshot_id;
   if (totalChanges > 0) {
+    const hasPrevWorkCounts =
+      Number.isSafeInteger(prevManifest.works_count) &&
+      Number.isSafeInteger(prevManifest.taxonomy_known_count) &&
+      Number.isSafeInteger(prevManifest.verified_synopsis_count);
     const [countRes] = await transport.execute(
       [
         {
-          sql: `SELECT
-            (SELECT COUNT(*) FROM "${ns}works") AS works_count,
-            (SELECT COUNT(*) FROM "${ns}source_bindings") AS bindings_count,
-            (SELECT COUNT(*) FROM "${ns}chapters") AS chapters_count,
-            (SELECT COUNT(*) FROM "${ns}works" WHERE taxonomy_known = 1) AS taxonomy_known_count,
-            (SELECT COUNT(*) FROM "${ns}works" WHERE synopsis_verified IS NOT NULL) AS verified_synopsis_count`,
+          sql: hasPrevWorkCounts
+            ? `SELECT
+                (SELECT COUNT(*) FROM "${ns}source_bindings") AS bindings_count,
+                (SELECT COUNT(*) FROM "${ns}chapters") AS chapters_count`
+            : `SELECT
+                (SELECT COUNT(*) FROM "${ns}works") AS works_count,
+                (SELECT COUNT(*) FROM "${ns}source_bindings") AS bindings_count,
+                (SELECT COUNT(*) FROM "${ns}chapters") AS chapters_count,
+                (SELECT COUNT(*) FROM "${ns}works" WHERE taxonomy_known = 1) AS taxonomy_known_count,
+                (SELECT COUNT(*) FROM "${ns}works" WHERE synopsis_verified IS NOT NULL) AS verified_synopsis_count`,
         },
       ],
       { write: false },
     );
     track([countRes]);
     const c = countRes.rows[0];
+    const nextWorksCount = hasPrevWorkCounts ? Number(prevManifest.works_count) + worksDelta : Number(c.works_count);
+    const nextTaxonomyKnownCount = hasPrevWorkCounts
+      ? Number(prevManifest.taxonomy_known_count) + taxonomyKnownDelta
+      : Number(c.taxonomy_known_count);
+    const nextVerifiedSynopsisCount = hasPrevWorkCounts
+      ? Number(prevManifest.verified_synopsis_count) + verifiedSynopsisDelta
+      : Number(c.verified_synopsis_count);
     nextSnapshotId = createHash("sha256")
       .update(JSON.stringify([prevManifest.snapshot_id, totalChanges, nowIso]))
       .digest("hex");
@@ -456,11 +562,11 @@ export async function runIncrementalTursoSync({
             prevManifest.source_sha256,
             prevManifest.license,
             prevManifest.provider,
-            Number(c.works_count),
+            nextWorksCount,
             Number(c.bindings_count),
             Number(c.chapters_count),
-            Number(c.taxonomy_known_count),
-            Number(c.verified_synopsis_count),
+            nextTaxonomyKnownCount,
+            nextVerifiedSynopsisCount,
             "Updated via hosted incremental sync",
           ],
         },
@@ -495,6 +601,43 @@ export async function runIncrementalTursoSync({
   };
 }
 
+export function resolveAllowedTursoOrigin(rawUrl) {
+  const originUrl = new URL(String(rawUrl ?? "").replace(/^(?:libsql|turso):\/\//, "https://"));
+  if (
+    originUrl.protocol !== "https:" ||
+    !new RegExp(`^${ALLOWED_DATABASE}(?:-[a-z0-9]+)?(?:\\.[a-z0-9-]+)+\\.turso\\.io$`).test(originUrl.hostname)
+  ) {
+    throw new Error("Unauthorized Turso origin");
+  }
+  return originUrl;
+}
+
+export function createReadOnlyTursoTransportFromEnv({
+  namespace,
+  env = loadDotEnv(),
+} = {}) {
+  const cleanNs = String(namespace ?? "").trim();
+  if (!ALLOWED_NAMESPACE_RE.test(cleanNs)) {
+    throw new Error(`Disallowed namespace: ${cleanNs}`);
+  }
+  const rawUrl = env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "";
+  if (!rawUrl) return null;
+  const originUrl = resolveAllowedTursoOrigin(rawUrl);
+  const readToken = env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "";
+  if (decodeJwtAccess(readToken) !== "ro") {
+    throw new Error("Turso canonical lookup requires a read-only (ro) token");
+  }
+  const transport = createDefaultHranaTransport({
+    originUrl,
+    writeToken: "",
+    readToken,
+  });
+  return {
+    namespace: cleanNs,
+    execute: (specs) => transport.execute(specs, { write: false }),
+  };
+}
+
 async function runCli() {
   const { values } = parseArgs({
     options: {
@@ -510,8 +653,7 @@ async function runCli() {
   const namespace = values.namespace.trim();
   assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
   const env = loadDotEnv();
-  const originUrl = new URL((env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "").replace(/^(?:libsql|turso):\/\//, "https://"));
-  assert(new RegExp(`^${ALLOWED_DATABASE}(?:-[a-z0-9]+)?(?:\\.[a-z0-9-]+)+\\.turso\\.io$`).test(originUrl.hostname), "Unauthorized Turso origin");
+  const originUrl = resolveAllowedTursoOrigin(env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "");
   const writeToken = env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN || "";
   const readToken = env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "";
   assert.equal(decodeJwtAccess(writeToken), "rw");

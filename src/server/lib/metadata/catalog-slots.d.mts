@@ -13,6 +13,7 @@ export interface CatalogFreshnessAttestation{
 }
 export const CATALOG_POINTER_KEY:string;
 export const CATALOG_STAGING_POINTER_KEY:string;
+export const CATALOG_CF_STAGING_POINTER_KEY:string;
 export const CATALOG_FRESHNESS_KEY_PREFIX:string;
 export const MAX_CATALOG_FRESHNESS_MS:number;
 export const VALID_TURSO_NAMESPACE_RE:RegExp;

@@ -1,10 +1,11 @@
 /** Shared runtime/operator slot and freshness contract; credentials never enter Redis keys or payloads. */
 export const CATALOG_POINTER_KEY="yomirra:catalog:active-snapshot:v1";
 export const CATALOG_STAGING_POINTER_KEY="yomirra:staging:catalog:active-snapshot:v1";
+export const CATALOG_CF_STAGING_POINTER_KEY="yomirra:cf-staging:catalog:active-snapshot:v1";
 export const CATALOG_FRESHNESS_KEY_PREFIX="yomirra:catalog:freshness:v1:";
 export const MAX_CATALOG_FRESHNESS_MS=7*24*60*60*1000;
 export const VALID_TURSO_NAMESPACE_RE=/^(?:yv3pilot_[a-f0-9]{12}_[ab]_|yv3stage_[ab]_|yv3_[ab]_)$/;
-const VALID_POINTER_KEY_RE=/^yomirra:(?:staging:)?catalog:active-snapshot:v1$/;
+const VALID_POINTER_KEY_RE=/^yomirra:(?:staging:|cf-staging:)?catalog:active-snapshot:v1$/;
 export const isSnapshot=value=>typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
 export const isOfficialSha1=value=>typeof value==="string"&&/^[a-f0-9]{40}$/.test(value);
 const ISO_UTC_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/;

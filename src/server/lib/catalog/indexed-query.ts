@@ -152,6 +152,7 @@ interface DiscoveredSchema {
   safeWorkCols: string[];
   workIdCol: string;
   workIdIsSolePrimaryKey: boolean;
+  workIdHasNoNulls: boolean;
   titleCol: string;
   normalizedTitleCol: string | null;
   aliasesCol: string | null;
@@ -177,6 +178,7 @@ interface DiscoveredSchema {
   taxonomyTermLabelCol: string;
   taxonomyTermCatCol: string;
   taxonomyTermsMap: Map<string, { id: string; label: string; rawLabel: string }>;
+  hydrationTermsMap: Map<string, { label: string; category: string }>;
   canonicalToTermIds: Map<string, string[]>;
   validGenreTermIds: string[];
   invalidGenreTermIds: string[];
@@ -757,6 +759,7 @@ async function discoverSchemaUncached(
   }
 
   const taxonomyTermsMap = new Map<string, { id: string; label: string; rawLabel: string }>();
+  const hydrationTermsMap = new Map<string, { label: string; category: string }>();
   const canonicalToTermIds = new Map<string, string[]>();
   const validGenreTermIds: string[] = [];
   const invalidGenreTermIds: string[] = [];
@@ -769,6 +772,7 @@ async function discoverSchemaUncached(
       if (cat !== "genre" && cat !== "theme" && cat !== "demographic") continue;
       const rawLabel =
         typeof row.label === "string" && row.label.trim() ? row.label.trim() : termId;
+      hydrationTermsMap.set(termId, { label: rawLabel, category: cat });
       const bare = termId.includes(":") ? termId.slice(termId.indexOf(":") + 1) : termId;
       const canonical =
         canonicalizeCatalogToken("genre", rawLabel) ??
@@ -821,8 +825,17 @@ async function discoverSchemaUncached(
   let hasCompleteCharMasks = false;
   let boundWorkCount = 0;
   let hasUnboundSafeLatest = Boolean(latestChapterAtCol);
+  let workIdHasNoNulls = workNotNullCols.has(workIdCol);
 
   const postSpecs: SqlQuerySpec[] = [];
+  const workIdNullPostIdx = !workIdHasNoNulls ? postSpecs.length : -1;
+  if (!workIdHasNoNulls) {
+    postSpecs.push({
+      sql: `SELECT 1 AS missing FROM ${quoteIdent(worksTable)} WHERE ${quoteIdent(workIdCol)} IS NULL LIMIT 1`,
+      maxRows: 1,
+      expectedCols: ["missing"],
+    });
+  }
   const flatPostIdx = hasFlatSearchCols ? postSpecs.length : -1;
   if (hasFlatSearchCols && hasCharMaskCols) {
     postSpecs.push({
@@ -860,6 +873,9 @@ async function discoverSchemaUncached(
   }
   if (postSpecs.length > 0) {
     const postResults = await ctx.executor.executeBatch(postSpecs);
+    if (workIdNullPostIdx >= 0) {
+      workIdHasNoNulls = postResults[workIdNullPostIdx].length === 0;
+    }
     if (flatPostIdx >= 0) {
       const complete = postResults[flatPostIdx].length === 0;
       hasCompleteFlatSearch = complete;
@@ -889,6 +905,7 @@ async function discoverSchemaUncached(
       safeWorkCols,
       workIdCol,
       workIdIsSolePrimaryKey: workPrimaryKey.length === 1 && workPrimaryKey[0].name === workIdCol,
+      workIdHasNoNulls,
       titleCol,
       normalizedTitleCol: pickCol(workCols, ["normalized_title"]),
       aliasesCol: pickCol(workCols, ["aliases_json", "aliases", "alternative_titles"]),
@@ -916,6 +933,7 @@ async function discoverSchemaUncached(
       taxonomyTermLabelCol: ttCols?.has("label") ? "tt.label" : "tt.term_id",
       taxonomyTermCatCol: ttCols?.has("category") ? "tt.category" : "'genre'",
       taxonomyTermsMap,
+      hydrationTermsMap,
       canonicalToTermIds,
       validGenreTermIds,
       invalidGenreTermIds,
@@ -2020,8 +2038,6 @@ function buildOrderByFragment(
       args.push(params.lexicalScores);
     }
   } else if (params.sort === "latest") {
-    clauses.push(`(CASE WHEN (${latestExpr.sql}) IS NULL THEN 0 ELSE 1 END) DESC`);
-    args.push(...latestExpr.args);
     clauses.push(`(${latestExpr.sql}) DESC`);
     args.push(...latestExpr.args);
   } else if (params.sort === "title") {
@@ -2056,8 +2072,6 @@ function buildOrderByFragment(
   }
 
   if (params.sort !== "latest" && (schema.latestChapterAtCol || (schema.hasAnyBindings && schema.bUpdatedCol))) {
-    clauses.push(`(CASE WHEN (${latestExpr.sql}) IS NULL THEN 0 ELSE 1 END) DESC`);
-    args.push(...latestExpr.args);
     clauses.push(`(${latestExpr.sql}) DESC`);
     args.push(...latestExpr.args);
   }
@@ -2551,16 +2565,9 @@ async function executeIndexedCatalogQueryUncaught(
   const canFilterFirstForShare = Boolean(
     q && (ftsPre !== null || normalizedQ.includes(" ") || schema.hasAnyBindings),
   );
-  let shareRankWithFacets = combinedFacets && canMaterializeRank &&
+  const shareRankWithFacets = combinedFacets && canMaterializeRank &&
+    schema.workIdHasNoNulls &&
     (normalizedQ.length === 1 || schema.hasCompleteFlatSearch);
-  if (shareRankWithFacets && !schema.workNotNullCols.has(schema.workIdCol)) {
-    const [missingIds] = await ctx.executor.executeBatch([{
-      sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} WHERE ${quoteIdent(schema.workIdCol)} IS NULL LIMIT 1`,
-      maxRows: 1,
-      expectedCols: ["missing"],
-    }]);
-    shareRankWithFacets = missingIds.length === 0;
-  }
 
   let formatFacetIdx = -1;
   let statusFacetIdx = -1;
@@ -2592,8 +2599,8 @@ async function executeIndexedCatalogQueryUncaught(
       SELECT 'status' AS kind, val, cnt FROM (
         SELECT status AS val, COUNT(*) AS cnt FROM scoped ${scoreFilter}GROUP BY status LIMIT ${limit}
       ) UNION ALL
-      SELECT 'page' AS kind, w.${id} AS val, ROW_NUMBER() OVER (ORDER BY ${order.sql}) AS cnt FROM page w`,
-      args: [...projectedScore.args, ...scopedFilter.args, ...order.args, pageSize, offset, ...order.args],
+      SELECT 'page' AS kind, w.${id} AS val, ROW_NUMBER() OVER () AS cnt FROM page w`,
+      args: [...projectedScore.args, ...scopedFilter.args, ...order.args, pageSize, offset],
       maxRows: limit * 2 + pageSize,
       expectedCols: ["kind", "val", "cnt"],
     });
@@ -3037,16 +3044,9 @@ async function executeIndexedCatalogQueryUncaught(
   });
 
   const fullMatchedWhere = andFragments([baseScopeWhere, taxonomyPreds.matched]);
-  let materializedRank =
-    !shareRankWithFacets && !canUseSingleCharUnion && canMaterializeRank && (baseTotal ?? 0) > 10_000;
-  if (materializedRank && !schema.workNotNullCols.has(schema.workIdCol)) {
-    const [missingIds] = await ctx.executor.executeBatch([{
-      sql: `SELECT 1 AS missing FROM ${quoteIdent(schema.worksTable)} WHERE ${quoteIdent(schema.workIdCol)} IS NULL LIMIT 1`,
-      maxRows: 1,
-      expectedCols: ["missing"],
-    }]);
-    materializedRank = missingIds.length === 0;
-  }
+  const materializedRank =
+    !shareRankWithFacets && !canUseSingleCharUnion && canMaterializeRank &&
+    schema.workIdHasNoNulls && (baseTotal ?? 0) > 10_000;
   const orderByFrag = buildOrderByFragment(schema, {
     sort,
     lexicalScores,
@@ -3106,22 +3106,44 @@ async function executeIndexedCatalogQueryUncaught(
       const bTableIdent = quoteIdent(schema.bindingsTable!);
       const candColsSql = schema.safeWorkCols.map((c) => quoteIdent(c)).join(", ");
       const needTop = offset + pageSize;
+      const bqExpr = buildBindingQualityExpr(schema, scopedBindingFilter, preferredLanguages);
+      const latestExpr = buildLatestChapterMsExpr(schema, scopedBindingFilter);
+      const workLatestSql = schema.latestChapterAtCol
+        ? sqlTimestampMs(`w.${quoteIdent(schema.latestChapterAtCol)}`)
+        : "NULL";
+      const availSql = preferAvailable ? `(CASE WHEN ${workIsAvailableFrag.sql} THEN 1 ELSE 0 END)` : "0";
+      const availArgs = preferAvailable ? workIsAvailableFrag.args : [];
+      const outerOrderClauses: string[] = [];
+      if (preferAvailable) outerOrderClauses.push(`_av DESC`);
+      if (sort === "latest") outerOrderClauses.push(`_lm DESC`);
+      else if (sort === "title") outerOrderClauses.push(`w.${quoteIdent(schema.titleCol)} COLLATE NOCASE ASC`);
+      outerOrderClauses.push(`w.${popIdent} DESC`, `_bq DESC`);
+      if (sort !== "latest" && (schema.latestChapterAtCol || (schema.hasAnyBindings && schema.bUpdatedCol))) {
+        outerOrderClauses.push(`_lm DESC`);
+      }
+      outerOrderClauses.push(`w.${idIdent} ASC`);
       pageSpec = {
         sql: `WITH bound_ids AS MATERIALIZED (
             SELECT DISTINCT b.${bWorkIdent} AS wid FROM ${bTableIdent} b WHERE b.${bWorkIdent} IS NOT NULL
           ),
           bound AS (
-            SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE ${workScope.sql} AND w.${idIdent} IN (SELECT wid FROM bound_ids)
+            SELECT ${selectColsSql}, (${bqExpr.sql}) AS _bq, (${latestExpr.sql}) AS _lm, ${availSql} AS _av
+            FROM ${quoteIdent(schema.worksTable)} w WHERE ${workScope.sql} AND w.${idIdent} IN (SELECT wid FROM bound_ids)
           ),
           unbound_top AS (
-            SELECT ${selectColsSql} FROM ${quoteIdent(schema.worksTable)} w WHERE ${workScope.sql} AND w.${idIdent} NOT IN (SELECT wid FROM bound_ids)
+            SELECT ${selectColsSql}, 0 AS _bq, ${workLatestSql} AS _lm, 0 AS _av
+            FROM ${quoteIdent(schema.worksTable)} w WHERE ${workScope.sql} AND w.${idIdent} NOT IN (SELECT wid FROM bound_ids)
             ORDER BY ${idxOrder} LIMIT ?
           ),
           candidates AS (
             SELECT * FROM bound UNION ALL SELECT * FROM unbound_top
           )
-          SELECT ${candColsSql} FROM candidates w ORDER BY ${orderByFrag.sql} LIMIT ? OFFSET ?`,
-        args: [...workScope.args, ...workScope.args, needTop, ...orderByFrag.args, pageSize, offset],
+          SELECT ${candColsSql} FROM candidates w ORDER BY ${outerOrderClauses.join(", ")} LIMIT ? OFFSET ?`,
+        args: [
+          ...bqExpr.args, ...latestExpr.args, ...availArgs, ...workScope.args,
+          ...workScope.args, needTop,
+          pageSize, offset,
+        ],
         maxRows: pageSize,
         expectedCols: schema.safeWorkCols,
       };
@@ -3219,10 +3241,10 @@ async function executeIndexedCatalogQueryUncaught(
       const taxLimit = Math.max(pageWorkIds.length * 40, 500);
       taxHydrateIdx = hydrateSpecs.length;
       hydrateSpecs.push({
-        sql: `SELECT wt.work_id AS wid, ${schema.taxonomyTermLabelCol} AS label, ${schema.taxonomyTermCatCol} AS category FROM "work_taxonomy" wt JOIN "taxonomy_terms" tt ON tt.term_id = wt.term_id WHERE wt.work_id IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
+        sql: `SELECT wt.work_id AS wid, wt.term_id AS term_id FROM "work_taxonomy" wt WHERE wt.work_id IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
         args: [...pageWorkIds, taxLimit],
         maxRows: taxLimit,
-        expectedCols: ["wid", "label", "category"],
+        expectedCols: ["wid", "term_id"],
       });
     } else if (
       schema.taxonomyMode === "legacy-table" &&
@@ -3244,10 +3266,26 @@ async function executeIndexedCatalogQueryUncaught(
     if (schema.bindingsTable && schema.bWorkCol && schema.hasAnyBindings && pageWorkIds.length > 0) {
       const bindLimit = Math.max(pageWorkIds.length * 25, 500);
       bindHydrateIdx = hydrateSpecs.length;
+      const bindingSelectCols = [
+        "binding_id", "bindingId", "id",
+        "work_id", "workId",
+        "source_id", "sourceId",
+        "source_manga_id", "sourceMangaId", "manga_id", "mangaId",
+        "confidence", "binding_confidence",
+        "language",
+        "is_available", "isAvailable",
+        "cover_url", "coverUrl",
+        "latest_chapter_label", "latestChapterLabel", "latest_chapter",
+        "updated_at", "updatedAt", "last_synced_at",
+        "is_nsfw", "isNsfw",
+        "content_rating", "contentRating",
+      ].filter((col) => schema.bCols.has(col));
+      const bSelectSql = bindingSelectCols.length > 0 ? bindingSelectCols.map(quoteIdent).join(", ") : "*";
       hydrateSpecs.push({
-        sql: `SELECT * FROM ${quoteIdent(schema.bindingsTable)} WHERE ${quoteIdent(schema.bWorkCol)} IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
+        sql: `SELECT ${bSelectSql} FROM ${quoteIdent(schema.bindingsTable)} WHERE ${quoteIdent(schema.bWorkCol)} IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
         args: [...pageWorkIds, bindLimit],
         maxRows: bindLimit,
+        ...(bindingSelectCols.length > 0 ? { expectedCols: bindingSelectCols } : {}),
       });
     }
 
@@ -3259,10 +3297,13 @@ async function executeIndexedCatalogQueryUncaught(
       const taxRows = hydrateResults[taxHydrateIdx] ?? [];
       if (schema.taxonomyMode === "normalized") {
         for (const r of taxRows) {
-          const cat = typeof r.category === "string" ? r.category.toLowerCase() : "genre";
+          const termId = typeof r.term_id === "string" ? r.term_id.trim() : "";
+          const info = termId ? schema.hydrationTermsMap.get(termId) : undefined;
+          if (!info) continue;
+          const cat = info.category;
           if (cat !== "genre" && cat !== "theme" && cat !== "demographic") continue;
           const wid = r.wid !== undefined && r.wid !== null ? String(r.wid) : "";
-          const label = typeof r.label === "string" ? r.label.trim() : "";
+          const label = info.label;
           if (!wid || !label) continue;
           const list = genresByWork.get(wid) ?? [];
           list.push(label);
