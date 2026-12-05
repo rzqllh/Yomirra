@@ -1,3 +1,9 @@
+import {
+  ensureRedisReady,
+  isRedisCommandAllowed,
+  isRedisConfigured,
+  redis,
+} from "@/server/lib/cache/redis";
 import { getWorkersEnv, isCloudflareWorkersRuntime } from "../runtime/cloudflare";
 
 export const SEMANTIC_MODEL_ID = "Xenova/multilingual-e5-small";
@@ -5,6 +11,7 @@ export const SEMANTIC_MODEL_LICENSE = "MIT (weights) / Apache-2.0 (@huggingface/
 export const SEMANTIC_MODEL_DIMS = 384;
 export const SEMANTIC_DEFAULT_TIMEOUT_MS = 1500;
 export const SEMANTIC_MAX_CONCURRENT = 4;
+export const SEMANTIC_MIN_LOCAL_ONNX_MEMORY_MB = 768;
 export const MAX_QUERY_CHARS = 512;
 export const QUERY_CACHE_MAX = 256;
 export const WORKERS_AI_REST_ORIGIN = "https://api.cloudflare.com";
@@ -16,8 +23,10 @@ export const BGE_M3_NEURONS_PER_MILLION_TOKENS = 1075;
 
 const QUERY_CACHE_TTL_MS = 10 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
+const RPM_REDIS_TTL_SEC = 90;
 const MAX_CIRCUIT_COOLDOWN_MS = 15 * 60_000;
 const ACCOUNT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const REDIS_KEY_PREFIX = "yomirra:semantic:ai";
 
 export type SemanticProvider = "local-e5" | "workers-ai";
 
@@ -153,6 +162,7 @@ export type SemanticEmbedFailureReason =
   | "concurrency-limit"
   | "rate-limited"
   | "budget-exceeded"
+  | "memory-budget-exceeded"
   | "circuit-open"
   | "quota-exhausted"
   | "credentials-missing"
@@ -208,10 +218,148 @@ let dailyRequestsCount = 0;
 let circuitOpenUntilMs = 0;
 let lastCircuitReason: string | null = null;
 
+function getUtcMinuteKey(tsMs: number = Date.now()): string {
+  return new Date(tsMs).toISOString().slice(0, 16);
+}
+
+function secondsUntilUtcMidnight(nowEpochMs: number = Date.now()): number {
+  const d = new Date(nowEpochMs);
+  const nextMidnightMs = Date.UTC(
+    d.getUTCFullYear(),
+    d.getUTCMonth(),
+    d.getUTCDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  return Math.max(1, Math.ceil((nextMidnightMs - nowEpochMs) / 1000));
+}
+
+export function semanticNeuronsRedisKey(nowEpochMs: number = Date.now()): string {
+  return `${REDIS_KEY_PREFIX}:neurons:${getUtcDayKey(nowEpochMs)}`;
+}
+
+export function semanticRpmRedisKey(nowEpochMs: number = Date.now()): string {
+  return `${REDIS_KEY_PREFIX}:rpm:${getUtcMinuteKey(nowEpochMs)}`;
+}
+
+export const SEMANTIC_CIRCUIT_REDIS_KEY = `${REDIS_KEY_PREFIX}:circuit`;
+
+const REDIS_ADMIT_WORKERS_AI_SCRIPT = String.raw`
+local circuitRaw = redis.call('GET', KEYS[1])
+if circuitRaw then
+  local sep = string.find(circuitRaw, '|', 1, true)
+  local untilMs = tonumber(sep and string.sub(circuitRaw, 1, sep - 1) or circuitRaw) or 0
+  if tonumber(ARGV[1]) < untilMs then
+    return {0, 'circuit-open', untilMs}
+  end
+end
+
+local rpmCount = tonumber(redis.call('GET', KEYS[2]) or '0') or 0
+local rpmLimit = tonumber(ARGV[2])
+if rpmCount >= rpmLimit then
+  return {0, 'rate-limited', rpmCount}
+end
+
+local usedMicro = tonumber(redis.call('GET', KEYS[3]) or '0') or 0
+local estMicro = tonumber(ARGV[4])
+local budgetMicro = tonumber(ARGV[5])
+if usedMicro + estMicro > budgetMicro then
+  return {0, 'budget-exceeded', usedMicro}
+end
+
+local nextRpm = redis.call('INCR', KEYS[2])
+if nextRpm == 1 then
+  redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
+end
+
+local nextNeurons = redis.call('INCRBY', KEYS[3], estMicro)
+if redis.call('TTL', KEYS[3]) < 0 then
+  redis.call('EXPIRE', KEYS[3], tonumber(ARGV[6]))
+end
+
+return {1, 'ok', nextNeurons}
+`;
+
+const REDIS_ADD_NEURONS_DELTA_SCRIPT = String.raw`
+local deltaMicro = tonumber(ARGV[1])
+if not deltaMicro or deltaMicro <= 0 then
+  return tonumber(redis.call('GET', KEYS[1]) or '0') or 0
+end
+local nextVal = redis.call('INCRBY', KEYS[1], deltaMicro)
+if redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+end
+return nextVal
+`;
+
+const REDIS_OPEN_CIRCUIT_SCRIPT = String.raw`
+local existing = redis.call('GET', KEYS[1])
+local newUntil = tonumber(ARGV[2])
+if existing then
+  local sep = string.find(existing, '|', 1, true)
+  local oldUntil = tonumber(sep and string.sub(existing, 1, sep - 1) or existing) or 0
+  if oldUntil >= newUntil then
+    return oldUntil
+  end
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', tonumber(ARGV[3]))
+return newUntil
+`;
+
+function parseBooleanEnvFlag(raw: string | undefined): boolean | null {
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (lower === "yes" || lower === "true" || lower === "1") return true;
+  if (lower === "no" || lower === "false" || lower === "0") return false;
+  return null;
+}
+
+export function resolveHostMemoryLimitMb(): number | null {
+  const limits: number[] = [];
+  const envRaw = readSemanticEnv("YOMIRRA_MEMORY_LIMIT_MB");
+  if (envRaw !== undefined) {
+    const parsed = Number(envRaw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      limits.push(parsed);
+    }
+  }
+  const constrainedFn = (process as NodeJS.Process & { constrainedMemory?: () => number | undefined })
+    .constrainedMemory;
+  if (typeof constrainedFn === "function") {
+    try {
+      const bytes = constrainedFn();
+      if (typeof bytes === "number" && Number.isFinite(bytes) && bytes > 0) {
+        limits.push(bytes / (1024 * 1024));
+      }
+    } catch {
+      // Ignore if unsupported by runtime
+    }
+  }
+  if (limits.length === 0) return null;
+  return Number(Math.min(...limits).toFixed(2));
+}
+
+export function resolveSemanticMemoryBudgetAllowLocalOnnx(): boolean {
+  if (isCloudflareWorkersRuntime()) return false;
+  const explicit = parseBooleanEnvFlag(readSemanticEnv("YOMIRRA_SEMANTIC_ALLOW_LOCAL_ONNX"));
+  if (explicit === false) return false;
+  if (explicit === true) return true;
+
+  const explicitProvider = readSemanticEnv("YOMIRRA_SEMANTIC_PROVIDER")?.toLowerCase();
+  if (explicitProvider === "workers-ai") return false;
+
+  const memoryLimitMb = resolveHostMemoryLimitMb();
+  if (memoryLimitMb !== null && memoryLimitMb <= SEMANTIC_MIN_LOCAL_ONNX_MEMORY_MB) {
+    return false;
+  }
+  return true;
+}
+
 export function isSemanticModelEnabled(): boolean {
-  const raw = readSemanticEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED")?.toLowerCase();
-  if (raw === "yes" || raw === "true" || raw === "1") return true;
-  if (raw === "no" || raw === "false" || raw === "0") return false;
+  const parsed = parseBooleanEnvFlag(readSemanticEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED"));
+  if (parsed !== null) return parsed;
   return process.env.NODE_ENV !== "test";
 }
 
@@ -568,9 +716,125 @@ async function runWorkersAiInference(
   return runWorkersAiRestInference(text, profile, signal);
 }
 
+async function canUseRedisEnforcement(): Promise<boolean> {
+  if (!isRedisConfigured || isCloudflareWorkersRuntime() || !isRedisCommandAllowed()) {
+    return false;
+  }
+  try {
+    if (typeof ensureRedisReady === "function") {
+      await ensureRedisReady();
+    }
+    return typeof redis?.eval === "function";
+  } catch {
+    return false;
+  }
+}
+
+async function tryAdmitWorkersAiViaRedis(
+  epochNow: number,
+  rpmLimit: number,
+  estimatedNeurons: number,
+  dailyBudget: number,
+): Promise<
+  | { usedRedis: false }
+  | { usedRedis: true; allowed: true }
+  | { usedRedis: true; allowed: false; reason: "circuit-open" | "rate-limited" | "budget-exceeded"; untilMs?: number }
+> {
+  if (!(await canUseRedisEnforcement())) {
+    return { usedRedis: false };
+  }
+  const estimatedMicro = Math.max(1, Math.round(estimatedNeurons * 1_000_000));
+  const budgetMicro = Math.max(0, Math.round(dailyBudget * 1_000_000));
+  const dayTtlSec = secondsUntilUtcMidnight(epochNow);
+  try {
+    const raw = await redis.eval(
+      REDIS_ADMIT_WORKERS_AI_SCRIPT,
+      3,
+      SEMANTIC_CIRCUIT_REDIS_KEY,
+      semanticRpmRedisKey(epochNow),
+      semanticNeuronsRedisKey(epochNow),
+      epochNow,
+      rpmLimit,
+      RPM_REDIS_TTL_SEC,
+      estimatedMicro,
+      budgetMicro,
+      dayTtlSec,
+    );
+    if (!Array.isArray(raw) || raw.length < 2) {
+      return { usedRedis: false };
+    }
+    const okFlag = Number(raw[0]);
+    const status = String(raw[1]);
+    if (okFlag === 1) {
+      return { usedRedis: true, allowed: true };
+    }
+    if (status === "circuit-open") {
+      const untilMs = Number(raw[2]);
+      return {
+        usedRedis: true,
+        allowed: false,
+        reason: "circuit-open",
+        ...(Number.isFinite(untilMs) && untilMs > 0 ? { untilMs } : {}),
+      };
+    }
+    if (status === "rate-limited" || status === "budget-exceeded") {
+      return { usedRedis: true, allowed: false, reason: status };
+    }
+    return { usedRedis: false };
+  } catch {
+    return { usedRedis: false };
+  }
+}
+
+async function reconcileActualNeuronsViaRedis(
+  epochNow: number,
+  deltaNeurons: number,
+): Promise<void> {
+  if (deltaNeurons <= 0 || !(await canUseRedisEnforcement())) return;
+  const deltaMicro = Math.round(deltaNeurons * 1_000_000);
+  if (deltaMicro <= 0) return;
+  try {
+    await redis.eval(
+      REDIS_ADD_NEURONS_DELTA_SCRIPT,
+      1,
+      semanticNeuronsRedisKey(epochNow),
+      deltaMicro,
+      secondsUntilUtcMidnight(epochNow),
+    );
+  } catch {
+    // Graceful best-effort reconciliation
+  }
+}
+
+async function openWorkersAiCircuit(cooldownMs: number, reason: string): Promise<void> {
+  const untilMs = Date.now() + cooldownMs;
+  if (untilMs > circuitOpenUntilMs) {
+    circuitOpenUntilMs = untilMs;
+    lastCircuitReason = reason;
+  }
+  if (!(await canUseRedisEnforcement())) return;
+  try {
+    await redis.eval(
+      REDIS_OPEN_CIRCUIT_SCRIPT,
+      1,
+      SEMANTIC_CIRCUIT_REDIS_KEY,
+      `${untilMs}|${reason}`,
+      untilMs,
+      Math.max(1, Math.ceil(cooldownMs)),
+    );
+  } catch {
+    // Process-local circuit remains active
+  }
+}
+
 export async function getSemanticExtractor(): Promise<FeatureExtractor> {
   if (isCloudflareWorkersRuntime()) {
     throw new Error("Local ONNX semantic extractor is unsupported in Cloudflare Workers runtime");
+  }
+  if (!resolveSemanticMemoryBudgetAllowLocalOnnx()) {
+    throw new Error(
+      "memory-budget-exceeded: Local ONNX semantic extractor disabled on memory-constrained or Workers AI host",
+    );
   }
   if (loadedExtractor) return loadedExtractor;
   if (singletonPromise) return singletonPromise;
@@ -640,6 +904,9 @@ export async function warmupSemanticModel(): Promise<{ ready: boolean; loadMs: n
       ? { ready: true, loadMs: 0 }
       : { ready: false, loadMs: null, error: "workers-ai-unavailable" };
   }
+  if (!resolveSemanticMemoryBudgetAllowLocalOnnx()) {
+    return { ready: false, loadMs: null, error: "memory-budget-exceeded" };
+  }
   try {
     await getSemanticExtractor();
     return { ready: true, loadMs: lastLoadMs };
@@ -666,6 +933,11 @@ export async function embedSemanticText(
   }
 
   const profile = resolveSemanticModelConfig();
+  const isLiveLocalOnnx = !testEmbedder && profile.provider === "local-e5";
+  if (isLiveLocalOnnx && !resolveSemanticMemoryBudgetAllowLocalOnnx()) {
+    return { ok: false, reason: "memory-budget-exceeded", inferMs: 0 };
+  }
+
   const cacheKey = `${profile.modelId}::${clean}`;
 
   if (!options.skipCache) {
@@ -692,35 +964,58 @@ export async function embedSemanticText(
     if (epochNow < circuitOpenUntilMs) {
       return { ok: false, reason: "circuit-open", inferMs: 0 };
     }
-    pruneRecentRequests(epochNow);
-    const rpmLimit = resolveSemanticRpmLimit();
-    if (recentWorkersAiTimestamps.length >= rpmLimit) {
-      return { ok: false, reason: "rate-limited", inferMs: 0 };
-    }
-    rollDailyBudgetIfNeeded(epochNow);
-    const dailyBudget = resolveSemanticDailyNeuronBudget();
-    estimatedNeurons = estimateWorkersAiQueryNeurons(clean, profile);
-    if (dailyNeuronsUsed + estimatedNeurons > dailyBudget) {
-      return { ok: false, reason: "budget-exceeded", inferMs: 0 };
-    }
   }
 
   if (activeInferences >= SEMANTIC_MAX_CONCURRENT) {
     return { ok: false, reason: "concurrency-limit", inferMs: 0 };
   }
 
-  if (isLiveWorkersAi) {
-    recentWorkersAiTimestamps.push(epochNow);
-    dailyNeuronsUsed = Number((dailyNeuronsUsed + estimatedNeurons).toFixed(6));
-    dailyRequestsCount += 1;
-  }
-
-  const wasCold = !testEmbedder && profile.provider === "local-e5" && !loadedExtractor;
+  const wasCold = isLiveLocalOnnx && !loadedExtractor;
   const timeoutMs = options.timeoutMs ?? resolveSemanticTimeoutMs();
   activeInferences += 1;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let admittedViaRedis = false;
+
   try {
+    if (isLiveWorkersAi) {
+      const rpmLimit = resolveSemanticRpmLimit();
+      const dailyBudget = resolveSemanticDailyNeuronBudget();
+      estimatedNeurons = estimateWorkersAiQueryNeurons(clean, profile);
+
+      const redisDecision = await tryAdmitWorkersAiViaRedis(
+        epochNow,
+        rpmLimit,
+        estimatedNeurons,
+        dailyBudget,
+      );
+
+      if (redisDecision.usedRedis) {
+        if (!redisDecision.allowed) {
+          if (redisDecision.reason === "circuit-open" && redisDecision.untilMs) {
+            circuitOpenUntilMs = Math.max(circuitOpenUntilMs, redisDecision.untilMs);
+            lastCircuitReason = lastCircuitReason ?? "redis-circuit";
+          }
+          return { ok: false, reason: redisDecision.reason, inferMs: 0 };
+        }
+        admittedViaRedis = true;
+      } else {
+        pruneRecentRequests(epochNow);
+        if (recentWorkersAiTimestamps.length >= rpmLimit) {
+          return { ok: false, reason: "rate-limited", inferMs: 0 };
+        }
+        rollDailyBudgetIfNeeded(epochNow);
+        if (dailyNeuronsUsed + estimatedNeurons > dailyBudget) {
+          return { ok: false, reason: "budget-exceeded", inferMs: 0 };
+        }
+      }
+
+      recentWorkersAiTimestamps.push(epochNow);
+      rollDailyBudgetIfNeeded(epochNow);
+      dailyNeuronsUsed = Number((dailyNeuronsUsed + estimatedNeurons).toFixed(6));
+      dailyRequestsCount += 1;
+    }
+
     const inferPromise = runSingleInference(clean, profile, controller.signal);
     inferPromise.catch(() => {});
     const { vector, promptTokens } = await Promise.race([
@@ -745,7 +1040,11 @@ export async function embedSemanticText(
       const ratePerMillion = profile.neuronsPerMillionTokens ?? BGE_M3_NEURONS_PER_MILLION_TOKENS;
       const actualNeurons = Number(((promptTokens * ratePerMillion) / 1_000_000).toFixed(6));
       if (actualNeurons > estimatedNeurons) {
-        dailyNeuronsUsed = Number((dailyNeuronsUsed + (actualNeurons - estimatedNeurons)).toFixed(6));
+        const delta = actualNeurons - estimatedNeurons;
+        dailyNeuronsUsed = Number((dailyNeuronsUsed + delta).toFixed(6));
+        if (admittedViaRedis) {
+          await reconcileActualNeuronsViaRedis(epochNow, delta);
+        }
         estimatedNeurons = actualNeurons;
       }
     }
@@ -774,18 +1073,15 @@ export async function embedSemanticText(
       const cooldownBase = resolveSemanticCircuitCooldownMs();
       if (error.kind === "quota-exhausted") {
         const cooldown = Math.max(cooldownBase, error.retryAfterMs ?? cooldownBase);
-        circuitOpenUntilMs = Date.now() + cooldown;
-        lastCircuitReason = "http-429";
+        await openWorkersAiCircuit(cooldown, "http-429");
         return { ok: false, reason: "quota-exhausted", inferMs: elapsedMs };
       }
       if (error.kind === "server-error") {
-        circuitOpenUntilMs = Date.now() + cooldownBase;
-        lastCircuitReason = `http-${error.status ?? 500}`;
+        await openWorkersAiCircuit(cooldownBase, `http-${error.status ?? 500}`);
         return { ok: false, reason: "runtime-error", inferMs: elapsedMs };
       }
       if (error.kind === "network-error") {
-        circuitOpenUntilMs = Date.now() + cooldownBase;
-        lastCircuitReason = "network-error";
+        await openWorkersAiCircuit(cooldownBase, "network-error");
         return { ok: false, reason: "runtime-error", inferMs: elapsedMs };
       }
       if (error.kind === "credentials-missing") {
@@ -840,6 +1136,9 @@ export function getSemanticModelStatus() {
     loaded,
     bindingAvailable,
     restConfigured,
+    localOnnxAllowed: resolveSemanticMemoryBudgetAllowLocalOnnx(),
+    memoryLimitMb: resolveHostMemoryLimitMb(),
+    redisEnforcementConfigured: isRedisConfigured,
     lastLoadMs,
     lastLoadError,
     activeInferences,

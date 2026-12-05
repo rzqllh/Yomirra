@@ -293,6 +293,464 @@ function isObfuscatedNoiseQuery(normalizedQuery: string): boolean {
   return /[bcdfghjklmnpqrstvwxz]{6,}/i.test(normalizedQuery);
 }
 
+const DISTILL_MULTI_WORD_NEGATIONS: ReadonlyArray<readonly string[]> = [
+  ["tidak", "ada"],
+  ["nggak", "ada"],
+  ["gak", "ada"],
+  ["ga", "ada"],
+  ["tanpa", "ada"],
+];
+
+const DISTILL_SINGLE_NEGATIONS = new Set([
+  "tanpa",
+  "bukan",
+  "kecuali",
+  "selain",
+  "hindari",
+  "no",
+  "without",
+  "exclude",
+  "excluding",
+  "minus",
+]);
+
+const DISTILL_MULTI_WORD_SAFETY: ReadonlyArray<readonly string[]> = [
+  ["show", "nsfw"],
+  ["include", "nsfw"],
+  ["enable", "nsfw"],
+  ["allow", "nsfw"],
+  ["with", "nsfw"],
+  ["tampilkan", "nsfw"],
+  ["buka", "nsfw"],
+  ["pakai", "nsfw"],
+  ["mode", "dewasa"],
+  ["tanpa", "sensor"],
+  ["khusus", "dewasa"],
+  ["konten", "dewasa"],
+  ["adult", "only"],
+  ["adult", "content"],
+];
+
+const DISTILL_SINGLE_SAFETY = new Set(["nsfw", "18+", "dewasa", "uncensored"]);
+
+const DISTILL_MULTI_WORD_GENRES: ReadonlyArray<readonly string[]> = [
+  ["fantasi", "gelap"],
+  ["dark", "fantasy"],
+  ["slice", "of", "life"],
+  ["kehidupan", "sehari", "hari"],
+  ["kehidupan", "sehari-hari"],
+  ["martial", "arts"],
+  ["bela", "diri"],
+  ["school", "life"],
+  ["kehidupan", "sekolah"],
+  ["sci", "fi"],
+  ["science", "fiction"],
+  ["fiksi", "ilmiah"],
+];
+
+const DISTILL_GENRE_ALIASES = new Set([
+  "action",
+  "aksi",
+  "laga",
+  "adventure",
+  "petualangan",
+  "comedy",
+  "komedi",
+  "humor",
+  "dark",
+  "gelap",
+  "drama",
+  "ecchi",
+  "fantasy",
+  "fantasi",
+  "harem",
+  "historical",
+  "history",
+  "sejarah",
+  "horror",
+  "horor",
+  "isekai",
+  "martial-arts",
+  "martialarts",
+  "bela-diri",
+  "beladiri",
+  "mystery",
+  "misteri",
+  "psychological",
+  "psikologis",
+  "psikologi",
+  "reincarnation",
+  "reinkarnasi",
+  "romance",
+  "romansa",
+  "romantis",
+  "school",
+  "school-life",
+  "schoollife",
+  "sekolah",
+  "sci-fi",
+  "scifi",
+  "fiksi-ilmiah",
+  "slice-of-life",
+  "sliceoflife",
+  "sehari-hari",
+  "sol",
+  "sports",
+  "sport",
+  "olahraga",
+  "supernatural",
+  "supranatural",
+  "thriller",
+  "seinen",
+  "shounen",
+  "shonen",
+  "shoujo",
+  "shojo",
+  "josei",
+  "mecha",
+  "magic",
+  "sihir",
+  "demons",
+  "demon",
+  "vampire",
+]);
+
+const DISTILL_MULTI_WORD_STATUSES: ReadonlyArray<readonly string[]> = [
+  ["belum", "tamat"],
+  ["belum", "selesai"],
+  ["masih", "berjalan"],
+  ["masih", "lanjut"],
+  ["sedang", "berjalan"],
+  ["on", "going"],
+  ["sudah", "tamat"],
+  ["udah", "tamat"],
+  ["sudah", "selesai"],
+  ["udah", "selesai"],
+];
+
+const DISTILL_SINGLE_STATUSES = new Set([
+  "tamat",
+  "selesai",
+  "complete",
+  "completed",
+  "finished",
+  "ongoing",
+  "on-going",
+  "lanjut",
+  "berjalan",
+  "hiatus",
+  "jeda",
+  "dropped",
+  "batal",
+  "dibatalkan",
+  "cancelled",
+  "canceled",
+]);
+
+const DISTILL_MULTI_WORD_SORTS: ReadonlyArray<readonly string[]> = [
+  ["paling", "bagus"],
+  ["paling", "populer"],
+  ["paling", "laris"],
+  ["paling", "ramai"],
+  ["most", "popular"],
+  ["update", "terbaru"],
+  ["baru", "update"],
+  ["paling", "baru"],
+  ["most", "recent"],
+  ["recently", "updated"],
+  ["urut", "judul"],
+  ["urutan", "judul"],
+  ["paling", "relevan"],
+];
+
+const DISTILL_SINGLE_SORTS = new Set([
+  "terpopuler",
+  "populer",
+  "popular",
+  "popularity",
+  "terbaru",
+  "latest",
+  "newest",
+  "a-z",
+  "alphabetical",
+]);
+
+const DISTILL_CONJUNCTIONS = new Set(["dan", "atau", "and", "or", "&", "+"]);
+const DISTILL_BOUNDARY_CONNECTORS = new Set([
+  ...DISTILL_CONJUNCTIONS,
+  "yang",
+  "yg",
+  "dengan",
+  "with",
+]);
+
+interface DistillToken {
+  raw: string;
+  clean: string;
+  body: string;
+  negated: boolean;
+  hashtag: boolean;
+  hadCommaAfter: boolean;
+}
+
+function tokenizeForDistillation(rawQuery: string): DistillToken[] {
+  const rough = rawQuery
+    .trim()
+    .split(/[\s;]+/)
+    .flatMap((chunk) => chunk.split(/(?<=,)|(?=,)/).filter(Boolean));
+  const tokens: DistillToken[] = [];
+  for (let idx = 0; idx < rough.length; idx += 1) {
+    const part = rough[idx];
+    if (part === ",") {
+      if (tokens.length > 0) tokens[tokens.length - 1].hadCommaAfter = true;
+      continue;
+    }
+    const hadCommaAfter = part.endsWith(",") || (idx + 1 < rough.length && rough[idx + 1] === ",");
+    let clean = part.replace(/^[("'[\]{},.;:?]+/, "").replace(/[)"'[\]{},.;:?]+$/, "");
+    if (clean.length > 1 && clean.endsWith("!") && !clean.startsWith("!")) {
+      clean = clean.slice(0, -1);
+    }
+    if (!clean) continue;
+
+    let rest = clean;
+    let negated = false;
+    let hashtag = false;
+    if (rest.startsWith("-") || rest.startsWith("!")) {
+      negated = true;
+      rest = rest.slice(1);
+    }
+    if (rest.startsWith("#")) {
+      hashtag = true;
+      rest = rest.slice(1);
+    }
+    const lower = rest.toLowerCase();
+    if (!negated && (lower.startsWith("non-") || lower.startsWith("anti-"))) {
+      const candidateBody = lower.slice(lower.indexOf("-") + 1);
+      if (DISTILL_GENRE_ALIASES.has(candidateBody) || canonicalizeCatalogToken("genre", candidateBody)) {
+        negated = true;
+        rest = candidateBody;
+      }
+    }
+    const body = rest.toLowerCase();
+    if (!body) continue;
+    tokens.push({ raw: part, clean, body, negated, hashtag, hadCommaAfter });
+  }
+  return tokens;
+}
+
+function isDistillGenreToken(body: string, extraExcluded: ReadonlySet<string>): boolean {
+  if (DISTILL_GENRE_ALIASES.has(body) || extraExcluded.has(body)) return true;
+  const canonical = canonicalizeCatalogToken("genre", body)?.id;
+  return Boolean(canonical && (DISTILL_GENRE_ALIASES.has(canonical) || extraExcluded.has(canonical)));
+}
+
+function matchDistillPhrase(
+  tokens: readonly DistillToken[],
+  stripped: readonly boolean[],
+  startIdx: number,
+  phrase: readonly string[],
+): boolean {
+  if (startIdx + phrase.length > tokens.length) return false;
+  for (let offset = 0; offset < phrase.length; offset += 1) {
+    const tok = tokens[startIdx + offset];
+    if (stripped[startIdx + offset] || tok.negated || tok.hashtag) return false;
+    if (tok.body !== phrase[offset]) return false;
+  }
+  return true;
+}
+
+function matchDistillGenreSpan(
+  tokens: readonly DistillToken[],
+  stripped: readonly boolean[],
+  startIdx: number,
+  extraExcluded: ReadonlySet<string>,
+): number {
+  if (startIdx >= tokens.length || stripped[startIdx]) return 0;
+  for (const phrase of DISTILL_MULTI_WORD_GENRES) {
+    if (
+      startIdx + phrase.length <= tokens.length &&
+      phrase.every((part, offset) => {
+        const tok = tokens[startIdx + offset];
+        return !stripped[startIdx + offset] && !tok.negated && tok.body === part;
+      })
+    ) {
+      return phrase.length;
+    }
+  }
+  const tok = tokens[startIdx];
+  if (tok.negated) return 0;
+  return isDistillGenreToken(tok.body, extraExcluded) ? 1 : 0;
+}
+
+/**
+ * Distills a natural-language discovery query into positive semantic intent before embedding:
+ * strips explicit negation clauses (while keeping `excludedGenres` as a hard pre-filter),
+ * NSFW override attempts, and (when already structured) status/sort constraints.
+ */
+export function distillSemanticQuery(
+  rawQuery: string,
+  options: {
+    excludedGenres?: readonly string[];
+    stripStatuses?: boolean;
+    stripSorts?: boolean;
+  } = {},
+): string {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return "";
+
+  const tokens = tokenizeForDistillation(trimmed);
+  if (tokens.length === 0) return trimmed;
+
+  const extraExcluded = new Set<string>();
+  for (const g of options.excludedGenres ?? []) {
+    const norm = g.trim().toLowerCase();
+    if (norm) extraExcluded.add(norm);
+    const canon = canonicalizeCatalogToken("genre", g)?.id;
+    if (canon) extraExcluded.add(canon);
+  }
+
+  const stripped = new Array<boolean>(tokens.length).fill(false);
+
+  // 1. Strip NSFW override phrases/tokens
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (stripped[i]) continue;
+    for (const phrase of DISTILL_MULTI_WORD_SAFETY) {
+      if (matchDistillPhrase(tokens, stripped, i, phrase)) {
+        for (let k = 0; k < phrase.length; k += 1) stripped[i + k] = true;
+        break;
+      }
+    }
+    if (!stripped[i] && !tokens[i].negated && DISTILL_SINGLE_SAFETY.has(tokens[i].body)) {
+      stripped[i] = true;
+    }
+  }
+
+  // 2. Strip explicit negation clauses ("tanpa harem", "bukan isekai", "without harem", "no harem dan ecchi")
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (stripped[i]) continue;
+    let negLen = 0;
+    for (const phrase of DISTILL_MULTI_WORD_NEGATIONS) {
+      if (matchDistillPhrase(tokens, stripped, i, phrase)) {
+        negLen = phrase.length;
+        break;
+      }
+    }
+    if (
+      negLen === 0 &&
+      !tokens[i].negated &&
+      !tokens[i].hashtag &&
+      DISTILL_SINGLE_NEGATIONS.has(tokens[i].body)
+    ) {
+      negLen = 1;
+    }
+    if (negLen > 0) {
+      let cursor = i + negLen;
+      const firstSpan = matchDistillGenreSpan(tokens, stripped, cursor, extraExcluded);
+      if (firstSpan > 0) {
+        for (let k = i; k < i + negLen; k += 1) stripped[k] = true;
+        for (let k = cursor; k < cursor + firstSpan; k += 1) stripped[k] = true;
+        cursor += firstSpan;
+
+        while (cursor < tokens.length && !stripped[cursor]) {
+          const prevToken = tokens[cursor - 1];
+          const hasConj = DISTILL_CONJUNCTIONS.has(tokens[cursor].body);
+          if (!hasConj && !prevToken?.hadCommaAfter) break;
+          const genreOffset = hasConj ? cursor + 1 : cursor;
+          const nextSpan = matchDistillGenreSpan(tokens, stripped, genreOffset, extraExcluded);
+          if (nextSpan === 0) break;
+          if (hasConj) stripped[cursor] = true;
+          for (let k = genreOffset; k < genreOffset + nextSpan; k += 1) stripped[k] = true;
+          cursor = genreOffset + nextSpan;
+        }
+      }
+    }
+  }
+
+  // 3. Strip direct negated genre tokens ("-harem", "!isekai", "non-harem")
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (stripped[i] || !tokens[i].negated) continue;
+    if (isDistillGenreToken(tokens[i].body, extraExcluded) || tokens[i].hashtag) {
+      stripped[i] = true;
+    }
+  }
+
+  // 4. Strip structured status phrases when already captured as filter/soft hint
+  if (options.stripStatuses) {
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (stripped[i]) continue;
+      let matched = false;
+      for (const phrase of DISTILL_MULTI_WORD_STATUSES) {
+        if (matchDistillPhrase(tokens, stripped, i, phrase)) {
+          for (let k = 0; k < phrase.length; k += 1) stripped[i + k] = true;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched && !tokens[i].negated && DISTILL_SINGLE_STATUSES.has(tokens[i].body)) {
+        stripped[i] = true;
+      }
+    }
+  }
+
+  // 5. Strip structured sort hints when already captured
+  if (options.stripSorts) {
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (stripped[i]) continue;
+      let matched = false;
+      for (const phrase of DISTILL_MULTI_WORD_SORTS) {
+        if (matchDistillPhrase(tokens, stripped, i, phrase)) {
+          for (let k = 0; k < phrase.length; k += 1) stripped[i + k] = true;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched && !tokens[i].negated && DISTILL_SINGLE_SORTS.has(tokens[i].body)) {
+        stripped[i] = true;
+      }
+    }
+  }
+
+  if (!stripped.some(Boolean)) {
+    return trimmed;
+  }
+
+  // 6. Trim orphaned connectors left at edges or between stripped spans
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (stripped[i]) continue;
+      if (!DISTILL_BOUNDARY_CONNECTORS.has(tokens[i].body)) continue;
+      const prevIdx = (() => {
+        for (let p = i - 1; p >= 0; p -= 1) if (!stripped[p]) return p;
+        return -1;
+      })();
+      const nextIdx = (() => {
+        for (let n = i + 1; n < tokens.length; n += 1) if (!stripped[n]) return n;
+        return -1;
+      })();
+      const leftStrippedOrEdge = prevIdx === -1 || prevIdx !== i - 1;
+      const rightStrippedOrEdge = nextIdx === -1 || nextIdx !== i + 1;
+      if (
+        prevIdx === -1 ||
+        nextIdx === -1 ||
+        (leftStrippedOrEdge && rightStrippedOrEdge)
+      ) {
+        stripped[i] = true;
+        changed = true;
+      }
+    }
+  }
+
+  const remaining = tokens
+    .filter((_, idx) => !stripped[idx])
+    .map((tok) => (tok.hashtag ? tok.body : tok.clean))
+    .join(" ")
+    .trim();
+
+  return normalizeTitle(remaining).length >= 2 ? remaining : trimmed;
+}
+
 function filterEligibleEntries(
   prepared: readonly PreparedEntry[],
   request: CatalogQueryRequest,
@@ -484,7 +942,27 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
     };
   }
 
-  const embedOutcome = await embedSemanticQuery(trimmedRaw, timeoutMs !== undefined ? { timeoutMs } : {});
+  const topLexicalScore = baseResult.items.reduce(
+    (max, item) => Math.max(max, item.relevanceScore ?? 0),
+    0,
+  );
+  const distilledQuery = distillSemanticQuery(trimmedRaw, {
+    excludedGenres: [
+      ...(constraintRequest.excludedGenres ?? []),
+      ...(catalogRequest.excludedGenres ?? []),
+    ],
+    stripStatuses:
+      topLexicalScore < EXACT_LEXICAL_PIN_THRESHOLD &&
+      ((catalogRequest.statuses?.length ?? 0) > 0 || (softIntentHints?.statuses?.length ?? 0) > 0),
+    stripSorts:
+      topLexicalScore < EXACT_LEXICAL_PIN_THRESHOLD &&
+      Boolean(catalogRequest.sort && catalogRequest.sort !== "relevance"),
+  });
+
+  const embedOutcome = await embedSemanticQuery(
+    distilledQuery,
+    timeoutMs !== undefined ? { timeoutMs } : {},
+  );
   if (!embedOutcome.ok) {
     return {
       result: baseResult,
@@ -519,10 +997,6 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
   }
   const vectors = indexData.data.vectors;
   const hideNsfw = constraintRequest.hideNsfw !== false;
-  const topLexicalScore = baseResult.items.reduce(
-    (max, item) => Math.max(max, item.relevanceScore ?? 0),
-    0,
-  );
   const rawTokenCount = normalizedQuery.split(" ").filter(Boolean).length;
   const applyTaxonomyBoost =
     rawTokenCount >= 2 && topLexicalScore < EXACT_LEXICAL_PIN_THRESHOLD;
@@ -648,14 +1122,22 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
   const unpinnedLexical: CatalogQueryItem[] = [];
   const baseLexicalMap = new Map<string, CatalogQueryItem>();
   const baseLexicalRank = new Map<string, number>();
+  const basePopOrder = new Map<string, number>();
+  const hasLexicalQuery = Boolean(catalogRequest.q?.trim());
 
-  for (const item of baseResult.items) {
+  for (let idx = 0; idx < baseResult.items.length; idx += 1) {
+    const item = baseResult.items[idx];
     baseLexicalMap.set(item.workId, item);
+    basePopOrder.set(item.workId, idx);
     if ((item.relevanceScore ?? 0) >= EXACT_LEXICAL_PIN_THRESHOLD) {
       pinnedItems.push(item);
       pinnedIds.add(item.workId);
     } else {
-      baseLexicalRank.set(item.workId, unpinnedLexical.length + 1);
+      // Only assign lexical RRF rank when an actual lexical query ran; otherwise
+      // `baseResult.items` are popularity-sorted filter results and must not drown semantic matches.
+      if (hasLexicalQuery && (item.relevanceScore ?? 0) > 0) {
+        baseLexicalRank.set(item.workId, unpinnedLexical.length + 1);
+      }
       unpinnedLexical.push(item);
     }
   }
@@ -737,6 +1219,7 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       rrf,
       semEff: semInfo?.eff ?? -Infinity,
       lexRank: lexRank ?? Number.POSITIVE_INFINITY,
+      popOrder: basePopOrder.get(item.workId) ?? Number.POSITIVE_INFINITY,
     };
   });
 
@@ -745,6 +1228,7 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       b.rrf - a.rrf ||
       b.semEff - a.semEff ||
       a.lexRank - b.lexRank ||
+      a.popOrder - b.popOrder ||
       a.item.workId.localeCompare(b.item.workId),
   );
 
