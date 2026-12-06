@@ -36,7 +36,7 @@ jobs:
           --health-retries 10
     env:
       SLOT_A: 76aa8abcf1d9c4754a724bb1296974268a40775a89fa95d839711caf02e01881
-      SLOT_B: 1b9a9ffb1ca085c9a78eb4075de66205ba0cf75ec9fcd3da89476febde5681ae
+      SLOT_B: 80012070e0ed36d7cc72d4378931ae9ee09ccf649f9e0f24dce559430702d3cf
       STAGING_POINTER_KEY: yomirra:staging:catalog:active-snapshot:v1
       NEXT_PUBLIC_APP_URL: https://www.yomirra.web.id
     steps:
@@ -57,8 +57,11 @@ jobs:
 
       - name: Generate ephemeral CI secrets
         run: |
-          echo "TRUSTED_PROXY_SECRET=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "IMAGE_PROXY_SECRET=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          for name in TRUSTED_PROXY_SECRET IMAGE_PROXY_SECRET; do
+            value="$(openssl rand -hex 24)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
 
       - name: Build production bundle
         run: pnpm build
@@ -107,7 +110,7 @@ jobs:
 
       - name: Seed staging pointer on runner-local Redis
         run: |
-          redis-cli -h 127.0.0.1 set "$STAGING_POINTER_KEY" "$SLOT_A"
+          node -e "const R=require('ioredis');const r=new R('redis://127.0.0.1:6379');r.set(process.env.STAGING_POINTER_KEY,process.env.SLOT_A).then(()=>r.get(process.env.STAGING_POINTER_KEY)).then(v=>{console.log('pointer seeded:',v===process.env.SLOT_A);return r.quit()})"
 
       - name: Start service under MemoryMax=512M (cgroup v2)
         run: |
