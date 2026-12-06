@@ -13,6 +13,7 @@ import {
   isSemanticModelEnabled,
   resolveSemanticModelConfig,
   type SemanticModelProfile,
+  type SemanticProvider,
 } from "./semantic-model";
 
 function nowMs(): number {
@@ -55,6 +56,7 @@ export interface SemanticIndexData {
   unverifiedSynopsisCount: number;
   safeOnly?: boolean;
   snapshotId: string;
+  sourceSha256?: string;
   entries: readonly SemanticIndexEntry[];
   vectors: Int8Array;
 }
@@ -79,8 +81,14 @@ export interface SemanticRetrievalDiagnostics {
   enabled: boolean;
   applied: boolean;
   abstained: boolean;
+  degraded: boolean;
   reason: string;
   modelId: string;
+  provider: SemanticProvider;
+  corpusSize: number;
+  coverageScope: "bounded-subset";
+  corpusSnapshotId: string | null;
+  snapshotCompatible: boolean | null;
   eligibleCount: number;
   candidateCount: number;
   hydratedCount: number;
@@ -245,6 +253,10 @@ export async function loadSemanticIndex(): Promise<CachedPreparedIndex | null> {
         loaded.binBuf.byteOffset,
         loaded.binBuf.byteLength,
       );
+      const rawSourceSha256 =
+        typeof meta.sourceSha256 === "string" && meta.sourceSha256.trim()
+          ? meta.sourceSha256.trim()
+          : undefined;
       const data: SemanticIndexData = {
         modelId: profile.modelId,
         dims: profile.dims,
@@ -252,6 +264,7 @@ export async function loadSemanticIndex(): Promise<CachedPreparedIndex | null> {
         unverifiedSynopsisCount: 0,
         safeOnly: meta.safeOnly === true,
         snapshotId: typeof meta.snapshotId === "string" ? meta.snapshotId : "",
+        ...(rawSourceSha256 ? { sourceSha256: rawSourceSha256 } : {}),
         entries: meta.entries,
         vectors,
       };
@@ -582,6 +595,10 @@ function matchDistillGenreSpan(
   return isDistillGenreToken(tok.body, extraExcluded) ? 1 : 0;
 }
 
+function hasMinPositiveAlnum(text: string): boolean {
+  return normalizeTitle(text).replace(/\s+/g, "").length >= 2;
+}
+
 /**
  * Distills a natural-language discovery query into positive semantic intent before embedding:
  * strips explicit negation clauses (while keeping `excludedGenres` as a hard pre-filter),
@@ -599,7 +616,7 @@ export function distillSemanticQuery(
   if (!trimmed) return "";
 
   const tokens = tokenizeForDistillation(trimmed);
-  if (tokens.length === 0) return trimmed;
+  if (tokens.length === 0) return "";
 
   const extraExcluded = new Set<string>();
   for (const g of options.excludedGenres ?? []) {
@@ -711,7 +728,7 @@ export function distillSemanticQuery(
   }
 
   if (!stripped.some(Boolean)) {
-    return trimmed;
+    return hasMinPositiveAlnum(trimmed) ? trimmed : "";
   }
 
   // 6. Trim orphaned connectors left at edges or between stripped spans
@@ -748,7 +765,7 @@ export function distillSemanticQuery(
     .join(" ")
     .trim();
 
-  return normalizeTitle(remaining).length >= 2 ? remaining : trimmed;
+  return hasMinPositiveAlnum(remaining) ? remaining : "";
 }
 
 function filterEligibleEntries(
@@ -827,10 +844,17 @@ function makeDiag(
   partial: Partial<SemanticRetrievalDiagnostics> & Pick<SemanticRetrievalDiagnostics, "enabled" | "reason">,
   startMs: number,
 ): SemanticRetrievalDiagnostics {
+  const activeProfile = resolveSemanticModelConfig();
   return {
     applied: false,
     abstained: false,
-    modelId: resolveSemanticModelConfig().modelId,
+    degraded: false,
+    modelId: activeProfile.modelId,
+    provider: activeProfile.provider,
+    corpusSize: 0,
+    coverageScope: "bounded-subset",
+    corpusSnapshotId: null,
+    snapshotCompatible: null,
     eligibleCount: 0,
     candidateCount: 0,
     hydratedCount: 0,
@@ -849,6 +873,8 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
   rawQuery: string;
   catalogRequest: CatalogQueryRequest;
   hardConstraintRequest?: CatalogQueryRequest;
+  catalogSnapshotId?: string;
+  catalogSourceSha256?: string;
   softIntentHints?: {
     genres?: readonly string[];
     formats?: readonly string[];
@@ -863,18 +889,29 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
     rawQuery,
     catalogRequest,
     hardConstraintRequest,
+    catalogSnapshotId,
+    catalogSourceSha256,
     softIntentHints,
     baseResult,
     hydrateWorkIds,
     timeoutMs,
   } = params;
   const constraintRequest = hardConstraintRequest ?? catalogRequest;
+  const activeProfile = resolveSemanticModelConfig();
   const enabled = isSemanticModelEnabled();
 
   if (!enabled) {
     return {
       result: baseResult,
-      semantic: makeDiag({ enabled: false, reason: "disabled" }, startMs),
+      semantic: makeDiag(
+        {
+          enabled: false,
+          reason: "disabled",
+          modelId: activeProfile.modelId,
+          provider: activeProfile.provider,
+        },
+        startMs,
+      ),
     };
   }
 
@@ -883,32 +920,65 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
   if (normalizedQuery.length < 2) {
     return {
       result: baseResult,
-      semantic: makeDiag({ enabled: true, abstained: true, reason: "short-query" }, startMs),
+      semantic: makeDiag(
+        {
+          enabled: true,
+          abstained: true,
+          reason: "short-query",
+          modelId: activeProfile.modelId,
+          provider: activeProfile.provider,
+        },
+        startMs,
+      ),
     };
   }
 
   if (isObfuscatedNoiseQuery(normalizedQuery)) {
     return {
       result: baseResult,
-      semantic: makeDiag({ enabled: true, abstained: true, reason: "abstained-noise" }, startMs),
+      semantic: makeDiag(
+        {
+          enabled: true,
+          abstained: true,
+          reason: "abstained-noise",
+          modelId: activeProfile.modelId,
+          provider: activeProfile.provider,
+        },
+        startMs,
+      ),
     };
   }
 
   if ((catalogRequest.page ?? 1) !== 1 || (catalogRequest.sort && catalogRequest.sort !== "relevance")) {
     return {
       result: baseResult,
-      semantic: makeDiag({ enabled: true, reason: "skipped-non-relevance-or-page" }, startMs),
+      semantic: makeDiag(
+        {
+          enabled: true,
+          reason: "skipped-non-relevance-or-page",
+          modelId: activeProfile.modelId,
+          provider: activeProfile.provider,
+        },
+        startMs,
+      ),
     };
   }
 
   if (baseResult.emptyReason === "unsupported-filters") {
     return {
       result: baseResult,
-      semantic: makeDiag({ enabled: true, reason: "unsupported-filters" }, startMs),
+      semantic: makeDiag(
+        {
+          enabled: true,
+          reason: "unsupported-filters",
+          modelId: activeProfile.modelId,
+          provider: activeProfile.provider,
+        },
+        startMs,
+      ),
     };
   }
 
-  const activeProfile = resolveSemanticModelConfig();
   const indexData = await loadSemanticIndex();
   if (!indexData) {
     return {
@@ -916,7 +986,9 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       semantic: makeDiag(
         {
           enabled: true,
+          degraded: true,
           modelId: activeProfile.modelId,
+          provider: activeProfile.provider,
           reason: lastIndexFailureReason ?? "index-unavailable",
         },
         startMs,
@@ -924,21 +996,54 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
     };
   }
 
+  const corpusSize = indexData.data.entries.length;
+  const corpusSnapshotId = indexData.data.snapshotId?.trim() || null;
+  const cleanCatalogSha = catalogSourceSha256?.trim() || "";
+  const cleanCorpusSha = indexData.data.sourceSha256?.trim() || "";
+  const cleanCatalogSnapshotId = catalogSnapshotId?.trim() || "";
+  const snapshotCompatible: boolean | null =
+    cleanCatalogSha && cleanCorpusSha
+      ? cleanCatalogSha === cleanCorpusSha
+      : cleanCatalogSnapshotId && corpusSnapshotId && cleanCatalogSnapshotId === corpusSnapshotId
+        ? true
+        : null;
+
+  const corpusContext = {
+    modelId: activeProfile.modelId,
+    provider: activeProfile.provider,
+    corpusSize,
+    corpusSnapshotId,
+    snapshotCompatible,
+  };
+
   if (!testIndexOverride && indexData.data.modelId !== activeProfile.modelId) {
     return {
       result: baseResult,
       semantic: makeDiag(
-        { enabled: true, modelId: activeProfile.modelId, reason: "model-index-mismatch" },
+        {
+          enabled: true,
+          degraded: true,
+          ...corpusContext,
+          reason: "model-index-mismatch",
+        },
         startMs,
       ),
     };
   }
 
-  const eligible = filterEligibleEntries(indexData.prepared, constraintRequest);
-  if (eligible.length === 0) {
+  if (snapshotCompatible === false) {
     return {
       result: baseResult,
-      semantic: makeDiag({ enabled: true, reason: "no-eligible-candidates", eligibleCount: 0 }, startMs),
+      semantic: makeDiag(
+        {
+          enabled: true,
+          degraded: true,
+          ...corpusContext,
+          snapshotCompatible: false,
+          reason: "snapshot-incompatible",
+        },
+        startMs,
+      ),
     };
   }
 
@@ -959,6 +1064,38 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       Boolean(catalogRequest.sort && catalogRequest.sort !== "relevance"),
   });
 
+  if (!distilledQuery) {
+    return {
+      result: baseResult,
+      semantic: makeDiag(
+        {
+          enabled: true,
+          abstained: true,
+          degraded: false,
+          ...corpusContext,
+          reason: "no-positive-query",
+        },
+        startMs,
+      ),
+    };
+  }
+
+  const eligible = filterEligibleEntries(indexData.prepared, constraintRequest);
+  if (eligible.length === 0) {
+    return {
+      result: baseResult,
+      semantic: makeDiag(
+        {
+          enabled: true,
+          ...corpusContext,
+          reason: "no-eligible-candidates",
+          eligibleCount: 0,
+        },
+        startMs,
+      ),
+    };
+  }
+
   const embedOutcome = await embedSemanticQuery(
     distilledQuery,
     timeoutMs !== undefined ? { timeoutMs } : {},
@@ -969,6 +1106,8 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       semantic: makeDiag(
         {
           enabled: true,
+          degraded: embedOutcome.reason !== "disabled" && embedOutcome.reason !== "empty-query",
+          ...corpusContext,
           reason: embedOutcome.reason,
           eligibleCount: eligible.length,
           inferMs: embedOutcome.inferMs,
@@ -986,6 +1125,8 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       semantic: makeDiag(
         {
           enabled: true,
+          degraded: true,
+          ...corpusContext,
           reason: "model-index-mismatch",
           eligibleCount: eligible.length,
           inferMs: embedOutcome.inferMs,
@@ -1101,6 +1242,8 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
         {
           enabled: true,
           abstained: true,
+          degraded: false,
+          ...corpusContext,
           reason: "low-confidence",
           eligibleCount: eligible.length,
           topScore: Number(maxRaw.toFixed(4)),
@@ -1163,6 +1306,8 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
           semantic: makeDiag(
             {
               enabled: true,
+              degraded: true,
+              ...corpusContext,
               reason: `hydration-unavailable:${hydration.reason ?? "error"}`,
               eligibleCount: eligible.length,
               candidateCount: topCandidates.length,
@@ -1184,6 +1329,8 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
         semantic: makeDiag(
           {
             enabled: true,
+            degraded: true,
+            ...corpusContext,
             reason: "hydration-error",
             eligibleCount: eligible.length,
             candidateCount: topCandidates.length,
@@ -1239,6 +1386,7 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
       semantic: makeDiag(
         {
           enabled: true,
+          ...corpusContext,
           reason: "no-hydrated-matches",
           eligibleCount: eligible.length,
           candidateCount: topCandidates.length,
@@ -1279,6 +1427,8 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
         enabled: true,
         applied: true,
         abstained: false,
+        degraded: false,
+        ...corpusContext,
         reason: "applied",
         eligibleCount: eligible.length,
         candidateCount: topCandidates.length,

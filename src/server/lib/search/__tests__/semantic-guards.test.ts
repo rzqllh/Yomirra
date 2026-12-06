@@ -417,4 +417,66 @@ describe("semantic-model multi-isolate Redis enforcement & host memory-budget gu
     const mod1024 = await importFreshIsolate(harness);
     expect(mod1024.resolveSemanticMemoryBudgetAllowLocalOnnx()).toBe(true);
   });
+
+  it("respects configured redis.options?.keyPrefix cleanly without double-prefixing on ioredis or plain clients", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-05T12:15:00.000Z"));
+    vi.stubEnv("YOMIRRA_SEMANTIC_RPM_LIMIT", "10");
+    vi.stubEnv("YOMIRRA_SEMANTIC_DAILY_NEURON_BUDGET", "100");
+
+    // 1) Real ioredis client with options.keyPrefix: Command._iterateKeys prefixes EVAL KEYS once.
+    const { default: Redis } = await import("ioredis");
+    const wireCommands: Array<{ name: string; args: unknown[] }> = [];
+    const prefixedIoredis = new Redis({ lazyConnect: true, keyPrefix: "yomirra:preview:branch-a:" });
+    prefixedIoredis.sendCommand = (async (cmd: { name: string; args: unknown[] }) => {
+      wireCommands.push({ name: cmd.name, args: [...cmd.args] });
+      return [1, "ok", 100];
+    }) as typeof prefixedIoredis.sendCommand;
+
+    vi.stubGlobal("fetch", vi.fn(async () => okRestVector(1, 10)));
+    vi.resetModules();
+    vi.doMock("@/server/lib/cache/redis", () => ({
+      isRedisConfigured: true,
+      isRedisCommandAllowed: () => true,
+      ensureRedisReady: async () => undefined,
+      redis: prefixedIoredis,
+    }));
+    const modIoredis = await import("../semantic-model");
+    const ioRes = await modIoredis.embedSemanticQuery("test ioredis prefix");
+    expect(ioRes.ok).toBe(true);
+    expect(wireCommands.length).toBeGreaterThanOrEqual(1);
+    const evalArgs = wireCommands[0]!.args;
+    expect(evalArgs[2]).toBe("yomirra:preview:branch-a:yomirra:semantic:ai:circuit");
+    expect(evalArgs[3]).toBe("yomirra:preview:branch-a:yomirra:semantic:ai:rpm:2026-12-05T12:15");
+    expect(evalArgs[4]).toBe("yomirra:preview:branch-a:yomirra:semantic:ai:neurons:2026-12-05");
+
+    // 2) Minimal non-ioredis mock with options.keyPrefix: semantic-model prepends prefix and isolates budgets.
+    const harness = createFakeRedisHarness();
+    const importWithPrefix = async (keyPrefix: string) => {
+      vi.resetModules();
+      vi.doMock("@/server/lib/cache/redis", () => ({
+        isRedisConfigured: true,
+        isRedisCommandAllowed: () => true,
+        ensureRedisReady: async () => undefined,
+        redis: {
+          options: keyPrefix ? { keyPrefix } : undefined,
+          eval: harness.eval,
+        },
+      }));
+      return import("../semantic-model");
+    };
+
+    vi.stubEnv("YOMIRRA_SEMANTIC_RPM_LIMIT", "1");
+    const stagingMod = await importWithPrefix("yomirra:cf-staging:");
+    const prodMod = await importWithPrefix("");
+
+    expect((await stagingMod.embedSemanticQuery("staging q1")).ok).toBe(true);
+    expect(harness.store.has("yomirra:cf-staging:yomirra:semantic:ai:rpm:2026-12-05T12:15")).toBe(true);
+    expect(harness.store.has("yomirra:semantic:ai:rpm:2026-12-05T12:15")).toBe(false);
+    expect((await stagingMod.embedSemanticQuery("staging q2")).ok).toBe(false);
+
+    // Production namespace (unprefixed) remains completely unaffected by staging exhaustion
+    expect((await prodMod.embedSemanticQuery("prod q1")).ok).toBe(true);
+    expect(harness.store.has("yomirra:semantic:ai:rpm:2026-12-05T12:15")).toBe(true);
+  });
 });

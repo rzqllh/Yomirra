@@ -21,7 +21,7 @@ import {
   BookOpen,
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
-import { useAuth } from "@/shared/hooks/use-auth";
+import { useAuth, setAdultSessionHint } from "@/shared/hooks/use-auth";
 import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
@@ -132,6 +132,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   // Never retain adult opt-in after logout or when age verification is missing.
   React.useEffect(() => {
     if (mounted && verifiedAge !== "verified" && !hideNsfw) {
+      setAdultSessionHint(false);
       setHideNsfw(true);
     }
   }, [mounted, verifiedAge, hideNsfw, setHideNsfw]);
@@ -139,6 +140,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   const changeAdultVisibility = async (showAdult: boolean) => {
     if (!showAdult) {
       setHideNsfw(true);
+      setAdultSessionHint(false);
       await fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
       return;
     }
@@ -150,8 +152,10 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) throw new Error("Age session rejected");
+      setAdultSessionHint(true);
       setHideNsfw(false);
     } catch {
+      setAdultSessionHint(false);
       setHideNsfw(true);
       toast.error("Konten 18+ belum bisa ditampilkan", {
         description: "Sesi verifikasi usia gagal. Coba masuk kembali.",

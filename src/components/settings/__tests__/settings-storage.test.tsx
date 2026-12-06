@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SettingsView } from "../settings-view";
 import { getYomirraStorageBreakdown } from "@/shared/lib/yomirra-storage";
 
-vi.mock("@/shared/hooks/use-auth", () => ({ useAuth: () => ({ user: null, logout: vi.fn() }) }));
+vi.mock("@/shared/hooks/use-auth", () => ({
+  useAuth: () => ({ user: null, logout: vi.fn() }),
+  setAdultSessionHint: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/settings",

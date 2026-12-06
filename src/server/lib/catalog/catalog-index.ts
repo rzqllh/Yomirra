@@ -62,12 +62,14 @@ export interface CatalogIndexOptions {
   useConfiguredTurso?: boolean;
 }
 
+export interface CatalogIndexLoadResultAvailable {
+  available: true;
+  source: CatalogIndexSource;
+  snapshot: CatalogSnapshotWithProvenance;
+}
+
 export type CatalogIndexLoadResult =
-  | {
-      available: true;
-      source: CatalogIndexSource;
-      snapshot: CatalogSnapshot;
-    }
+  | CatalogIndexLoadResultAvailable
   | {
       available: false;
       reason: CatalogUnavailableReason;
@@ -78,12 +80,46 @@ export type CatalogIndexResponse =
       available: true;
       source: CatalogIndexSource;
       snapshotId: string;
+      sourceSha256?: string;
       result: CatalogQueryResult;
     }
   | {
       available: false;
       reason: CatalogUnavailableReason;
     };
+
+type CatalogSnapshotWithProvenance = CatalogSnapshot & { sourceSha256?: string };
+
+const SOURCE_SHA256_CACHE_TTL_MS = 60_000;
+const SOURCE_SHA256_CACHE_MAX = 32;
+const sourceSha256Cache = new Map<string, { expiresAt: number; sourceSha256?: string }>();
+
+function getCachedSourceSha256(cacheKey: string | undefined): { hit: boolean; sourceSha256?: string } {
+  if (!cacheKey) return { hit: false };
+  const entry = sourceSha256Cache.get(cacheKey);
+  if (!entry) return { hit: false };
+  if (Date.now() > entry.expiresAt) {
+    sourceSha256Cache.delete(cacheKey);
+    return { hit: false };
+  }
+  sourceSha256Cache.delete(cacheKey);
+  sourceSha256Cache.set(cacheKey, entry);
+  return { hit: true, sourceSha256: entry.sourceSha256 };
+}
+
+function setCachedSourceSha256(cacheKey: string | undefined, sourceSha256: string | undefined): void {
+  if (!cacheKey) return;
+  if (sourceSha256Cache.has(cacheKey)) {
+    sourceSha256Cache.delete(cacheKey);
+  } else if (sourceSha256Cache.size >= SOURCE_SHA256_CACHE_MAX) {
+    const oldest = sourceSha256Cache.keys().next().value;
+    if (oldest !== undefined) sourceSha256Cache.delete(oldest);
+  }
+  sourceSha256Cache.set(cacheKey, {
+    expiresAt: Date.now() + SOURCE_SHA256_CACHE_TTL_MS,
+    sourceSha256,
+  });
+}
 
 const DEFAULT_MAX_SCAN_WORKS = 5000;
 const TURSO_DEFAULT_MAX_SCAN_WORKS = 250;
@@ -297,7 +333,7 @@ function sanitizeWorkRow(raw: Record<string, unknown>): CatalogWorkRecord | null
   };
 }
 
-function sanitizeSnapshot(snapshot: CatalogSnapshot): CatalogSnapshot {
+function sanitizeSnapshot(snapshot: CatalogSnapshot): CatalogSnapshotWithProvenance {
   const works: CatalogWorkRecord[] = [];
   for (const work of snapshot.works) {
     const cleaned = sanitizeWorkRow(work as unknown as Record<string, unknown>);
@@ -317,8 +353,12 @@ function sanitizeSnapshot(snapshot: CatalogSnapshot): CatalogSnapshot {
     ...(b.isNsfw !== undefined ? { isNsfw: b.isNsfw } : {}),
     ...(b.contentRating !== undefined ? { contentRating: b.contentRating } : {}),
   }));
+  const rawSourceSha256 = (snapshot as CatalogSnapshotWithProvenance).sourceSha256;
+  const sourceSha256 =
+    typeof rawSourceSha256 === "string" && rawSourceSha256.trim() ? rawSourceSha256.trim() : undefined;
   return {
     snapshotId: snapshot.snapshotId || "snapshot-provider",
+    ...(sourceSha256 ? { sourceSha256 } : {}),
     works,
     bindings,
     ...(snapshot.sourceStatus ? { sourceStatus: snapshot.sourceStatus } : {}),
@@ -403,7 +443,7 @@ function assembleV3Snapshot(input: {
   genresByWork: ReadonlyMap<string, string[]>;
   bindingRows: readonly Record<string, unknown>[];
   sourceStatusRows: readonly Record<string, unknown>[];
-}): CatalogSnapshot {
+}): CatalogSnapshotWithProvenance {
   const workCoverFallback = new Map<string, string>();
   const workChapterFallback = new Map<string, string>();
   const works: CatalogWorkRecord[] = [];
@@ -513,9 +553,14 @@ function assembleV3Snapshot(input: {
     (typeof input.manifest.source_sha256 === "string" && input.manifest.source_sha256) ||
     (typeof input.manifest.created_at === "string" && `v3:${input.manifest.created_at}`) ||
     input.fallbackSnapshotId;
+  const sourceSha256 =
+    typeof input.manifest.source_sha256 === "string" && input.manifest.source_sha256.trim()
+      ? input.manifest.source_sha256.trim()
+      : undefined;
 
   return {
     snapshotId,
+    ...(sourceSha256 ? { sourceSha256 } : {}),
     works,
     bindings,
     ...(Object.keys(sourceStatus).length > 0 ? { sourceStatus } : {}),
@@ -1586,6 +1631,66 @@ function openValidatedReadOnlySqlite(
   }
 }
 
+const MANIFEST_QUERY_RE = /^SELECT \* FROM "(?:coverage_manifest|manifest)"(?:\s+ORDER BY created_at DESC)?\s+LIMIT (?:10|1)$/i;
+
+function observeManifestSourceSha256(
+  executor: CatalogSqlExecutor,
+  cacheKey: string | undefined,
+  onObserved?: (sha256: string | undefined) => void,
+): CatalogSqlExecutor {
+  return {
+    async executeBatch(queries: readonly SqlQuerySpec[]): Promise<Record<string, unknown>[][]> {
+      const results = await executor.executeBatch(queries);
+      for (let i = 0; i < queries.length; i += 1) {
+        if (!MANIFEST_QUERY_RE.test(queries[i].sql.trim())) continue;
+        const rows = results[i] ?? [];
+        const hasCreatedAt = rows.some((row) => typeof row.created_at === "string");
+        const latest = pickLatestManifestRow(rows, hasCreatedAt);
+        const sha =
+          typeof latest?.source_sha256 === "string" && latest.source_sha256.trim()
+            ? latest.source_sha256.trim()
+            : undefined;
+        setCachedSourceSha256(cacheKey, sha);
+        onObserved?.(sha);
+      }
+      return results;
+    },
+  };
+}
+
+function readSqliteSourceSha256Fallback(
+  db: ReadOnlySqliteDb,
+  cacheKey: string,
+): string | undefined {
+  try {
+    const tableRows = db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('coverage_manifest', 'manifest') LIMIT 2")
+      .all();
+    const tables = new Set(
+      tableRows.map((row) => row.name).filter((n): n is string => typeof n === "string"),
+    );
+    const manifestTable = pickTable(tables, ["coverage_manifest", "manifest"]);
+    if (!manifestTable) return undefined;
+    const cols = getTableColumns(db, manifestTable);
+    if (!cols.has("source_sha256")) {
+      setCachedSourceSha256(cacheKey, undefined);
+      return undefined;
+    }
+    const sql = cols.has("created_at")
+      ? `SELECT "source_sha256" FROM ${quoteIdent(manifestTable)} ORDER BY created_at DESC LIMIT 1`
+      : `SELECT "source_sha256" FROM ${quoteIdent(manifestTable)} LIMIT 1`;
+    const row = db.prepare(sql).get();
+    const sha =
+      typeof row?.source_sha256 === "string" && row.source_sha256.trim()
+        ? row.source_sha256.trim()
+        : undefined;
+    setCachedSourceSha256(cacheKey, sha);
+    return sha;
+  } catch {
+    return undefined;
+  }
+}
+
 async function queryV3SqliteIndexed(
   dbPath: string,
   request: CatalogQueryRequest,
@@ -1595,16 +1700,29 @@ async function queryV3SqliteIndexed(
     return { available: false, reason: opened.reason };
   }
   const { db, versionKey } = opened;
+  let observedSha: { seen: boolean; value?: string } = { seen: false };
   try {
-    return await executeIndexedCatalogQuery(
+    const response = await executeIndexedCatalogQuery(
       {
         source: "sqlite-v3",
         fallbackSnapshotId: "sqlite-v3",
         cacheKey: versionKey,
-        executor: createSqliteExecutor(db),
+        executor: observeManifestSourceSha256(createSqliteExecutor(db), versionKey, (sha) => {
+          observedSha = { seen: true, value: sha };
+        }),
       },
       request,
     );
+    if (!response.available) return response;
+    let sourceSha256 = observedSha.seen ? observedSha.value : undefined;
+    if (!observedSha.seen) {
+      const cached = getCachedSourceSha256(versionKey);
+      sourceSha256 = cached.hit ? cached.sourceSha256 : readSqliteSourceSha256Fallback(db, versionKey);
+    }
+    return {
+      ...response,
+      ...(sourceSha256 ? { sourceSha256 } : {}),
+    };
   } catch {
     return { available: false, reason: "corrupt-database" };
   } finally {
@@ -1632,7 +1750,7 @@ async function inspectV3SqliteStatus(
       source: "sqlite-v3",
       fallbackSnapshotId: "sqlite-v3",
       cacheKey: versionKey,
-      executor: createSqliteExecutor(db),
+      executor: observeManifestSourceSha256(createSqliteExecutor(db), versionKey),
     });
     if (!status.available) return status;
     return { available: true, source: "sqlite-v3", snapshotId: status.snapshotId };
@@ -1674,17 +1792,33 @@ async function queryTursoV3Indexed(
     }
   }
 
+  const cacheKey = buildTursoSchemaCacheKey(endpoint, slot);
+  let observedSha: { seen: boolean; value?: string } = { seen: false };
   try {
-    return await executeIndexedCatalogQuery(
+    const response = await executeIndexedCatalogQuery(
       {
         source: "turso-v3",
         fallbackSnapshotId: slot.snapshot || "turso-v3",
         expectedSnapshotId: slot.snapshot,
-        cacheKey: buildTursoSchemaCacheKey(endpoint, slot),
-        executor: createTursoHranaExecutor(endpoint, token, slot.namespace),
+        cacheKey,
+        executor: observeManifestSourceSha256(
+          createTursoHranaExecutor(endpoint, token, slot.namespace),
+          cacheKey,
+          (sha) => {
+            observedSha = { seen: true, value: sha };
+          },
+        ),
       },
       request,
     );
+    if (!response.available) return response;
+    const sourceSha256 = observedSha.seen
+      ? observedSha.value
+      : getCachedSourceSha256(cacheKey).sourceSha256;
+    return {
+      ...response,
+      ...(sourceSha256 ? { sourceSha256 } : {}),
+    };
   } catch {
     return { available: false, reason: "provider-error" };
   }
@@ -1713,13 +1847,17 @@ async function inspectTursoV3Status(
     }
   }
 
+  const cacheKey = buildTursoSchemaCacheKey(endpoint, slot);
   try {
     const status = await inspectIndexedCatalogStatus({
       source: "turso-v3",
       fallbackSnapshotId: slot.snapshot || "turso-v3",
       expectedSnapshotId: slot.snapshot,
-      cacheKey: buildTursoSchemaCacheKey(endpoint, slot),
-      executor: createTursoHranaExecutor(endpoint, token, slot.namespace),
+      cacheKey,
+      executor: observeManifestSourceSha256(
+        createTursoHranaExecutor(endpoint, token, slot.namespace),
+        cacheKey,
+      ),
     });
     if (!status.available) return status;
     return { available: true, source: "turso-v3", snapshotId: status.snapshotId };
@@ -1872,6 +2010,7 @@ export class CatalogIndex {
         available: true,
         source: loaded.source,
         snapshotId: loaded.snapshot.snapshotId,
+        ...(loaded.snapshot.sourceSha256 ? { sourceSha256: loaded.snapshot.sourceSha256 } : {}),
         result,
       };
     }

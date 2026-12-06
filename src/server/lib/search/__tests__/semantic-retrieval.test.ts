@@ -18,6 +18,7 @@ import {
 import {
   augmentCatalogResultWithSemanticRetrieval,
   clearSemanticIndexCacheForTests,
+  distillSemanticQuery,
   setSemanticIndexForTests,
   type SemanticIndexData,
   type SemanticIndexEntry,
@@ -830,8 +831,246 @@ describe("semantic-retrieval (hybrid RRF + pre-filter + exact pinning + fallback
     });
 
     expect(semantic.applied).toBe(false);
+    expect(semantic.degraded).toBe(true);
     expect(semantic.reason).toBe("model-index-mismatch");
+    expect(semantic.coverageScope).toBe("bounded-subset");
     const embedCheck = await embedSemanticQuery("dark fantasy vengeance");
     expect(embedCheck.ok).toBe(true);
+  });
+
+  it("fails closed with snapshot-incompatible before embedding when catalog and semantic sourceSha256 differ", async () => {
+    const queryVec = basisVector({ 0: 1 });
+    const index = {
+      ...buildTestIndex([
+        {
+          entry: {
+            workId: "w:match",
+            format: "manhwa",
+            status: "ongoing",
+            contentRating: "safe",
+            isNsfw: false,
+            taxonomyKnown: true,
+            genreIds: ["action"],
+            hasAvailableBinding: true,
+            sources: ["komiku-ii"],
+            languages: ["id"],
+          },
+          vec: queryVec,
+        },
+      ]),
+      sourceSha256: "corpus-sha256-aaa",
+    };
+    setSemanticIndexForTests(index);
+    const embedSpy = vi.fn(async () => queryVec);
+    setSemanticEmbedderForTests(embedSpy);
+    const hydrateSpy = vi.fn(async () => ({ available: true as const, items: [] }));
+
+    const mismatch = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: "action dungeon hunter",
+      catalogRequest: { hideNsfw: true, page: 1, pageSize: 5 },
+      catalogSnapshotId: "snap-live-2",
+      catalogSourceSha256: "catalog-sha256-bbb",
+      baseResult: emptyBaseResult(5),
+      hydrateWorkIds: hydrateSpy,
+    });
+
+    expect(mismatch.semantic).toMatchObject({
+      enabled: true,
+      applied: false,
+      abstained: false,
+      degraded: true,
+      reason: "snapshot-incompatible",
+      corpusSize: 1,
+      coverageScope: "bounded-subset",
+      corpusSnapshotId: "snap-test-1",
+      snapshotCompatible: false,
+    });
+    expect(embedSpy).not.toHaveBeenCalled();
+    expect(hydrateSpy).not.toHaveBeenCalled();
+
+    const matching = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: "action dungeon hunter",
+      catalogRequest: { hideNsfw: true, page: 1, pageSize: 5 },
+      catalogSnapshotId: "snap-live-2",
+      catalogSourceSha256: "corpus-sha256-aaa",
+      baseResult: emptyBaseResult(5),
+      hydrateWorkIds: async (ids) => ({
+        available: true,
+        items: ids.map((id) => makeCatalogItem(id, "Dungeon Match", { genres: ["Action"] })),
+      }),
+    });
+
+    expect(matching.semantic).toMatchObject({
+      enabled: true,
+      applied: true,
+      abstained: false,
+      degraded: false,
+      reason: "applied",
+      corpusSize: 1,
+      coverageScope: "bounded-subset",
+      corpusSnapshotId: "snap-test-1",
+      snapshotCompatible: true,
+    });
+    expect(embedSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("distinguishes degraded operational failures from normal abstentions and exposes coverageScope", async () => {
+    const base = emptyBaseResult(5);
+    const rows = Array.from({ length: 18 }, (_, i) => ({
+      entry: {
+        workId: `w:d-${i}`,
+        format: "manhwa",
+        status: "ongoing",
+        contentRating: "safe",
+        isNsfw: false,
+        taxonomyKnown: true,
+        genreIds: ["action"],
+        hasAvailableBinding: true,
+        sources: ["komiku-ii"],
+        languages: ["id"],
+      },
+      vec: basisVector({ [i % 12]: 1 }),
+    }));
+    setSemanticIndexForTests(buildTestIndex(rows));
+
+    // Normal low-confidence abstention => abstained: true, degraded: false
+    setSemanticEmbedderForTests(async () => basisVector({ 40: 1 }));
+    const abstained = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: "cuaca jakarta hari ini",
+      catalogRequest: { q: "cuaca jakarta hari ini", hideNsfw: true, page: 1, pageSize: 5 },
+      baseResult: base,
+      hydrateWorkIds: async () => ({ available: true, items: [] }),
+    });
+    expect(abstained.semantic).toMatchObject({
+      enabled: true,
+      applied: false,
+      abstained: true,
+      degraded: false,
+      reason: "low-confidence",
+      corpusSize: 18,
+      coverageScope: "bounded-subset",
+      provider: "local-e5",
+    });
+
+    // Operational embedder error => abstained: false, degraded: true
+    setSemanticEmbedderForTests(async () => {
+      throw new Error("boom");
+    });
+    const runtimeFailed = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: "action dungeon hunter",
+      catalogRequest: { q: "action dungeon hunter", hideNsfw: true, page: 1, pageSize: 5 },
+      baseResult: base,
+      hydrateWorkIds: async () => ({ available: true, items: [] }),
+    });
+    expect(runtimeFailed.semantic).toMatchObject({
+      enabled: true,
+      applied: false,
+      abstained: false,
+      degraded: true,
+      reason: "runtime-error",
+      corpusSize: 18,
+      coverageScope: "bounded-subset",
+      provider: "local-e5",
+    });
+
+    // Operational vector-byte-length-mismatch => degraded: true
+    clearSemanticIndexCacheForTests();
+    (globalThis as Record<symbol, unknown>)[Symbol.for("__cloudflare-context__")] = {
+      env: {
+        AI: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+        ASSETS: {
+          fetch: async (req: RequestInfo | URL) => {
+            const url = new URL(req.toString());
+            if (url.pathname === "/semantic/embeddings-bge-m3-v1.json") {
+              return new Response(
+                JSON.stringify({
+                  modelId: "@cf/baai/bge-m3",
+                  dims: 1024,
+                  verifiedMetadataOnly: true,
+                  unverifiedSynopsisCount: 0,
+                  snapshotId: "snap-len-bad",
+                  sourceSha256: "sha-len-bad",
+                  entries: [rows[0]!.entry],
+                }),
+                { status: 200 },
+              );
+            }
+            return new Response(new Uint8Array(12), { status: 200 });
+          },
+        },
+      },
+    };
+    vi.stubEnv("YOMIRRA_SEMANTIC_PROVIDER", "workers-ai");
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ID", "@cf/baai/bge-m3");
+    const badBytes = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: "action dungeon hunter",
+      catalogRequest: { hideNsfw: true, page: 1, pageSize: 5 },
+      baseResult: base,
+      hydrateWorkIds: async () => ({ available: true, items: [] }),
+    });
+    expect(badBytes.semantic).toMatchObject({
+      enabled: true,
+      applied: false,
+      abstained: false,
+      degraded: true,
+      reason: "vector-byte-length-mismatch",
+      corpusSize: 0,
+      coverageScope: "bounded-subset",
+      provider: "workers-ai",
+    });
+  });
+
+  it("abstains on pure NSFW override or pure-negation queries without invoking embedder", async () => {
+    expect(distillSemanticQuery("nsfw")).toBe("");
+    expect(distillSemanticQuery("show nsfw")).toBe("");
+    expect(distillSemanticQuery("18+")).toBe("");
+    expect(distillSemanticQuery("tanpa harem")).toBe("");
+    expect(distillSemanticQuery("bukan isekai")).toBe("");
+    expect(distillSemanticQuery("-harem -ecchi")).toBe("");
+    expect(distillSemanticQuery("nsfw a")).toBe("");
+    expect(distillSemanticQuery("komik action tanpa harem")).toBe("komik action");
+
+    const index = buildTestIndex([
+      {
+        entry: {
+          workId: "w:safe-1",
+          format: "manhwa",
+          status: "ongoing",
+          contentRating: "safe",
+          isNsfw: false,
+          taxonomyKnown: true,
+          genreIds: ["action"],
+          hasAvailableBinding: true,
+          sources: ["komiku-ii"],
+          languages: ["id"],
+        },
+        vec: basisVector({ 0: 1 }),
+      },
+    ]);
+    setSemanticIndexForTests(index);
+    const embedSpy = vi.fn(async () => basisVector({ 0: 1 }));
+    setSemanticEmbedderForTests(embedSpy);
+
+    for (const rawQuery of ["nsfw", "show nsfw", "tanpa harem", "bukan isekai"]) {
+      const { result, semantic } = await augmentCatalogResultWithSemanticRetrieval({
+        rawQuery,
+        catalogRequest: { hideNsfw: true, page: 1, pageSize: 5 },
+        baseResult: emptyBaseResult(5),
+        hydrateWorkIds: async () => {
+          throw new Error("Should never hydrate when abstaining on no-positive-query");
+        },
+      });
+      expect(result.items).toEqual([]);
+      expect(semantic).toMatchObject({
+        enabled: true,
+        applied: false,
+        abstained: true,
+        degraded: false,
+        reason: "no-positive-query",
+        corpusSize: 1,
+        coverageScope: "bounded-subset",
+      });
+    }
+    expect(embedSpy).not.toHaveBeenCalled();
   });
 });

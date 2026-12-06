@@ -246,6 +246,18 @@ export function semanticRpmRedisKey(nowEpochMs: number = Date.now()): string {
 
 export const SEMANTIC_CIRCUIT_REDIS_KEY = `${REDIS_KEY_PREFIX}:circuit`;
 
+function resolveSemanticEvalKey(logicalKey: string): string {
+  const client = redis as unknown as {
+    options?: { keyPrefix?: string };
+    sendCommand?: unknown;
+  };
+  const keyPrefix = typeof client?.options?.keyPrefix === "string" ? client.options.keyPrefix : "";
+  if (!keyPrefix || typeof client.sendCommand === "function") {
+    return logicalKey;
+  }
+  return logicalKey.startsWith(keyPrefix) ? logicalKey : `${keyPrefix}${logicalKey}`;
+}
+
 const REDIS_ADMIT_WORKERS_AI_SCRIPT = String.raw`
 local circuitRaw = redis.call('GET', KEYS[1])
 if circuitRaw then
@@ -750,9 +762,9 @@ async function tryAdmitWorkersAiViaRedis(
     const raw = await redis.eval(
       REDIS_ADMIT_WORKERS_AI_SCRIPT,
       3,
-      SEMANTIC_CIRCUIT_REDIS_KEY,
-      semanticRpmRedisKey(epochNow),
-      semanticNeuronsRedisKey(epochNow),
+      resolveSemanticEvalKey(SEMANTIC_CIRCUIT_REDIS_KEY),
+      resolveSemanticEvalKey(semanticRpmRedisKey(epochNow)),
+      resolveSemanticEvalKey(semanticNeuronsRedisKey(epochNow)),
       epochNow,
       rpmLimit,
       RPM_REDIS_TTL_SEC,
@@ -797,7 +809,7 @@ async function reconcileActualNeuronsViaRedis(
     await redis.eval(
       REDIS_ADD_NEURONS_DELTA_SCRIPT,
       1,
-      semanticNeuronsRedisKey(epochNow),
+      resolveSemanticEvalKey(semanticNeuronsRedisKey(epochNow)),
       deltaMicro,
       secondsUntilUtcMidnight(epochNow),
     );
@@ -817,7 +829,7 @@ async function openWorkersAiCircuit(cooldownMs: number, reason: string): Promise
     await redis.eval(
       REDIS_OPEN_CIRCUIT_SCRIPT,
       1,
-      SEMANTIC_CIRCUIT_REDIS_KEY,
+      resolveSemanticEvalKey(SEMANTIC_CIRCUIT_REDIS_KEY),
       `${untilMs}|${reason}`,
       untilMs,
       Math.max(1, Math.ceil(cooldownMs)),

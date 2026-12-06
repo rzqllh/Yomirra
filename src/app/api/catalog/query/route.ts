@@ -275,6 +275,8 @@ export async function GET(request: NextRequest) {
       rawQuery: data.q,
       catalogRequest,
       hardConstraintRequest: semanticHardRequest,
+      catalogSnapshotId: indexResult.snapshotId,
+      catalogSourceSha256: indexResult.sourceSha256,
       ...(!parsedIntent.learnedRecommendation
         ? {
             softIntentHints: {

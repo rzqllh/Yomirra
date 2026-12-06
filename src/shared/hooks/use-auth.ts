@@ -26,6 +26,30 @@ let isSettingUpAuth = false;
 let currentProcessingUid: string | null = null;
 let authTransitionSeq = 0;
 
+const ADULT_SESSION_HINT_KEY = "yomirra:adult-session-active";
+
+export function hasAdultSessionHint(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ADULT_SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setAdultSessionHint(active: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (active) {
+      window.localStorage.setItem(ADULT_SESSION_HINT_KEY, "1");
+    } else {
+      window.localStorage.removeItem(ADULT_SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+}
+
 const subscribers = new Set<(user: User | null, loading: boolean) => void>();
 
 function notifySubscribers() {
@@ -41,16 +65,24 @@ async function handleAuthStateTransition(currentUser: User | null) {
   if (newUid === currentProcessingUid && globalUser?.uid === newUid) {
     return;
   }
+  const shouldClearAdultCookie = Boolean(
+    globalUser ||
+      currentProcessingUid ||
+      !useSettingsStore.getState().hideNsfw ||
+      hasAdultSessionHint(),
+  );
   const currentOwnerUid = getLocalDataOwnerUid();
   if ((currentProcessingUid && currentProcessingUid !== newUid) ||
       (newUid && shouldResetLocalDataForAccount(currentOwnerUid, newUid))) {
     useSettingsStore.getState().setHideNsfw(true);
+    setAdultSessionHint(false);
   }
   currentProcessingUid = newUid;
 
   if (!newUid) {
     useSettingsStore.getState().setHideNsfw(true);
-    if (typeof window !== "undefined") {
+    setAdultSessionHint(false);
+    if (shouldClearAdultCookie && typeof window !== "undefined") {
       void fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
     }
     globalUser = null;
@@ -221,8 +253,14 @@ export function useAuth() {
     if (!auth) return;
     const { signOut } = await import("firebase/auth");
     try {
+      const shouldClearAdultCookie = Boolean(
+        globalUser || !useSettingsStore.getState().hideNsfw || hasAdultSessionHint(),
+      );
       useSettingsStore.getState().setHideNsfw(true);
-      await fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
+      setAdultSessionHint(false);
+      if (shouldClearAdultCookie && typeof window !== "undefined") {
+        await fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
+      }
       await signOut(auth);
       useGuestMergeStore.getState().cancelMergeReview();
       useSyncDiagnosticsStore.getState().handleUserSwitch(null);
