@@ -14,6 +14,11 @@ export function resolveCatalogPointerKey(env){
   if(raw===undefined||raw==="")return CATALOG_POINTER_KEY;
   return VALID_POINTER_KEY_RE.test(raw)?raw:null;
 }
+export function looksLikeJwt(token){
+  if(typeof token!=="string")return false;
+  const parts=token.trim().split(".");
+  return parts.length===3&&parts.every(Boolean);
+}
 export function isReadOnlyTursoJwt(token){
   if(typeof token!=="string"||!token.trim())return false;
   const parts=token.trim().split(".");
@@ -32,7 +37,7 @@ export function configuredSlot(env,prefix){
   const nsRaw=env[prefix+"_NAMESPACE"];
   const namespace=typeof nsRaw==="string"&&nsRaw.trim()?nsRaw.trim():undefined;
   if(namespace&&!VALID_TURSO_NAMESPACE_RE.test(namespace))return null;
-  if(namespace&&!isReadOnlyTursoJwt(token))return null;
+  if((namespace||looksLikeJwt(token))&&!isReadOnlyTursoJwt(token))return null;
   if(typeof token!=="string"||!token.trim()||!isSnapshot(snapshot))return null;
   try{
     const u=new URL((env[prefix+"_URL"]??"").replace(/^(?:libsql|turso):\/\//,"https://"));

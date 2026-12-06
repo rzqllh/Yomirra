@@ -3,7 +3,9 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
+import * as cheerio from "cheerio";
 import { createServer } from "vite";
 import { createReadOnlyTursoTransportFromEnv } from "./sync-turso-catalog.mjs";
 
@@ -77,15 +79,76 @@ function extractGenreNames(raw) {
   return uniqueStrings(names, 50);
 }
 
-function splitDelimitedValue(text, { splitCommas = false } = {}) {
-  const pattern = splitCommas ? /\s*[|;•·]\s*|\s+[\/+]\s+|,\s+/ : /\s*[|;•·]\s*|\s+[\/+]\s+/;
-  return String(text ?? "")
-    .split(pattern)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !isPlaceholderMetadata(s));
+const PARENTHETICAL_NON_ALT_TAG_RE =
+  /^(?:\d{4}|(?:19|20)\d{2}\s+(?:remake|reboot|version|edition)|(?:remake|colou?red?|warna|official(?:\s+(?:colou?red?|version|edition|translation))?|pre-?serialization|promo|pilot|one-?shot|anthology|reboot|raw|indo(?:nesia)?|bahasa\s+indonesia|manga|manhwa|manhua|webtoon|novel|light\s+novel|uncensored)(?:\s+(?:edition|version|ver\.?))?)$/i;
+
+function trimTrailingDelimiters(raw) {
+  return String(raw ?? "").trim().replace(/[,;]+$/g, "").trim();
 }
 
-function extractStringList(raw, options = {}) {
+export function extractParentheticalAltTitles(rawTitle) {
+  if (typeof rawTitle !== "string") return [];
+  const trimmed = rawTitle.trim();
+  if (!trimmed) return [];
+
+  const extracted = [];
+  const seen = new Set();
+  let stripped = trimmed;
+  for (const match of trimmed.matchAll(/\(([^()]+)\)/g)) {
+    const inner = trimTrailingDelimiters(match[1]);
+    if (inner.length < 4 || PARENTHETICAL_NON_ALT_TAG_RE.test(inner) || isPlaceholderMetadata(inner)) continue;
+    if (!seen.has(inner)) {
+      seen.add(inner);
+      extracted.push(inner);
+    }
+    stripped = stripped.replace(match[0], " ");
+  }
+
+  const base = trimTrailingDelimiters(stripped.replace(/\s+/g, " "));
+  if (extracted.length > 0 && base.length >= 4 && base !== trimmed && !isPlaceholderMetadata(base) && !seen.has(base)) {
+    extracted.push(base);
+  }
+  return extracted;
+}
+
+export function splitDelimitedValue(
+  text,
+  { splitCommas = false, splitLatinAliasCommas = false, includeParentheticals = false } = {},
+) {
+  const pattern = splitCommas ? /\s*[|;•·]\s*|\s+[\/+]\s+|,\s+/ : /\s*[|;•·]\s*|\s+[\/+]\s+/;
+  const baseSegments = String(text ?? "")
+    .split(pattern)
+    .map(trimTrailingDelimiters)
+    .filter((s) => s.length > 0 && !isPlaceholderMetadata(s));
+
+  if (!splitLatinAliasCommas && !includeParentheticals) {
+    return baseSegments;
+  }
+
+  const out = [];
+  for (const seg of baseSegments) {
+    out.push(seg);
+    if (includeParentheticals) {
+      for (const paren of extractParentheticalAltTitles(seg)) {
+        out.push(paren);
+      }
+    }
+    if (splitLatinAliasCommas && seg.includes(", ") && !/[^\u0000-\u024F\s.,:;!?'"()\-/]/.test(seg)) {
+      const parts = seg
+        .split(/,\s+/)
+        .map(trimTrailingDelimiters)
+        .filter((p) => p.length > 0 && !isPlaceholderMetadata(p));
+      if (parts.length >= 2 && parts.every((p) => p.length >= 4)) {
+        for (const part of parts) {
+          out.push(part);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export function extractStringList(raw, options = {}) {
   if (Array.isArray(raw)) {
     const out = [];
     for (const item of raw) {
@@ -121,6 +184,29 @@ async function fetchJson(url, headers = {}) {
       throw new Error(`HTTP_${res.status}`);
     }
     return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchText(url, headers = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        ...headers,
+      },
+    });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`HTTP_${res.status}`);
+    }
+    return await res.text();
   } finally {
     clearTimeout(timer);
   }
@@ -254,7 +340,10 @@ async function collectMangadexViaPreview({ previewOrigin, previewCachePath, refr
       continue;
     }
 
-    const aliases = extractStringList(rec.aliases);
+    const aliases = uniqueStrings([
+      ...extractParentheticalAltTitles(rec.title),
+      ...extractStringList(rec.aliases, { splitLatinAliasCommas: true, includeParentheticals: true }),
+    ], 100);
     const authors = extractStringList(rec.author);
     const format = normalizeFormat(rec.format);
     const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {
@@ -365,12 +454,15 @@ async function collectShinigami({ helpers, canonicalCtx }) {
     const fromDetail = Boolean(detail);
     const merged = { ...raw, ...(detail ?? {}) };
     const title = String(merged.title ?? id).trim();
-    const aliases = extractStringList([
-      ...(Array.isArray(merged.alternative_titles) ? merged.alternative_titles : []),
-      merged.alternative_title,
-      merged.alt_title,
-      ...(Array.isArray(merged.taxonomy?.Alternative) ? merged.taxonomy.Alternative : []),
-    ]);
+    const aliases = uniqueStrings([
+      ...extractParentheticalAltTitles(title),
+      ...extractStringList([
+        ...(Array.isArray(merged.alternative_titles) ? merged.alternative_titles : []),
+        merged.alternative_title,
+        merged.alt_title,
+        ...(Array.isArray(merged.taxonomy?.Alternative) ? merged.taxonomy.Alternative : []),
+      ], { splitLatinAliasCommas: true, includeParentheticals: true }),
+    ], 100);
     const authors = extractStringList([
       merged.author,
       ...(Array.isArray(merged.taxonomy?.Author) ? merged.taxonomy.Author : []),
@@ -531,11 +623,14 @@ async function collectAsuraScans({ helpers, canonicalCtx }) {
     // Preserve listing fields (`author`, `alt_titles`, `rating`, `popularity_rank`) while adding detail genres & `alternative_titles`.
     const merged = { ...raw, ...(detail ?? {}) };
     const title = String(merged.title ?? slug).trim();
-    const aliases = extractStringList([
-      ...(Array.isArray(raw.alt_titles) ? raw.alt_titles : []),
-      ...(Array.isArray(detail?.alternative_titles) ? detail.alternative_titles : []),
-      detail?.alt_titles,
-    ]);
+    const aliases = uniqueStrings([
+      ...extractParentheticalAltTitles(title),
+      ...extractStringList([
+        ...(Array.isArray(raw.alt_titles) ? raw.alt_titles : []),
+        ...(Array.isArray(detail?.alternative_titles) ? detail.alternative_titles : []),
+        detail?.alt_titles,
+      ], { splitLatinAliasCommas: true, includeParentheticals: true }),
+    ], 100);
     const authors = extractStringList([raw.author, detail?.author], { splitCommas: true });
     const format = normalizeFormat(merged.type);
     const rawGenres = extractGenreNames(detail?.genres?.length ? detail.genres : raw.genres);
@@ -681,7 +776,10 @@ async function collectKomikuII({ helpers, canonicalCtx }) {
     const fromDetail = Boolean(detail && detail.title);
     const merged = { ...raw, ...(detail ?? {}) };
     const title = String(merged.title ?? slug).trim();
-    const aliases = extractStringList([merged.alt, detail?.alt]);
+    const aliases = uniqueStrings([
+      ...extractParentheticalAltTitles(title),
+      ...extractStringList([merged.alt, detail?.alt], { splitLatinAliasCommas: true, includeParentheticals: true }),
+    ], 100);
     const authors = extractStringList([merged.author, merged.artist], { splitCommas: true });
     const format = normalizeFormat(merged.type);
     const rawGenres = extractGenreNames(detail?.genres?.length ? detail.genres : raw.genres);
@@ -775,6 +873,368 @@ async function collectKomikuII({ helpers, canonicalCtx }) {
   };
 }
 
+function extractKomikuCoverUrl($img) {
+  if (!$img || !$img.length) return "";
+  const rawSrc = $img.attr("src") || "";
+  const rawDataSrc =
+    $img.attr("data-src") ||
+    $img.attr("data-lazy-src") ||
+    $img.attr("data-original") ||
+    $img.attr("lazy-src") ||
+    "";
+  const url =
+    rawDataSrc && (!rawSrc || rawSrc.includes("lazy.jpg") || rawSrc.includes("placeholder"))
+      ? rawDataSrc
+      : rawSrc || rawDataSrc;
+  return url.startsWith("//") ? `https:${url}` : url;
+}
+
+function parseKomikuMangaList(html, baseUrl = "https://komiku.org") {
+  const $ = cheerio.load(html);
+  const mangas = [];
+  const seenIds = new Set();
+
+  $(".bge, .ls4j, .ls12v, .ls4, .ls12, .bmaster, .manga-card, div[class*='ls'], article").each((_, el) => {
+    const $el = $(el);
+    const title =
+      $el.find("h4 a, h3 a").first().text().trim() ||
+      $el.find("h4, h3").first().text().trim() ||
+      $el.find("a[href*='/manga/'], a[href*='/komik/']").text().trim() ||
+      $el.find("img").attr("alt")?.replace(/^baca\s+/i, "").trim() ||
+      "";
+    const a = $el.find("h4 a, h3 a, .kan a:has(h3), .bgei a, a[href*='/manga/'], a[href*='/komik/']").first();
+    const href = a.attr("href") || "";
+    const coverUrl = extractKomikuCoverUrl($el.find("img").first());
+
+    if (href && title && (href.includes("/manga/") || href.includes("/komik/"))) {
+      let id = "";
+      try {
+        const link = new URL(href, baseUrl);
+        if (["komiku.org", "api.komiku.org"].includes(link.hostname)) {
+          id = link.pathname.match(/^\/(?:manga|komik)\/([^/]+)\/?$/i)?.[1] ?? "";
+        }
+      } catch {
+        // Ignore invalid links in upstream HTML.
+      }
+      if (id && !seenIds.has(id)) {
+        seenIds.add(id);
+        mangas.push({ id, title, coverUrl });
+      }
+    }
+  });
+
+  if (mangas.length === 0) {
+    $("h4 a[href*='/manga/'], h4 a[href*='/komik/']").each((_, el) => {
+      const href = $(el).attr("href");
+      const title = $(el).text().trim() || $(el).attr("title") || "";
+      if (href && title) {
+        const id = href
+          .replace(/https?:\/\/komiku\.org/g, "")
+          .replace(/^\/manga\//, "")
+          .replace(/^\/komik\//, "")
+          .replace(/\//g, "");
+        if (id && !seenIds.has(id)) {
+          seenIds.add(id);
+          mangas.push({ id, title, coverUrl: "" });
+        }
+      }
+    });
+  }
+
+  return mangas;
+}
+
+function safeKomikuDate(raw, fallbackIso) {
+  const text = String(raw ?? "").trim();
+  if (!text) return fallbackIso;
+  const ddmmyyyy = text.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (ddmmyyyy) {
+    const iso = `${ddmmyyyy[3]}-${ddmmyyyy[2].padStart(2, "0")}-${ddmmyyyy[1].padStart(2, "0")}T00:00:00.000Z`;
+    const ms = Date.parse(iso);
+    if (Number.isFinite(ms) && ms <= Date.now()) return new Date(ms).toISOString();
+  }
+  const ms = Date.parse(text);
+  if (Number.isFinite(ms) && ms <= Date.now()) return new Date(ms).toISOString();
+  return fallbackIso;
+}
+
+async function collectKomiku({ helpers, canonicalCtx }) {
+  const catalogOrigin = "https://api.komiku.org";
+  const readerOrigin = "https://komiku.org";
+  const observedAt = new Date().toISOString();
+  const catalogHeaders = { "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7" };
+  const readerHeaders = { Referer: "https://komiku.org/" };
+
+  const [latestResult, popularResult] = await Promise.allSettled([
+    fetchText(`${catalogOrigin}/manga?orderby=modified`, catalogHeaders),
+    fetchText(`${catalogOrigin}/other/hot/?orderby=meta_value_num`, catalogHeaders),
+  ]);
+
+  if (latestResult.status === "rejected" && popularResult.status === "rejected") {
+    const errMsg =
+      latestResult.reason instanceof Error ? latestResult.reason.message : String(latestResult.reason ?? "UPSTREAM_UNAVAILABLE");
+    return {
+      sourceId: "komiku",
+      transport: "direct-https-html",
+      observedAt,
+      sampledTarget: 20,
+      items: [],
+      providerError: errMsg,
+    };
+  }
+
+  const latestList = latestResult.status === "fulfilled" ? parseKomikuMangaList(latestResult.value, readerOrigin) : [];
+  const popularList = popularResult.status === "fulfilled" ? parseKomikuMangaList(popularResult.value, readerOrigin) : [];
+
+  const seen = new Set();
+  const cohort = [];
+  for (const raw of latestList) {
+    if (!raw?.id || seen.has(raw.id)) continue;
+    seen.add(raw.id);
+    cohort.push({ raw, strand: "latest" });
+    if (cohort.length >= 10) break;
+  }
+  for (const raw of popularList) {
+    if (!raw?.id || seen.has(raw.id)) continue;
+    seen.add(raw.id);
+    cohort.push({ raw, strand: "popular" });
+    if (cohort.length >= 20) break;
+  }
+
+  const items = await mapConcurrent(cohort, 4, async ({ raw, strand }) => {
+    const slug = String(raw.id);
+    let detailHtml = "";
+    let outcome = "ok";
+    try {
+      detailHtml = await fetchText(`${readerOrigin}/manga/${encodeURIComponent(slug)}/`, readerHeaders);
+      if (!detailHtml) outcome = "detail-empty";
+    } catch (err) {
+      outcome = `detail-error:${err instanceof Error ? err.message : String(err)}`;
+    }
+
+    let title = String(raw.title ?? slug).trim();
+    let coverUrl = raw.coverUrl || undefined;
+    let rawAuthors = [];
+    let rawAltTitles = [];
+    let status;
+    let format;
+    let rawGenres = [];
+    let firstCh = null;
+    let fromDetail = false;
+
+    if (detailHtml) {
+      const $ = cheerio.load(detailHtml);
+      const h1Title = $("h1").first().text().replace(/^Komik\s+/i, "").trim();
+      if (h1Title) {
+        title = h1Title;
+        fromDetail = true;
+      }
+      const detCover = extractKomikuCoverUrl($(".thumb img, .ims img, img[itemprop='image']").first());
+      if (detCover) coverUrl = detCover;
+
+      $(".inftable tr, .table tr, table.tb tr").each((_, el) => {
+        const label = $(el).find("td").first().text().trim().toLowerCase();
+        const val = $(el).find("td").last().text().trim();
+        if (!val) return;
+        if (label.includes("pengarang") || label.includes("author")) rawAuthors.push(val);
+        if (label.includes("alternatif") || label.includes("alternative") || label.includes("judul indonesia")) {
+          rawAltTitles.push(val);
+        }
+        if (label.includes("judul") && !label.includes("alternatif") && val !== title) {
+          rawAltTitles.push(val);
+        }
+        if (label.includes("status")) status = normalizeGenericStatus(val);
+        if (label.includes("jenis") || label.includes("type") || label.includes("tipe")) format = normalizeFormat(val);
+      });
+
+      const genreSet = new Set();
+      $(".genre li a, .genre a, ul.genre a").each((_, el) => {
+        const g = $(el).text().trim();
+        if (g && !genreSet.has(g)) genreSet.add(g);
+      });
+      rawGenres = uniqueStrings([...genreSet], 50);
+
+      const chSeen = new Set();
+      $("#Daftar_Chapter td.judulseries a, .ls25 a, a[href*='/ch/']").each((_, el) => {
+        if (firstCh) return;
+        const $a = $(el);
+        const chTitle = $a.text().trim();
+        const href = $a.attr("href") || "";
+        const chapterId = href
+          .replace(/https?:\/\/komiku\.org/g, "")
+          .replace(/^\/ch\//, "")
+          .replace(/^\/+|\/+$/g, "");
+        if (!chapterId || chSeen.has(chapterId)) return;
+        chSeen.add(chapterId);
+        const date = $a.closest("tr").find(".tgl").text().trim();
+        const match = chTitle.match(/Chapter\s*([\d\.]+)/i) || chTitle.match(/Ch\.\s*([\d\.]+)/i);
+        firstCh = {
+          id: chapterId,
+          number: match && Number.isFinite(Number(match[1])) ? Number(match[1]) : undefined,
+          title: chTitle || undefined,
+          date,
+        };
+      });
+    }
+
+    const aliases = uniqueStrings([
+      ...extractParentheticalAltTitles(title),
+      ...extractStringList(rawAltTitles, { splitLatinAliasCommas: true, includeParentheticals: true }),
+    ], 100);
+    const authors = extractStringList(rawAuthors, { splitCommas: true });
+
+    const canonical = await resolveOptionalCanonical(helpers, canonicalCtx, {
+      sourceId: "komiku",
+      sourceMangaId: slug,
+      title,
+      aliases,
+      authors,
+      format,
+    });
+
+    let verifiedChapter = null;
+    if (firstCh) {
+      try {
+        const chHtml = await fetchText(`${readerOrigin}/ch/${encodeURIComponent(firstCh.id)}/`, readerHeaders);
+        const $ch = cheerio.load(chHtml);
+        const pageUrls = new Set();
+        $ch("#Baca_Komik img, #baca_komik img, .baca-komik img, #pembaca img").each((_, el) => {
+          if ($ch(el).parent().is("a")) return;
+          let src = $ch(el).attr("data-src") || $ch(el).attr("lazy-src") || $ch(el).attr("src") || "";
+          src = src.trim();
+          if (!src || src.includes(".gif")) return;
+          if (src.startsWith("//")) src = `https:${src}`;
+          pageUrls.add(src);
+        });
+        if (pageUrls.size > 0) {
+          const chDate = safeKomikuDate(firstCh.date, observedAt);
+          verifiedChapter = {
+            sourceChapterId: firstCh.id,
+            chapterNumber: firstCh.number,
+            chapterLabel: firstCh.title,
+            language: "id",
+            publishedAt: chDate,
+            updatedAt: chDate,
+            pageCount: pageUrls.size,
+          };
+          outcome = "readable";
+        } else if (outcome === "ok") {
+          outcome = "empty-pages";
+        }
+      } catch (err) {
+        outcome = `chapter-error:${err instanceof Error ? err.message : String(err)}`;
+      }
+    } else if (outcome === "ok") {
+      outcome = "no-chapters";
+    }
+
+    // Never fabricate contentRating; pass null unless canonical match resolves it.
+    const candidate = helpers.buildMultiSourceCandidate({
+      sourceId: "komiku",
+      sourceMangaId: slug,
+      strand,
+      observedAt,
+      title,
+      aliases,
+      authors,
+      format: format ?? null,
+      status: status ?? null,
+      contentRating: null,
+      coverUrl,
+      rawGenres,
+      fromDetailEndpoint: fromDetail,
+      canonicalMatch: canonical.matched
+        ? {
+            workId: canonical.workId,
+            externalId: canonical.externalId,
+            title: canonical.canonicalWork.title,
+            aliases: canonical.canonicalWork.aliases,
+            authors: canonical.canonicalWork.authors,
+            format: canonical.canonicalWork.format,
+            contentRating: canonical.canonicalWork.contentRating,
+          }
+        : null,
+      verifiedChapter,
+    });
+
+    return {
+      sourceId: "komiku",
+      sourceMangaId: slug,
+      strand,
+      observedAt,
+      observationOutcome: outcome,
+      canonicalMatch: canonical.matched
+        ? { workId: canonical.workId, signals: canonical.matchSignals, formatReconciled: canonical.formatReconciled }
+        : null,
+      canonicalResolutionReason: canonical.matched ? "matched" : canonical.reason,
+      candidate,
+    };
+  });
+
+  return {
+    sourceId: "komiku",
+    transport: "direct-https-html",
+    observedAt,
+    sampledTarget: 20,
+    items,
+  };
+}
+
+async function probeWestManga() {
+  const observedAt = new Date().toISOString();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch("https://v1.westmanga.my/api/contents?page=1", {
+      signal: controller.signal,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Accept: "application/json, text/plain, */*",
+      },
+    });
+    await res.body?.cancel().catch(() => undefined);
+    if (res.status === 403 || res.status >= 500) {
+      return {
+        sourceId: "westmanga",
+        transport: "direct-https-probe",
+        observedAt,
+        sampledTarget: 1,
+        items: [],
+        providerError: "UPSTREAM_BLOCKED_403",
+      };
+    }
+    if (!res.ok) {
+      return {
+        sourceId: "westmanga",
+        transport: "direct-https-probe",
+        observedAt,
+        sampledTarget: 1,
+        items: [],
+        providerError: `HTTP_${res.status}`,
+      };
+    }
+    return {
+      sourceId: "westmanga",
+      transport: "direct-https-probe",
+      observedAt,
+      sampledTarget: 1,
+      items: [],
+    };
+  } catch (err) {
+    return {
+      sourceId: "westmanga",
+      transport: "direct-https-probe",
+      observedAt,
+      sampledTarget: 1,
+      items: [],
+      providerError: err instanceof Error ? err.message : "UPSTREAM_UNAVAILABLE",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function mergeCandidates(candidates) {
   const byWorkId = new Map();
   for (const c of candidates) {
@@ -841,7 +1301,7 @@ function mergeCandidates(candidates) {
   return [...byWorkId.values()];
 }
 
-function computeCohortMetrics(candidates) {
+function computeCohortMetrics(candidates, { minSampleCount = 48 } = {}) {
   const total = candidates.length;
   const pct = (count) => (total > 0 ? Number(((count / total) * 100).toFixed(2)) : 0);
 
@@ -884,19 +1344,19 @@ function computeCohortMetrics(candidates) {
       count: knownTitleContentRatingAndFormat,
       pct: pct(knownTitleContentRatingAndFormat),
       thresholdPct: 95,
-      pass: total >= 48 && pct(knownTitleContentRatingAndFormat) >= 95,
+      pass: total >= minSampleCount && pct(knownTitleContentRatingAndFormat) >= 95,
     },
     confirmedBindingWithReadableChapter: {
       count: confirmedBindingWithReadableChapter,
       pct: pct(confirmedBindingWithReadableChapter),
       thresholdPct: 80,
-      pass: total >= 48 && pct(confirmedBindingWithReadableChapter) >= 80,
+      pass: total >= minSampleCount && pct(confirmedBindingWithReadableChapter) >= 80,
     },
     verifiedCompleteTaxonomy: {
       count: verifiedCompleteTaxonomy,
       pct: pct(verifiedCompleteTaxonomy),
       thresholdPct: 80,
-      pass: total >= 48 && pct(verifiedCompleteTaxonomy) >= 80,
+      pass: total >= minSampleCount && pct(verifiedCompleteTaxonomy) >= 80,
     },
     observedTagsAny: { count: observedTagsAny, pct: pct(observedTagsAny) },
     canonicalMatchCorroborated: { count: canonicalMatchCorroborated, pct: pct(canonicalMatchCorroborated) },
@@ -946,14 +1406,23 @@ async function run() {
   });
 
   try {
-    const enrichment = await vite.ssrLoadModule("/src/server/lib/catalog/source-enrichment.ts");
+    const [enrichment, registryMod] = await Promise.all([
+      vite.ssrLoadModule("/src/server/lib/catalog/source-enrichment.ts"),
+      vite.ssrLoadModule("/src/shared/sources/source-registry.ts"),
+    ]);
     const helpers = {
       resolveCanonicalWorkFromSqlite: enrichment.resolveCanonicalWorkFromSqlite,
       resolveCanonicalWorkFromTurso: enrichment.resolveCanonicalWorkFromTurso,
       buildMultiSourceCandidate: enrichment.buildMultiSourceCandidate,
     };
 
-    const [mangadex, shinigami, asurascans, komikuII] = await Promise.all([
+    const excludedSources = Object.fromEntries(
+      (Array.isArray(registryMod.sourceRegistry) ? registryMod.sourceRegistry : [])
+        .filter((s) => s?.isNsfw === true)
+        .map((s) => [s.id, { isNsfw: true, reason: "nsfw-source-excluded" }]),
+    );
+
+    const [mangadex, shinigami, asurascans, komikuII, komiku, westmanga] = await Promise.all([
       collectMangadexViaPreview({
         previewOrigin: values.preview,
         previewCachePath: values["preview-cache"],
@@ -965,37 +1434,56 @@ async function run() {
       collectShinigami({ helpers, canonicalCtx }),
       collectAsuraScans({ helpers, canonicalCtx }),
       collectKomikuII({ helpers, canonicalCtx }),
+      collectKomiku({ helpers, canonicalCtx }),
+      probeWestManga(),
     ]);
 
-    const perSourceRuns = [mangadex, shinigami, asurascans, komikuII];
+    const coreTwoRuns = [mangadex, shinigami];
+    const fourSourceRuns = [mangadex, shinigami, asurascans, komikuII];
+    const perSourceRuns = [...fourSourceRuns, komiku, westmanga];
+
+    const providerErrors = {};
+    for (const runData of perSourceRuns) {
+      if (runData.providerError) {
+        providerErrors[runData.sourceId] = runData.providerError;
+      }
+    }
+
     const perSourceMetrics = Object.fromEntries(
       perSourceRuns.map((runData) => {
         const deduped = mergeCandidates(runData.items.map((item) => item.candidate));
+        const outcomes = runData.items.reduce((acc, item) => {
+          acc[item.observationOutcome] = (acc[item.observationOutcome] ?? 0) + 1;
+          return acc;
+        }, {});
+        if (runData.items.length === 0 && runData.providerError) {
+          outcomes[runData.providerError] = 1;
+        }
         return [
           runData.sourceId,
           {
             transport: runData.transport,
             observedAt: runData.observedAt,
             rawSampleCount: runData.items.length,
-            outcomes: runData.items.reduce((acc, item) => {
-              acc[item.observationOutcome] = (acc[item.observationOutcome] ?? 0) + 1;
-              return acc;
-            }, {}),
+            ...(runData.providerError ? { providerError: runData.providerError } : {}),
+            outcomes,
             canonicalResolutionReasons: runData.items.reduce((acc, item) => {
               acc[item.canonicalResolutionReason] = (acc[item.canonicalResolutionReason] ?? 0) + 1;
               return acc;
             }, {}),
-            metrics: computeCohortMetrics(deduped),
+            metrics: computeCohortMetrics(deduped, { minSampleCount: 1 }),
           },
         ];
       }),
     );
 
-    const coreTwoSourceCandidates = mergeCandidates([
-      ...mangadex.items.map((i) => i.candidate),
-      ...shinigami.items.map((i) => i.candidate),
-    ]);
+    const coreTwoSourceCandidates = mergeCandidates(
+      coreTwoRuns.flatMap((r) => r.items.map((i) => i.candidate)),
+    );
     const fourSourceCandidates = mergeCandidates(
+      fourSourceRuns.flatMap((r) => r.items.map((i) => i.candidate)),
+    );
+    const allEligibleSourcesCandidates = mergeCandidates(
       perSourceRuns.flatMap((r) => r.items.map((i) => i.candidate)),
     );
 
@@ -1010,13 +1498,18 @@ async function run() {
         shinigami: "28 works direct HTTPS (14 latest + 14 popular, deduplicated)",
         asurascans: "24 works direct HTTPS (12 latest + 12 popular, listing+detail merged)",
         "komiku-ii": "24 works direct HTTPS (/comics pages 1-2)",
+        komiku: "Up to 20 works direct HTTPS HTML (latest + popular, contentRating never fabricated)",
+        westmanga: "1-request reachability probe (zero anti-bot bypass)",
         denominatorRule: "All failed observations remain in denominators; never replaced.",
         synopsisRule: "synopsisVerified excluded; no scraped synopsis saved.",
       },
+      excludedSources,
+      providerErrors,
       perSource: perSourceMetrics,
       aggregates: {
-        coreTwoSource: computeCohortMetrics(coreTwoSourceCandidates),
-        allFourSources: computeCohortMetrics(fourSourceCandidates),
+        coreTwoSource: computeCohortMetrics(coreTwoSourceCandidates, { minSampleCount: 48 }),
+        allFourSources: computeCohortMetrics(fourSourceCandidates, { minSampleCount: 48 }),
+        allEligibleSources: computeCohortMetrics(allEligibleSourcesCandidates, { minSampleCount: 48 }),
       },
       observations: perSourceRuns.flatMap((r) =>
         r.items.map((item) => ({
@@ -1035,7 +1528,7 @@ async function run() {
           readableChapterCount: item.candidate.chapters.length,
         })),
       ),
-      syncCandidates: fourSourceCandidates,
+      syncCandidates: allEligibleSourcesCandidates,
     };
 
     await mkdir(dirname(resolve(values.out)), { recursive: true });
@@ -1045,6 +1538,8 @@ async function run() {
       JSON.stringify(
         {
           out: values.out,
+          excludedSources,
+          providerErrors,
           perSource: Object.fromEntries(
             Object.entries(perSourceMetrics).map(([k, v]) => [k, v.metrics]),
           ),
@@ -1060,7 +1555,9 @@ async function run() {
   }
 }
 
-run().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  run().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

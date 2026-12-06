@@ -9,6 +9,10 @@ import {
   serializeCatalogFlatFields,
   serializeCatalogSearchText,
 } from "../src/server/lib/catalog/schema-v3.mjs";
+import {
+  CATALOG_POINTER_KEY,
+  resolveCatalogPointerKey,
+} from "../src/server/lib/metadata/catalog-slots.mjs";
 import { normalizeTitle } from "../src/shared/lib/normalize-title.mjs";
 
 const ALLOWED_DATABASE = "yomirra-catalog-76aa8abcf1d9-557b061677e8";
@@ -131,6 +135,7 @@ export async function runIncrementalTursoSync({
   withdrawals = [],
   providerErrors = {},
   checkpointState = {},
+  protectedSnapshots = [],
   maxWorksPerRun = 50,
   maxRowWritesPerRun = 15_000,
   transport,
@@ -139,6 +144,9 @@ export async function runIncrementalTursoSync({
   assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed sync namespace: ${namespace}`);
   const ns = namespace;
 
+  const protectedSnapshotSet = new Set(
+    [...(protectedSnapshots ?? [])].map((s) => String(s ?? "").trim()).filter(Boolean),
+  );
   const perSourceCheckpoints = { ...(checkpointState.sources ?? {}) };
   const skippedCompleted = [];
   const staleRejected = [];
@@ -166,7 +174,8 @@ export async function runIncrementalTursoSync({
     return String(a.work?.workId ?? "").localeCompare(String(b.work?.workId ?? ""));
   });
 
-  const processedKeys = new Set(Array.isArray(checkpointState.processedKeys) ? checkpointState.processedKeys : []);
+  const priorProcessedKeys = new Set(Array.isArray(checkpointState.processedKeys) ? checkpointState.processedKeys : []);
+  const currentRunProcessedKeys = new Set();
   let worksConsidered = 0;
   let worksApplied = 0;
   let totalChanges = 0;
@@ -194,6 +203,9 @@ export async function runIncrementalTursoSync({
   track([manifestRes]);
   const prevManifest = manifestRes.rows[0];
   assert(prevManifest && Number(prevManifest.schema_version) === 3, "Target slot must have a schema_version=3 manifest");
+  if (protectedSnapshotSet.has(String(prevManifest.snapshot_id ?? "").trim())) {
+    throw new Error(`Refusing incremental sync against active protected snapshot: ${prevManifest.snapshot_id}`);
+  }
 
   const trackedWorkStates = new Map();
   let worksDelta = 0;
@@ -204,7 +216,7 @@ export async function runIncrementalTursoSync({
     const work = cand.work;
     if (!work?.workId) continue;
     const itemKey = `${work.workId}@${work.updatedAt ?? ""}:${(cand.bindings ?? []).map((b) => `${b.sourceId}:${b.sourceMangaId}`).join(",")}`;
-    if (processedKeys.has(itemKey) && checkpointState.resumeFromInterrupted === true) {
+    if (priorProcessedKeys.has(itemKey) && checkpointState.resumeFromInterrupted === true) {
       skippedCompleted.push(work.workId);
       continue;
     }
@@ -492,7 +504,7 @@ export async function runIncrementalTursoSync({
       }
     }
     worksApplied += 1;
-    processedKeys.add(itemKey);
+    currentRunProcessedKeys.add(itemKey);
   }
 
   // Verified deletions/withdrawals (explicit 404/gone only, never transient errors!).
@@ -595,10 +607,67 @@ export async function runIncrementalTursoSync({
     interruptedByBudget,
     checkpoint: {
       resumeFromInterrupted: interruptedByBudget,
-      processedKeys: [...processedKeys],
+      processedKeys: interruptedByBudget
+        ? [...new Set([...priorProcessedKeys, ...currentRunProcessedKeys])]
+        : [...currentRunProcessedKeys],
       sources: perSourceCheckpoints,
     },
   };
+}
+
+export async function readProtectedSnapshotsFromUpstash({
+  env = process.env,
+  fetchImpl = fetch,
+} = {}) {
+  const restUrl = String(env.UPSTASH_REDIS_REST_URL ?? "").trim();
+  const restToken = String(env.UPSTASH_REDIS_REST_TOKEN ?? "").trim();
+  if (!restUrl || !restToken) {
+    throw new Error("Active-pointer protection requires UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN");
+  }
+  const parsedUrl = new URL(restUrl);
+  if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password || parsedUrl.search || parsedUrl.hash) {
+    throw new Error("Invalid UPSTASH_REDIS_REST_URL");
+  }
+
+  const keys = [CATALOG_POINTER_KEY];
+  if (env.YOMIRRA_CATALOG_POINTER_KEY !== undefined && String(env.YOMIRRA_CATALOG_POINTER_KEY).trim() !== "") {
+    const customKey = resolveCatalogPointerKey(env);
+    if (!customKey) {
+      throw new Error("Invalid YOMIRRA_CATALOG_POINTER_KEY");
+    }
+    if (!keys.includes(customKey)) {
+      keys.push(customKey);
+    }
+  }
+
+  const snapshots = new Set();
+  for (const key of keys) {
+    const res = await fetchImpl(new URL(`/get/${encodeURIComponent(key)}`, parsedUrl.origin), {
+      method: "GET",
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+      headers: {
+        Authorization: `Bearer ${restToken}`,
+        Accept: "application/json",
+      },
+    });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`Upstash active-pointer read failed: HTTP_${res.status}`);
+    }
+    const payload = await res.json();
+    if (!payload || typeof payload !== "object" || payload.error || !("result" in payload)) {
+      throw new Error("Malformed Upstash active-pointer response");
+    }
+    if (payload.result === null || payload.result === undefined) continue;
+    if (typeof payload.result !== "string") {
+      throw new Error("Unexpected Upstash active-pointer value type");
+    }
+    const snap = payload.result.trim();
+    if (snap) snapshots.add(snap);
+  }
+  return [...snapshots];
 }
 
 export function resolveAllowedTursoOrigin(rawUrl) {
@@ -644,6 +713,8 @@ async function runCli() {
       namespace: { type: "string", default: "yv3stage_b_" },
       cohort: { type: "string", default: "artifacts/assessment-2026-12-01/evidence/final-multi-source-cohort.json" },
       checkpoint: { type: "string" },
+      "protect-active-snapshot": { type: "string", multiple: true, default: [] },
+      "protect-active-pointer": { type: "boolean", default: false },
       "max-works": { type: "string", default: "120" },
       "max-row-writes": { type: "string", default: "15000" },
       out: { type: "string" },
@@ -654,10 +725,20 @@ async function runCli() {
   assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
   const env = loadDotEnv();
   const originUrl = resolveAllowedTursoOrigin(env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "");
-  const writeToken = env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN || "";
-  const readToken = env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "";
+  const writeToken = (env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN || "").trim();
+  const readToken = (env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "").trim();
   assert.equal(decodeJwtAccess(writeToken), "rw");
   assert.equal(decodeJwtAccess(readToken), "ro");
+  assert.notEqual(writeToken, readToken, "Write and read tokens must be distinct credentials");
+
+  const protectedSnapshots = new Set(
+    (values["protect-active-snapshot"] ?? []).map((s) => String(s).trim()).filter(Boolean),
+  );
+  if (values["protect-active-pointer"]) {
+    for (const snap of await readProtectedSnapshotsFromUpstash({ env })) {
+      protectedSnapshots.add(snap);
+    }
+  }
 
   const cohort = JSON.parse((await readFile(resolve(values.cohort), "utf8")).replace(/^\uFEFF/, ""));
   const cpPath = resolve(values.checkpoint ?? `scratch/sync-checkpoint-${namespace.slice(0, -1)}.json`);
@@ -667,7 +748,9 @@ async function runCli() {
   const result = await runIncrementalTursoSync({
     namespace,
     candidates: Array.isArray(cohort.syncCandidates) ? cohort.syncCandidates : [],
+    providerErrors: cohort.providerErrors && typeof cohort.providerErrors === "object" ? cohort.providerErrors : {},
     checkpointState,
+    protectedSnapshots: [...protectedSnapshots],
     maxWorksPerRun: Number(values["max-works"]),
     maxRowWritesPerRun: Number(values["max-row-writes"]),
     transport,

@@ -92,3 +92,22 @@ it("supports dual namespaces on shared Turso origin with staging pointer isolati
   vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", token("rw"));
   expect(await currentTursoCatalog()).toBeNull();
 });
+
+it("rejects non-namespaced rw or malformed JWT tokens while allowing non-namespaced ro JWTs and legacy non-JWT test fixtures", async () => {
+  const jwt = (payload: Record<string, unknown>) =>
+    `eyJhbGciOiJFZERTQSJ9.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.sig`;
+
+  vi.stubEnv("YOMIRRA_TURSO_POINTER_ENABLED", "no");
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", jwt({ a: "rw" }));
+  expect(await currentTursoCatalog()).toBeNull();
+
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", "bad.jwt.payload");
+  expect(await currentTursoCatalog()).toBeNull();
+
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", jwt({ a: "ro" }));
+  expect(await currentTursoCatalog()).toMatchObject({ snapshot: primary });
+
+  vi.stubEnv("YOMIRRA_TURSO_POINTER_ENABLED", "yes");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", jwt({ a: "rw" }));
+  expect(await currentTursoCatalog()).toBeNull();
+});

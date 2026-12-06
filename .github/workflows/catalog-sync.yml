@@ -9,19 +9,35 @@ on:
       namespace:
         description: 'Target Turso staging namespace (yv3stage_a_ or yv3stage_b_)'
         required: true
+        type: choice
+        options:
+          - 'yv3stage_a_'
+          - 'yv3stage_b_'
         default: 'yv3stage_b_'
+      mode:
+        description: 'Workflow execution mode'
+        required: true
+        type: choice
+        options:
+          - 'sync'
+          - 'offline-verify'
+        default: 'sync'
 
 permissions:
   contents: read
 
 concurrency:
-  group: hosted-catalog-sync-${{ github.ref }}
+  group: hosted-catalog-sync-${{ inputs.namespace || 'yv3stage_b_' }}
   cancel-in-progress: false
 
 jobs:
   incremental-sync:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      TARGET_NAMESPACE: ${{ inputs.namespace || 'yv3stage_b_' }}
+      SYNC_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'sync' }}
+      EVENT_NAME: ${{ github.event_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,52 +50,70 @@ jobs:
       - name: Verify sync contract & failure isolation (offline unit tests)
         run: node --test scripts/__tests__/sync-turso-catalog.test.mjs
 
-      - name: Check authorized Turso secret availability
-        id: creds
-        env:
-          HAS_URL: ${{ secrets.YOMIRRA_TURSO_URL != '' }}
-          HAS_RW: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN != '' }}
-          HAS_RO: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN != '' }}
-        run: |
-          if [ "$HAS_URL" = "true" ] && [ "$HAS_RW" = "true" ] && [ "$HAS_RO" = "true" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: pnpm/action-setup@v4
-        if: steps.creds.outputs.ready == 'true'
-        with:
-          version: 10.20.0
-
-      - run: pnpm install --frozen-lockfile
-        if: steps.creds.outputs.ready == 'true'
-
-      - name: Restore bounded sync checkpoint
-        if: steps.creds.outputs.ready == 'true'
-        uses: actions/cache@v4
-        with:
-          path: /tmp/sync-checkpoint-${{ github.event.inputs.namespace || 'yv3stage_b_' }}.json
-          key: catalog-sync-${{ github.event.inputs.namespace || 'yv3stage_b_' }}-${{ github.run_id }}
-          restore-keys: |
-            catalog-sync-${{ github.event.inputs.namespace || 'yv3stage_b_' }}-
-
-      - name: Run bounded incremental catalog sync
-        if: steps.creds.outputs.ready == 'true'
+      - name: Validate target namespace and required Turso sync credentials
         env:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN }}
           YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
         run: |
+          case "$TARGET_NAMESPACE" in
+            yv3stage_a_|yv3stage_b_) ;;
+            *)
+              echo "Invalid TARGET_NAMESPACE: $TARGET_NAMESPACE" >&2
+              exit 1
+              ;;
+          esac
+          case "$SYNC_MODE" in
+            sync|offline-verify) ;;
+            *)
+              echo "Invalid SYNC_MODE: $SYNC_MODE" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$SYNC_MODE" != "offline-verify" ]; then
+            if [ -z "$YOMIRRA_TURSO_URL" ] || [ -z "$YOMIRRA_TURSO_WRITE_TOKEN" ] || [ -z "$YOMIRRA_TURSO_READ_TOKEN" ]; then
+              echo "Missing required Turso sync credentials for SYNC_MODE=$SYNC_MODE (event=$EVENT_NAME)" >&2
+              exit 1
+            fi
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: env.SYNC_MODE != 'offline-verify'
+        with:
+          version: 10.20.0
+
+      - run: pnpm install --frozen-lockfile
+        if: env.SYNC_MODE != 'offline-verify'
+
+      - name: Restore bounded sync checkpoint
+        if: env.SYNC_MODE != 'offline-verify'
+        uses: actions/cache@v4
+        with:
+          path: /tmp/sync-checkpoint-${{ inputs.namespace || 'yv3stage_b_' }}.json
+          key: catalog-sync-${{ inputs.namespace || 'yv3stage_b_' }}-${{ github.run_id }}
+          restore-keys: |
+            catalog-sync-${{ inputs.namespace || 'yv3stage_b_' }}-
+
+      - name: Run bounded incremental catalog sync
+        if: env.SYNC_MODE != 'offline-verify'
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          YOMIRRA_CATALOG_POINTER_KEY: ${{ vars.YOMIRRA_CATALOG_POINTER_KEY || secrets.YOMIRRA_CATALOG_POINTER_KEY }}
+        run: |
           node scripts/collect-multi-source-cohort.mjs \
             --allow-missing-canonical \
-            --turso-namespace "${{ github.event.inputs.namespace || 'yv3stage_b_' }}" \
+            --turso-namespace "$TARGET_NAMESPACE" \
             --skip-preview-if-missing \
             --out /tmp/cohort.json
           node scripts/sync-turso-catalog.mjs \
-            --namespace "${{ github.event.inputs.namespace || 'yv3stage_b_' }}" \
+            --namespace "$TARGET_NAMESPACE" \
             --cohort /tmp/cohort.json \
-            --checkpoint "/tmp/sync-checkpoint-${{ github.event.inputs.namespace || 'yv3stage_b_' }}.json" \
+            --checkpoint "/tmp/sync-checkpoint-${TARGET_NAMESPACE}.json" \
+            --protect-active-pointer \
             --max-works 90 \
             --max-row-writes 15000 \
             --out /tmp/sync-report.json

@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { V3_INDEX_STATEMENTS, V3_TABLE_STATEMENTS } from "../../src/server/lib/catalog/schema-v3.mjs";
-import { createReadOnlyTursoTransportFromEnv, runIncrementalTursoSync } from "../sync-turso-catalog.mjs";
+import {
+  createReadOnlyTursoTransportFromEnv,
+  readProtectedSnapshotsFromUpstash,
+  runIncrementalTursoSync,
+} from "../sync-turso-catalog.mjs";
 
 const TABLE_NAMES = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
 const TABLE_PATTERN = new RegExp(`\\b(${TABLE_NAMES.join("|")})\\b`, "g");
@@ -344,4 +350,227 @@ test("promotes source-native bindings to corroborated mangabaka works without co
   assert.equal(demoteRes.totalChanges, 0);
 
   db.close();
+});
+
+test("fails closed BEFORE any writes when prevManifest.snapshot_id matches a protected active snapshot and verifies Upstash pointer reads", async () => {
+  const ns = "yv3stage_b_";
+  const db = new DatabaseSync(":memory:");
+  const baseTransport = createNamespaceSqliteTransport(db, ns);
+  seedBase(db, ns);
+
+  let writeCalls = 0;
+  const guardedTransport = {
+    async execute(specs, opts) {
+      if (opts?.write === true) writeCalls += 1;
+      return baseTransport.execute(specs, opts);
+    },
+  };
+
+  await assert.rejects(
+    runIncrementalTursoSync({
+      namespace: ns,
+      protectedSnapshots: ["base-snap"],
+      candidates: [
+        {
+          hasNewUpdate: true,
+          work: {
+            workId: "mangabaka:10",
+            provider: "mangabaka",
+            externalId: 10,
+            title: "Canonical Title Ten",
+            format: "manhua",
+            contentRating: "suggestive",
+            updatedAt: "2026-06-05T00:00:00.000Z",
+          },
+          bindings: [{ sourceId: "shinigami", sourceMangaId: "sh-10", confidence: "CONFIRMED", isAvailable: true }],
+        },
+      ],
+      transport: guardedTransport,
+    }),
+    /Refusing incremental sync against active protected snapshot: base-snap/,
+  );
+
+  assert.equal(writeCalls, 0);
+  assert.equal(db.prepare(`SELECT COUNT(*) AS c FROM "${ns}source_bindings"`).get().c, 0);
+  assert.equal(db.prepare(`SELECT COUNT(*) AS c FROM "${ns}coverage_manifest"`).get().c, 1);
+
+  const requestedUrls = [];
+  const snapshots = await readProtectedSnapshotsFromUpstash({
+    env: {
+      UPSTASH_REDIS_REST_URL: "https://fixture.upstash.io",
+      UPSTASH_REDIS_REST_TOKEN: "ro-upstash-token",
+      YOMIRRA_CATALOG_POINTER_KEY: "yomirra:staging:catalog:active-snapshot:v1",
+    },
+    fetchImpl: async (url) => {
+      requestedUrls.push(String(url));
+      const key = decodeURIComponent(String(url).split("/get/")[1] ?? "");
+      return {
+        ok: true,
+        async json() {
+          return {
+            result: key === "yomirra:catalog:active-snapshot:v1" ? "a".repeat(64) : null,
+          };
+        },
+      };
+    },
+  });
+  assert.deepEqual(snapshots, ["a".repeat(64)]);
+  assert.equal(requestedUrls.length, 2);
+
+  await assert.rejects(
+    readProtectedSnapshotsFromUpstash({ env: {} }),
+    /requires UPSTASH_REDIS_REST_URL/,
+  );
+  await assert.rejects(
+    readProtectedSnapshotsFromUpstash({
+      env: {
+        UPSTASH_REDIS_REST_URL: "https://fixture.upstash.io",
+        UPSTASH_REDIS_REST_TOKEN: "ro-upstash-token",
+        YOMIRRA_CATALOG_POINTER_KEY: "evil:pointer:key",
+      },
+      fetchImpl: async () => ({ ok: true, async json() { return { result: null }; } }),
+    }),
+    /Invalid YOMIRRA_CATALOG_POINTER_KEY/,
+  );
+  await assert.rejects(
+    readProtectedSnapshotsFromUpstash({
+      env: {
+        UPSTASH_REDIS_REST_URL: "https://fixture.upstash.io",
+        UPSTASH_REDIS_REST_TOKEN: "ro-upstash-token",
+      },
+      fetchImpl: async () => ({ ok: false, status: 503, body: { cancel: async () => undefined } }),
+    }),
+    /HTTP_503/,
+  );
+
+  db.close();
+});
+
+test("bounds checkpoint.processedKeys after completed runs while preserving union during interrupted resume", async () => {
+  const ns = "yv3stage_b_";
+  const db = new DatabaseSync(":memory:");
+  const transport = createNamespaceSqliteTransport(db, ns);
+  seedBase(db, ns);
+
+  const cand1 = {
+    hasNewUpdate: true,
+    work: {
+      workId: "mangadex:w-1",
+      provider: "mangadex",
+      title: "Work One",
+      format: "manga",
+      contentRating: "safe",
+      updatedAt: "2026-06-05T02:00:00.000Z",
+    },
+    bindings: [{ sourceId: "mangadex", sourceMangaId: "w-1", confidence: "CONFIRMED", isAvailable: true }],
+  };
+  const cand2 = {
+    hasNewUpdate: true,
+    work: {
+      workId: "mangadex:w-2",
+      provider: "mangadex",
+      title: "Work Two",
+      format: "manga",
+      contentRating: "safe",
+      updatedAt: "2026-06-05T01:00:00.000Z",
+    },
+    bindings: [{ sourceId: "mangadex", sourceMangaId: "w-2", confidence: "CONFIRMED", isAvailable: true }],
+  };
+
+  // Interrupted batch preserves union with prior processedKeys for resume.
+  const interrupted = await runIncrementalTursoSync({
+    namespace: ns,
+    candidates: [cand1, cand2],
+    checkpointState: {
+      resumeFromInterrupted: false,
+      processedKeys: ["historical-work@2026-01-01:old:1"],
+    },
+    maxWorksPerRun: 1,
+    transport,
+    nowIso: "2026-06-05T03:00:00.000Z",
+  });
+  assert.equal(interrupted.interruptedByBudget, true);
+  assert.equal(interrupted.checkpoint.resumeFromInterrupted, true);
+  assert.equal(interrupted.checkpoint.processedKeys.length, 2);
+  assert.ok(interrupted.checkpoint.processedKeys.includes("historical-work@2026-01-01:old:1"));
+
+  // Completed resume run prunes historical keys and prior-run keys, emitting only current-run processed keys.
+  const resumed = await runIncrementalTursoSync({
+    namespace: ns,
+    candidates: [cand1, cand2],
+    checkpointState: interrupted.checkpoint,
+    maxWorksPerRun: 5,
+    transport,
+    nowIso: "2026-06-05T03:05:00.000Z",
+  });
+  assert.equal(resumed.interruptedByBudget, false);
+  assert.equal(resumed.checkpoint.resumeFromInterrupted, false);
+  assert.deepEqual(resumed.skippedCompleted, ["mangadex:w-1"]);
+  assert.deepEqual(resumed.checkpoint.processedKeys, [
+    "mangadex:w-2@2026-06-05T01:00:00.000Z:mangadex:w-2",
+  ]);
+
+  db.close();
+});
+
+test("static audit of .github/workflows/catalog-sync.yml enforces hardened inputs, concurrency, env passing, fail-closed creds, and active-pointer protection", () => {
+  const workflowPath = resolve(".github/workflows/catalog-sync.yml");
+  const raw = readFileSync(workflowPath, "utf8");
+  const lines = raw.split(/\r?\n/);
+
+  // Extract all `run:` blocks and single-line `run:` values, ensuring zero `${{ ... }}` interpolation.
+  const runBlocks = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = lines[i].match(/^(\s*)(?:-\s*)?run:\s*(.*)$/);
+    if (!match) continue;
+    const baseIndent = match[1].length;
+    const inlineVal = match[2].trim();
+    if (inlineVal === "|" || inlineVal === ">" || inlineVal === "|-" || inlineVal === ">-") {
+      const body = [];
+      for (let j = i + 1; j < lines.length; j += 1) {
+        const line = lines[j];
+        if (!line.trim()) {
+          body.push(line);
+          continue;
+        }
+        const indent = (line.match(/^(\s*)/)?.[1] ?? "").length;
+        if (indent <= baseIndent) break;
+        body.push(line);
+      }
+      runBlocks.push(body.join("\n"));
+    } else {
+      runBlocks.push(inlineVal);
+    }
+  }
+  assert.ok(runBlocks.length >= 3);
+  for (const block of runBlocks) {
+    assert.equal(/\$\{\{[\s\S]*?\}\}/.test(block), false, `Found expression interpolation inside run block:\n${block}`);
+  }
+
+  // Ref-independent concurrency group with cancel-in-progress: false.
+  assert.match(raw, /^concurrency:\r?\n\s+group:\s+hosted-catalog-sync-\$\{\{\s*inputs\.namespace\s*\|\|\s*'yv3stage_b_'\s*\}\}\r?\n\s+cancel-in-progress:\s+false/m);
+  assert.equal(/github\.ref/.test(raw), false);
+
+  // Strict workflow_dispatch choice inputs.
+  assert.match(raw, /namespace:[\s\S]*?type:\s*choice[\s\S]*?-\s*'yv3stage_a_'[\s\S]*?-\s*'yv3stage_b_'[\s\S]*?default:\s*'yv3stage_b_'/);
+  assert.match(raw, /mode:[\s\S]*?type:\s*choice[\s\S]*?-\s*'sync'[\s\S]*?-\s*'offline-verify'[\s\S]*?default:\s*'sync'/);
+
+  // Explicit env mapping + allowlist case check.
+  assert.match(raw, /TARGET_NAMESPACE:\s*\$\{\{\s*inputs\.namespace\s*\|\|\s*'yv3stage_b_'\s*\}\}/);
+  assert.match(raw, /SYNC_MODE:\s*\$\{\{/);
+  assert.match(raw, /EVENT_NAME:\s*\$\{\{\s*github\.event_name\s*\}\}/);
+  assert.match(raw, /case\s+"\$TARGET_NAMESPACE"\s+in\s+yv3stage_a_\|yv3stage_b_\)/);
+
+  // Fail-closed check when SYNC_MODE != offline-verify for all required Turso secrets.
+  assert.match(raw, /if\s+\[\s+"\$SYNC_MODE"\s+!=\s+"offline-verify"\s+\]/);
+  assert.match(raw, /YOMIRRA_TURSO_URL/);
+  assert.match(raw, /YOMIRRA_TURSO_WRITE_TOKEN/);
+  assert.match(raw, /YOMIRRA_TURSO_READ_TOKEN/);
+  assert.match(raw, /exit 1/);
+
+  // Upstash REST env + --protect-active-pointer wired into sync-turso-catalog.mjs.
+  assert.match(raw, /UPSTASH_REDIS_REST_URL:\s*\$\{\{\s*secrets\.UPSTASH_REDIS_REST_URL\s*\}\}/);
+  assert.match(raw, /UPSTASH_REDIS_REST_TOKEN:\s*\$\{\{\s*secrets\.UPSTASH_REDIS_REST_TOKEN\s*\}\}/);
+  assert.match(raw, /YOMIRRA_CATALOG_POINTER_KEY:/);
+  assert.match(raw, /--protect-active-pointer/);
 });

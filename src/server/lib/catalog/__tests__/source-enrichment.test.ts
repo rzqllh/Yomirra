@@ -1,13 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
+import { normalizeTitle } from "@/shared/lib/normalize-title.mjs";
 import { encodeCatalogPayload } from "../../metadata/catalog-payload.mjs";
 import { getBuiltinSqlite } from "../incremental-sync";
+import {
+  prefixFtsDdl,
+  serializeCatalogFlatFields,
+  serializeCatalogSearchText,
+  V3_FTS_TABLE_SQL,
+  V3_FTS_TRIGGER_STATEMENTS,
+  V3_INDEX_STATEMENTS,
+  V3_TABLE_STATEMENTS,
+} from "../schema-v3.mjs";
 import {
   buildMultiSourceCandidate,
   collectActiveCatalogCandidates,
   evaluateCanonicalCorroboration,
+  expandAliasVariants,
+  extractParentheticalAltTitles,
   readPreviewCatalogObservation,
   resolveCanonicalWorkFromSqlite,
   resolveCanonicalWorkFromTurso,
+  trimTrailingDelimiters,
 } from "../source-enrichment";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -328,11 +341,326 @@ describe("Q10 canonical corroboration and multi-source candidates", () => {
       workId: "mangabaka:888",
       formatReconciled: true,
     });
-    expect(executedSql.every((sql) => /\bLIMIT\s+(?:2|24)\b/.test(sql))).toBe(true);
+    expect(executedSql.every((sql) => /\bLIMIT\s+(?:2|48|64)\b/.test(sql))).toBe(true);
 
     const badNs = await resolveCanonicalWorkFromTurso(transport, "yv3stage_b_; DROP TABLE works", {
       title: "Top Tier Providence",
     });
     expect(badNs).toEqual({ matched: false, reason: "invalid-namespace" });
+  });
+
+  it("extracts valid parenthetical alt titles while rejecting year/edition/format tags", () => {
+    expect(
+      extractParentheticalAltTitles("Lazy Prince Becomes a Genius (Reformation of the Deadbeat Noble)"),
+    ).toEqual(["Reformation of the Deadbeat Noble", "Lazy Prince Becomes a Genius"]);
+
+    for (const tagged of [
+      "Solo Leveling (2022)",
+      "Title (Remake)",
+      "Title (Colored)",
+      "Title (Official)",
+      "The Devil Butler (Pre-serialization)",
+      "Title (Promo)",
+      "Title (Pilot)",
+      "Title (One-Shot)",
+      "Short (Alt)",
+    ]) {
+      expect(extractParentheticalAltTitles(tagged)).toEqual([]);
+    }
+
+    const sqlite = getBuiltinSqlite();
+    if (!sqlite) throw new Error("Builtin node:sqlite unavailable");
+    const db = new sqlite.DatabaseSync(":memory:");
+    db.exec(`
+      CREATE TABLE works (id INTEGER PRIMARY KEY, payload BLOB NOT NULL);
+      CREATE TABLE lookup (key TEXT NOT NULL, work_id INTEGER NOT NULL);
+    `);
+    db.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(
+      6459,
+      encodeCatalogPayload({
+        provider: "mangabaka",
+        externalId: 6459,
+        title: "The Lazy Lord Masters the Sword",
+        aliases: ["나태 공자, 노력 천재 되다", "Reformation of the Deadbeat Noble"],
+        authors: ["Deung-Byeol Lee", "doip"],
+        format: "manhwa",
+        contentRating: "safe",
+      }),
+    );
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:reformation of the deadbeat noble", 6459);
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:나태 공자 노력 천재 되다", 6459);
+
+    const matched = resolveCanonicalWorkFromSqlite(db, {
+      title: "Lazy Prince Becomes a Genius (Reformation of the Deadbeat Noble)",
+      authors: ["doip", "이등별"],
+      format: "manhwa",
+    });
+    expect(matched).toMatchObject({
+      matched: true,
+      workId: "mangabaka:6459",
+      confidence: "CONFIRMED",
+    });
+    db.close();
+  });
+
+  it("splits Latin comma-separated aliases while keeping full strings and preserving Korean comma aliases", () => {
+    expect(expandAliasVariants(["나태 공자, 노력 천재 되다"])).toEqual(["나태 공자, 노력 천재 되다"]);
+
+    expect(
+      expandAliasVariants([
+        "A Fourth-Class Human in a Fallen World, How to Survive in a Ruined World as a Grade 4 Human",
+      ]),
+    ).toEqual([
+      "A Fourth-Class Human in a Fallen World, How to Survive in a Ruined World as a Grade 4 Human",
+      "A Fourth-Class Human in a Fallen World",
+      "How to Survive in a Ruined World as a Grade 4 Human",
+    ]);
+
+    expect(expandAliasVariants(["I, Robot"])).toEqual(["I, Robot"]);
+  });
+
+  it("trims stray trailing commas and semicolons on authors and aliases", () => {
+    expect(trimTrailingDelimiters("BONGUN,")).toBe("BONGUN");
+    expect(trimTrailingDelimiters("Writer Name;, ")).toBe("Writer Name");
+
+    const candidate = buildMultiSourceCandidate({
+      sourceId: "shinigami",
+      sourceMangaId: "sh-bongun",
+      strand: "latest",
+      observedAt: date,
+      title: "All-Rounder",
+      aliases: ["All-Rounder Alt,"],
+      authors: ["JRobin", "BONGUN,"],
+      format: "manhwa",
+      fromDetailEndpoint: false,
+    });
+    expect(candidate.work.authors).toEqual(["JRobin", "BONGUN"]);
+    expect(candidate.work.aliases).toEqual(["All-Rounder Alt"]);
+  });
+
+  it("supports 1-char phonetic Latin author match when format & exact title match, without weakening conflicts", () => {
+    const heavyKnight = {
+      provider: "mangabaka" as const,
+      externalId: 3691,
+      title: "The Exiled Heavy Knight Knows How to Game the System",
+      aliases: ["Tsuihou Sareta Tensei Juukishi wa Game Chishiki de Musou Suru"],
+      authors: ["Lee Brocco", "Nekoko"],
+      format: "manga" as const,
+      contentRating: "safe" as const,
+    };
+
+    const phoneticOk = evaluateCanonicalCorroboration(
+      {
+        title: "Tsuihou sareta Tensei Juukishi wa Game Chishiki de Musou suru",
+        authors: ["Necoco"],
+        format: "manga",
+      },
+      heavyKnight,
+      1,
+    );
+    expect(phoneticOk).toMatchObject({
+      corroborated: true,
+      formatReconciled: false,
+      authorConflict: false,
+    });
+    expect(phoneticOk.signals).toContain("author-phonetic-overlap");
+
+    // Format mismatch must NOT reconcile via phonetic author match alone.
+    const phoneticFormatMismatch = evaluateCanonicalCorroboration(
+      {
+        title: "Tsuihou sareta Tensei Juukishi wa Game Chishiki de Musou suru",
+        authors: ["Necoco"],
+        format: "manhwa",
+      },
+      heavyKnight,
+      1,
+    );
+    expect(phoneticFormatMismatch.corroborated).toBe(false);
+
+    // Distinct short or unrelated names must still reject.
+    const shortReject = evaluateCanonicalCorroboration(
+      { title: "Some Title", authors: ["Yuki"], format: "manga" },
+      { ...heavyKnight, title: "Some Title", authors: ["Yuuki"] },
+      1,
+    );
+    expect(shortReject.corroborated).toBe(false);
+    expect(shortReject.authorConflict).toBe(true);
+
+    const distinctReject = evaluateCanonicalCorroboration(
+      { title: "Some Title", authors: ["Alice"], format: "manga" },
+      { ...heavyKnight, title: "Some Title", authors: ["Bob"] },
+      1,
+    );
+    expect(distinctReject.corroborated).toBe(false);
+    expect(distinctReject.authorConflict).toBe(true);
+  });
+
+  it("breaks multi-candidate corroboration ties only on strict dominance and rejects exact ties", () => {
+    const sqlite = getBuiltinSqlite();
+    if (!sqlite) throw new Error("Builtin node:sqlite unavailable");
+    const db = new sqlite.DatabaseSync(":memory:");
+    db.exec(`
+      CREATE TABLE works (id INTEGER PRIMARY KEY, payload BLOB NOT NULL);
+      CREATE TABLE lookup (key TEXT NOT NULL, work_id INTEGER NOT NULL);
+    `);
+
+    const primaryKings = {
+      provider: "mangabaka" as const,
+      externalId: 24944,
+      title: "The King's Avatar",
+      aliases: ["Quanzhi Gaoshou", "Full-Time Expert", "全职高手"],
+      authors: ["Chang Pan Yong Zhe", "Hudie Lan"],
+      format: "manhua" as const,
+      contentRating: "safe" as const,
+    };
+    const rebootKings = {
+      provider: "mangabaka" as const,
+      externalId: 42289,
+      title: "The King's Avatar",
+      aliases: ["Quanzhi Gaoshou", "全职高手"],
+      authors: ["Hudie Lan", "TAKU"],
+      format: "manhua" as const,
+      contentRating: "safe" as const,
+    };
+    db.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(24944, encodeCatalogPayload(primaryKings));
+    db.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(42289, encodeCatalogPayload(rebootKings));
+    for (const t of ["the king s avatar", "quanzhi gaoshou", "full time expert", "全职高手"]) {
+      db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run(`title:${t}`, 24944);
+    }
+    for (const t of ["the king s avatar", "quanzhi gaoshou", "全职高手"]) {
+      db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run(`title:${t}`, 42289);
+    }
+
+    const kingsResolved = resolveCanonicalWorkFromSqlite(db, {
+      title: "The King's Avatar",
+      aliases: ["Quanzhi Gaoshou", "Full-Time Expert", "全职高手"],
+      authors: ["Chang Pan Yong Zhe"],
+      format: "manhua",
+    });
+    expect(kingsResolved).toMatchObject({
+      matched: true,
+      workId: "mangabaka:24944",
+    });
+
+    // Exact dominance tie must remain ambiguous-multiple.
+    const tieA = {
+      provider: "mangabaka" as const,
+      externalId: 8781,
+      title: "Daily Life of a Couple",
+      aliases: ["ある日彼氏が"],
+      authors: ["Fuyuki Kiyu"],
+      format: "manga" as const,
+      contentRating: "safe" as const,
+    };
+    const tieB = { ...tieA, externalId: 187914 };
+    db.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(8781, encodeCatalogPayload(tieA));
+    db.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(187914, encodeCatalogPayload(tieB));
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:daily life of a couple", 8781);
+    db.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run("title:daily life of a couple", 187914);
+
+    const tied = resolveCanonicalWorkFromSqlite(db, {
+      title: "Aru Hi Kareshi",
+      aliases: ["Daily Life of a Couple", "ある日彼氏が"],
+      authors: ["Kiyu Fuyuki"],
+      format: "manga",
+    });
+    expect(tied).toEqual({ matched: false, reason: "ambiguous-multiple" });
+    db.close();
+  });
+
+  it("avoids >24 FTS5 truncation and runs Step 2 across aliases when Step 1 yields only uncorroborated namesakes", async () => {
+    const sqlite = getBuiltinSqlite();
+    if (!sqlite) throw new Error("Builtin node:sqlite unavailable");
+    const ns = "yv3stage_b_";
+    const tableNames = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
+    const tableRe = new RegExp(`\\b(${tableNames.join("|")})\\b`, "g");
+    const db = new sqlite.DatabaseSync(":memory:");
+    for (const ddl of [...V3_TABLE_STATEMENTS, ...V3_INDEX_STATEMENTS]) {
+      db.exec(
+        ddl
+          .replace(tableRe, (_, name) => `${ns}${name}`)
+          .replace(/\bidx_[a-z0-9_]+\b/g, (name) => `${ns}${name}`),
+      );
+    }
+    db.exec(`${prefixFtsDdl(V3_FTS_TABLE_SQL, ns)};`);
+    for (const trg of V3_FTS_TRIGGER_STATEMENTS) {
+      db.exec(`${prefixFtsDdl(trg, ns)};`);
+    }
+
+    const insertWork = db.prepare(`
+      INSERT INTO "${ns}works" (
+        work_id, provider, external_id, title, normalized_title, search_text_json,
+        norm_aliases_flat, norm_authors_flat, aliases_json, authors_json,
+        format, status, content_rating, is_nsfw, popular_score, chapter_count,
+        taxonomy_known, updated_at, snapshot_id
+      ) VALUES (?, 'mangabaka', ?, ?, ?, ?, ?, ?, ?, ?, 'manhwa', 'ongoing', 'safe', 0, 100, 0, 1, '2026-12-01T00:00:00.000Z', 'snap')
+    `);
+
+    const insertRow = (extId: number, title: string, aliases: string[], authors: string[]) => {
+      const nt = normalizeTitle(title);
+      const flat = serializeCatalogFlatFields(aliases, authors);
+      insertWork.run(
+        `mangabaka:${extId}`,
+        extId,
+        title,
+        nt,
+        serializeCatalogSearchText(title, aliases, authors),
+        flat.normAliasesFlat,
+        flat.normAuthorsFlat,
+        JSON.stringify(aliases),
+        JSON.stringify(authors),
+      );
+    };
+
+    // Row 1: uncorroborated Step 1 namesake with conflicting author
+    insertRow(
+      90001,
+      "Lazy Prince Becomes a Genius (Reformation of the Deadbeat Noble)",
+      [],
+      ["Completely Different Author"],
+    );
+
+    // Rows 2-31: 30 noisy FTS5 hits containing "reformation", "deadbeat", "noble"
+    for (let i = 1; i <= 30; i += 1) {
+      insertRow(
+        91000 + i,
+        `Chronicles of Reformation for the Deadbeat Noble Volume ${i}`,
+        [],
+        [`Noisy Author ${i}`],
+      );
+    }
+
+    // Row 32 (past LIMIT 24): authoritative hit matched via norm_aliases_flat
+    insertRow(
+      6459,
+      "The Lazy Lord Masters the Sword",
+      ["나태 공자, 노력 천재 되다", "Reformation of the Deadbeat Noble"],
+      ["Deung-Byeol Lee", "doip"],
+    );
+
+    const transport = {
+      async execute(specs: { sql: string; args?: (string | number | null)[] }[]) {
+        return specs.map(({ sql, args = [] }) => ({
+          rows: db.prepare(sql).all(...args),
+        }));
+      },
+    };
+
+    const resolved = await resolveCanonicalWorkFromTurso(transport, ns, {
+      sourceId: "komiku-ii",
+      sourceMangaId: "496485::lazy-prince-becomes-a-genius",
+      title: "Lazy Prince Becomes a Genius (Reformation of the Deadbeat Noble)",
+      aliases: ["나태 공자, 노력 천재 되다"],
+      authors: ["doip", "이등별"],
+      format: "manhwa",
+    });
+
+    expect(resolved).toMatchObject({
+      matched: true,
+      workId: "mangabaka:6459",
+      externalId: 6459,
+      confidence: "CONFIRMED",
+    });
+    db.close();
   });
 });
