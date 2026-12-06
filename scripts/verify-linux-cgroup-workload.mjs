@@ -97,25 +97,32 @@ async function main() {
   const startupMs = Number((performance.now() - started).toFixed(0));
 
   const results = [];
+  const failures = [];
   const latencies = [];
   const queue = [];
+  let seq = 0;
   for (let r = 0; r < args.rounds; r += 1) for (const route of routes) queue.push(route);
 
   async function worker() {
     while (queue.length) {
       const route = queue.shift();
+      const order = seq++;
       const t0 = performance.now();
       let status = 0;
+      let body = "";
       try {
         const res = await fetch(`${args.baseUrl}${route}`, { headers: headers() });
         status = res.status;
-        await res.arrayBuffer();
-      } catch {
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (status !== 200) body = buf.toString("utf8").slice(0, 300);
+      } catch (err) {
         status = -1;
+        body = err instanceof Error ? err.message.slice(0, 300) : "fetch-error";
       }
       const ms = performance.now() - t0;
       latencies.push(ms);
-      results.push({ route, status });
+      results.push({ route, status, order });
+      if (status !== 200) failures.push({ route, status, order, ms: Number(ms.toFixed(1)), body });
     }
   }
   if (healthy) await Promise.all(Array.from({ length: args.concurrency }, worker));
@@ -128,6 +135,8 @@ async function main() {
     byRoute[route].statuses[status] = (byRoute[route].statuses[status] ?? 0) + 1;
   }
   const allRoutesOk = healthy && results.length > 0 && results.every((r) => r.status === 200);
+  const firstRoundSize = routes.length;
+  const failuresAfterFirstRound = failures.filter((f) => f.order >= firstRoundSize).length;
 
   latencies.sort((a, b) => a - b);
   const pct = (p) => (latencies.length ? Number(latencies[Math.min(latencies.length - 1, Math.floor(p * latencies.length))].toFixed(1)) : null);
@@ -190,6 +199,8 @@ async function main() {
       requests: results.length,
       latencyMs: { p50: pct(0.5), p95: pct(0.95), max: latencies.length ? Number(latencies[latencies.length - 1].toFixed(1)) : null },
       byRoute,
+      failures,
+      failuresAfterFirstRound,
     },
     gates,
     allGatesPassed: Object.values(gates).every(Boolean),

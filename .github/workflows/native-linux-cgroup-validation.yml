@@ -136,6 +136,7 @@ jobs:
             --out evidence/linux-cgroup-512m-workload.json
 
       - name: Run integrated staging verifier against the 512 MiB service
+        if: always()
         continue-on-error: true
         run: |
           node scripts/verify-staging-host.mjs \
