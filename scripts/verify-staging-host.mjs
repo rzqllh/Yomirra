@@ -25,6 +25,7 @@ import {
 
 const DEFAULT_SLOT_A = "76aa8abcf1d9c4754a724bb1296974268a40775a89fa95d839711caf02e01881";
 const DEFAULT_SLOT_B = "ba21df28115c7544a6492595362caab99ac9d69616b2933e765a697f996649da";
+const VALID_SEMANTIC_MODES = new Set(["local-e5", "workers-ai", "disabled"]);
 
 function signImageProxyRequest(baseUrl, secret, targetUrl) {
   const sig = createHmac("sha256", secret)
@@ -44,6 +45,8 @@ function parseArgs(argv) {
     proxySecret: process.env.TRUSTED_PROXY_SECRET || "",
     imageProxySecret: process.env.IMAGE_PROXY_SECRET || "",
     pointerKey: process.env.YOMIRRA_CATALOG_POINTER_KEY || CATALOG_STAGING_POINTER_KEY,
+    environmentLabel: `${process.platform.toUpperCase()}_${process.arch.toUpperCase()}_NATIVE_NODE_INTEGRATED_REHEARSAL`,
+    semanticMode: "local-e5",
   };
   for (let i = 2; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -72,9 +75,23 @@ function parseArgs(argv) {
     } else if (arg === "--pointer-key" && next) {
       out.pointerKey = next;
       i += 1;
+    } else if (arg === "--environment-label" && next) {
+      out.environmentLabel = next;
+      i += 1;
+    } else if (arg === "--semantic-mode" && next) {
+      out.semanticMode = next;
+      i += 1;
     } else {
       throw new Error(`Unknown or incomplete argument: ${arg}`);
     }
+  }
+  if (!VALID_SEMANTIC_MODES.has(out.semanticMode)) {
+    throw new Error(
+      `Unknown --semantic-mode "${out.semanticMode}" (expected: local-e5, workers-ai, or disabled)`,
+    );
+  }
+  if (!out.environmentLabel.trim()) {
+    throw new Error("--environment-label must be non-empty");
   }
   return out;
 }
@@ -131,6 +148,48 @@ async function pollUntilSnapshot({
     attempts,
     lastStatus,
     lastObservedSnapshot,
+  };
+}
+
+async function verifyReadableSlot({ baseUrl, expectedSnapshot, proxyHeaders }) {
+  const res = await timedFetch(
+    `${baseUrl}/api/catalog/query?page=1&pageSize=6&sort=popular&onlyAvailable=true`,
+    { headers: proxyHeaders },
+  );
+  const items = res.json?.items;
+  const readableItemsOk =
+    Array.isArray(items) &&
+    items.length > 0 &&
+    items.every(
+      (it) =>
+        it &&
+        typeof it === "object" &&
+        it.isAvailable === true &&
+        it.isNsfw === false &&
+        Array.isArray(it.bindings) &&
+        it.bindings.length > 0 &&
+        it.primaryBinding !== null &&
+        it.primaryBinding !== undefined,
+    );
+  const ok =
+    res.status === 200 &&
+    res.json?.mode === "active" &&
+    res.json?.available === true &&
+    res.json?.source === "turso-v3" &&
+    res.json?.snapshotId === expectedSnapshot &&
+    readableItemsOk;
+
+  return {
+    ok,
+    status: res.status,
+    durationMs: res.durationMs,
+    mode: res.json?.mode ?? null,
+    available: res.json?.available ?? null,
+    source: res.json?.source ?? null,
+    snapshotId: res.json?.snapshotId ?? null,
+    expectedSnapshot,
+    itemCount: Array.isArray(items) ? items.length : 0,
+    allItemsReadable: readableItemsOk,
   };
 }
 
@@ -192,7 +251,8 @@ async function main() {
       const hasNextErrorMarker =
         isHtml &&
         (res.text.includes("Application error: a server-side exception") ||
-          res.text.includes("NEXT_HTTP_ERROR_FALLBACK;500"));
+          res.text.includes("NEXT_HTTP_ERROR_FALLBACK;500") ||
+          res.text.includes("NEXT_HTTP_ERROR_FALLBACK;404"));
       routeChecks[path] = {
         status: res.status,
         durationMs: res.durationMs,
@@ -350,6 +410,11 @@ async function main() {
       expectedSnapshot: args.slotB,
       proxyHeaders: trustedHeaders("203.0.113.40"),
     });
+    const slotBReadable = await verifyReadableSlot({
+      baseUrl: args.baseUrl,
+      expectedSnapshot: args.slotB,
+      proxyHeaders: trustedHeaders("203.0.113.40"),
+    });
 
     const rollbackToAResult = Number(
       await redis.eval(SWITCH_CATALOG_LUA, 1, args.pointerKey, args.slotB, args.slotA, args.slotA),
@@ -359,9 +424,61 @@ async function main() {
       expectedSnapshot: args.slotA,
       proxyHeaders: trustedHeaders("203.0.113.41"),
     });
+    const slotARollbackReadable = await verifyReadableSlot({
+      baseUrl: args.baseUrl,
+      expectedSnapshot: args.slotA,
+      proxyHeaders: trustedHeaders("203.0.113.41"),
+    });
 
     const prodPointerAfter = await redis.get(CATALOG_POINTER_KEY);
     const stagingPointerFinal = await redis.get(args.pointerKey);
+
+    let semanticGates;
+    let semanticCheckStatus;
+    let semanticCheckReason = null;
+    if (args.semanticMode === "disabled") {
+      const semanticDisabledGracefully =
+        semanticPositive.status === 200 &&
+        semanticPositive.json?.mode === "active" &&
+        semanticPositive.json?.source === "turso-v3" &&
+        semanticPositive.json?.snapshotId === args.slotA &&
+        semanticPositive.json?.semantic?.enabled === false &&
+        semanticPositive.json?.semantic?.reason === "disabled" &&
+        Array.isArray(semanticPositive.json?.items) &&
+        semanticPositive.json.items.every((it) => it.isNsfw === false);
+      semanticGates = { semanticDisabledGracefully };
+      semanticCheckStatus = semanticDisabledGracefully ? "BLOCKED_BY_CAPABILITY" : "FAIL";
+      semanticCheckReason =
+        "No scoped CF Workers AI staging secret provisioned; local ONNX E5 exceeds 512 MiB cgroup memory ceiling.";
+    } else {
+      const expectedModelId =
+        args.semanticMode === "workers-ai" ? "@cf/baai/bge-m3" : "Xenova/multilingual-e5-small";
+      const providerMatches =
+        args.semanticMode === "workers-ai"
+          ? semanticPositive.json?.semantic?.provider === "workers-ai"
+          : true;
+      const semanticLiveAppliedOnTurso =
+        semanticPositive.status === 200 &&
+        semanticPositive.json?.mode === "active" &&
+        semanticPositive.json?.source === "turso-v3" &&
+        semanticPositive.json?.snapshotId === args.slotA &&
+        semanticPositive.json?.semantic?.enabled === true &&
+        providerMatches &&
+        semanticPositive.json?.semantic?.applied === true &&
+        semanticPositive.json?.semantic?.abstained === false &&
+        semanticPositive.json?.semantic?.modelId === expectedModelId &&
+        Array.isArray(semanticPositive.json?.items) &&
+        semanticPositive.json.items.length > 0 &&
+        semanticPositive.json.items.every((it) => it.isNsfw === false);
+      const semanticOffTopicAbstained =
+        semanticAbstain.status === 200 &&
+        semanticAbstain.json?.semantic?.enabled === true &&
+        semanticAbstain.json?.semantic?.abstained === true &&
+        semanticAbstain.json?.semantic?.applied === false;
+      semanticGates = { semanticLiveAppliedOnTurso, semanticOffTopicAbstained };
+      semanticCheckStatus =
+        semanticLiveAppliedOnTurso && semanticOffTopicAbstained ? "PASS" : "FAIL";
+    }
 
     const gates = {
       stagingPointerIsolated: args.pointerKey === CATALOG_STAGING_POINTER_KEY && seededPointer === args.slotA,
@@ -382,23 +499,7 @@ async function main() {
         ssrfSignedMetadata.text === "Forbidden: Unsafe image URL" &&
         ssrfCanaryHits === 0,
       trustedProxyHardeningOk: spoofCollapsedToUntrustedBucket && trustedIpsIsolated,
-      semanticLiveAppliedOnTurso:
-        semanticPositive.status === 200 &&
-        semanticPositive.json?.mode === "active" &&
-        semanticPositive.json?.source === "turso-v3" &&
-        semanticPositive.json?.snapshotId === args.slotA &&
-        semanticPositive.json?.semantic?.enabled === true &&
-        semanticPositive.json?.semantic?.applied === true &&
-        semanticPositive.json?.semantic?.abstained === false &&
-        semanticPositive.json?.semantic?.modelId === "Xenova/multilingual-e5-small" &&
-        Array.isArray(semanticPositive.json?.items) &&
-        semanticPositive.json.items.length > 0 &&
-        semanticPositive.json.items.every((it) => it.isNsfw === false),
-      semanticOffTopicAbstained:
-        semanticAbstain.status === 200 &&
-        semanticAbstain.json?.semantic?.enabled === true &&
-        semanticAbstain.json?.semantic?.abstained === true &&
-        semanticAbstain.json?.semantic?.applied === false,
+      ...semanticGates,
       catalogPaginationOk: paginationDisjoint,
       q5GracefulFallbackOk:
         catalogUnknownSource.status === 200 &&
@@ -414,6 +515,8 @@ async function main() {
         rollbackToAResult === 1 &&
         slotARollback.matched &&
         stagingPointerFinal === args.slotA,
+      functionalSlotBReadableOk: slotBReadable.ok,
+      functionalSlotARollbackReadableOk: slotARollbackReadable.ok,
     };
 
     const allChecksPassed = Object.values(gates).every(Boolean);
@@ -421,9 +524,12 @@ async function main() {
     const report = {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
-      rehearsalEnvironment: "LOCAL_WINDOWS_NATIVE_NODE_INTEGRATED_REHEARSAL",
+      rehearsalEnvironment: args.environmentLabel,
+      semanticMode: args.semanticMode,
+      semanticCheckStatus,
+      ...(semanticCheckReason ? { semanticCheckReason } : {}),
       remoteHostDeploymentStatus: {
-        status: "BLOCKED",
+        status: "BLOCKED_BY_EXTERNAL_PREREQUISITE",
         target: "OCI_ALWAYS_FREE_LINUX_ARM64",
         reason:
           "No remote Linux/ARM64 OCI host SSH credentials or provisioned DNS endpoint available in local workspace; turnkey systemd/Caddy/deploy/rollback artifacts shipped in deploy/native-node/.",
@@ -480,8 +586,10 @@ async function main() {
         staleCasRejected,
         swapToBLuaResult: swapToBResult,
         slotBActivation,
+        slotBReadable,
         rollbackToALuaResult: rollbackToAResult,
         slotARollback,
+        slotARollbackReadable,
         prodPointerBefore,
         prodPointerAfter,
         stagingPointerFinal,

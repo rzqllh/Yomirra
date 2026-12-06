@@ -7,6 +7,7 @@ import { V3_INDEX_STATEMENTS, V3_TABLE_STATEMENTS } from "../../src/server/lib/c
 import {
   createReadOnlyTursoTransportFromEnv,
   readProtectedSnapshotsFromUpstash,
+  resolveStandbySyncNamespace,
   runIncrementalTursoSync,
 } from "../sync-turso-catalog.mjs";
 
@@ -513,7 +514,124 @@ test("bounds checkpoint.processedKeys after completed runs while preserving unio
   db.close();
 });
 
-test("static audit of .github/workflows/catalog-sync.yml enforces hardened inputs, concurrency, env passing, fail-closed creds, and active-pointer protection", () => {
+test("resolveStandbySyncNamespace selects inactive standby slot, respects protected snapshots, validates namespaces, and fails closed with zero writes", async () => {
+  const db = new DatabaseSync(":memory:");
+  const baseB = createNamespaceSqliteTransport(db, "yv3stage_b_");
+  createNamespaceSqliteTransport(db, "yv3stage_a_");
+
+  db.exec(`
+    INSERT INTO "yv3stage_b_coverage_manifest" (snapshot_id, schema_version, created_at, source_sha256, license, provider, works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count)
+    VALUES ('snap-b-1', 3, '2026-06-02T00:00:00.000Z', 'sha-fixed', 'CC-BY-NC-SA-4.0', 'mangabaka', 1, 0, 0, 0, 0);
+    INSERT INTO "yv3stage_a_coverage_manifest" (snapshot_id, schema_version, created_at, source_sha256, license, provider, works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count)
+    VALUES ('snap-a-1', 3, '2026-06-01T00:00:00.000Z', 'sha-fixed', 'CC-BY-NC-SA-4.0', 'mangabaka', 1, 0, 0, 0, 0);
+  `);
+
+  let writeCalls = 0;
+  const readOnlyFlags = [];
+  const roGuardTransport = {
+    async execute(specs, opts) {
+      readOnlyFlags.push(opts?.write);
+      if (opts?.write !== false) writeCalls += 1;
+      return baseB.execute(specs, opts);
+    },
+  };
+
+  // 1. auto chooses yv3stage_b_ when no slot is protected
+  const noneProtected = await resolveStandbySyncNamespace({
+    requestedNamespace: "auto",
+    transport: roGuardTransport,
+    protectedSnapshots: [],
+  });
+  assert.deepEqual(noneProtected, {
+    namespace: "yv3stage_b_",
+    autoSelected: true,
+    slotSnapshots: { yv3stage_b_: "snap-b-1", yv3stage_a_: "snap-a-1" },
+  });
+
+  // 2. auto chooses yv3stage_a_ when yv3stage_b_ is protected
+  const bProtected = await resolveStandbySyncNamespace({
+    requestedNamespace: "auto",
+    transport: roGuardTransport,
+    protectedSnapshots: ["snap-b-1"],
+  });
+  assert.deepEqual(bProtected, {
+    namespace: "yv3stage_a_",
+    autoSelected: true,
+    slotSnapshots: { yv3stage_b_: "snap-b-1", yv3stage_a_: "snap-a-1" },
+  });
+
+  // 3. auto chooses yv3stage_b_ when yv3stage_a_ is protected
+  const aProtected = await resolveStandbySyncNamespace({
+    requestedNamespace: "auto",
+    transport: roGuardTransport,
+    protectedSnapshots: ["snap-a-1"],
+  });
+  assert.deepEqual(aProtected, {
+    namespace: "yv3stage_b_",
+    autoSelected: true,
+    slotSnapshots: { yv3stage_b_: "snap-b-1", yv3stage_a_: "snap-a-1" },
+  });
+
+  // 4. auto fails closed when both yv3stage_a_ and yv3stage_b_ are protected
+  await assert.rejects(
+    resolveStandbySyncNamespace({
+      requestedNamespace: "auto",
+      transport: roGuardTransport,
+      protectedSnapshots: ["snap-b-1", "snap-a-1"],
+    }),
+    /All candidate staging namespaces are currently protected\/active; refusing incremental sync/,
+  );
+
+  // 5. explicit yv3stage_a_ returns yv3stage_a_
+  const explicitA = await resolveStandbySyncNamespace({
+    requestedNamespace: "yv3stage_a_",
+    transport: roGuardTransport,
+    protectedSnapshots: ["snap-b-1"],
+  });
+  assert.deepEqual(explicitA, {
+    namespace: "yv3stage_a_",
+    autoSelected: false,
+    slotSnapshots: {},
+  });
+
+  // 6. validates candidateNamespaces & requestedNamespace against ALLOWED_NAMESPACE_RE
+  await assert.rejects(
+    resolveStandbySyncNamespace({
+      requestedNamespace: "auto",
+      candidateNamespaces: ["yv3pilot_0123456789ab_b_"],
+      transport: roGuardTransport,
+    }),
+    /Disallowed candidate sync namespace/,
+  );
+  await assert.rejects(
+    resolveStandbySyncNamespace({
+      requestedNamespace: "yv3stage_x_",
+      transport: roGuardTransport,
+    }),
+    /Disallowed sync namespace/,
+  );
+
+  // 7. fails closed if all candidate manifests are missing
+  const emptyDb = new DatabaseSync(":memory:");
+  const emptyTransport = createNamespaceSqliteTransport(emptyDb, "yv3stage_b_");
+  createNamespaceSqliteTransport(emptyDb, "yv3stage_a_");
+  await assert.rejects(
+    resolveStandbySyncNamespace({
+      requestedNamespace: "auto",
+      transport: emptyTransport,
+      protectedSnapshots: [],
+    }),
+    /All candidate staging namespaces are currently protected\/active; refusing incremental sync/,
+  );
+
+  assert.equal(writeCalls, 0);
+  assert.ok(readOnlyFlags.every((flag) => flag === false));
+
+  emptyDb.close();
+  db.close();
+});
+
+test("static audit of .github/workflows/catalog-sync.yml enforces hardened inputs, concurrency, env passing, fail-closed creds, standby resolution, and active-pointer protection", () => {
   const workflowPath = resolve(".github/workflows/catalog-sync.yml");
   const raw = readFileSync(workflowPath, "utf8");
   const lines = raw.split(/\r?\n/);
@@ -542,35 +660,49 @@ test("static audit of .github/workflows/catalog-sync.yml enforces hardened input
       runBlocks.push(inlineVal);
     }
   }
-  assert.ok(runBlocks.length >= 3);
+  assert.ok(runBlocks.length >= 4);
   for (const block of runBlocks) {
     assert.equal(/\$\{\{[\s\S]*?\}\}/.test(block), false, `Found expression interpolation inside run block:\n${block}`);
   }
 
-  // Ref-independent concurrency group with cancel-in-progress: false.
-  assert.match(raw, /^concurrency:\r?\n\s+group:\s+hosted-catalog-sync-\$\{\{\s*inputs\.namespace\s*\|\|\s*'yv3stage_b_'\s*\}\}\r?\n\s+cancel-in-progress:\s+false/m);
+  // Push branches/paths + Node 22 alignment.
+  assert.match(raw, /branches:\s*\['main',\s*'feat\/yomirra-final-integration'\]/);
+  assert.match(raw, /'scripts\/sync-turso-catalog\.mjs'/);
+  assert.match(raw, /'scripts\/__tests__\/sync-turso-catalog\.test\.mjs'/);
+  assert.match(raw, /node-version:\s*22\b/);
+  assert.equal(/node-version:\s*24\b/.test(raw), false);
+
+  // Unified ref-independent concurrency group with cancel-in-progress: false.
+  assert.match(raw, /^concurrency:\r?\n\s+group:\s+hosted-catalog-sync-staging\r?\n\s+cancel-in-progress:\s+false/m);
   assert.equal(/github\.ref/.test(raw), false);
 
   // Strict workflow_dispatch choice inputs.
-  assert.match(raw, /namespace:[\s\S]*?type:\s*choice[\s\S]*?-\s*'yv3stage_a_'[\s\S]*?-\s*'yv3stage_b_'[\s\S]*?default:\s*'yv3stage_b_'/);
+  assert.match(raw, /namespace:[\s\S]*?type:\s*choice[\s\S]*?-\s*'auto'[\s\S]*?-\s*'yv3stage_a_'[\s\S]*?-\s*'yv3stage_b_'[\s\S]*?default:\s*'auto'/);
   assert.match(raw, /mode:[\s\S]*?type:\s*choice[\s\S]*?-\s*'sync'[\s\S]*?-\s*'offline-verify'[\s\S]*?default:\s*'sync'/);
 
-  // Explicit env mapping + allowlist case check.
-  assert.match(raw, /TARGET_NAMESPACE:\s*\$\{\{\s*inputs\.namespace\s*\|\|\s*'yv3stage_b_'\s*\}\}/);
+  // Explicit env mapping + allowlist case checks.
+  assert.match(raw, /REQUESTED_NAMESPACE:\s*\$\{\{\s*inputs\.namespace\s*\|\|\s*'auto'\s*\}\}/);
   assert.match(raw, /SYNC_MODE:\s*\$\{\{/);
   assert.match(raw, /EVENT_NAME:\s*\$\{\{\s*github\.event_name\s*\}\}/);
+  assert.match(raw, /case\s+"\$REQUESTED_NAMESPACE"\s+in\s+auto\|yv3stage_a_\|yv3stage_b_\)/);
   assert.match(raw, /case\s+"\$TARGET_NAMESPACE"\s+in\s+yv3stage_a_\|yv3stage_b_\)/);
 
-  // Fail-closed check when SYNC_MODE != offline-verify for all required Turso secrets.
-  assert.match(raw, /if\s+\[\s+"\$SYNC_MODE"\s+!=\s+"offline-verify"\s+\]/);
-  assert.match(raw, /YOMIRRA_TURSO_URL/);
-  assert.match(raw, /YOMIRRA_TURSO_WRITE_TOKEN/);
-  assert.match(raw, /YOMIRRA_TURSO_READ_TOKEN/);
-  assert.match(raw, /exit 1/);
+  // Fail-closed check when SYNC_MODE != offline-verify for all required Turso AND Upstash secrets.
+  assert.match(
+    raw,
+    /if\s+\[\s+"\$SYNC_MODE"\s+!=\s+"offline-verify"\s+\];\s*then[\s\S]*?-z\s+"\$YOMIRRA_TURSO_URL"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_WRITE_TOKEN"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_READ_TOKEN"[\s\S]*?-z\s+"\$UPSTASH_REDIS_REST_URL"[\s\S]*?-z\s+"\$UPSTASH_REDIS_REST_TOKEN"[\s\S]*?exit 1/,
+  );
 
-  // Upstash REST env + --protect-active-pointer wired into sync-turso-catalog.mjs.
+  // Dynamic standby namespace resolution + cache key + Upstash active-pointer protection.
+  assert.match(raw, /id:\s*resolve-namespace/);
+  assert.match(raw, /--namespace "\$REQUESTED_NAMESPACE"[\s\S]*?--protect-active-pointer[\s\S]*?--resolve-target-namespace/);
+  assert.match(raw, /TARGET_NAMESPACE=\$TARGET_NS"\s*>>\s*"\$GITHUB_ENV"/);
+  assert.match(raw, /target_namespace=\$TARGET_NS"\s*>>\s*"\$GITHUB_OUTPUT"/);
+  assert.match(raw, /steps\.resolve-namespace\.outputs\.target_namespace/);
   assert.match(raw, /UPSTASH_REDIS_REST_URL:\s*\$\{\{\s*secrets\.UPSTASH_REDIS_REST_URL\s*\}\}/);
   assert.match(raw, /UPSTASH_REDIS_REST_TOKEN:\s*\$\{\{\s*secrets\.UPSTASH_REDIS_REST_TOKEN\s*\}\}/);
   assert.match(raw, /YOMIRRA_CATALOG_POINTER_KEY:/);
+  assert.match(raw, /--turso-namespace "\$TARGET_NAMESPACE"/);
+  assert.match(raw, /--namespace "\$TARGET_NAMESPACE"/);
   assert.match(raw, /--protect-active-pointer/);
 });

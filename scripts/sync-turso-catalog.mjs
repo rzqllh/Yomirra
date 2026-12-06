@@ -707,29 +707,106 @@ export function createReadOnlyTursoTransportFromEnv({
   };
 }
 
+export async function resolveStandbySyncNamespace({
+  requestedNamespace = "auto",
+  candidateNamespaces = ["yv3stage_b_", "yv3stage_a_"],
+  transport,
+  protectedSnapshots = [],
+} = {}) {
+  assert(
+    Array.isArray(candidateNamespaces) && candidateNamespaces.length > 0,
+    "candidateNamespaces must be a non-empty array",
+  );
+  for (const ns of candidateNamespaces) {
+    assert(
+      typeof ns === "string" && ALLOWED_NAMESPACE_RE.test(ns),
+      `Disallowed candidate sync namespace: ${ns}`,
+    );
+  }
+
+  const cleanRequested = String(requestedNamespace ?? "auto").trim();
+  if (cleanRequested !== "auto") {
+    assert(ALLOWED_NAMESPACE_RE.test(cleanRequested), `Disallowed sync namespace: ${cleanRequested}`);
+    return {
+      namespace: cleanRequested,
+      autoSelected: false,
+      slotSnapshots: {},
+    };
+  }
+
+  assert(
+    transport && typeof transport.execute === "function",
+    "Auto namespace resolution requires a read-only transport",
+  );
+  const protectedSnapshotSet = new Set(
+    [...(protectedSnapshots ?? [])].map((s) => String(s ?? "").trim()).filter(Boolean),
+  );
+  const slotSnapshots = {};
+  for (const ns of candidateNamespaces) {
+    const [res] = await transport.execute(
+      [
+        {
+          sql: `SELECT snapshot_id, created_at FROM "${ns}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
+        },
+      ],
+      { write: false },
+    );
+    const rawSnap = res?.rows?.[0]?.snapshot_id;
+    slotSnapshots[ns] = typeof rawSnap === "string" && rawSnap.trim() ? rawSnap.trim() : null;
+  }
+
+  let selectedNamespace = null;
+  for (const ns of candidateNamespaces) {
+    const snap = slotSnapshots[ns];
+    if (snap && !protectedSnapshotSet.has(snap)) {
+      selectedNamespace = ns;
+      break;
+    }
+  }
+  if (!selectedNamespace) {
+    throw new Error("All candidate staging namespaces are currently protected/active; refusing incremental sync");
+  }
+
+  return {
+    namespace: selectedNamespace,
+    autoSelected: true,
+    slotSnapshots,
+  };
+}
+
 async function runCli() {
   const { values } = parseArgs({
     options: {
-      namespace: { type: "string", default: "yv3stage_b_" },
+      namespace: { type: "string", default: "auto" },
       cohort: { type: "string", default: "artifacts/assessment-2026-12-01/evidence/final-multi-source-cohort.json" },
       checkpoint: { type: "string" },
       "protect-active-snapshot": { type: "string", multiple: true, default: [] },
       "protect-active-pointer": { type: "boolean", default: false },
+      "resolve-target-namespace": { type: "boolean", default: false },
       "max-works": { type: "string", default: "120" },
       "max-row-writes": { type: "string", default: "15000" },
       out: { type: "string" },
     },
   });
 
-  const namespace = values.namespace.trim();
-  assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
+  const requestedNamespace = values.namespace.trim();
+  assert(
+    requestedNamespace === "auto" || ALLOWED_NAMESPACE_RE.test(requestedNamespace),
+    `Disallowed namespace: ${requestedNamespace}`,
+  );
+  const resolveOnly = values["resolve-target-namespace"] === true;
+
   const env = loadDotEnv();
   const originUrl = resolveAllowedTursoOrigin(env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "");
-  const writeToken = (env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN || "").trim();
   const readToken = (env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "").trim();
-  assert.equal(decodeJwtAccess(writeToken), "rw");
   assert.equal(decodeJwtAccess(readToken), "ro");
-  assert.notEqual(writeToken, readToken, "Write and read tokens must be distinct credentials");
+
+  let writeToken = "";
+  if (!resolveOnly) {
+    writeToken = (env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN || "").trim();
+    assert.equal(decodeJwtAccess(writeToken), "rw");
+    assert.notEqual(writeToken, readToken, "Write and read tokens must be distinct credentials");
+  }
 
   const protectedSnapshots = new Set(
     (values["protect-active-snapshot"] ?? []).map((s) => String(s).trim()).filter(Boolean),
@@ -740,10 +817,34 @@ async function runCli() {
     }
   }
 
+  const transport = createDefaultHranaTransport({ originUrl, writeToken, readToken });
+  const resolution = await resolveStandbySyncNamespace({
+    requestedNamespace,
+    transport,
+    protectedSnapshots: [...protectedSnapshots],
+  });
+
+  if (resolveOnly) {
+    console.log(
+      JSON.stringify(
+        {
+          namespace: resolution.namespace,
+          autoSelected: resolution.autoSelected,
+          slotSnapshots: resolution.slotSnapshots,
+          protectedSnapshotsCount: protectedSnapshots.size,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  const namespace = resolution.namespace;
+  assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
   const cohort = JSON.parse((await readFile(resolve(values.cohort), "utf8")).replace(/^\uFEFF/, ""));
   const cpPath = resolve(values.checkpoint ?? `scratch/sync-checkpoint-${namespace.slice(0, -1)}.json`);
   const checkpointState = existsSync(cpPath) ? JSON.parse(await readFile(cpPath, "utf8")) : {};
-  const transport = createDefaultHranaTransport({ originUrl, writeToken, readToken });
 
   const result = await runIncrementalTursoSync({
     namespace,
