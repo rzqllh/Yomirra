@@ -5,6 +5,7 @@ on:
     branches: ['feat/yomirra-final-integration']
     paths:
       - '.github/workflows/catalog-sync.yml'
+      - 'src/server/lib/catalog/source-enrichment.ts'
   schedule:
     # Twice daily (01:15 & 13:15 UTC): ~60 runs/month, keeping well within Turso free writes & Actions minutes.
     - cron: '15 1,13 * * *'
@@ -94,7 +95,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/sync-checkpoint-${{ inputs.namespace || 'yv3stage_b_' }}.json
-          key: catalog-sync-${{ inputs.namespace || 'yv3stage_b_' }}-${{ github.run_id }}
+          key: catalog-sync-${{ inputs.namespace || 'yv3stage_b_' }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             catalog-sync-${{ inputs.namespace || 'yv3stage_b_' }}-
 
@@ -121,3 +122,11 @@ jobs:
             --max-works 90 \
             --max-row-writes 15000 \
             --out /tmp/sync-report.json
+
+      - name: Upload incremental sync report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-sync-report-attempt-${{ github.run_attempt }}
+          path: /tmp/sync-report.json
+          if-no-files-found: warn

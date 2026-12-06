@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/native-linux-cgroup-validation.yml'
       - 'scripts/verify-linux-cgroup-workload.mjs'
+      - 'src/server/lib/catalog/source-enrichment.ts'
   workflow_dispatch:
 
 permissions:
@@ -36,7 +37,6 @@ jobs:
           --health-retries 10
     env:
       SLOT_A: 76aa8abcf1d9c4754a724bb1296974268a40775a89fa95d839711caf02e01881
-      SLOT_B: 80012070e0ed36d7cc72d4378931ae9ee09ccf649f9e0f24dce559430702d3cf
       STAGING_POINTER_KEY: yomirra:staging:catalog:active-snapshot:v1
       NEXT_PUBLIC_APP_URL: https://www.yomirra.web.id
     steps:
@@ -73,6 +73,79 @@ jobs:
           nproc
           free -m
           systemctl --version | head -1
+
+      - name: Resolve SLOT_B from hosted Turso (yv3stage_b_)
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+        run: |
+          node -e '
+            (async () => {
+              const rawUrl = (process.env.YOMIRRA_TURSO_URL || "").trim();
+              const token = (process.env.YOMIRRA_TURSO_READ_TOKEN || "").trim();
+              if (!rawUrl || !token) throw new Error("Missing YOMIRRA_TURSO_URL or YOMIRRA_TURSO_READ_TOKEN");
+              let origin;
+              try {
+                const url = new URL(rawUrl.replace(/^(?:libsql|turso):\/\//, "https://"));
+                if (
+                  url.protocol !== "https:" ||
+                  url.username ||
+                  url.password ||
+                  url.port ||
+                  url.search ||
+                  url.hash ||
+                  url.pathname !== "/"
+                ) {
+                  throw new Error("Invalid scheme or path");
+                }
+                origin = url.origin;
+              } catch {
+                throw new Error("Invalid YOMIRRA_TURSO_URL");
+              }
+              const res = await fetch(new URL("/v2/pipeline", origin), {
+                method: "POST",
+                redirect: "error",
+                signal: AbortSignal.timeout(15000),
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                  Accept: "application/json",
+                },
+                body: JSON.stringify({
+                  requests: [
+                    {
+                      type: "execute",
+                      stmt: {
+                        sql: "SELECT snapshot_id FROM yv3stage_b_coverage_manifest ORDER BY created_at DESC LIMIT 1",
+                        args: [],
+                      },
+                    },
+                    { type: "close" },
+                  ],
+                }),
+              });
+              if (!res.ok) {
+                await res.body?.cancel().catch(() => undefined);
+                throw new Error(`Turso HTTP ${res.status}`);
+              }
+              const data = await res.json();
+              const entry = data?.results?.[0];
+              if (entry?.type !== "ok") throw new Error("Turso query failed");
+              const cell = entry?.response?.result?.rows?.[0]?.[0];
+              const snapshotId = cell?.type === "text" && typeof cell.value === "string" ? cell.value.trim() : "";
+              if (!/^[0-9a-f]{64}$/.test(snapshotId)) {
+                throw new Error("Invalid or missing SLOT_B snapshot_id");
+              }
+              const fs = require("node:fs");
+              const envFile = process.env.GITHUB_ENV;
+              if (!envFile) throw new Error("Missing GITHUB_ENV");
+              fs.appendFileSync(envFile, `SLOT_B=${snapshotId}\n`, "utf8");
+              console.log(`Resolved SLOT_B (${snapshotId.slice(0, 12)}...)`);
+            })().catch((err) => {
+              console.error(err instanceof Error ? err.message : "SLOT_B resolution failed");
+              process.exit(1);
+            });
+          '
 
       - name: Write service environment (staging only)
         env:

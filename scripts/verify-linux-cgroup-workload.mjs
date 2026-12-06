@@ -56,6 +56,23 @@ function parseEvents(text) {
   return events;
 }
 
+async function probeRoute(baseUrl, route, requestHeaders) {
+  const t0 = performance.now();
+  let status = 0;
+  let body = "";
+  try {
+    const res = await fetch(`${baseUrl}${route}`, { headers: requestHeaders });
+    status = res.status;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (status !== 200) body = buf.toString("utf8").slice(0, 300);
+  } catch (err) {
+    status = -1;
+    body = err instanceof Error ? err.message.slice(0, 300) : "fetch-error";
+  }
+  const ms = performance.now() - t0;
+  return { status, ms, body };
+}
+
 async function main() {
   const args = parseArgs(process.argv);
   let ipCounter = 0;
@@ -96,6 +113,28 @@ async function main() {
   }
   const startupMs = Number((performance.now() - started).toFixed(0));
 
+  const warmupRoutes = ["/", "/api/catalog/query?page=1&pageSize=6&sort=popular"];
+  const warmup = { attempts: 0, results: [] };
+  if (healthy) {
+    const maxWarmupAttempts = 2;
+    for (let attempt = 1; attempt <= maxWarmupAttempts; attempt += 1) {
+      warmup.attempts = attempt;
+      let attemptOk = true;
+      for (const route of warmupRoutes) {
+        const { status, ms, body } = await probeRoute(args.baseUrl, route, headers());
+        const roundedMs = Number(ms.toFixed(1));
+        warmup.results.push(
+          status === 200
+            ? { attempt, route, status, ms: roundedMs }
+            : { attempt, route, status, ms: roundedMs, body },
+        );
+        if (status !== 200) attemptOk = false;
+      }
+      if (attemptOk) break;
+      if (attempt < maxWarmupAttempts) await sleep(500);
+    }
+  }
+
   const results = [];
   const failures = [];
   const latencies = [];
@@ -107,19 +146,7 @@ async function main() {
     while (queue.length) {
       const route = queue.shift();
       const order = seq++;
-      const t0 = performance.now();
-      let status = 0;
-      let body = "";
-      try {
-        const res = await fetch(`${args.baseUrl}${route}`, { headers: headers() });
-        status = res.status;
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (status !== 200) body = buf.toString("utf8").slice(0, 300);
-      } catch (err) {
-        status = -1;
-        body = err instanceof Error ? err.message.slice(0, 300) : "fetch-error";
-      }
-      const ms = performance.now() - t0;
+      const { status, ms, body } = await probeRoute(args.baseUrl, route, headers());
       latencies.push(ms);
       results.push({ route, status, order });
       if (status !== 200) failures.push({ route, status, order, ms: Number(ms.toFixed(1)), body });
@@ -192,6 +219,7 @@ async function main() {
       memorySwapMax: swapMaxRaw,
       events,
     },
+    warmup,
     workload: {
       startupMs,
       rounds: args.rounds,
@@ -207,7 +235,7 @@ async function main() {
   };
   await mkdir(dirname(args.outPath), { recursive: true });
   await writeFile(args.outPath, `${JSON.stringify(report, null, 2)}\n`);
-  console.log(JSON.stringify({ gates, cgroup: report.cgroup, requests: results.length }, null, 2));
+  console.log(JSON.stringify({ gates, cgroup: report.cgroup, warmup, requests: results.length }, null, 2));
   if (!report.allGatesPassed) process.exitCode = 1;
 }
 

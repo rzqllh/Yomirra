@@ -294,9 +294,53 @@ const PARENTHETICAL_NON_ALT_TAG_RE =
   /^(?:\d{4}|(?:19|20)\d{2}\s+(?:remake|reboot|version|edition)|(?:remake|colou?red?|warna|official(?:\s+(?:colou?red?|version|edition|translation))?|pre-?serialization|promo|pilot|one-?shot|anthology|reboot|raw|indo(?:nesia)?|bahasa\s+indonesia|manga|manhwa|manhua|webtoon|novel|light\s+novel|uncensored)(?:\s+(?:edition|version|ver\.?))?)$/i;
 
 const SINGLE_LATIN_TOKEN_RE = /^[a-z]{5,}$/;
+const COMPACT_LATIN_AUTHOR_RE = /^[a-z]{6,}$/;
+const DENSHI_GENTEI_LATIN_RE = /(?:\s*[-–—:／/]\s*|\s+)denshi\s+gentei\b.*$/i;
+const DENSHI_GENTEI_JP_RE = /(?:\s*[-–—:：／/　]\s*|\s+)電子限定.*$/u;
 
 export function trimTrailingDelimiters(raw: string): string {
   return raw.trim().replace(/[,;]+$/g, "").trim();
+}
+
+function cleanEditionStrippedBase(raw: string): string {
+  return trimTrailingDelimiters(raw)
+    .replace(/[\s,;、:：\-–—／/]+$/gu, "")
+    .trim();
+}
+
+/**
+ * Strips explicit Japanese digital/bonus edition suffixes (`Denshi Gentei` / `電子限定...`)
+ * when a meaningful base title remains. Returns `null` if no suffix matched or the stripped
+ * base is shorter than the script minimum (`>= 2` with non-Latin text, `>= 4` Latin-only).
+ */
+export function stripEditionBonusSuffix(rawTitle: string): string | null {
+  if (typeof rawTitle !== "string") return null;
+  const trimmed = rawTitle.trim();
+  if (!trimmed) return null;
+
+  let current = trimmed;
+  let matchedLatin = false;
+  let matchedJp = false;
+
+  for (;;) {
+    const nextJp = current.replace(DENSHI_GENTEI_JP_RE, "");
+    if (nextJp !== current) {
+      matchedJp = true;
+      current = cleanEditionStrippedBase(nextJp);
+      continue;
+    }
+    const nextLatin = current.replace(DENSHI_GENTEI_LATIN_RE, "");
+    if (nextLatin !== current) {
+      matchedLatin = true;
+      current = cleanEditionStrippedBase(nextLatin);
+      continue;
+    }
+    break;
+  }
+
+  if (!matchedLatin && !matchedJp) return null;
+  const minLength = hasNonLatinText(current) ? 2 : 4;
+  return current.length >= minLength ? current : null;
 }
 
 /**
@@ -330,6 +374,34 @@ export function extractParentheticalAltTitles(rawTitle: string): string[] {
   return extracted;
 }
 
+function collectTitleVariants(rawTitle: string): string[] {
+  const clean = trimTrailingDelimiters(rawTitle);
+  if (!clean) return [];
+  const variants: string[] = [];
+  const seen = new Set<string>();
+  const add = (val: string) => {
+    const normalized = trimTrailingDelimiters(val);
+    if (!normalized || seen.has(normalized)) return;
+    seen.add(normalized);
+    variants.push(normalized);
+  };
+
+  add(clean);
+  for (const paren of extractParentheticalAltTitles(clean)) {
+    add(paren);
+    const strippedParen = stripEditionBonusSuffix(paren);
+    if (strippedParen) add(strippedParen);
+  }
+  const stripped = stripEditionBonusSuffix(clean);
+  if (stripped) {
+    add(stripped);
+    for (const paren of extractParentheticalAltTitles(stripped)) {
+      add(paren);
+    }
+  }
+  return variants;
+}
+
 /**
  * Expands alias strings by preserving the original full string and, for Latin-only
  * comma-delimited lists of >=4-char titles, emitting the split segments as well.
@@ -348,9 +420,8 @@ export function expandAliasVariants(rawAliases: readonly string[] | undefined): 
     if (typeof raw !== "string") continue;
     const clean = trimTrailingDelimiters(raw);
     if (!clean) continue;
-    push(clean);
-    for (const paren of extractParentheticalAltTitles(clean)) {
-      push(paren);
+    for (const variant of collectTitleVariants(clean)) {
+      push(variant);
     }
     if (clean.includes(", ") && !/[^\u0000-\u024F\s.,:;!?'"()\-/]/.test(clean)) {
       const parts = clean
@@ -358,7 +429,11 @@ export function expandAliasVariants(rawAliases: readonly string[] | undefined): 
         .map(trimTrailingDelimiters)
         .filter((p) => p.length > 0);
       if (parts.length >= 2 && parts.every((p) => p.length >= 4)) {
-        for (const p of parts) push(p);
+        for (const p of parts) {
+          for (const variant of collectTitleVariants(p)) {
+            push(variant);
+          }
+        }
       }
     }
   }
@@ -481,14 +556,24 @@ export function evaluateCanonicalCorroboration(
   );
   const hasExactNormalizedTitleHit = [...candTitleNorms].some((nt) => mbTitleNorms.has(nt));
 
+  const candCompactLatin = [...candAuth.compactNames].filter(
+    (c) => COMPACT_LATIN_AUTHOR_RE.test(c) && !AUTHOR_GENERIC_SINGLE_TOKENS.has(c),
+  );
+  const mbCompactLatin = [...mbAuth.compactNames].filter(
+    (c) => COMPACT_LATIN_AUTHOR_RE.test(c) && !AUTHOR_GENERIC_SINGLE_TOKENS.has(c),
+  );
+
   const authorPhoneticOverlap =
     !exactAuthorOverlap &&
     formatMatches &&
     distinctTitleHits >= 1 &&
     hasExactNormalizedTitleHit &&
-    [...candAuth.singleLatinTokens].some((ct) =>
+    ([...candAuth.singleLatinTokens].some((ct) =>
       [...mbAuth.singleLatinTokens].some((mt) => isPhoneticLatinTokenMatch(ct, mt)),
-    );
+    ) ||
+      candCompactLatin.some((ca) =>
+        mbCompactLatin.some((cb) => isPhoneticLatinTokenMatch(ca, cb)),
+      ));
 
   const authorOverlap = exactAuthorOverlap || authorPhoneticOverlap;
   // Compare conflicts when both sides provide Latin author names (CJK vs pinyin lacks overlap without transliteration).
@@ -498,8 +583,8 @@ export function evaluateCanonicalCorroboration(
     !authorOverlap;
 
   const candRawNonLatin = new Set(
-    [candidate.title, ...extractParentheticalAltTitles(candidate.title), ...(candidate.aliases ?? [])]
-      .filter((v): v is string => typeof v === "string" && hasNonLatinText(v))
+    [...collectTitleVariants(candidate.title), ...expandAliasVariants(candidate.aliases)]
+      .filter((v) => hasNonLatinText(v))
       .map((v) => v.normalize("NFKC").toLowerCase().trim()),
   );
   const mbRawNonLatin = new Set(
@@ -614,11 +699,11 @@ function finalizeCorroboratedMatch(
 }
 
 function collectNormalizedCandidateTitles(candidate: CanonicalIdentityCandidateInput): string[] {
+  const titleVariants = collectTitleVariants(candidate.title);
   const expandedAliases = expandAliasVariants(candidate.aliases);
-  const titleParentheticals = extractParentheticalAltTitles(candidate.title);
   return [
     ...new Set(
-      [candidate.title, ...titleParentheticals, ...expandedAliases]
+      [...titleVariants, ...expandedAliases]
         .map((t) => normalizeTitle(t))
         .filter((t): t is string => Boolean(t)),
     ),
@@ -702,34 +787,48 @@ function buildFtsMatchQuery(normTitle: string): string | null {
 function collectFtsSearchTargets(
   candidate: CanonicalIdentityCandidateInput,
 ): { norm: string; match: string }[] {
-  const primaryNorm = normalizeTitle(candidate.title);
   const targets: { norm: string; match: string }[] = [];
   const seen = new Set<string>();
+  const pushPrimaryTarget = (raw: string | null) => {
+    if (!raw) return;
+    const norm = normalizeTitle(raw);
+    if (!norm || seen.has(norm)) return;
+    const match = buildFtsMatchQuery(norm);
+    if (!match) return;
+    seen.add(norm);
+    targets.push({ norm, match });
+  };
 
-  if (primaryNorm) {
-    const primaryMatch = buildFtsMatchQuery(primaryNorm);
-    if (primaryMatch) {
-      seen.add(primaryNorm);
-      targets.push({ norm: primaryNorm, match: primaryMatch });
-    }
-  }
+  pushPrimaryTarget(candidate.title);
+  pushPrimaryTarget(stripEditionBonusSuffix(candidate.title));
 
   const expandedAliases = [
-    ...extractParentheticalAltTitles(candidate.title),
+    ...collectTitleVariants(candidate.title).slice(1),
     ...expandAliasVariants(candidate.aliases),
   ];
-  const aliasCandidates: { norm: string; match: string; nonLatin: boolean }[] = [];
+  const aliasCandidates: {
+    norm: string;
+    match: string;
+    nonLatin: boolean;
+    hasBonusSuffix: boolean;
+  }[] = [];
   for (const raw of expandedAliases) {
     const norm = normalizeTitle(raw);
     if (!norm || seen.has(norm)) continue;
     const match = buildFtsMatchQuery(norm);
     if (!match) continue;
     seen.add(norm);
-    aliasCandidates.push({ norm, match, nonLatin: hasNonLatinText(raw) || hasNonLatinText(norm) });
+    aliasCandidates.push({
+      norm,
+      match,
+      nonLatin: hasNonLatinText(raw) || hasNonLatinText(norm),
+      hasBonusSuffix: stripEditionBonusSuffix(raw) !== null,
+    });
   }
 
   aliasCandidates.sort((a, b) => {
     if (a.nonLatin !== b.nonLatin) return a.nonLatin ? -1 : 1;
+    if (a.hasBonusSuffix !== b.hasBonusSuffix) return a.hasBonusSuffix ? 1 : -1;
     return b.norm.length - a.norm.length;
   });
 

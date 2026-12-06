@@ -20,6 +20,7 @@ import {
   readPreviewCatalogObservation,
   resolveCanonicalWorkFromSqlite,
   resolveCanonicalWorkFromTurso,
+  stripEditionBonusSuffix,
   trimTrailingDelimiters,
 } from "../source-enrichment";
 
@@ -662,5 +663,227 @@ describe("Q10 canonical corroboration and multi-source candidates", () => {
       confidence: "CONFIRMED",
     });
     db.close();
+  });
+
+  it("strips Japanese digital/bonus edition suffixes safely and preserves script minimum lengths", () => {
+    expect(
+      stripEditionBonusSuffix("Kimi to Sakura no Hanataba wo - Denshi Gentei Egaki Oroshi Tokuten-tsuki"),
+    ).toBe("Kimi to Sakura no Hanataba wo");
+    expect(stripEditionBonusSuffix("君と桜の花束を　電子限定描きおろし特典つき")).toBe("君と桜の花束を");
+    expect(stripEditionBonusSuffix("君と桜の花束を - Denshi Gentei")).toBe("君と桜の花束を");
+    expect(stripEditionBonusSuffix("Kimi to Sakura - Denshi Gentei / 電子限定版")).toBe("Kimi to Sakura");
+    expect(stripEditionBonusSuffix("君と桜の花束を 電子限定 / Denshi Gentei")).toBe("君と桜の花束を");
+    expect(stripEditionBonusSuffix("Kimi to Sakura, - Denshi Gentei")).toBe("Kimi to Sakura");
+    expect(stripEditionBonusSuffix("恋雨 - 電子限定")).toBe("恋雨");
+
+    expect(stripEditionBonusSuffix("Kimi to Sakura")).toBeNull();
+    expect(stripEditionBonusSuffix("Denshi Gentei")).toBeNull();
+    expect(stripEditionBonusSuffix("電子限定版")).toBeNull();
+    expect(stripEditionBonusSuffix("abc - Denshi Gentei")).toBeNull();
+    expect(stripEditionBonusSuffix("あ - 電子限定")).toBeNull();
+
+    expect(expandAliasVariants(["君と桜の花束を　電子限定描きおろし特典つき"])).toEqual([
+      "君と桜の花束を　電子限定描きおろし特典つき",
+      "君と桜の花束を",
+    ]);
+  });
+
+  it("resolves compact-name phonetic authors and digital-bonus stripped titles in SQLite & Turso FTS5 while rejecting uncorroborated/conflicting cases", async () => {
+    const sqlite = getBuiltinSqlite();
+    if (!sqlite) throw new Error("Builtin node:sqlite unavailable");
+
+    const fireMageCanonical = {
+      provider: "mangabaka" as const,
+      externalId: 608839,
+      title: "The World's Strongest Fire Mage",
+      aliases: ["Sekai Saikyou no Honoo Mahoutsukai", "The World's Strongest Fire Mage", "世界最強の炎魔法使い"],
+      authors: ["Kuunerudeburu (Imashime)", "Mukasa"],
+      format: "manga" as const,
+      contentRating: "safe" as const,
+    };
+    const sakuraCanonical = {
+      provider: "mangabaka" as const,
+      externalId: 576488,
+      title: "A Bouquet of Cherry Blossoms for You",
+      aliases: ["A Bouquet of Cherry Blossoms for You", "Kimi to Sakura no Hanataba o", "Kimi to Sakura no Hanataba wo", "君と桜の花束を"],
+      authors: ["saku"],
+      format: "manga" as const,
+      contentRating: "safe" as const,
+    };
+
+    const dbSqlite = new sqlite.DatabaseSync(":memory:");
+    dbSqlite.exec(`
+      CREATE TABLE works (id INTEGER PRIMARY KEY, payload BLOB NOT NULL);
+      CREATE TABLE lookup (key TEXT NOT NULL, work_id INTEGER NOT NULL);
+    `);
+    for (const workItem of [fireMageCanonical, sakuraCanonical]) {
+      dbSqlite.prepare("INSERT INTO works (id, payload) VALUES (?, ?)").run(workItem.externalId, encodeCatalogPayload(workItem));
+      const keys = new Set(
+        [workItem.title, ...workItem.aliases]
+          .map((t) => normalizeTitle(t))
+          .filter((t): t is string => Boolean(t)),
+      );
+      for (const nt of keys) {
+        dbSqlite.prepare("INSERT INTO lookup (key, work_id) VALUES (?, ?)").run(`title:${nt}`, workItem.externalId);
+      }
+    }
+
+    const ns = "yv3stage_b_";
+    const tableNames = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
+    const tableRe = new RegExp(`\\b(${tableNames.join("|")})\\b`, "g");
+    const dbTurso = new sqlite.DatabaseSync(":memory:");
+    for (const ddl of [...V3_TABLE_STATEMENTS, ...V3_INDEX_STATEMENTS]) {
+      dbTurso.exec(
+        ddl
+          .replace(tableRe, (_, name) => `${ns}${name}`)
+          .replace(/\bidx_[a-z0-9_]+\b/g, (name) => `${ns}${name}`),
+      );
+    }
+    dbTurso.exec(`${prefixFtsDdl(V3_FTS_TABLE_SQL, ns)};`);
+    for (const trg of V3_FTS_TRIGGER_STATEMENTS) {
+      dbTurso.exec(`${prefixFtsDdl(trg, ns)};`);
+    }
+    const insertTursoWork = dbTurso.prepare(`
+      INSERT INTO "${ns}works" (
+        work_id, provider, external_id, title, normalized_title, search_text_json,
+        norm_aliases_flat, norm_authors_flat, aliases_json, authors_json,
+        format, status, content_rating, is_nsfw, popular_score, chapter_count,
+        taxonomy_known, updated_at, snapshot_id
+      ) VALUES (?, 'mangabaka', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ongoing', 'safe', 0, 100, 0, 1, '2026-12-01T00:00:00.000Z', 'snap')
+    `);
+    for (const workItem of [fireMageCanonical, sakuraCanonical]) {
+      const nt = normalizeTitle(workItem.title);
+      const flat = serializeCatalogFlatFields(workItem.aliases, workItem.authors);
+      insertTursoWork.run(
+        `mangabaka:${workItem.externalId}`,
+        workItem.externalId,
+        workItem.title,
+        nt,
+        serializeCatalogSearchText(workItem.title, workItem.aliases, workItem.authors),
+        flat.normAliasesFlat,
+        flat.normAuthorsFlat,
+        JSON.stringify(workItem.aliases),
+        JSON.stringify(workItem.authors),
+        workItem.format,
+      );
+    }
+    const transport = {
+      async execute(specs: { sql: string; args?: (string | number | null)[] }[]) {
+        return specs.map(({ sql, args = [] }) => ({
+          rows: dbTurso.prepare(sql).all(...args),
+        }));
+      },
+    };
+
+    const fireMageCandidate = {
+      sourceId: "komiku-ii",
+      sourceMangaId: "514808::sekai-saikyou-no-honnou-mahoutsukai",
+      title: "Sekai Saikyou no Honnou Mahoutsukai",
+      aliases: ["世界最強の炎魔法使い", "The World’s Strongest Fire Wizard"],
+      authors: ["Kuneru Deburu"],
+      format: "manga",
+    };
+    const fireMageSqlite = resolveCanonicalWorkFromSqlite(dbSqlite, fireMageCandidate);
+    expect(fireMageSqlite).toMatchObject({
+      matched: true,
+      workId: "mangabaka:608839",
+      externalId: 608839,
+      confidence: "CONFIRMED",
+      formatReconciled: false,
+    });
+    expect(fireMageSqlite.matchSignals).toEqual(
+      expect.arrayContaining(["author-phonetic-overlap", "non-latin-exact-alias"]),
+    );
+
+    const fireMageTurso = await resolveCanonicalWorkFromTurso(transport, ns, fireMageCandidate);
+    expect(fireMageTurso).toMatchObject({
+      matched: true,
+      workId: "mangabaka:608839",
+      externalId: 608839,
+      confidence: "CONFIRMED",
+      formatReconciled: false,
+    });
+    expect(fireMageTurso.matchSignals).toEqual(
+      expect.arrayContaining(["author-phonetic-overlap", "non-latin-exact-alias"]),
+    );
+
+    const sakuraCandidate = {
+      sourceId: "komiku-ii",
+      sourceMangaId: "508282::kimi-to-sakura-no-hanataba-wo-denshi-gentei-egaki-oroshi-tokuten-tsuki",
+      title: "Kimi to Sakura no Hanataba wo - Denshi Gentei Egaki Oroshi Tokuten-tsuki",
+      aliases: ["君と桜の花束を　電子限定描きおろし特典つき"],
+      authors: ["saku"],
+      format: "manga",
+    };
+    const sakuraSqlite = resolveCanonicalWorkFromSqlite(dbSqlite, sakuraCandidate);
+    expect(sakuraSqlite).toMatchObject({
+      matched: true,
+      workId: "mangabaka:576488",
+      externalId: 576488,
+      confidence: "CONFIRMED",
+      formatReconciled: false,
+    });
+    expect(sakuraSqlite.matchSignals).toEqual(
+      expect.arrayContaining(["author-overlap", "non-latin-exact-alias", "multi-title-hits:2"]),
+    );
+
+    const sakuraTurso = await resolveCanonicalWorkFromTurso(transport, ns, sakuraCandidate);
+    expect(sakuraTurso).toMatchObject({
+      matched: true,
+      workId: "mangabaka:576488",
+      externalId: 576488,
+      confidence: "CONFIRMED",
+      formatReconciled: false,
+    });
+    expect(sakuraTurso.matchSignals).toEqual(
+      expect.arrayContaining(["author-overlap", "non-latin-exact-alias", "multi-title-hits:2"]),
+    );
+
+    // Negative (a): conflicting Latin author with edit distance > 1 must reject as authorConflict / uncorroborated.
+    const conflictingAuthorCandidate = {
+      ...fireMageCandidate,
+      authors: ["Different Author"],
+    };
+    const conflictingEval = evaluateCanonicalCorroboration(conflictingAuthorCandidate, fireMageCanonical, 1);
+    expect(conflictingEval).toMatchObject({ corroborated: false, authorConflict: true });
+    expect(resolveCanonicalWorkFromSqlite(dbSqlite, conflictingAuthorCandidate)).toEqual({
+      matched: false,
+      reason: "uncorroborated",
+    });
+    expect(await resolveCanonicalWorkFromTurso(transport, ns, conflictingAuthorCandidate)).toEqual({
+      matched: false,
+      reason: "uncorroborated",
+    });
+
+    // Generic single studio tokens must stay excluded from compact-name phonetic matching.
+    const genericStudioConflict = evaluateCanonicalCorroboration(
+      { title: "The World's Strongest Fire Mage", authors: ["Studio"], format: "manga" },
+      { ...fireMageCanonical, authors: ["Studios"] },
+      1,
+    );
+    expect(genericStudioConflict).toMatchObject({ corroborated: false, authorConflict: true });
+
+    // Negative (b): bonus-edition stripped title without corroborating author/non-Latin/multi-title must reject as uncorroborated.
+    const singleStrippedTitleCandidate = {
+      title: "Kimi to Sakura no Hanataba wo - Denshi Gentei Egaki Oroshi Tokuten-tsuki",
+      aliases: [],
+      authors: [],
+      format: "manga",
+    };
+    expect(evaluateCanonicalCorroboration(singleStrippedTitleCandidate, sakuraCanonical, 1)).toMatchObject({
+      corroborated: false,
+      authorConflict: false,
+    });
+    expect(resolveCanonicalWorkFromSqlite(dbSqlite, singleStrippedTitleCandidate)).toEqual({
+      matched: false,
+      reason: "uncorroborated",
+    });
+    expect(await resolveCanonicalWorkFromTurso(transport, ns, singleStrippedTitleCandidate)).toEqual({
+      matched: false,
+      reason: "uncorroborated",
+    });
+
+    dbSqlite.close();
+    dbTurso.close();
   });
 });
