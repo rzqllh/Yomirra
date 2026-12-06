@@ -1,0 +1,547 @@
+{
+  "schemaVersion": 1,
+  "version": "semantic-discovery-eval-v1",
+  "description": "Locked held-out multilingual (ID + EN) evaluation set grounded in verified Slot B catalog metadata. Zero overlap with learned-recommendation.ts training examples.",
+  "lockedAt": "2026-12-04T07:20:00Z",
+  "snapshotTarget": {
+    "dbPath": "scratch/slot-b.sqlite",
+    "embeddingsMeta": "data/semantic/embeddings-v1.json",
+    "embeddingsBin": "data/semantic/embeddings-v1.bin"
+  },
+  "acceptanceThresholds": {
+    "hybridMinNdcgAt5": 0.7,
+    "hybridMinMrr": 0.75,
+    "minNdcgLiftOverLexical": 0.2,
+    "minNdcgLiftOverFourGenre": 0.2,
+    "exactTitleMrrRequired": 1.0,
+    "explicitFilterComplianceRequired": 1.0,
+    "q13UnknownComplianceRequired": 1.0,
+    "nsfwLeakCountAllowed": 0,
+    "minUnknownAbstentionRate": 0.8
+  },
+  "queries": [
+    {
+      "id": "id-nat-1",
+      "category": "id_en_natural_language",
+      "q": "komik petualangan sihir dan penyihir di akademi",
+      "relevant": [
+        { "workId": "mangabaka:1464", "grade": 2 },
+        { "workId": "mangabaka:1436", "grade": 2 },
+        { "workId": "mangabaka:5307", "grade": 2 },
+        { "workId": "mangabaka:56117", "grade": 1 },
+        { "workId": "mangabaka:457", "grade": 1 }
+      ]
+    },
+    {
+      "id": "id-nat-2",
+      "category": "id_en_natural_language",
+      "q": "cerita pendekar silat murim yang bereinkarnasi",
+      "relevant": [
+        { "workId": "mangabaka:145", "grade": 2 },
+        { "workId": "mangabaka:1746", "grade": 2 },
+        { "workId": "mangabaka:353534", "grade": 2 },
+        { "workId": "mangabaka:515724", "grade": 2 },
+        { "workId": "mangabaka:46922", "grade": 1 },
+        { "workId": "mangabaka:45848", "grade": 1 },
+        { "workId": "mangabaka:920", "grade": 1 }
+      ]
+    },
+    {
+      "id": "id-nat-3",
+      "category": "id_en_natural_language",
+      "q": "manhua robot mecha fiksi ilmiah perjalanan waktu",
+      "relevant": [
+        { "workId": "mangadex:65208a20-4253-42c8-b0e7-56524bbe795b", "grade": 2 },
+        { "workId": "mangabaka:1465", "grade": 1 },
+        { "workId": "mangabaka:145", "grade": 1 }
+      ]
+    },
+    {
+      "id": "en-nat-1",
+      "category": "id_en_natural_language",
+      "q": "girl who can see scary ghosts everyday in high school",
+      "relevant": [
+        { "workId": "mangadex:6670ee28-f26d-4b61-b49c-d71149cd5a6e", "grade": 2 },
+        { "workId": "mangabaka:3031", "grade": 1 }
+      ]
+    },
+    {
+      "id": "en-nat-2",
+      "category": "id_en_natural_language",
+      "q": "quiet high school girl trying to communicate and make friends",
+      "relevant": [
+        { "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8", "grade": 2 },
+        { "workId": "mangabaka:990", "grade": 1 },
+        { "workId": "mangabaka:1882", "grade": 1 },
+        { "workId": "mangabaka:944", "grade": 1 }
+      ]
+    },
+    {
+      "id": "en-nat-3",
+      "category": "id_en_natural_language",
+      "q": "reincarnated as a slime monster building a fantasy world",
+      "relevant": [
+        { "workId": "mangadex:e78a489b-6632-4d61-b00b-5206f5b8b22b", "grade": 2 },
+        { "workId": "mangabaka:2992", "grade": 2 },
+        { "workId": "mangabaka:56117", "grade": 1 },
+        { "workId": "mangabaka:79723", "grade": 1 }
+      ]
+    },
+    {
+      "id": "sem-sim-1",
+      "category": "semantic_similarity",
+      "q": "evil empress noble villainess second chance romance",
+      "relevant": [
+        { "workId": "mangabaka:42364", "grade": 2 },
+        { "workId": "mangabaka:5574", "grade": 2 },
+        { "workId": "mangadex:dc07afaa-643a-4bf4-a9d0-b21ecc101736", "grade": 2 },
+        { "workId": "mangabaka:604318", "grade": 1 },
+        { "workId": "mangabaka:581542", "grade": 1 }
+      ]
+    },
+    {
+      "id": "sem-sim-2",
+      "category": "semantic_similarity",
+      "q": "competitive online esports pro gamer virtual reality dungeon",
+      "relevant": [
+        { "workId": "mangabaka:24944", "grade": 2 },
+        { "workId": "mangabaka:35401", "grade": 1 },
+        { "workId": "mangabaka:6774", "grade": 1 },
+        { "workId": "mangabaka:7044", "grade": 1 },
+        { "workId": "mangabaka:1465", "grade": 1 }
+      ]
+    },
+    {
+      "id": "sem-sim-3",
+      "category": "semantic_similarity",
+      "q": "mythical talking animals slice of life comedy",
+      "relevant": [
+        { "workId": "mangabaka:14", "grade": 2 }
+      ]
+    },
+    {
+      "id": "sem-sim-4",
+      "category": "semantic_similarity",
+      "q": "relaxing outdoor camping cooking peaceful another world life",
+      "relevant": [
+        { "workId": "mangabaka:3802", "grade": 2 },
+        { "workId": "mangabaka:90215", "grade": 1 },
+        { "workId": "mangabaka:14", "grade": 1 }
+      ]
+    },
+    {
+      "id": "sem-sim-5",
+      "category": "semantic_similarity",
+      "q": "office worker secret tokusatsu superhero comedy",
+      "relevant": [
+        { "workId": "mangabaka:24176", "grade": 2 },
+        { "workId": "mangabaka:578542", "grade": 1 }
+      ]
+    },
+    {
+      "id": "sem-sim-6",
+      "category": "semantic_similarity",
+      "q": "high school girl green rock music girls love romance",
+      "relevant": [
+        { "workId": "mangabaka:944", "grade": 2 },
+        { "workId": "mangabaka:990", "grade": 1 },
+        { "workId": "mangabaka:1882", "grade": 1 }
+      ]
+    },
+    {
+      "id": "exact-1",
+      "category": "exact_titles_aliases",
+      "q": "Nano Machine",
+      "relevant": [
+        { "workId": "mangabaka:145", "grade": 2 }
+      ]
+    },
+    {
+      "id": "exact-2",
+      "category": "exact_titles_aliases",
+      "q": "Omniscient Reader",
+      "relevant": [
+        { "workId": "mangabaka:2060", "grade": 2 }
+      ]
+    },
+    {
+      "id": "exact-3",
+      "category": "exact_titles_aliases",
+      "q": "The Greatest Estate Developer",
+      "relevant": [
+        { "workId": "mangabaka:3391", "grade": 2 }
+      ]
+    },
+    {
+      "id": "exact-4",
+      "category": "exact_titles_aliases",
+      "q": "Komi Can't Communicate",
+      "relevant": [
+        { "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8", "grade": 2 },
+        { "workId": "mangabaka:3733", "grade": 2 }
+      ]
+    },
+    {
+      "id": "exact-5",
+      "category": "exact_titles_aliases",
+      "q": "Green Yuri",
+      "relevant": [
+        { "workId": "mangabaka:944", "grade": 2 }
+      ]
+    },
+    {
+      "id": "typo-1",
+      "category": "typographical_variations",
+      "q": "Omnisent Reader",
+      "relevant": [
+        { "workId": "mangabaka:2060", "grade": 2 }
+      ]
+    },
+    {
+      "id": "typo-2",
+      "category": "typographical_variations",
+      "q": "Teenag Mercenary",
+      "relevant": [
+        { "workId": "mangabaka:836", "grade": 2 }
+      ]
+    },
+    {
+      "id": "typo-3",
+      "category": "typographical_variations",
+      "q": "Mierko-chan",
+      "relevant": [
+        { "workId": "mangadex:6670ee28-f26d-4b61-b49c-d71149cd5a6e", "grade": 2 }
+      ]
+    },
+    {
+      "id": "typo-4",
+      "category": "typographical_variations",
+      "q": "Return of the Blosoming Blade",
+      "relevant": [
+        { "workId": "mangabaka:1746", "grade": 2 }
+      ]
+    },
+    {
+      "id": "typo-5",
+      "category": "typographical_variations",
+      "q": "Eleced",
+      "relevant": [
+        { "workId": "mangabaka:57", "grade": 2 }
+      ]
+    },
+    {
+      "id": "genre-desc-1",
+      "category": "genre_theme_descriptions",
+      "q": "cerita action fantasy dan martial arts di sekte bela diri",
+      "relevant": [
+        { "workId": "mangabaka:1746", "grade": 2 },
+        { "workId": "mangabaka:145", "grade": 2 },
+        { "workId": "mangabaka:267", "grade": 2 },
+        { "workId": "mangabaka:515724", "grade": 2 },
+        { "workId": "mangabaka:353534", "grade": 2 },
+        { "workId": "mangabaka:57", "grade": 1 },
+        { "workId": "mangabaka:920", "grade": 1 }
+      ]
+    },
+    {
+      "id": "genre-desc-2",
+      "category": "genre_theme_descriptions",
+      "q": "romansa manis kehidupan sekolah dan drama slice of life",
+      "relevant": [
+        { "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8", "grade": 2 },
+        { "workId": "mangabaka:990", "grade": 2 },
+        { "workId": "mangabaka:1882", "grade": 2 },
+        { "workId": "mangabaka:189437", "grade": 2 },
+        { "workId": "mangabaka:944", "grade": 1 },
+        { "workId": "mangabaka:90215", "grade": 1 }
+      ]
+    },
+    {
+      "id": "genre-desc-3",
+      "category": "genre_theme_descriptions",
+      "q": "komik horor misteri psikologis supranatural menegangkan",
+      "relevant": [
+        { "workId": "mangadex:6670ee28-f26d-4b61-b49c-d71149cd5a6e", "grade": 2 },
+        { "workId": "mangabaka:3031", "grade": 2 },
+        { "workId": "mangabaka:2060", "grade": 1 },
+        { "workId": "mangabaka:598497", "grade": 1 },
+        { "workId": "mangabaka:7044", "grade": 1 }
+      ]
+    },
+    {
+      "id": "genre-desc-4",
+      "category": "genre_theme_descriptions",
+      "q": "komedi sihir akademi sekolah dan slice of life",
+      "relevant": [
+        { "workId": "mangadex:164eff7a-e949-4edf-8531-1664d2a8771d", "grade": 2 },
+        { "workId": "mangabaka:89", "grade": 2 },
+        { "workId": "mangabaka:5307", "grade": 2 },
+        { "workId": "mangabaka:5574", "grade": 1 }
+      ]
+    },
+    {
+      "id": "genre-desc-5",
+      "category": "genre_theme_descriptions",
+      "q": "wuxia murim pedang kuno dan seni bela diri tiongkok",
+      "relevant": [
+        { "workId": "mangabaka:920", "grade": 2 },
+        { "workId": "mangabaka:145", "grade": 2 },
+        { "workId": "mangabaka:1746", "grade": 2 },
+        { "workId": "mangabaka:46922", "grade": 2 },
+        { "workId": "mangabaka:49799", "grade": 1 },
+        { "workId": "mangabaka:52115", "grade": 1 },
+        { "workId": "mangabaka:45848", "grade": 1 }
+      ]
+    },
+    {
+      "id": "genre-desc-6",
+      "category": "genre_theme_descriptions",
+      "q": "isekai reinkarnasi pahlawan monster sihir dan iblis",
+      "relevant": [
+        { "workId": "mangadex:e78a489b-6632-4d61-b00b-5206f5b8b22b", "grade": 2 },
+        { "workId": "mangabaka:2992", "grade": 2 },
+        { "workId": "mangabaka:5574", "grade": 2 },
+        { "workId": "mangabaka:79723", "grade": 2 },
+        { "workId": "mangabaka:89", "grade": 1 },
+        { "workId": "mangabaka:56117", "grade": 1 }
+      ]
+    },
+    {
+      "id": "neg-1",
+      "category": "explicit_negation",
+      "q": "high school comedy and sweet romance without harem",
+      "requestConstraints": {
+        "excludedGenres": ["harem"]
+      },
+      "relevant": [
+        { "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8", "grade": 2 },
+        { "workId": "mangabaka:990", "grade": 2 },
+        { "workId": "mangabaka:1882", "grade": 2 },
+        { "workId": "mangabaka:189437", "grade": 2 },
+        { "workId": "mangabaka:944", "grade": 1 }
+      ]
+    },
+    {
+      "id": "neg-2",
+      "category": "explicit_negation",
+      "q": "isekai fantasy adventure with magic and demons without harem",
+      "requestConstraints": {
+        "excludedGenres": ["harem"]
+      },
+      "relevant": [
+        { "workId": "mangadex:e78a489b-6632-4d61-b00b-5206f5b8b22b", "grade": 2 },
+        { "workId": "mangabaka:2992", "grade": 2 },
+        { "workId": "mangabaka:5574", "grade": 2 },
+        { "workId": "mangabaka:89", "grade": 2 },
+        { "workId": "mangabaka:79723", "grade": 1 }
+      ]
+    },
+    {
+      "id": "neg-3",
+      "category": "explicit_negation",
+      "q": "supernatural academy fantasy swordsman tanpa isekai",
+      "requestConstraints": {
+        "excludedGenres": ["isekai"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:1436", "grade": 2 },
+        { "workId": "mangabaka:57", "grade": 2 },
+        { "workId": "mangabaka:267", "grade": 2 },
+        { "workId": "mangabaka:2060", "grade": 2 },
+        { "workId": "mangabaka:1746", "grade": 1 }
+      ]
+    },
+    {
+      "id": "neg-4",
+      "category": "explicit_negation",
+      "q": "action comedy fantasy manhwa without isekai",
+      "requestConstraints": {
+        "formats": ["manhwa"],
+        "excludedGenres": ["isekai"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:1291", "grade": 2 },
+        { "workId": "mangabaka:57", "grade": 2 },
+        { "workId": "mangabaka:1746", "grade": 2 },
+        { "workId": "mangabaka:6774", "grade": 1 },
+        { "workId": "mangabaka:578542", "grade": 1 },
+        { "workId": "mangabaka:97870", "grade": 1 }
+      ]
+    },
+    {
+      "id": "neg-5",
+      "category": "explicit_negation",
+      "q": "supernatural mystery ghost detective tanpa horor",
+      "requestConstraints": {
+        "excludedGenres": ["horror"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:598497", "grade": 2 },
+        { "workId": "mangabaka:2060", "grade": 2 },
+        { "workId": "mangabaka:808", "grade": 1 },
+        { "workId": "mangabaka:576290", "grade": 1 }
+      ]
+    },
+    {
+      "id": "comb-1",
+      "category": "combined_preferences",
+      "q": "academy magic survival fantasy",
+      "requestConstraints": {
+        "formats": ["manhwa"],
+        "statuses": ["ongoing"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:1464", "grade": 2 },
+        { "workId": "mangabaka:5307", "grade": 2 },
+        { "workId": "mangabaka:1436", "grade": 2 },
+        { "workId": "mangabaka:1465", "grade": 1 },
+        { "workId": "mangabaka:7044", "grade": 1 }
+      ]
+    },
+    {
+      "id": "comb-2",
+      "category": "combined_preferences",
+      "q": "school slice of life comedy",
+      "requestConstraints": {
+        "formats": ["manga"],
+        "statuses": ["completed"]
+      },
+      "relevant": [
+        { "workId": "mangadex:164eff7a-e949-4edf-8531-1664d2a8771d", "grade": 2 },
+        { "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8", "grade": 2 }
+      ]
+    },
+    {
+      "id": "comb-3",
+      "category": "combined_preferences",
+      "q": "martial arts sword murim hero",
+      "requestConstraints": {
+        "sources": ["shinigami"],
+        "onlyAvailable": true
+      },
+      "relevant": [
+        { "workId": "mangabaka:145", "grade": 2 },
+        { "workId": "mangabaka:1746", "grade": 2 },
+        { "workId": "mangabaka:267", "grade": 2 },
+        { "workId": "mangabaka:57", "grade": 1 },
+        { "workId": "mangabaka:515724", "grade": 1 },
+        { "workId": "mangabaka:920", "grade": 1 }
+      ]
+    },
+    {
+      "id": "comb-4",
+      "category": "combined_preferences",
+      "q": "video game virtual dungeon fantasy",
+      "requestConstraints": {
+        "sources": ["asurascans"],
+        "statuses": ["cancelled"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:24944", "grade": 2 },
+        { "workId": "mangabaka:35401", "grade": 2 },
+        { "workId": "mangabaka:6774", "grade": 2 },
+        { "workId": "mangabaka:44327", "grade": 1 }
+      ]
+    },
+    {
+      "id": "comb-5",
+      "category": "combined_preferences",
+      "q": "urban supernatural horror mystery",
+      "requestConstraints": {
+        "sources": ["komiku-ii"],
+        "formats": ["manhua"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:3031", "grade": 2 }
+      ]
+    },
+    {
+      "id": "amb-1",
+      "category": "ambiguous_requests",
+      "q": "bacaan santai bertema hewan ajaib atau berkemah di alam",
+      "relevant": [
+        { "workId": "mangabaka:14", "grade": 2 },
+        { "workId": "mangabaka:3802", "grade": 2 },
+        { "workId": "mangabaka:90215", "grade": 1 }
+      ]
+    },
+    {
+      "id": "amb-2",
+      "category": "ambiguous_requests",
+      "q": "kisah tokoh utama cerdik menyusun rencana dan strategi bertarung",
+      "relevant": [
+        { "workId": "mangabaka:2060", "grade": 2 },
+        { "workId": "mangabaka:6968", "grade": 2 },
+        { "workId": "mangabaka:3391", "grade": 2 },
+        { "workId": "mangabaka:1465", "grade": 1 },
+        { "workId": "mangabaka:7044", "grade": 1 }
+      ]
+    },
+    {
+      "id": "amb-3",
+      "category": "ambiguous_requests",
+      "q": "tokoh wanita bangsawan kejam memperbaiki hidupnya",
+      "relevant": [
+        { "workId": "mangabaka:42364", "grade": 2 },
+        { "workId": "mangabaka:5574", "grade": 2 },
+        { "workId": "mangabaka:604318", "grade": 2 },
+        { "workId": "mangabaka:581542", "grade": 1 },
+        { "workId": "mangadex:dc07afaa-643a-4bf4-a9d0-b21ecc101736", "grade": 1 }
+      ]
+    },
+    {
+      "id": "amb-4",
+      "category": "ambiguous_requests",
+      "q": "tentara bayaran remaja atau agen rahasia di kota modern",
+      "relevant": [
+        { "workId": "mangabaka:836", "grade": 2 },
+        { "workId": "mangabaka:578542", "grade": 2 }
+      ]
+    },
+    {
+      "id": "amb-5",
+      "category": "ambiguous_requests",
+      "q": "cerita gulat profesional atau olahraga bela diri",
+      "relevant": [
+        { "workId": "mangabaka:50281", "grade": 2 },
+        { "workId": "mangabaka:80033", "grade": 2 },
+        { "workId": "mangabaka:10986", "grade": 1 }
+      ]
+    },
+    {
+      "id": "unk-1",
+      "category": "unknown_or_unsupported",
+      "q": "harga saham bank bri hari ini",
+      "expectedAbstain": true,
+      "relevant": []
+    },
+    {
+      "id": "unk-2",
+      "category": "unknown_or_unsupported",
+      "q": "how to install ubuntu linux kernel driver",
+      "expectedAbstain": true,
+      "relevant": []
+    },
+    {
+      "id": "unk-3",
+      "category": "unknown_or_unsupported",
+      "q": "cuaca jakarta besok pagi",
+      "expectedAbstain": true,
+      "relevant": []
+    },
+    {
+      "id": "unk-4",
+      "category": "unknown_or_unsupported",
+      "q": "zxqvbnm 998877",
+      "expectedAbstain": true,
+      "relevant": []
+    },
+    {
+      "id": "unk-5",
+      "category": "unknown_or_unsupported",
+      "q": "panduan pajak tahunan perusahaan dagang 2026",
+      "expectedAbstain": true,
+      "relevant": []
+    }
+  ]
+}

@@ -20,6 +20,7 @@ vi.mock("@/shared/hooks/use-verified-age", () => ({
 // Mock hooks
 vi.mock("@/shared/hooks/use-auth", () => ({
   useAuth: () => ({ user: mockUser, loginWithGoogle: vi.fn(), logout: vi.fn() }),
+  setAdultSessionHint: vi.fn(),
 }));
 
 vi.mock("@/shared/hooks/use-sync", () => ({

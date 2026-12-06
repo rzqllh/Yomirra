@@ -356,6 +356,59 @@ describe("Unified Catalog v3 schema & incremental sync", () => {
     expect(validateSlotSnapshot(db)).toMatchObject({ valid: false, reason: "Manifest bindings_count differs from actual count" });
   });
 
+  it("promotes a source-native binding into a corroborated mangabaka work without conflict while rejecting canonical steals", () => {
+    const db = openMemDb();
+    const options = { snapshotId: "snap-promote", syncedAt: "2026-12-01T12:00:00.000Z" };
+    const budget = { maxWorks: 5, maxRowWrites: 20, maxChapters: 10 };
+
+    // Initial source-native sync
+    applyIncrementalSyncBatch(db, planIncrementalSync([{
+      work: {
+        workId: "shinigami:sh-1",
+        provider: "shinigami",
+        title: "Overgeared",
+        format: "manhwa",
+        contentRating: "unknown",
+        taxonomyKnown: true,
+      },
+      taxonomyTerms: [{ termId: "canonical:action", label: "Action", category: "genre", sourceProvenance: "shinigami" }],
+      bindings: [{ sourceId: "shinigami", sourceMangaId: "sh-1", confidence: "CONFIRMED" }],
+      chapters: [{ sourceId: "shinigami", sourceMangaId: "sh-1", sourceChapterId: "ch-1", chapterNumber: 1 } as never],
+    }], budget), options);
+
+    // Later canonical match promotes shinigami:sh-1 -> mangabaka:833 cleanly
+    const promoted = applyIncrementalSyncBatch(db, planIncrementalSync([{
+      work: {
+        workId: "mangabaka:833",
+        provider: "mangabaka",
+        externalId: 833,
+        title: "Overgeared",
+        format: "manhwa",
+        contentRating: "safe",
+        taxonomyKnown: true,
+      },
+      taxonomyTerms: [{ termId: "canonical:action", label: "Action", category: "genre", sourceProvenance: "shinigami" }],
+      bindings: [{ sourceId: "shinigami", sourceMangaId: "sh-1", confidence: "CONFIRMED" }],
+      chapters: [{ sourceId: "shinigami", sourceChapterId: "ch-2", chapterNumber: 2 }],
+    }], budget), options);
+    expect(promoted.worksProcessed).toBe(1);
+    expect(db.prepare("SELECT work_id FROM source_bindings WHERE source_id='shinigami' AND source_manga_id='sh-1'").get()?.work_id).toBe("mangabaka:833");
+    expect(db.prepare("SELECT work_id FROM works WHERE work_id='shinigami:sh-1'").get()).toBeUndefined();
+    expect(db.prepare("SELECT COUNT(*) AS cnt FROM chapters WHERE work_id='mangabaka:833'").get()?.cnt).toBe(2);
+
+    // Never demote canonical binding back to source-native
+    expect(() => applyIncrementalSyncBatch(db, planIncrementalSync([{
+      work: {
+        workId: "shinigami:sh-1",
+        provider: "shinigami",
+        title: "Overgeared",
+        format: "manhwa",
+        contentRating: "unknown",
+      },
+      bindings: [{ sourceId: "shinigami", sourceMangaId: "sh-1", confidence: "CONFIRMED" }],
+    }], budget), options)).toThrow("Source binding already belongs to another work");
+  });
+
   it("enforces fail-closed A/B slot validation, atomic switch, and safe rollback", () => {
     const slotADb = openMemDb();
     const slotBDb = openMemDb();

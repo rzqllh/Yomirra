@@ -1,12 +1,14 @@
-import { serializeCatalogSearchText } from "./schema-v3.mjs";
+import {
+  applyV3Schema,
+  computeAsciiCharMasks,
+  extractVerifiedSynopsis,
+  SCHEMA_V3_VERSION,
+  serializeCatalogFlatFields,
+  serializeCatalogSearchText,
+} from "./schema-v3.mjs";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import type { ComicFormat } from "@/shared/lib/metadata-catalog";
 import type { MangaItem } from "@/shared/sources/source-types";
-import {
-  applyV3Schema,
-  extractVerifiedSynopsis,
-  SCHEMA_V3_VERSION,
-} from "./schema-v3.mjs";
 
 export type SyncTier = 1 | 2 | 3;
 
@@ -428,22 +430,29 @@ export function applyIncrementalSyncBatch(
   const defaultSyncedAt = options.syncedAt ?? new Date().toISOString();
   const updateManifest = options.updateManifest !== false;
 
-  const hasSearchProjection = db.prepare("PRAGMA table_info(works)").all().some((column) => column.name === "search_text_json");
+  const workTableCols = new Set(db.prepare("PRAGMA table_info(works)").all().map((column) => String(column.name)));
+  const hasSearchProjection = workTableCols.has("search_text_json");
+  const hasFlatSearchCols = workTableCols.has("norm_aliases_flat") && workTableCols.has("norm_authors_flat");
+  const hasMaskCols = workTableCols.has("ascii_char_mask") && workTableCols.has("exact_1char_mask");
   const upsertWorkStmt = db.prepare(`
     INSERT INTO works (
       work_id, provider, external_id, title, normalized_title,
       ${hasSearchProjection ? "search_text_json," : ""}
+      ${hasFlatSearchCols ? "norm_aliases_flat, norm_authors_flat," : ""}
+      ${hasMaskCols ? "ascii_char_mask, exact_1char_mask," : ""}
       aliases_json, authors_json, format, status, content_rating,
       is_nsfw, synopsis_verified, cover_url, popular_score,
       chapter_count, latest_chapter_num, latest_chapter_at,
       taxonomy_known, updated_at, snapshot_id
-    ) VALUES (?, ?, ?, ?, ?, ${hasSearchProjection ? "?," : ""} ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ${hasSearchProjection ? "?," : ""} ${hasFlatSearchCols ? "?, ?," : ""} ${hasMaskCols ? "?, ?," : ""} ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(work_id) DO UPDATE SET
       provider = excluded.provider,
       external_id = excluded.external_id,
       title = excluded.title,
       normalized_title = excluded.normalized_title,
       ${hasSearchProjection ? "search_text_json = excluded.search_text_json," : ""}
+      ${hasFlatSearchCols ? "norm_aliases_flat = excluded.norm_aliases_flat, norm_authors_flat = excluded.norm_authors_flat," : ""}
+      ${hasMaskCols ? "ascii_char_mask = excluded.ascii_char_mask, exact_1char_mask = excluded.exact_1char_mask," : ""}
       aliases_json = excluded.aliases_json,
       authors_json = excluded.authors_json,
       format = excluded.format,
@@ -465,6 +474,8 @@ export function applyIncrementalSyncBatch(
       works.title IS NOT excluded.title OR
       works.normalized_title IS NOT excluded.normalized_title OR
       ${hasSearchProjection ? "works.search_text_json IS NOT excluded.search_text_json OR" : ""}
+      ${hasFlatSearchCols ? "works.norm_aliases_flat IS NOT excluded.norm_aliases_flat OR works.norm_authors_flat IS NOT excluded.norm_authors_flat OR" : ""}
+      ${hasMaskCols ? "works.ascii_char_mask IS NOT excluded.ascii_char_mask OR works.exact_1char_mask IS NOT excluded.exact_1char_mask OR" : ""}
       works.aliases_json IS NOT excluded.aliases_json OR
       works.authors_json IS NOT excluded.authors_json OR
       works.format IS NOT excluded.format OR
@@ -505,7 +516,32 @@ export function applyIncrementalSyncBatch(
   `);
 
   const existingBindingStmt = db.prepare(
-    "SELECT work_id FROM source_bindings WHERE source_id = ? AND source_manga_id = ?"
+    `SELECT b.work_id, w.provider AS owner_provider
+     FROM source_bindings b
+     LEFT JOIN works w ON w.work_id = b.work_id
+     WHERE b.source_id = ? AND b.source_manga_id = ?`
+  );
+  const migrateTaxonomyStmt = db.prepare(
+    `INSERT OR IGNORE INTO work_taxonomy (work_id, term_id, source_provenance)
+     SELECT ?, term_id, source_provenance FROM work_taxonomy WHERE work_id = ?`
+  );
+  const markPromotedTaxonomyStmt = db.prepare(
+    `UPDATE works SET taxonomy_known = 1
+     WHERE work_id = ? AND taxonomy_known = 0
+       AND EXISTS (SELECT 1 FROM works ow WHERE ow.work_id = ? AND ow.taxonomy_known = 1)
+       AND EXISTS (SELECT 1 FROM work_taxonomy wt WHERE wt.work_id = ?)`
+  );
+  const migrateChaptersStmt = db.prepare(
+    `UPDATE chapters SET work_id = ?
+     WHERE work_id = ? AND NOT EXISTS (
+       SELECT 1 FROM chapters c2
+       WHERE c2.work_id = ? AND c2.source_id = chapters.source_id AND c2.source_chapter_id = chapters.source_chapter_id
+     )`
+  );
+  const cleanupOrphanSourceWorkStmt = db.prepare(
+    `DELETE FROM works
+     WHERE work_id = ? AND provider != 'mangabaka'
+       AND NOT EXISTS (SELECT 1 FROM source_bindings b WHERE b.work_id = ?)`
   );
   const upsertBindingStmt = db.prepare(`
     INSERT INTO source_bindings (
@@ -513,11 +549,13 @@ export function applyIncrementalSyncBatch(
       confidence, title_match_score, last_synced_at, is_available
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(source_id, source_manga_id) DO UPDATE SET
+      work_id = excluded.work_id,
       confidence = excluded.confidence,
       title_match_score = excluded.title_match_score,
       last_synced_at = excluded.last_synced_at,
       is_available = excluded.is_available
     WHERE
+      source_bindings.work_id IS NOT excluded.work_id OR
       source_bindings.confidence IS NOT excluded.confidence OR
       source_bindings.title_match_score IS NOT excluded.title_match_score OR
       source_bindings.last_synced_at IS NOT excluded.last_synced_at OR
@@ -591,6 +629,8 @@ export function applyIncrementalSyncBatch(
             : 0
           : 0;
 
+      const flatFields = hasFlatSearchCols ? serializeCatalogFlatFields(w.aliases ?? [], w.authors ?? []) : null;
+      const charMasks = hasMaskCols ? computeAsciiCharMasks(w.title, w.aliases ?? [], w.authors ?? []) : null;
       const workRes = upsertWorkStmt.run(
         w.workId,
         w.provider ?? "mangabaka",
@@ -598,6 +638,8 @@ export function applyIncrementalSyncBatch(
         w.title,
         resolveNormalizedWorkTitle(w),
         ...(hasSearchProjection ? [serializeCatalogSearchText(w.title, w.aliases ?? [], w.authors ?? [])] : []),
+        ...(flatFields ? [flatFields.normAliasesFlat, flatFields.normAuthorsFlat] : []),
+        ...(charMasks ? [charMasks.asciiCharMask, charMasks.exact1CharMask] : []),
         aliasesJson,
         authorsJson,
         w.format,
@@ -635,10 +677,23 @@ export function applyIncrementalSyncBatch(
         taxonomyLinksProcessed += 1;
       }
 
+      const targetProvider = w.provider ?? "mangabaka";
+      const promotedFromWorkIds = new Set<string>();
       for (const binding of item.bindings) {
-        const existing = existingBindingStmt.get(binding.sourceId, binding.sourceMangaId);
-        if (existing && existing.work_id !== w.workId) {
-          throw new Error("Source binding already belongs to another work");
+        const existing = existingBindingStmt.get(binding.sourceId, binding.sourceMangaId) as
+          | { work_id?: unknown; owner_provider?: unknown }
+          | undefined;
+        const existingWorkId = typeof existing?.work_id === "string" ? existing.work_id : null;
+        const ownerProvider = typeof existing?.owner_provider === "string" ? existing.owner_provider : null;
+        if (existingWorkId && existingWorkId !== w.workId) {
+          const canPromoteSourceNative =
+            targetProvider === "mangabaka" &&
+            ownerProvider !== null &&
+            ownerProvider !== "mangabaka";
+          if (!canPromoteSourceNative) {
+            throw new Error("Source binding already belongs to another work");
+          }
+          promotedFromWorkIds.add(existingWorkId);
         }
         const bindingId =
           binding.bindingId ?? `${binding.sourceId}:${binding.sourceMangaId}`;
@@ -654,6 +709,12 @@ export function applyIncrementalSyncBatch(
         );
         bindingsChanges += Number(bindRes.changes);
         bindingsProcessed += 1;
+      }
+      for (const oldWorkId of promotedFromWorkIds) {
+        workTaxChanges += Number(migrateTaxonomyStmt.run(w.workId, oldWorkId).changes);
+        worksChanges += Number(markPromotedTaxonomyStmt.run(w.workId, oldWorkId, w.workId).changes);
+        chaptersChanges += Number(migrateChaptersStmt.run(w.workId, oldWorkId, w.workId).changes);
+        worksChanges += Number(cleanupOrphanSourceWorkStmt.run(oldWorkId, oldWorkId).changes);
       }
 
       for (const chapter of item.chapters) {

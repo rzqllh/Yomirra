@@ -85,6 +85,7 @@ export class WestMangaSource implements MangaSource {
   public readonly supportedLanguages = ["id"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
+  public readonly icon = "https://s2.googleusercontent.com/s2/favicons?domain=westmanga.me&sz=128";
   public readonly isEnabled = true;
   public readonly isInstalled = true;
   public readonly isNsfw = false;

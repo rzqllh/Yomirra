@@ -46,6 +46,22 @@ Status di bawah berasal dari registry/adapters dan [diagnostic bounded](https://
 
 Keempat sampel terverifikasi membuktikan satu kecocokan detail masing-masing, bukan semua row, operator, dan halaman. Tiga built-in belum memiliki filter capability. Pengaturan visibilitas konten tetap berlaku; tidak ada akses baca ke sumber terbatas pada diagnostic.
 
+## Kontrak Taksonomi Tertutup & Q4/Q13 (Katalog Terpadu)
+
+Pemetaan dari kosakata sumber ke taksonomi kanonik katalog terpadu dikunci di `src/server/lib/catalog/taxonomy-contract.ts` dengan prinsip Q4 dan Q13:
+
+| Sumber | Endpoint Kosakata / Detail | Kebijakan `taxonomy_known` | Tag Tidak Terpetakan & Adult Warning |
+| --- | --- | --- | --- |
+| MangaDex | Detail `/manga/{id}` (`attributes.tags`) | Lengkap hanya jika berasal dari payload detail dengan minimal 1 term kanonik | Tag asing disimpan sebagai `category: "raw"` dengan provenance sumber; tidak pernah dipromosikan otomatis |
+| Shinigami | Detail `/v1/manga/detail/{id}` + `/v1/taxonomy/list` | Lengkap hanya jika berasal dari detail endpoint dengan minimal 1 term kanonik | Tag dewasa/Peringatan (seperti `Adult`, `Smut`, `Hentai`) mencegah status rating tetap `safe` (diturunkan minimal ke `suggestive`) |
+| Asura Scans | Detail `/series/{slug}` + `/genres` | Lengkap hanya jika berasal dari detail endpoint dengan minimal 1 term kanonik | Genre yang tidak ada di peta tertutup tetap di `category: "raw"` per sumber |
+| Komiku II | Detail `/comics/{slug}` + `/comics/filters` | Lengkap hanya jika berasal dari detail endpoint dengan minimal 1 term kanonik | Tag di luar peta tertutup tetap di `category: "raw"`; kartu listing saja selalu `taxonomy_known = 0` |
+
+Aturan semantik yang wajib dipertahankan:
+1. Metadata listing tanpa detail tidak pernah menetapkan `taxonomy_known = true` atau memverifikasi kelengkapan tag.
+2. Tag yang belum dipetakan atau tidak diketahui tidak memenuhi kecocokan positif maupun pengecualian (`excludeGenres` tetap menghormati Q13).
+3. Tidak ada pemindahan sinopsis mentah dari sumber ke `synopsis_verified`.
+
 ## Verification
 
 [CI #46784412683](https://github.com/rzqllh/Yomirra/actions/runs/46784412683) untuk `09d9d68`: build, typecheck, lint, design tokens, unit/integration, browser smoke dan production dependency audit lulus. Fixture browser bukan bukti fungsi setiap provider. Merge incremental dilakukan atas otorisasi owner; independent review dan acceptance live semua sumber belum lengkap. Verifikasi deployment dan perangkat fisik dicatat terpisah; tidak diklaim PASS di sini.

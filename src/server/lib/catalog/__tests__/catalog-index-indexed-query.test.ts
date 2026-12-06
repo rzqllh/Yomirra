@@ -13,7 +13,14 @@ import {
 } from "@/shared/catalog/catalog-query-engine";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import { CatalogIndex, queryCatalogIndex } from "../catalog-index";
-import { applyV3Schema, migrateV3Schema, SCHEMA_V3_VERSION } from "../schema-v3.mjs";
+import { buildFtsFuzzyMatchExpr, clearDiscoveredSchemaCacheForTests } from "../indexed-query";
+import {
+  applyV3FtsIndex,
+  applyV3Schema,
+  computeAsciiCharMasks,
+  migrateV3Schema,
+  SCHEMA_V3_VERSION,
+} from "../schema-v3.mjs";
 
 type BuiltinSqlite = {
   DatabaseSync: new (path: string, opts?: { readOnly?: boolean }) => {
@@ -1302,6 +1309,254 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
       ).toMatch(/idx_source_bindings_(?:source_avail_work|work_avail_conf)/);
     } finally {
       db.close();
+    }
+  });
+
+  it("computes 36-bit BigInt ASCII masks (including bit 35 for '9'), FTS5 fuzzy witness covers, and internal workIds hydration parity", async () => {
+    const masksNine = computeAsciiCharMasks("9", ["Az09"], []);
+    // '9' maps to bit 26 + 9 = 35 (2^35 = 34359738368, outside 32-bit signed int)
+    expect(masksNine.exact1CharMask).toBe(2 ** 35);
+    expect(masksNine.asciiCharMask).toBe(2 ** 0 + 2 ** 25 + 2 ** 26 + 2 ** 35);
+
+    // 1-edit and 2-edit fuzzy witness covers preserve exact FTS5 trigram matches
+    const oneEditExpr = buildFtsFuzzyMatchExpr(Array.from("solo levling"), "solo levling".length, 1);
+    expect(oneEditExpr).toContain("AND");
+    const twoEditExpr = buildFtsFuzzyMatchExpr(
+      Array.from("solo leveling manhwa"),
+      "solo leveling manhwa".length,
+      2,
+    );
+    expect(twoEditExpr).toContain("AND");
+
+    // Verify applyV3FtsIndex enables FTS5 trigram fuzzy prefilter without breaking mutations
+    const ftsDir = await mkdtemp(join(tmpdir(), "yomirra-fts-unit-"));
+    const ftsPath = join(ftsDir, "fts.sqlite");
+    try {
+      const { DatabaseSync } = getSqlite();
+      const ftsDb = new DatabaseSync(ftsPath);
+      try {
+        applyV3Schema(ftsDb);
+        ftsDb
+          .prepare(
+            `INSERT INTO works (work_id, provider, title, normalized_title, norm_aliases_flat, norm_authors_flat, aliases_json, authors_json, format, status, content_rating, is_nsfw, popular_score, taxonomy_known, ascii_char_mask, exact_1char_mask, search_text_json, updated_at, snapshot_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            "mb:solo",
+            "mangabaka",
+            "Solo Leveling",
+            "solo leveling",
+            "\x1fna honjaman level up\x1f",
+            "\x1fchugong\x1f",
+            JSON.stringify(["Na Honjaman Level Up"]),
+            JSON.stringify(["Chugong"]),
+            "manhwa",
+            "completed",
+            "safe",
+            0,
+            999,
+            1,
+            computeAsciiCharMasks("Solo Leveling", ["Na Honjaman Level Up"], ["Chugong"]).asciiCharMask,
+            0,
+            JSON.stringify({
+              title: ["solo leveling"],
+              aliases: ["na honjaman level up"],
+              authors: ["chugong"],
+            }),
+            "2026-12-04T00:00:00Z",
+            "test-fts-snap",
+          );
+        applyV3FtsIndex(ftsDb);
+        const hits = ftsDb
+          .prepare(`SELECT rowid FROM "works_fts" WHERE "works_fts" MATCH ?`)
+          .all(oneEditExpr!) as Array<{ rowid: number }>;
+        expect(hits.length).toBeGreaterThan(0);
+      } finally {
+        ftsDb.close();
+      }
+    } finally {
+      await rm(ftsDir, { recursive: true, force: true });
+    }
+
+    // Verify internal `workIds` hydration filter enforces safe-mode and Q13 parity
+    const safeKnown = oracleSnapshot.works.find(
+      (w) =>
+        !w.isNsfw &&
+        w.contentRating === "safe" &&
+        Array.isArray(w.genres) &&
+        !w.genres.some((g) => g.toLowerCase() === "harem"),
+    )!;
+    const nsfwWork = oracleSnapshot.works.find((w) => w.isNsfw)!;
+    const unknownTaxWork = oracleSnapshot.works.find(
+      (w) => !w.isNsfw && w.contentRating === "safe" && w.genres === undefined,
+    )!;
+    expect(safeKnown).toBeDefined();
+    expect(nsfwWork).toBeDefined();
+    expect(unknownTaxWork).toBeDefined();
+
+    const targetIds = [safeKnown.workId, nsfwWork.workId, unknownTaxWork.workId];
+    const req: CatalogQueryRequest = {
+      workIds: targetIds,
+      excludedGenres: ["harem"],
+      hideNsfw: true,
+    };
+    const [indexedRes, hranaRes] = await Promise.all([
+      queryCatalogIndex(req, { dbPath }),
+      queryCatalogIndex(req, {
+        tursoSlot: {
+          origin: hranaServer.origin,
+          token: hranaServer.token,
+          snapshot: oracleSnapshot.snapshotId,
+        },
+      }),
+    ]);
+    const oracleRes = runCatalogQuery(oracleSnapshot, req);
+
+    expect(indexedRes.available).toBe(true);
+    expect(hranaRes.available).toBe(true);
+    if (indexedRes.available && hranaRes.available) {
+      expect(indexedRes.result.items.map((i) => i.workId)).toEqual([safeKnown.workId]);
+      expect(indexedRes.result.items.map((i) => i.workId)).toEqual(
+        oracleRes.items.map((i) => i.workId),
+      );
+      expect(hranaRes.result.items.map((i) => i.workId)).toEqual(
+        oracleRes.items.map((i) => i.workId),
+      );
+    }
+
+    // Empty workIds fails closed to 0 items
+    const emptyRes = await queryCatalogIndex({ workIds: ["   "] }, { dbPath });
+    expect(emptyRes.available).toBe(true);
+    if (emptyRes.available) {
+      expect(emptyRes.result.totalMatched).toBe(0);
+      expect(emptyRes.result.items).toHaveLength(0);
+    }
+
+    // Verify incremental Q12 coverage_manifest rotation works against pinned ancestor expectedSnapshotId
+    // with matching source_sha256, while mismatched or forged expectedSnapshotIds still fail closed.
+    const rotDir = await mkdtemp(join(tmpdir(), "yomirra-manifest-rot-"));
+    try {
+      const rotDbPath = join(rotDir, "rot.sqlite");
+      const sqlite = getSqlite();
+      const rotDb = new sqlite.DatabaseSync(rotDbPath);
+      try {
+        applyV3Schema(rotDb);
+        rotDb.exec(`
+          INSERT INTO coverage_manifest (
+            snapshot_id, schema_version, created_at, source_sha256, license, provider,
+            works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count, notes
+          ) VALUES
+            ('snap-base-001', 3, '2026-12-01T00:00:00Z', 'sha-src-root', 'CC-BY-NC-SA-4.0', 'mangabaka', 1, 0, 0, 1, 0, 'base'),
+            ('snap-sync-002', 3, '2026-12-02T00:00:00Z', 'sha-src-root', 'CC-BY-NC-SA-4.0', 'mangabaka', 1, 0, 0, 1, 0, 'sync');
+          INSERT INTO works (
+            work_id, provider, title, normalized_title, norm_aliases_flat, norm_authors_flat,
+            aliases_json, authors_json, format, status, content_rating, is_nsfw,
+            popular_score, taxonomy_known, ascii_char_mask, exact_1char_mask, search_text_json, updated_at, snapshot_id
+          ) VALUES (
+            'mb:rot-1', 'mangabaka', 'Rotation Work', 'rotation work', '', '',
+            '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 100, 1, 0, 0,
+            '{"title":["rotation work"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-sync-002'
+          );
+        `);
+      } finally {
+        rotDb.close();
+      }
+      const rotHrana = await startLoopbackHranaServer(rotDbPath);
+      try {
+        clearDiscoveredSchemaCacheForTests();
+        const ancestorPin = await queryCatalogIndex(
+          { page: 1, pageSize: 5 },
+          { tursoSlot: { origin: rotHrana.origin, token: rotHrana.token, snapshot: "snap-base-001" } },
+        );
+        expect(ancestorPin.available).toBe(true);
+        if (ancestorPin.available) {
+          expect(ancestorPin.snapshotId).toBe("snap-sync-002");
+          expect(ancestorPin.result.items.map((w) => w.workId)).toEqual(["mb:rot-1"]);
+        }
+        clearDiscoveredSchemaCacheForTests();
+        const forgedPin = await queryCatalogIndex(
+          { page: 1, pageSize: 5 },
+          { tursoSlot: { origin: rotHrana.origin, token: rotHrana.token, snapshot: "forged-unknown-snap" } },
+        );
+        expect(forgedPin).toEqual({ available: false, reason: "provider-error" });
+      } finally {
+        await rotHrana.close();
+      }
+    } finally {
+      await rm(rotDir, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces Q13 action/manhwa filtering, safe workIds lookup, and join-free normalized taxonomy hydration", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "yomirra-action-manhwa-"));
+    try {
+      const dbPath = join(dir, "tax.sqlite");
+      const sqlite = getSqlite();
+      const db = new sqlite.DatabaseSync(dbPath);
+      try {
+        applyV3Schema(db);
+        db.exec(`
+          INSERT INTO coverage_manifest (
+            snapshot_id, schema_version, created_at, source_sha256, license, provider,
+            works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count
+          ) VALUES ('snap-tax-1', 3, '2026-12-02T00:00:00Z', 'sha-tax', 'CC-BY-NC-SA-4.0', 'mangabaka', 3, 1, 0, 2, 0);
+          INSERT INTO works (
+            work_id, provider, title, normalized_title, norm_aliases_flat, norm_authors_flat,
+            aliases_json, authors_json, format, status, content_rating, is_nsfw,
+            popular_score, taxonomy_known, ascii_char_mask, exact_1char_mask, search_text_json, updated_at, snapshot_id
+          ) VALUES
+            ('mangabaka:10', 'mangabaka', 'Safe Action Manhwa', 'safe action manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 100, 1, 0, 0, '{"title":["safe action manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1'),
+            ('mangabaka:11', 'mangabaka', 'Unknown Tax Manhwa', 'unknown tax manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 90, 0, 0, 0, '{"title":["unknown tax manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1'),
+            ('mangabaka:12', 'mangabaka', 'Adult Action Manhwa', 'adult action manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'erotica', 1, 80, 1, 0, 0, '{"title":["adult action manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1');
+          INSERT INTO taxonomy_terms (term_id, label, category, aliases_json) VALUES
+            ('canonical:action', 'Action', 'genre', '[]'),
+            ('custom:regression-tag', 'Regression Custom', 'theme', '[]');
+          INSERT INTO work_taxonomy (work_id, term_id, source_provenance) VALUES
+            ('mangabaka:10', 'canonical:action', 'shinigami'),
+            ('mangabaka:10', 'custom:regression-tag', 'shinigami'),
+            ('mangabaka:12', 'canonical:action', 'shinigami');
+          INSERT INTO source_bindings (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
+          VALUES ('shinigami:s-10', 'mangabaka:10', 'shinigami', 's-10', 'CONFIRMED', 1, '2026-12-02T00:00:00Z', 1);
+        `);
+      } finally {
+        db.close();
+      }
+
+      const hrana = await startLoopbackHranaServer(dbPath);
+      try {
+        clearDiscoveredSchemaCacheForTests();
+        const slot = { origin: hrana.origin, token: hrana.token, snapshot: "snap-tax-1" };
+
+        const actionManhwa = await queryCatalogIndex(
+          { genres: ["action"], formats: ["manhwa"], hideNsfw: true, page: 1, pageSize: 10 },
+          { tursoSlot: slot },
+        );
+        expect(actionManhwa.available).toBe(true);
+        if (actionManhwa.available) {
+          expect(actionManhwa.result.totalMatched).toBe(1);
+          expect(actionManhwa.result.items[0].workId).toBe("mangabaka:10");
+          expect(actionManhwa.result.items[0].genres).toEqual(
+            expect.arrayContaining(["Action", "Regression Custom"]),
+          );
+        }
+        // Hydration must not JOIN taxonomy_terms at query time
+        expect(
+          hrana.stats.capturedSql.some((s) => s.includes("JOIN \"taxonomy_terms\"") && s.includes("work_id IN")),
+        ).toBe(false);
+
+        const adultWorkLookup = await queryCatalogIndex(
+          { workIds: ["mangabaka:12"], hideNsfw: true, page: 1, pageSize: 1 },
+          { tursoSlot: slot },
+        );
+        expect(adultWorkLookup.available).toBe(true);
+        if (adultWorkLookup.available) {
+          expect(adultWorkLookup.result.items).toHaveLength(0);
+        }
+      } finally {
+        await hrana.close();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });

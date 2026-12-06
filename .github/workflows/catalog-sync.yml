@@ -1,0 +1,169 @@
+name: Hosted Catalog Incremental Sync
+
+on:
+  push:
+    branches: ['main', 'feat/yomirra-final-integration']
+    paths:
+      - '.github/workflows/catalog-sync.yml'
+      - 'src/server/lib/catalog/source-enrichment.ts'
+      - 'scripts/sync-turso-catalog.mjs'
+      - 'scripts/__tests__/sync-turso-catalog.test.mjs'
+  schedule:
+    # Twice daily (01:15 & 13:15 UTC): ~60 runs/month, keeping well within Turso free writes & Actions minutes.
+    - cron: '15 1,13 * * *'
+  workflow_dispatch:
+    inputs:
+      namespace:
+        description: 'Target Turso staging namespace (auto selects inactive standby slot, or yv3stage_a_ / yv3stage_b_)'
+        required: true
+        type: choice
+        options:
+          - 'auto'
+          - 'yv3stage_a_'
+          - 'yv3stage_b_'
+        default: 'auto'
+      mode:
+        description: 'Workflow execution mode'
+        required: true
+        type: choice
+        options:
+          - 'sync'
+          - 'offline-verify'
+        default: 'sync'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-catalog-sync-staging
+  cancel-in-progress: false
+
+jobs:
+  incremental-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      REQUESTED_NAMESPACE: ${{ inputs.namespace || 'auto' }}
+      SYNC_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'sync' }}
+      EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify sync contract & failure isolation (offline unit tests)
+        run: node --test scripts/__tests__/sync-turso-catalog.test.mjs
+
+      - name: Validate target namespace and required Turso sync credentials
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+        run: |
+          case "$REQUESTED_NAMESPACE" in
+            auto|yv3stage_a_|yv3stage_b_) ;;
+            *)
+              echo "Invalid REQUESTED_NAMESPACE: $REQUESTED_NAMESPACE" >&2
+              exit 1
+              ;;
+          esac
+          case "$SYNC_MODE" in
+            sync|offline-verify) ;;
+            *)
+              echo "Invalid SYNC_MODE: $SYNC_MODE" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$SYNC_MODE" != "offline-verify" ]; then
+            if [ -z "$YOMIRRA_TURSO_URL" ] || [ -z "$YOMIRRA_TURSO_WRITE_TOKEN" ] || [ -z "$YOMIRRA_TURSO_READ_TOKEN" ] || [ -z "$UPSTASH_REDIS_REST_URL" ] || [ -z "$UPSTASH_REDIS_REST_TOKEN" ]; then
+              echo "Missing required Turso/Upstash sync credentials for SYNC_MODE=$SYNC_MODE (event=$EVENT_NAME)" >&2
+              exit 1
+            fi
+          fi
+
+      - name: Resolve inactive standby target namespace
+        id: resolve-namespace
+        if: env.SYNC_MODE != 'offline-verify'
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          YOMIRRA_CATALOG_POINTER_KEY: ${{ vars.YOMIRRA_CATALOG_POINTER_KEY || secrets.YOMIRRA_CATALOG_POINTER_KEY }}
+        run: |
+          RESOLVED_JSON=$(node scripts/sync-turso-catalog.mjs \
+            --namespace "$REQUESTED_NAMESPACE" \
+            --protect-active-pointer \
+            --resolve-target-namespace)
+          TARGET_NS=$(printf '%s' "$RESOLVED_JSON" | node -e 'const fs = require("fs"); const data = JSON.parse(fs.readFileSync(0, "utf8")); process.stdout.write(String(data.namespace ?? ""));')
+          case "$TARGET_NS" in
+            yv3stage_a_|yv3stage_b_) ;;
+            *)
+              echo "Invalid resolved TARGET_NAMESPACE: $TARGET_NS" >&2
+              exit 1
+              ;;
+          esac
+          echo "TARGET_NAMESPACE=$TARGET_NS" >> "$GITHUB_ENV"
+          echo "target_namespace=$TARGET_NS" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+        if: env.SYNC_MODE != 'offline-verify'
+        with:
+          version: 10.20.0
+
+      - run: pnpm install --frozen-lockfile
+        if: env.SYNC_MODE != 'offline-verify'
+
+      - name: Restore bounded sync checkpoint
+        if: env.SYNC_MODE != 'offline-verify'
+        uses: actions/cache@v4
+        with:
+          path: /tmp/sync-checkpoint-${{ steps.resolve-namespace.outputs.target_namespace }}.json
+          key: catalog-sync-${{ steps.resolve-namespace.outputs.target_namespace }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            catalog-sync-${{ steps.resolve-namespace.outputs.target_namespace }}-
+
+      - name: Run bounded incremental catalog sync
+        if: env.SYNC_MODE != 'offline-verify'
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          YOMIRRA_CATALOG_POINTER_KEY: ${{ vars.YOMIRRA_CATALOG_POINTER_KEY || secrets.YOMIRRA_CATALOG_POINTER_KEY }}
+        run: |
+          case "$TARGET_NAMESPACE" in
+            yv3stage_a_|yv3stage_b_) ;;
+            *)
+              echo "Invalid TARGET_NAMESPACE: $TARGET_NAMESPACE" >&2
+              exit 1
+              ;;
+          esac
+          node scripts/collect-multi-source-cohort.mjs \
+            --allow-missing-canonical \
+            --turso-namespace "$TARGET_NAMESPACE" \
+            --skip-preview-if-missing \
+            --out /tmp/cohort.json
+          node scripts/sync-turso-catalog.mjs \
+            --namespace "$TARGET_NAMESPACE" \
+            --cohort /tmp/cohort.json \
+            --checkpoint "/tmp/sync-checkpoint-${TARGET_NAMESPACE}.json" \
+            --protect-active-pointer \
+            --max-works 90 \
+            --max-row-writes 15000 \
+            --out /tmp/sync-report.json
+
+      - name: Upload incremental sync report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-sync-report-attempt-${{ github.run_attempt }}
+          path: /tmp/sync-report.json
+          if-no-files-found: warn

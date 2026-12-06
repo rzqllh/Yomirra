@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "version": "semantic-discovery-edge-v1",
+  "description": "Expanded edge-case evaluation queries grounded in verified Slot B catalog metadata: Indonesian natural language, explicit negation (tanpa harem, bukan isekai), multi-constraint combined preferences, exact literal pin (Solo Leveling), and off-topic/unknown abstention.",
+  "lockedAt": "2026-12-05T04:00:00Z",
+  "snapshotTarget": {
+    "dbPath": "scratch/slot-b.sqlite",
+    "embeddingsMeta": "data/semantic/embeddings-bge-m3-v1.json",
+    "embeddingsBin": "data/semantic/embeddings-bge-m3-v1.bin"
+  },
+  "queries": [
+    {
+      "id": "edge-id-1",
+      "category": "id_en_natural_language",
+      "q": "cerita pemburu monster di menara dungeon naik level",
+      "relevant": [
+        { "workId": "mangabaka:1291", "grade": 2 },
+        { "workId": "mangabaka:2060", "grade": 2 },
+        { "workId": "mangabaka:1465", "grade": 2 },
+        { "workId": "mangabaka:186256", "grade": 1 },
+        { "workId": "mangabaka:44327", "grade": 1 }
+      ]
+    },
+    {
+      "id": "edge-id-2",
+      "category": "id_en_natural_language",
+      "q": "kisah bangsawan atau tuan tanah membangun wilayah dan ekonomi",
+      "relevant": [
+        { "workId": "mangabaka:3391", "grade": 2 }
+      ]
+    },
+    {
+      "id": "edge-id-3",
+      "category": "id_en_natural_language",
+      "q": "komik komedi sekolah romantis gadis pemalu dan populer",
+      "relevant": [
+        { "workId": "mangabaka:990", "grade": 2 },
+        { "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8", "grade": 2 },
+        { "workId": "mangabaka:1882", "grade": 1 },
+        { "workId": "mangabaka:189437", "grade": 1 }
+      ]
+    },
+    {
+      "id": "edge-neg-1",
+      "category": "explicit_negation",
+      "q": "komik action tanpa harem",
+      "requestConstraints": {
+        "excludedGenres": ["harem"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:145", "grade": 2 },
+        { "workId": "mangabaka:1746", "grade": 2 },
+        { "workId": "mangabaka:2060", "grade": 2 },
+        { "workId": "mangabaka:1291", "grade": 2 },
+        { "workId": "mangabaka:267", "grade": 1 },
+        { "workId": "mangabaka:57", "grade": 1 }
+      ]
+    },
+    {
+      "id": "edge-neg-2",
+      "category": "explicit_negation",
+      "q": "komik fantasi petualangan bukan isekai",
+      "requestConstraints": {
+        "excludedGenres": ["isekai"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:1746", "grade": 2 },
+        { "workId": "mangabaka:145", "grade": 2 },
+        { "workId": "mangabaka:2060", "grade": 2 },
+        { "workId": "mangabaka:267", "grade": 2 },
+        { "workId": "mangabaka:57", "grade": 1 },
+        { "workId": "mangabaka:1291", "grade": 1 }
+      ]
+    },
+    {
+      "id": "edge-neg-3",
+      "category": "explicit_negation",
+      "q": "komedi sekolah romansa tanpa harem",
+      "requestConstraints": {
+        "excludedGenres": ["harem"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:990", "grade": 2 },
+        { "workId": "mangabaka:1882", "grade": 2 },
+        { "workId": "mangabaka:189437", "grade": 2 },
+        { "workId": "mangabaka:944", "grade": 1 },
+        { "workId": "mangadex:a96676e5-8ae2-425e-b549-7f15dd34a6d8", "grade": 1 }
+      ]
+    },
+    {
+      "id": "edge-comb-1",
+      "category": "combined_preferences",
+      "q": "manhwa action fantasi sudah tamat",
+      "requestConstraints": {
+        "formats": ["manhwa"],
+        "statuses": ["completed"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:3391", "grade": 2 },
+        { "workId": "mangabaka:46922", "grade": 2 }
+      ]
+    },
+    {
+      "id": "edge-comb-2",
+      "category": "combined_preferences",
+      "q": "manga sekolah komedi masih berjalan",
+      "requestConstraints": {
+        "formats": ["manga"],
+        "statuses": ["ongoing"]
+      },
+      "relevant": [
+        { "workId": "mangabaka:990", "grade": 2 },
+        { "workId": "mangabaka:89", "grade": 2 },
+        { "workId": "mangadex:6670ee28-f26d-4b61-b49c-d71149cd5a6e", "grade": 1 },
+        { "workId": "mangabaka:189437", "grade": 1 }
+      ]
+    },
+    {
+      "id": "edge-comb-3",
+      "category": "combined_preferences",
+      "q": "akademi sihir fantasi kehidupan sekolah",
+      "requestConstraints": {
+        "sources": ["shinigami"],
+        "onlyAvailable": true
+      },
+      "relevant": [
+        { "workId": "mangabaka:1464", "grade": 2 },
+        { "workId": "mangabaka:5307", "grade": 2 }
+      ]
+    },
+    {
+      "id": "edge-pin-1",
+      "category": "exact_titles_aliases",
+      "q": "Solo Leveling: Ragnarok",
+      "relevant": [
+        { "workId": "mangabaka:1252", "grade": 2 }
+      ]
+    },
+    {
+      "id": "edge-unk-1",
+      "category": "unknown_or_unsupported",
+      "q": "resep nasi goreng spesial pedas ala restoran",
+      "expectedAbstain": true,
+      "relevant": []
+    },
+    {
+      "id": "edge-unk-2",
+      "category": "unknown_or_unsupported",
+      "q": "tutorial setup docker kubernetes cluster di aws",
+      "expectedAbstain": true,
+      "relevant": []
+    },
+    {
+      "id": "edge-unk-3",
+      "category": "unknown_or_unsupported",
+      "q": "jjjkkklll mmmnnn 123456",
+      "expectedAbstain": true,
+      "relevant": []
+    },
+    {
+      "id": "edge-unk-4",
+      "category": "unknown_or_unsupported",
+      "q": "jadwal kereta api jakarta bandung hari minggu",
+      "expectedAbstain": true,
+      "relevant": []
+    }
+  ]
+}

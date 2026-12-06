@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import {
   ensureRedisReady,
   isRedisConfigured,
@@ -131,21 +133,51 @@ function rightmostHeaderIp(headerValue: string | null): string | undefined {
     .at(-1);
 }
 
+function normalizeValidIp(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  let candidate = raw.trim();
+  if (!candidate) return undefined;
+  if (candidate.startsWith("[") && candidate.includes("]")) {
+    const closeIdx = candidate.indexOf("]");
+    candidate = candidate.slice(1, closeIdx);
+  } else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(candidate)) {
+    candidate = candidate.slice(0, candidate.lastIndexOf(":"));
+  }
+  return isIP(candidate) ? candidate : undefined;
+}
+
+function hasValidTrustedProxySecret(request: Request): boolean {
+  const configured = process.env.TRUSTED_PROXY_SECRET?.trim();
+  if (!configured) return true;
+  const provided = request.headers.get("x-yomirra-proxy-secret")?.trim() ?? "";
+  if (!provided) return false;
+  const expectedDigest = createHash("sha256").update(configured).digest();
+  const providedDigest = createHash("sha256").update(provided).digest();
+  return timingSafeEqual(expectedDigest, providedDigest);
+}
+
 export function getRateLimitIdentity(request: Request): string {
   const provider =
     process.env.TRUSTED_PROXY_PROVIDER?.toLowerCase().trim() ||
     (process.env.VERCEL === "1" ? "vercel" : "");
 
-  const forwarded = rightmostHeaderIp(request.headers.get("x-forwarded-for"));
-  const realIp = request.headers.get("x-real-ip")?.trim() || undefined;
+  if ((provider === "caddy" || provider === "nginx") && !hasValidTrustedProxySecret(request)) {
+    return "untrusted-proxy";
+  }
+
+  const forwarded = normalizeValidIp(rightmostHeaderIp(request.headers.get("x-forwarded-for")));
+  const realIp = normalizeValidIp(request.headers.get("x-real-ip") ?? undefined);
 
   let identity: string | undefined;
   if (provider === "cloudflare") {
-    const cfIp = request.headers.get("cf-connecting-ip")?.trim() || undefined;
+    const cfIp = normalizeValidIp(request.headers.get("cf-connecting-ip") ?? undefined);
     identity = cfIp || realIp || forwarded;
   } else if (provider === "vercel") {
-    const vercelIp = rightmostHeaderIp(request.headers.get("x-vercel-forwarded-for"));
+    const vercelIp = normalizeValidIp(rightmostHeaderIp(request.headers.get("x-vercel-forwarded-for")));
     identity = vercelIp || realIp || forwarded;
+  } else if (provider === "caddy" || provider === "nginx") {
+    // Caddy `{remote_host}` and Nginx `$remote_addr` overwrite X-Real-IP at the TLS edge.
+    identity = realIp || forwarded;
   } else {
     identity = forwarded || realIp;
   }

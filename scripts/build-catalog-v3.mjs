@@ -1,4 +1,13 @@
-import { serializeCatalogSearchText } from "../src/server/lib/catalog/schema-v3.mjs";
+import {
+  applyV3FtsIndex,
+  applyV3Indexes,
+  applyV3Schema,
+  computeAsciiCharMasks,
+  extractVerifiedSynopsis,
+  SCHEMA_V3_VERSION,
+  serializeCatalogFlatFields,
+  serializeCatalogSearchText,
+} from "../src/server/lib/catalog/schema-v3.mjs";
 // Build a Unified Catalog v3 SQLite database from an existing v2 canonical snapshot.
 // Strictly read-only on source; never modifies data/canonical/candidate-20261127/catalog.sqlite.
 // Excludes unproven row.description unless verifiedFirstPartyDescription === true (G-SEC-05).
@@ -10,12 +19,6 @@ import { performance } from "node:perf_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import {
-  applyV3Indexes,
-  applyV3Schema,
-  extractVerifiedSynopsis,
-  SCHEMA_V3_VERSION,
-} from "../src/server/lib/catalog/schema-v3.mjs";
 import { decodeCatalogPayload } from "../src/server/lib/metadata/catalog-payload.mjs";
 import { normalizeTitle } from "../src/shared/lib/normalize-title.mjs";
 
@@ -180,11 +183,12 @@ export async function buildCatalogV3(options = {}) {
     const insertWorkStmt = targetDb.prepare(`
       INSERT INTO works (
         work_id, provider, external_id, title, normalized_title, search_text_json,
+        norm_aliases_flat, norm_authors_flat, ascii_char_mask, exact_1char_mask,
         aliases_json, authors_json, format, status, content_rating,
         is_nsfw, synopsis_verified, cover_url, popular_score,
         chapter_count, latest_chapter_num, latest_chapter_at,
         taxonomy_known, updated_at, snapshot_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const selectSql =
@@ -226,6 +230,8 @@ export async function buildCatalogV3(options = {}) {
       const isNsfw = work.contentRating === "safe" ? 0 : 1;
       const workId = `${work.provider}:${work.externalId}`;
       const normalizedTitle = normalizeWorkTitle(work);
+      const flatFields = serializeCatalogFlatFields(work.aliases, work.authors ?? []);
+      const charMasks = computeAsciiCharMasks(work.title, work.aliases, work.authors ?? []);
 
       insertWorkStmt.run(
         workId,
@@ -234,6 +240,10 @@ export async function buildCatalogV3(options = {}) {
         work.title,
         normalizedTitle,
         serializeCatalogSearchText(work.title, work.aliases, work.authors ?? []),
+        flatFields.normAliasesFlat,
+        flatFields.normAuthorsFlat,
+        charMasks.asciiCharMask,
+        charMasks.exact1CharMask,
         JSON.stringify(work.aliases),
         JSON.stringify(work.authors ?? []),
         work.format,
@@ -279,6 +289,10 @@ export async function buildCatalogV3(options = {}) {
       applyV3Indexes(targetDb);
       indexMs = performance.now() - indexStart;
     }
+
+    const ftsStart = performance.now();
+    applyV3FtsIndex(targetDb);
+    const ftsMs = performance.now() - ftsStart;
 
     let analyzeMs = 0;
     if (runAnalyze) {
@@ -382,6 +396,7 @@ export async function buildCatalogV3(options = {}) {
       timingsMs: {
         insertWorks: Number(insertMs.toFixed(2)),
         createIndexes: Number(indexMs.toFixed(2)),
+        buildFtsIndex: Number(ftsMs.toFixed(2)),
         analyze: Number(analyzeMs.toFixed(2)),
         integrityVerify: Number(verifyMs.toFixed(2)),
         totalBuild: Number(totalBuildMs.toFixed(2)),

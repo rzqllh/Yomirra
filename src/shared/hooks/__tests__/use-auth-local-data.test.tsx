@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getLocalDataOwnerUid,
   setLocalDataOwnerUid,
@@ -48,7 +48,12 @@ vi.mock("@/shared/lib/guest-merge-engine", () => ({
 }));
 
 import { useSettingsStore } from "@/shared/store/settings-store";
-import { useAuth, _resetGlobalAuthForTesting } from "../use-auth";
+import {
+  useAuth,
+  _resetGlobalAuthForTesting,
+  hasAdultSessionHint,
+  setAdultSessionHint,
+} from "../use-auth";
 
 describe("useAuth local data contract", () => {
   beforeEach(() => {
@@ -58,6 +63,10 @@ describe("useAuth local data contract", () => {
     useSettingsStore.getState().setHideNsfw(true);
     authMocks.currentUser = { uid: "uid-a" };
     authStateCallback = null;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("does not delete device-local reading data on ordinary logout", async () => {
@@ -123,5 +132,56 @@ describe("useAuth local data contract", () => {
     expect(useGuestMergeStore.getState().isMergePending).toBe(false);
     expect(getLocalDataOwnerUid()).toBeNull();
     expect(result.current.user).toBeNull();
+  });
+
+  it("emits ZERO /api/auth/adult-session requests on clean guest mount", async () => {
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    clearLocalDataOwnerUid();
+    authMocks.currentUser = null;
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.user).toBeNull();
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(hasAdultSessionHint()).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("sends DELETE /api/auth/adult-session and clears hint when transitioning from logged-in or unlocked 18+ state to null", async () => {
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    setLocalDataOwnerUid("uid-a");
+    setAdultSessionHint(true);
+    useSettingsStore.getState().setHideNsfw(false);
+    authMocks.currentUser = { uid: "uid-a" };
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Transition from logged-in user to null -> sends DELETE and clears hint
+    await act(async () => {
+      authStateCallback?.(null);
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/adult-session", { method: "DELETE" });
+    expect(hasAdultSessionHint()).toBe(false);
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+
+    // Transition when unlocked 18+ hint or hideNsfw=false is present even without active uid -> sends DELETE and clears hint
+    fetchSpy.mockClear();
+    _resetGlobalAuthForTesting();
+    setAdultSessionHint(true);
+    useSettingsStore.getState().setHideNsfw(false);
+    authMocks.currentUser = null;
+
+    const { result: unlockedGuest } = renderHook(() => useAuth());
+    await waitFor(() => expect(unlockedGuest.current.loading).toBe(false));
+
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/adult-session", { method: "DELETE" });
+    expect(hasAdultSessionHint()).toBe(false);
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
   });
 });

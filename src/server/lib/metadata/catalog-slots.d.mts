@@ -12,10 +12,15 @@ export interface CatalogFreshnessAttestation{
   officialSha1:string;
 }
 export const CATALOG_POINTER_KEY:string;
+export const CATALOG_STAGING_POINTER_KEY:string;
+export const CATALOG_CF_STAGING_POINTER_KEY:string;
 export const CATALOG_FRESHNESS_KEY_PREFIX:string;
 export const MAX_CATALOG_FRESHNESS_MS:number;
+export const VALID_TURSO_NAMESPACE_RE:RegExp;
 export const SWITCH_CATALOG_LUA:string;
 export const RENEW_CATALOG_FRESHNESS_LUA:string;
+export function resolveCatalogPointerKey(env?:Record<string,string|undefined>):string|null;
+export function isReadOnlyTursoJwt(token:unknown):boolean;
 export function isSnapshot(value:unknown):value is string;
 export function isOfficialSha1(value:unknown):value is string;
 export function catalogFreshnessKey(snapshot:string):string;

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {beforeEach,afterEach,it,expect,vi} from "vitest";
-const state=vi.hoisted(()=>({get:vi.fn(),allowed:true}));
-vi.mock("@/server/lib/cache/redis",()=>({isRedisConfigured:true,isRedisCommandAllowed:()=>state.allowed,redis:{get:state.get}}));
+const state=vi.hoisted(()=>({get:vi.fn(),allowed:true,ensureReady:vi.fn(async()=>{})}));
+vi.mock("@/server/lib/cache/redis",()=>({isRedisConfigured:true,isRedisCommandAllowed:()=>state.allowed,ensureRedisReady:state.ensureReady,redis:{get:state.get}}));
 import {currentTursoCatalog,resetCatalogPointerForTests} from "../catalog-pointer";
 const primary="a".repeat(64),standby="b".repeat(64);
 beforeEach(()=>{
@@ -65,4 +65,49 @@ it("accepts an authorized pilot only on Preview with a read-only token", async (
   vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", token("rw"));
   expect(await currentTursoCatalog()).toBeNull();
   expect(state.get).not.toHaveBeenCalled();
+});
+
+it("supports dual namespaces on shared Turso origin with staging pointer isolation and read-only token enforcement", async () => {
+  const token = (access: string) => `fixture.${Buffer.from(JSON.stringify({ a: access })).toString("base64url")}.fixture`;
+  const roToken = token("ro");
+  vi.stubEnv("YOMIRRA_CATALOG_POINTER_KEY", "yomirra:staging:catalog:active-snapshot:v1");
+  vi.stubEnv("YOMIRRA_TURSO_URL", "https://shared-stage.aws-ap-southeast-1.turso.io");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_URL", "https://shared-stage.aws-ap-southeast-1.turso.io");
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", roToken);
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", roToken);
+  vi.stubEnv("YOMIRRA_TURSO_NAMESPACE", "yv3stage_a_");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_NAMESPACE", "yv3stage_b_");
+
+  state.get.mockResolvedValueOnce(standby);
+  const resolved = await currentTursoCatalog();
+  expect(resolved).toMatchObject({ namespace: "yv3stage_b_", snapshot: standby });
+  expect(state.get).toHaveBeenCalledWith("yomirra:staging:catalog:active-snapshot:v1");
+
+  // Rejects arbitrary/untrusted pointer keys or write tokens on namespaced slots
+  resetCatalogPointerForTests();
+  vi.stubEnv("YOMIRRA_CATALOG_POINTER_KEY", "yomirra:arbitrary:evil");
+  expect(await currentTursoCatalog()).toBeNull();
+
+  vi.stubEnv("YOMIRRA_CATALOG_POINTER_KEY", "yomirra:staging:catalog:active-snapshot:v1");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", token("rw"));
+  expect(await currentTursoCatalog()).toBeNull();
+});
+
+it("rejects non-namespaced rw or malformed JWT tokens while allowing non-namespaced ro JWTs and legacy non-JWT test fixtures", async () => {
+  const jwt = (payload: Record<string, unknown>) =>
+    `eyJhbGciOiJFZERTQSJ9.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.sig`;
+
+  vi.stubEnv("YOMIRRA_TURSO_POINTER_ENABLED", "no");
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", jwt({ a: "rw" }));
+  expect(await currentTursoCatalog()).toBeNull();
+
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", "bad.jwt.payload");
+  expect(await currentTursoCatalog()).toBeNull();
+
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", jwt({ a: "ro" }));
+  expect(await currentTursoCatalog()).toMatchObject({ snapshot: primary });
+
+  vi.stubEnv("YOMIRRA_TURSO_POINTER_ENABLED", "yes");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", jwt({ a: "rw" }));
+  expect(await currentTursoCatalog()).toBeNull();
 });

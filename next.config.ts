@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
     maxInactiveAge: 60 * 1000,
     pagesBufferLength: 2,
   },
-  serverExternalPackages: ["firebase-admin", "ioredis"],
+  serverExternalPackages: ["firebase-admin", "ioredis", "@huggingface/transformers", "onnxruntime-node"],
   images: {
     unoptimized: process.env.NODE_ENV === "development",
     qualities: [25, 50, 60, 75, 85, 100],

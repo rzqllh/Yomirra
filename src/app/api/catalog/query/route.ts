@@ -6,6 +6,10 @@ import { queryCatalogIndex } from "@/server/lib/catalog/catalog-index";
 import { getUnifiedCatalogMode } from "@/server/lib/catalog/shadow-comparator";
 import { applySourceCacheHeaders } from "@/server/lib/http/cache-headers";
 import {
+  augmentCatalogResultWithSemanticRetrieval,
+  type SemanticRetrievalDiagnostics,
+} from "@/server/lib/search/semantic-retrieval";
+import {
   applyRateLimitHeaders,
   checkRateLimitPolicy,
   createRateLimitRejection,
@@ -236,6 +240,71 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  let finalResult = indexResult.result;
+  let semanticDiagnostics: SemanticRetrievalDiagnostics | null = null;
+  if (
+    mode === "active" &&
+    data.q &&
+    data.page === 1 &&
+    (!effectiveSort || effectiveSort === "relevance")
+  ) {
+    const semanticHardRequest: CatalogQueryRequest = {
+      page: 1,
+      pageSize: data.pageSize,
+      genreMode: data.genreMode,
+      genreExcludeMode: data.genreExcludeMode,
+      ...(data.surface ? { surface: data.surface } : {}),
+      ...(data.onlyAvailable !== undefined
+        ? { onlyAvailable: data.onlyAvailable === "true" || data.onlyAvailable === "1" }
+        : {}),
+      hideNsfw,
+      ...(data.sources.length > 0 ? { sources: data.sources } : {}),
+      ...(data.genres.length > 0 ? { genres: data.genres } : {}),
+      ...(effectiveExcludedGenres.length > 0
+        ? { excludedGenres: effectiveExcludedGenres }
+        : {}),
+      ...(data.formats.length > 0 ? { formats: data.formats } : {}),
+      ...(data.statuses.length > 0 ? { statuses: data.statuses } : {}),
+      ...(hasExplicitLanguages && data.languages.length > 0
+        ? { languages: data.languages }
+        : readOptions.preferredLanguages?.length
+          ? { preferredLanguages: readOptions.preferredLanguages }
+          : {}),
+    };
+    const augmented = await augmentCatalogResultWithSemanticRetrieval({
+      rawQuery: data.q,
+      catalogRequest,
+      hardConstraintRequest: semanticHardRequest,
+      catalogSnapshotId: indexResult.snapshotId,
+      catalogSourceSha256: indexResult.sourceSha256,
+      ...(!parsedIntent.learnedRecommendation
+        ? {
+            softIntentHints: {
+              genres: data.genres.length === 0 ? parsedIntent.extractedGenres : [],
+              formats: data.formats.length === 0 ? parsedIntent.extractedFormats : [],
+              statuses: data.statuses.length === 0 ? parsedIntent.extractedStatuses : [],
+            },
+          }
+        : {}),
+      baseResult: indexResult.result,
+      hydrateWorkIds: async (workIds) => {
+        const hydrated = await queryCatalogIndex({
+          ...semanticHardRequest,
+          q: undefined,
+          workIds,
+          page: 1,
+          pageSize: workIds.length,
+        });
+        if (!hydrated.available) {
+          return { available: false, reason: hydrated.reason };
+        }
+        return { available: true, items: hydrated.result.items };
+      },
+    });
+    finalResult = augmented.result;
+    semanticDiagnostics = augmented.semantic;
+  }
+
   return applySourceCacheHeaders(
     NextResponse.json({
       mode,
@@ -243,7 +312,8 @@ export async function GET(request: NextRequest) {
       available: true,
       source: indexResult.source,
       intent: intentDiagnostics,
-      ...indexResult.result,
+      ...(semanticDiagnostics ? { semantic: semanticDiagnostics } : {}),
+      ...finalResult,
     }),
     request,
     readOptions,

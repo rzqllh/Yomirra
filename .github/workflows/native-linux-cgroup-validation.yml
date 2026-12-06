@@ -1,0 +1,317 @@
+name: Native Linux cgroup validation (staging)
+
+# Rp0 Linux acceptance: runs the production build of the app as a systemd
+# service under a real cgroup v2 MemoryMax on a GitHub-hosted Ubuntu runner,
+# against isolated hosted Turso staging slots and a runner-local Redis. It never
+# reads or writes the production catalog pointer (staging pointer key only).
+
+on:
+  push:
+    branches: ['main', 'feat/yomirra-final-integration']
+    paths:
+      - '.github/workflows/native-linux-cgroup-validation.yml'
+      - 'scripts/verify-linux-cgroup-workload.mjs'
+      - 'scripts/__tests__/verify-linux-cgroup-workload.test.mjs'
+      - 'scripts/verify-staging-host.mjs'
+      - 'src/server/lib/catalog/source-enrichment.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-linux-cgroup-validation
+  cancel-in-progress: false
+
+jobs:
+  cgroup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      STAGING_POINTER_KEY: yomirra:staging:catalog:active-snapshot:v1
+      NEXT_PUBLIC_APP_URL: https://www.yomirra.web.id
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Verify cgroup workload contract (offline unit tests)
+        run: node --test scripts/__tests__/verify-linux-cgroup-workload.test.mjs
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate ephemeral CI secrets
+        run: |
+          for name in TRUSTED_PROXY_SECRET IMAGE_PROXY_SECRET; do
+            value="$(openssl rand -hex 24)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Build production bundle
+        run: pnpm build
+
+      - name: Host facts
+        run: |
+          uname -a
+          stat -f -c 'cgroup fs type: %T' /sys/fs/cgroup
+          nproc
+          free -m
+          systemctl --version | head -1
+
+      - name: Resolve SLOT_A and SLOT_B from hosted Turso (yv3stage_a_ & yv3stage_b_)
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+        run: |
+          node -e '
+            (async () => {
+              const rawUrl = (process.env.YOMIRRA_TURSO_URL || "").trim();
+              const token = (process.env.YOMIRRA_TURSO_READ_TOKEN || "").trim();
+              if (!rawUrl || !token) throw new Error("Missing YOMIRRA_TURSO_URL or YOMIRRA_TURSO_READ_TOKEN");
+
+              const jwtParts = token.split(".");
+              if (jwtParts.length !== 3 || !jwtParts[1]) {
+                throw new Error("YOMIRRA_TURSO_READ_TOKEN must be a valid JWT");
+              }
+              let jwtClaims;
+              try {
+                jwtClaims = JSON.parse(Buffer.from(jwtParts[1], "base64url").toString("utf8"));
+              } catch {
+                throw new Error("Invalid YOMIRRA_TURSO_READ_TOKEN JWT payload");
+              }
+              if (jwtClaims?.a !== "ro") {
+                throw new Error("YOMIRRA_TURSO_READ_TOKEN must have read-only (a=ro) claim");
+              }
+
+              let origin;
+              try {
+                const url = new URL(rawUrl.replace(/^(?:libsql|turso):\/\//, "https://"));
+                if (
+                  url.protocol !== "https:" ||
+                  url.username ||
+                  url.password ||
+                  url.port ||
+                  url.search ||
+                  url.hash ||
+                  url.pathname !== "/" ||
+                  !/^[a-z0-9-]+(?:\.[a-z0-9-]+)?\.turso\.io$/.test(url.hostname)
+                ) {
+                  throw new Error("Invalid scheme, host, or path");
+                }
+                origin = url.origin;
+              } catch {
+                throw new Error("Invalid YOMIRRA_TURSO_URL");
+              }
+
+              const res = await fetch(new URL("/v2/pipeline", origin), {
+                method: "POST",
+                redirect: "error",
+                signal: AbortSignal.timeout(15000),
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                  Accept: "application/json",
+                },
+                body: JSON.stringify({
+                  requests: [
+                    {
+                      type: "execute",
+                      stmt: {
+                        sql: "SELECT snapshot_id, bindings_count, chapters_count FROM yv3stage_a_coverage_manifest ORDER BY created_at DESC LIMIT 1",
+                        args: [],
+                      },
+                    },
+                    {
+                      type: "execute",
+                      stmt: {
+                        sql: "SELECT snapshot_id, bindings_count, chapters_count FROM yv3stage_b_coverage_manifest ORDER BY created_at DESC LIMIT 1",
+                        args: [],
+                      },
+                    },
+                    { type: "close" },
+                  ],
+                }),
+              });
+              if (!res.ok) {
+                await res.body?.cancel().catch(() => undefined);
+                throw new Error(`Turso HTTP ${res.status}`);
+              }
+              const data = await res.json();
+
+              function parseManifestRow(idx, label) {
+                const entry = data?.results?.[idx];
+                if (entry?.type !== "ok") throw new Error(`${label} Turso query failed`);
+                const row = entry?.response?.result?.rows?.[0];
+                if (!Array.isArray(row) || row.length < 3) {
+                  throw new Error(`${label} coverage_manifest returned no rows`);
+                }
+                const snapshotCell = row[0];
+                const bindingsCell = row[1];
+                const chaptersCell = row[2];
+                const snapshotId =
+                  snapshotCell?.type === "text" && typeof snapshotCell.value === "string"
+                    ? snapshotCell.value.trim()
+                    : "";
+                if (!/^[0-9a-f]{64}$/.test(snapshotId)) {
+                  throw new Error(`Invalid or missing ${label} snapshot_id`);
+                }
+                const bindingsCount =
+                  bindingsCell?.type === "integer" ? Number(bindingsCell.value) : Number.NaN;
+                const chaptersCount =
+                  chaptersCell?.type === "integer" ? Number(chaptersCell.value) : Number.NaN;
+                if (
+                  !Number.isSafeInteger(bindingsCount) ||
+                  bindingsCount <= 0 ||
+                  !Number.isSafeInteger(chaptersCount) ||
+                  chaptersCount <= 0
+                ) {
+                  throw new Error(
+                    `${label} must have positive bindings_count and chapters_count (got bindings=${bindingsCount}, chapters=${chaptersCount})`,
+                  );
+                }
+                return { snapshotId, bindingsCount, chaptersCount };
+              }
+
+              const slotA = parseManifestRow(0, "SLOT_A");
+              const slotB = parseManifestRow(1, "SLOT_B");
+              if (slotA.snapshotId === slotB.snapshotId) {
+                throw new Error("Resolved SLOT_A and SLOT_B must be distinct");
+              }
+
+              const fs = require("node:fs");
+              const envFile = process.env.GITHUB_ENV;
+              if (!envFile) throw new Error("Missing GITHUB_ENV");
+              fs.appendFileSync(envFile, `SLOT_A=${slotA.snapshotId}\nSLOT_B=${slotB.snapshotId}\n`, "utf8");
+              console.log(
+                `Resolved SLOT_A (${slotA.snapshotId.slice(0, 12)}..., bindings=${slotA.bindingsCount}, chapters=${slotA.chaptersCount}) and SLOT_B (${slotB.snapshotId.slice(0, 12)}..., bindings=${slotB.bindingsCount}, chapters=${slotB.chaptersCount})`,
+              );
+            })().catch((err) => {
+              console.error(err instanceof Error ? err.message : "Slot resolution failed");
+              process.exit(1);
+            });
+          '
+
+      - name: Write service environment (staging only)
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          umask 077
+          {
+            echo "NODE_ENV=production"
+            echo "REDIS_URL=redis://127.0.0.1:6379"
+            echo "TRUSTED_PROXY_PROVIDER=caddy"
+            echo "TRUSTED_PROXY_SECRET=$TRUSTED_PROXY_SECRET"
+            echo "IMAGE_PROXY_SECRET=$IMAGE_PROXY_SECRET"
+            echo "NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL"
+            echo "YOMIRRA_UNIFIED_CATALOG_MODE=active"
+            echo "YOMIRRA_MANGABAKA_METADATA=permitted"
+            echo "YOMIRRA_TURSO_FREE_CONFIRMED=yes"
+            echo "YOMIRRA_TURSO_POINTER_ENABLED=yes"
+            echo "YOMIRRA_CATALOG_POINTER_KEY=$STAGING_POINTER_KEY"
+            echo "YOMIRRA_TURSO_URL=$YOMIRRA_TURSO_URL"
+            echo "YOMIRRA_TURSO_READ_TOKEN=$YOMIRRA_TURSO_READ_TOKEN"
+            echo "YOMIRRA_TURSO_NAMESPACE=yv3stage_a_"
+            echo "YOMIRRA_TURSO_SNAPSHOT=$SLOT_A"
+            echo "YOMIRRA_TURSO_STANDBY=yes"
+            echo "YOMIRRA_TURSO_STANDBY_URL=$YOMIRRA_TURSO_URL"
+            echo "YOMIRRA_TURSO_STANDBY_READ_TOKEN=$YOMIRRA_TURSO_READ_TOKEN"
+            echo "YOMIRRA_TURSO_STANDBY_NAMESPACE=yv3stage_b_"
+            echo "YOMIRRA_TURSO_STANDBY_SNAPSHOT=$SLOT_B"
+            if [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+              echo "YOMIRRA_SEMANTIC_MODEL_ENABLED=yes"
+              echo "YOMIRRA_SEMANTIC_PROVIDER=workers-ai"
+              echo "YOMIRRA_SEMANTIC_MODEL_ID=@cf/baai/bge-m3"
+              echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+              echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN"
+            else
+              echo "YOMIRRA_SEMANTIC_MODEL_ENABLED=no"
+            fi
+            echo "NEXT_TELEMETRY_DISABLED=1"
+            echo "XDG_CACHE_HOME=/tmp/yomirra-cache"
+          } > /tmp/yomirra-cg.env
+          if [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "SEMANTIC_MODE=workers-ai" >> "$GITHUB_ENV"
+          else
+            echo "SEMANTIC_MODE=disabled" >> "$GITHUB_ENV"
+          fi
+          sudo chown root:root /tmp/yomirra-cg.env
+          mkdir -p /tmp/yomirra-cache
+
+      - name: Seed staging pointer on runner-local Redis
+        run: |
+          node -e "const R=require('ioredis');const r=new R('redis://127.0.0.1:6379');r.set(process.env.STAGING_POINTER_KEY,process.env.SLOT_A).then(()=>r.get(process.env.STAGING_POINTER_KEY)).then(v=>{console.log('pointer seeded:',v===process.env.SLOT_A);if(v!==process.env.SLOT_A)process.exit(1);return r.quit()})"
+
+      - name: Start service under MemoryMax=512M (cgroup v2)
+        run: |
+          sudo systemd-run --unit=yomirra-cg512 --collect \
+            -p MemoryMax=512M -p MemorySwapMax=0 \
+            -p User="$(id -un)" \
+            -p WorkingDirectory="$GITHUB_WORKSPACE" \
+            -p EnvironmentFile=/tmp/yomirra-cg.env \
+            -p Environment=NODE_OPTIONS=--max-old-space-size=384 \
+            -p StandardOutput=append:/tmp/yomirra-cg512.log \
+            -p StandardError=append:/tmp/yomirra-cg512.log \
+            "$(command -v node)" ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+          sleep 3
+          systemctl status yomirra-cg512 --no-pager | head -12
+
+      - name: Drive workload and read cgroup counters (512 MiB)
+        run: |
+          node scripts/verify-linux-cgroup-workload.mjs \
+            --base-url http://127.0.0.1:3000 \
+            --cgroup-dir /sys/fs/cgroup/system.slice/yomirra-cg512.service \
+            --expect-memory-max-bytes 536870912 \
+            --rounds 12 --concurrency 4 \
+            --out evidence/linux-cgroup-512m-workload.json
+
+      - name: Run integrated staging verifier against the 512 MiB service
+        env:
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+        run: |
+          node scripts/verify-staging-host.mjs \
+            --base-url http://127.0.0.1:3000 \
+            --redis-url redis://127.0.0.1:6379 \
+            --slot-a "$SLOT_A" --slot-b "$SLOT_B" \
+            --proxy-secret "$TRUSTED_PROXY_SECRET" \
+            --image-proxy-secret "$IMAGE_PROXY_SECRET" \
+            --semantic-mode "$SEMANTIC_MODE" \
+            --environment-label "GITHUB_ACTIONS_UBUNTU_LINUX_CGROUP_V2_512M" \
+            --out evidence/linux-cgroup-512m-staging-verifier.json
+
+      - name: Final cgroup counters and service log tail
+        if: always()
+        run: |
+          D=/sys/fs/cgroup/system.slice/yomirra-cg512.service
+          for f in memory.max memory.peak memory.current memory.events; do echo "== $f"; cat "$D/$f" 2>/dev/null || true; done
+          echo "== service log tail"; sudo tail -n 40 /tmp/yomirra-cg512.log | sed -E 's/(token|secret)=[^ ]+/\1=***/Ig'
+          sudo systemctl stop yomirra-cg512 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-cgroup-evidence
+          path: evidence/
+          if-no-files-found: warn

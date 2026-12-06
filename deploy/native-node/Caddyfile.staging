@@ -1,0 +1,29 @@
+# Yomirra Staging Caddyfile (OCI Always Free / native Node host)
+# Requires /etc/yomirra/caddy.env with:
+#   YOMIRRA_STAGING_DOMAIN=staging.yomirra.web.id
+#   YOMIRRA_TRUSTED_PROXY_SECRET=<32+-char-secret-matching-yomirra.env>
+
+{$YOMIRRA_STAGING_DOMAIN:staging.yomirra.web.id} {
+  encode zstd gzip
+
+  # Keep staging non-indexable by search engines
+  header {
+    X-Robots-Tag "noindex, nofollow, noarchive"
+    -Server
+  }
+
+  reverse_proxy 127.0.0.1:3000 {
+    # Enforce single-source trusted IP attribution matching TRUSTED_PROXY_PROVIDER=caddy
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+    header_up X-Forwarded-Host {host}
+    header_up X-Yomirra-Proxy-Secret {$YOMIRRA_TRUSTED_PROXY_SECRET}
+
+    # Strip untrusted/spoofable forwarding headers
+    header_up -Forwarded
+    header_up -CF-Connecting-IP
+    header_up -True-Client-IP
+    header_up -X-Vercel-Forwarded-For
+  }
+}

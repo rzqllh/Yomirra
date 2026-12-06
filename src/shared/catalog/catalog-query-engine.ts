@@ -86,6 +86,8 @@ export interface CatalogQueryRequest {
   onlyAvailable?: boolean;
   preferAvailable?: boolean;
   unsupportedFilters?: readonly string[];
+  /** Internal-only work ID scope filter (never expose on public HTTP schema). */
+  workIds?: readonly string[];
 }
 
 export interface CatalogFacetOption {
@@ -612,6 +614,9 @@ export function runCatalogQuery(
   const { includeGenreIds, excludeGenreIds, formatIds, statusIds } = normalizeQueryTaxonomy(request);
   const preferAvailable = request.preferAvailable ?? request.surface === "jelajah";
   const onlyAvailable = request.onlyAvailable === true;
+  const hasExplicitWorkIds = request.workIds !== undefined;
+  const requestedWorkIds = dedupeStrings(request.workIds).slice(0, MAX_PAGE_SIZE);
+  const requestedWorkIdSet = hasExplicitWorkIds ? new Set(requestedWorkIds) : null;
 
   // Deduplicate works by workId without overwriting valid fields with weaker/null data.
   const worksById = new Map<string, CatalogWorkRecord>();
@@ -680,6 +685,7 @@ export function runCatalogQuery(
   let hiddenByAvailability = 0;
 
   for (const work of worksById.values()) {
+    if (requestedWorkIdSet && !requestedWorkIdSet.has(work.workId)) continue;
     const allWorkBindings = bindingsByWork.get(work.workId) ?? [];
 
     const scopedBindings = allWorkBindings

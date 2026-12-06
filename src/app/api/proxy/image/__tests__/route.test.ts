@@ -117,3 +117,12 @@ it("marks 500 error responses private no-store", async () => {
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(response.headers.get("CDN-Cache-Control")).toBeNull();
 });
+
+it("maps SSRF SECURITY_REJECTED errors to HTTP 403 private no-store", async () => {
+  vi.mocked(safeFetch).mockRejectedValueOnce(new Error("SECURITY_REJECTED: Blocked private IP"));
+  const response = await GET(new NextRequest("https://yomirra.test/api/proxy/image?v=2&url=http://127.0.0.1:8080/secret.png&sig=valid"));
+  expect(response.status).toBe(403);
+  expect(await response.text()).toBe("Forbidden: Unsafe image URL");
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(response.headers.get("CDN-Cache-Control")).toBeNull();
+});
