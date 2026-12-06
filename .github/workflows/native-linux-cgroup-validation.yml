@@ -1,0 +1,161 @@
+name: Native Linux cgroup validation (staging)
+
+# Rp0 Linux acceptance: runs the production build of the app as a systemd
+# service under a real cgroup v2 MemoryMax on a GitHub-hosted Ubuntu runner,
+# against isolated hosted Turso staging slots and a runner-local Redis. It never
+# reads or writes the production catalog pointer (staging pointer key only).
+
+on:
+  push:
+    branches: ['feat/yomirra-final-integration']
+    paths:
+      - '.github/workflows/native-linux-cgroup-validation.yml'
+      - 'scripts/verify-linux-cgroup-workload.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-linux-cgroup-validation
+  cancel-in-progress: false
+
+jobs:
+  cgroup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      SLOT_A: 76aa8abcf1d9c4754a724bb1296974268a40775a89fa95d839711caf02e01881
+      SLOT_B: 1b9a9ffb1ca085c9a78eb4075de66205ba0cf75ec9fcd3da89476febde5681ae
+      STAGING_POINTER_KEY: yomirra:staging:catalog:active-snapshot:v1
+      NEXT_PUBLIC_APP_URL: https://www.yomirra.web.id
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate ephemeral CI secrets
+        run: |
+          echo "TRUSTED_PROXY_SECRET=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "IMAGE_PROXY_SECRET=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+
+      - name: Build production bundle
+        run: pnpm build
+
+      - name: Host facts
+        run: |
+          uname -a
+          stat -f -c 'cgroup fs type: %T' /sys/fs/cgroup
+          nproc
+          free -m
+          systemctl --version | head -1
+
+      - name: Write service environment (staging only)
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+        run: |
+          umask 077
+          {
+            echo "NODE_ENV=production"
+            echo "REDIS_URL=redis://127.0.0.1:6379"
+            echo "TRUSTED_PROXY_PROVIDER=caddy"
+            echo "TRUSTED_PROXY_SECRET=$TRUSTED_PROXY_SECRET"
+            echo "IMAGE_PROXY_SECRET=$IMAGE_PROXY_SECRET"
+            echo "NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL"
+            echo "YOMIRRA_UNIFIED_CATALOG_MODE=active"
+            echo "YOMIRRA_MANGABAKA_METADATA=permitted"
+            echo "YOMIRRA_TURSO_FREE_CONFIRMED=yes"
+            echo "YOMIRRA_TURSO_POINTER_ENABLED=yes"
+            echo "YOMIRRA_CATALOG_POINTER_KEY=$STAGING_POINTER_KEY"
+            echo "YOMIRRA_TURSO_URL=$YOMIRRA_TURSO_URL"
+            echo "YOMIRRA_TURSO_READ_TOKEN=$YOMIRRA_TURSO_READ_TOKEN"
+            echo "YOMIRRA_TURSO_NAMESPACE=yv3stage_a_"
+            echo "YOMIRRA_TURSO_SNAPSHOT=$SLOT_A"
+            echo "YOMIRRA_TURSO_STANDBY=yes"
+            echo "YOMIRRA_TURSO_STANDBY_URL=$YOMIRRA_TURSO_URL"
+            echo "YOMIRRA_TURSO_STANDBY_READ_TOKEN=$YOMIRRA_TURSO_READ_TOKEN"
+            echo "YOMIRRA_TURSO_STANDBY_NAMESPACE=yv3stage_b_"
+            echo "YOMIRRA_TURSO_STANDBY_SNAPSHOT=$SLOT_B"
+            echo "YOMIRRA_SEMANTIC_MODEL_ENABLED=no"
+            echo "NEXT_TELEMETRY_DISABLED=1"
+            echo "XDG_CACHE_HOME=/tmp/yomirra-cache"
+          } > /tmp/yomirra-cg.env
+          sudo chown root:root /tmp/yomirra-cg.env
+          mkdir -p /tmp/yomirra-cache
+
+      - name: Seed staging pointer on runner-local Redis
+        run: |
+          redis-cli -h 127.0.0.1 set "$STAGING_POINTER_KEY" "$SLOT_A"
+
+      - name: Start service under MemoryMax=512M (cgroup v2)
+        run: |
+          sudo systemd-run --unit=yomirra-cg512 --collect \
+            -p MemoryMax=512M -p MemorySwapMax=0 \
+            -p User="$(id -un)" \
+            -p WorkingDirectory="$GITHUB_WORKSPACE" \
+            -p EnvironmentFile=/tmp/yomirra-cg.env \
+            -p Environment=NODE_OPTIONS=--max-old-space-size=384 \
+            -p StandardOutput=append:/tmp/yomirra-cg512.log \
+            -p StandardError=append:/tmp/yomirra-cg512.log \
+            "$(command -v node)" ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+          sleep 3
+          systemctl status yomirra-cg512 --no-pager | head -12
+
+      - name: Drive workload and read cgroup counters (512 MiB)
+        run: |
+          node scripts/verify-linux-cgroup-workload.mjs \
+            --base-url http://127.0.0.1:3000 \
+            --cgroup-dir /sys/fs/cgroup/system.slice/yomirra-cg512.service \
+            --expect-memory-max-bytes 536870912 \
+            --rounds 12 --concurrency 4 \
+            --out evidence/linux-cgroup-512m-workload.json
+
+      - name: Run integrated staging verifier against the 512 MiB service
+        continue-on-error: true
+        run: |
+          node scripts/verify-staging-host.mjs \
+            --base-url http://127.0.0.1:3000 \
+            --redis-url redis://127.0.0.1:6379 \
+            --slot-a "$SLOT_A" --slot-b "$SLOT_B" \
+            --proxy-secret "$TRUSTED_PROXY_SECRET" \
+            --image-proxy-secret "$IMAGE_PROXY_SECRET" \
+            --out evidence/linux-cgroup-512m-staging-verifier.json
+        env:
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+
+      - name: Final cgroup counters and service log tail
+        if: always()
+        run: |
+          D=/sys/fs/cgroup/system.slice/yomirra-cg512.service
+          for f in memory.max memory.peak memory.current memory.events; do echo "== $f"; cat "$D/$f" 2>/dev/null || true; done
+          echo "== service log tail"; sudo tail -n 40 /tmp/yomirra-cg512.log | sed -E 's/(token|secret)=[^ ]+/\1=***/Ig'
+          sudo systemctl stop yomirra-cg512 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-cgroup-evidence
+          path: evidence/
+          if-no-files-found: warn
