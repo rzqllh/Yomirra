@@ -1,0 +1,292 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
+
+const mockWebhookEnv = vi.hoisted(() => ({
+  TELEGRAM_BOT_TOKEN: "test-bot-token",
+  TELEGRAM_CHAT_ID: "123456789",
+  TELEGRAM_WEBHOOK_SECRET: "secret-webhook-token",
+  TELEGRAM_ALLOWED_CHAT_IDS: "123456789",
+  NEXT_PUBLIC_APP_URL: "https://www.yomirra.web.id",
+}));
+
+const mockSnapshots = vi.hoisted(() => new Map<string, SourceHealthSnapshot>());
+const sentMessages = vi.hoisted(() => [] as { message: string; severity?: string }[]);
+const mockProbeResult = vi.hoisted(() => ({
+  current: null as SourceHealthSnapshot | null,
+}));
+
+vi.mock("@/env", () => ({
+  env: mockWebhookEnv,
+}));
+
+vi.mock("@/server/lib/cache/redis", () => {
+  const store = new Map<string, string>();
+  return {
+    isRedisConfigured: true,
+    isRedisCommandAllowed: () => true,
+    isRedisReady: () => true,
+    ensureRedisReady: vi.fn(async () => true),
+    redis: {
+      get: vi.fn(async (key: string) => store.get(key) ?? null),
+      set: vi.fn(async (key: string, val: string) => {
+        store.set(key, val);
+        return "OK";
+      }),
+      del: vi.fn(async () => 1),
+      incr: vi.fn(async () => 1),
+      expire: vi.fn(async () => 1),
+      ping: vi.fn(async () => "PONG"),
+      smembers: vi.fn(async () => []),
+      hgetall: vi.fn(async () => ({})),
+    },
+  };
+});
+
+vi.mock("@/server/lib/sources/health/health-store", () => ({
+  sourceHealthStore: {
+    getSnapshot: vi.fn(async (sourceId: string) => mockSnapshots.get(sourceId) ?? null),
+    getAllSnapshots: vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, mockSnapshots.get(id) ?? null])),
+    ),
+    getRollingStats: vi.fn(async () => ({
+      totalSamples: 10,
+      successRate: "100%",
+      p95Latency: "420ms",
+      hasSufficientData: true,
+    })),
+    recordResult: vi.fn(async () => {}),
+    clearSnapshot: vi.fn(async () => {}),
+    onTransition: vi.fn(() => () => {}),
+  },
+}));
+
+vi.mock("@/server/lib/sources/health/probe", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/lib/sources/health/probe")>();
+  return {
+    ...actual,
+    probeSourceHealth: vi.fn(async (sourceId: string) => {
+      if (mockProbeResult.current) return mockProbeResult.current;
+      return actual.probeSourceHealth(sourceId);
+    }),
+    probeAllSourcesHealth: vi.fn(async () => Object.fromEntries(mockSnapshots.entries())),
+  };
+});
+
+vi.mock("@/server/lib/ops/telegram-notifier", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/lib/ops/telegram-notifier")>();
+  return {
+    ...actual,
+    sendTelegramMessage: vi.fn(async (message: string, opts?: { severity?: string }) => {
+      sentMessages.push({ message, severity: opts?.severity });
+      return true;
+    }),
+  };
+});
+
+import { formatHealthDigest } from "../telegram-notifier";
+import { sendHealthDigest } from "../health-digest";
+import { formatDailyDigest, sendDailyDigest } from "../daily-digest";
+import { POST } from "@/app/api/ops/telegram/webhook/route";
+
+function makeSnapshot(
+  sourceId: string,
+  overrides: Partial<SourceHealthSnapshot> = {},
+): SourceHealthSnapshot {
+  return {
+    sourceId,
+    status: "HEALTHY",
+    latencyMs: 320,
+    resolvedHost: `${sourceId}.example.invalid`,
+    lastCheckedAt: new Date().toISOString(),
+    lastSuccessAt: null,
+    lastFailureAt: null,
+    consecutiveFailures: 0,
+    ...overrides,
+  };
+}
+
+function makeWebhookRequest(text: string): Request {
+  return new Request("https://www.yomirra.web.id/api/ops/telegram/webhook", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-telegram-bot-api-secret-token": "secret-webhook-token",
+    },
+    body: JSON.stringify({
+      message: {
+        chat: { id: 123456789 },
+        text,
+      },
+    }),
+  });
+}
+
+describe("Telegram ops stack synchronization", () => {
+  const savedEnv = { ...process.env };
+
+  beforeEach(() => {
+    sentMessages.length = 0;
+    mockSnapshots.clear();
+    mockProbeResult.current = null;
+    process.env.YOMIRRA_UNIFIED_CATALOG_MODE = "shadow";
+    process.env.YOMIRRA_MANGABAKA_METADATA = "permitted";
+    process.env.YOMIRRA_TURSO_FREE_CONFIRMED = "yes";
+    process.env.YOMIRRA_TURSO_POINTER_ENABLED = "yes";
+    process.env.YOMIRRA_TURSO_URL = "libsql://test-a.turso.io";
+    process.env.YOMIRRA_TURSO_READ_TOKEN = "SECRET_RO_TOKEN_A";
+    process.env.YOMIRRA_TURSO_SNAPSHOT = "a".repeat(64);
+    process.env.YOMIRRA_TURSO_STANDBY_URL = "libsql://test-b.turso.io";
+    process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = "SECRET_RO_TOKEN_B";
+    process.env.YOMIRRA_TURSO_STANDBY_SNAPSHOT = "b".repeat(64);
+    process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "1";
+    process.env.YOMIRRA_SEMANTIC_PROVIDER = "workers-ai";
+    delete process.env.RESTRICTED_SOURCE_APP_SECRET;
+  });
+
+  afterEach(() => {
+    process.env = { ...savedEnv };
+  });
+
+  it("formats health digest separating SFW vs NSFW, isolating NOT_CONFIGURED, and replacing 0/9 reader text on shallow probes", () => {
+    const snapshots: Record<string, SourceHealthSnapshot> = {
+      komikindo: makeSnapshot("komikindo", {
+        status: "DEGRADED",
+        stage: "search",
+        lastFailureCode: "UPSTREAM_TIMEOUT",
+        latencyMs: 2410,
+      }),
+      doujindesu: makeSnapshot("doujindesu", {
+        status: "UNKNOWN",
+        latencyMs: 1,
+        stage: "search",
+        lastFailureCode: "NOT_CONFIGURED",
+      }),
+      shinigami: makeSnapshot("shinigami", {
+        status: "DEGRADED",
+        stage: "search",
+        lastFailureCode: "UPSTREAM_TIMEOUT",
+        latencyMs: 2250,
+      }),
+      mangadex: makeSnapshot("mangadex", { status: "HEALTHY", latencyMs: 210 }),
+      komiknesia: makeSnapshot("komiknesia", { status: "HEALTHY", latencyMs: 320 }),
+    };
+
+    const digest = formatHealthDigest(snapshots, new Date("2026-12-07T06:00:00.000Z"), 5);
+    expect(digest.indexOf("Shinigami")).toBeLessThan(digest.indexOf("Komikindo* [NSFW]"));
+    expect(digest).toContain("*Komikindo* [NSFW]");
+    expect(digest).toContain("Belum dikonfigurasi (non-alert): Doujindesu [NSFW]");
+    expect(digest).not.toContain("0/5 source");
+    expect(digest).toContain("Probe katalog (ringan): 1/2 SFW · 1/2 NSFW normal");
+  });
+
+  it("sendHealthDigest and sendDailyDigest include live stack/quota without legacy optional noise", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami"));
+    mockSnapshots.set(
+      "doujindesu",
+      makeSnapshot("doujindesu", {
+        status: "UNKNOWN",
+        latencyMs: 1,
+        stage: "search",
+        lastFailureCode: "NOT_CONFIGURED",
+      }),
+    );
+
+    await sendHealthDigest();
+    expect(sentMessages).toHaveLength(1);
+    expect(sentMessages[0]?.message).toContain("*Stack:* Catalog `shadow`");
+    expect(sentMessages[0]?.message).toContain("*AI:* @cf/baai/bge-m3");
+    expect(sentMessages[0]?.message).not.toContain("SECRET_RO_TOKEN");
+
+    sentMessages.length = 0;
+    await sendDailyDigest();
+    expect(sentMessages).toHaveLength(1);
+    const daily = sentMessages[0]!.message;
+    expect(daily).toContain("*Stack & Kuota Lokal*");
+    expect(daily).toContain("Unified Catalog: `shadow`");
+    expect(daily).toContain("Cloudflare AI");
+    expect(daily).toContain("Belum dikonfigurasi (non-alert): Doujindesu [NSFW]");
+    expect(daily).not.toContain("MangaBaka API");
+    expect(daily).not.toContain("Gemini");
+    expect(daily).not.toContain("MangaUpdates API");
+    expect(daily).not.toContain("SQS cache bersama");
+  });
+
+  it("formatDailyDigest keeps unmeasured UNKNOWN separate from NOT_CONFIGURED", () => {
+    const checkedAt = "2026-12-07T05:50:00.000Z";
+    const out = formatDailyDigest(
+      ["shinigami", "mangadex", "doujindesu"],
+      {
+        shinigami: makeSnapshot("shinigami", { lastCheckedAt: checkedAt }),
+        mangadex: makeSnapshot("mangadex", { status: "UNKNOWN", latencyMs: 0, lastCheckedAt: checkedAt }),
+        doujindesu: makeSnapshot("doujindesu", {
+          status: "UNKNOWN",
+          latencyMs: 1,
+          lastFailureCode: "NOT_CONFIGURED",
+          lastCheckedAt: checkedAt,
+        }),
+      },
+      new Date("2026-12-07T06:00:00.000Z"),
+    );
+
+    expect(out).toContain("1 dari 2 source terkonfigurasi normal (1 belum dikonfigurasi)");
+    expect(out).toContain("1 belum terukur atau belum diperbarui");
+    expect(out).toContain("Belum dikonfigurasi (non-alert): Doujindesu [NSFW]");
+  });
+
+  it("handles /health, /ops, /stack, /sources, /errors, /recheck NOT_CONFIGURED, and /version in webhook", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami"));
+    mockSnapshots.set(
+      "komiknesia",
+      makeSnapshot("komiknesia", {
+        status: "DEGRADED",
+        stage: "search",
+        lastFailureCode: "UPSTREAM_TIMEOUT",
+        latencyMs: 3100,
+      }),
+    );
+    mockSnapshots.set(
+      "doujindesu",
+      makeSnapshot("doujindesu", {
+        status: "UNKNOWN",
+        stage: "search",
+        lastFailureCode: "NOT_CONFIGURED",
+        latencyMs: 1,
+      }),
+    );
+
+    await POST(makeWebhookRequest("/health"));
+    expect(sentMessages.at(-1)?.message).toContain("Yomirra · Health");
+    expect(sentMessages.at(-1)?.message).toContain("*Stack:* Catalog `shadow`");
+
+    await POST(makeWebhookRequest("/ops"));
+    expect(sentMessages.at(-1)?.message).toContain("Yomirra · Stack & Kuota");
+    expect(sentMessages.at(-1)?.message).toContain("Unified Catalog: `shadow`");
+
+    await POST(makeWebhookRequest("/stack"));
+    expect(sentMessages.at(-1)?.message).toContain("Kuota Workers AI:");
+
+    await POST(makeWebhookRequest("/sources"));
+    const sourcesMsg = sentMessages.at(-1)!.message;
+    expect(sourcesMsg).toContain("*SFW (6)*");
+    expect(sourcesMsg).toContain("*NSFW (3)*");
+    expect(sourcesMsg).toContain("UNKNOWN · NOT_CONFIGURED");
+
+    await POST(makeWebhookRequest("/errors"));
+    const errorsMsg = sentMessages.at(-1)!.message;
+    expect(errorsMsg).toContain("*KomikNesia [NSFW]*");
+    expect(errorsMsg).toContain("Belum dikonfigurasi (1): Doujindesu [NSFW]");
+
+    mockProbeResult.current = makeSnapshot("doujindesu", {
+      status: "UNKNOWN",
+      stage: "search",
+      lastFailureCode: "NOT_CONFIGURED",
+      latencyMs: 1,
+    });
+    await POST(makeWebhookRequest("/recheck doujindesu"));
+    expect(sentMessages.at(-1)?.message).toContain("Doujindesu belum dikonfigurasi");
+    expect(sentMessages.at(-1)?.severity).toBe("INFO");
+
+    await POST(makeWebhookRequest("/version"));
+    expect(sentMessages.at(-1)?.message).toContain("Unified Catalog: `shadow`");
+  });
+});

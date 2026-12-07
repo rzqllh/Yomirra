@@ -5,15 +5,18 @@ import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverag
 import { AlertSeverity } from "./severity";
 import { sendTelegramMessage } from "./telegram-notifier";
 import { logger } from "@/shared/logger";
-import { catalogBudgetSummary } from "@/server/lib/metadata/catalog-budget";
-import { optionalServiceSummary } from "@/server/lib/cache/optional-service-budget";
+import { collectOpsStackState, formatStackQuotaSection } from "./ops-stack-state";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import {
   failureGuidance,
   formatLatency,
+  formatProbeCoverageSummary,
   formatWibDate,
-  sourceDisplayName,
+  isNotConfiguredSnapshot,
+  sortEntriesSfwFirst,
+  sourceDisplayLabel,
   statusIcon,
+  type SourceMetadataMap,
 } from "./message-format";
 
 // Health probes are scheduled every six hours. Older observations are unknown,
@@ -23,11 +26,13 @@ const MAX_SNAPSHOT_AGE_MS = 12 * 60 * 60 * 1000;
 export function formatDailyDigest(
   sourceIds: string[],
   snapshots: Record<string, SourceHealthSnapshot>,
-  timestamp: Date = new Date()
+  timestamp: Date = new Date(),
+  metadataById?: SourceMetadataMap
 ): string {
   const ids = [...new Set(sourceIds.map((id) => id.toLowerCase().trim()).filter(Boolean))];
   const now = timestamp.getTime();
   const freshEntries: Array<[string, SourceHealthSnapshot]> = [];
+  const notConfiguredEntries: Array<[string, SourceHealthSnapshot]> = [];
   let expiredCount = 0;
 
   for (const id of ids) {
@@ -43,13 +48,22 @@ export function formatDailyDigest(
       expiredCount++;
       continue;
     }
+    if (isNotConfiguredSnapshot(snapshot)) {
+      notConfiguredEntries.push([id, snapshot]);
+      continue;
+    }
     if (!snapshot.status || snapshot.status === "UNKNOWN") continue;
     freshEntries.push([id, snapshot]);
   }
 
   const healthy = freshEntries.filter(([, snapshot]) => snapshot.status === "HEALTHY");
-  const unhealthy = freshEntries.filter(([, snapshot]) => snapshot.status !== "HEALTHY");
-  const unmeasuredCount = ids.length - freshEntries.length;
+  const unhealthy = sortEntriesSfwFirst(
+    freshEntries.filter(([, snapshot]) => snapshot.status !== "HEALTHY"),
+    metadataById
+  );
+  const notConfiguredSorted = sortEntriesSfwFirst(notConfiguredEntries, metadataById);
+  const configuredCount = Math.max(0, ids.length - notConfiguredSorted.length);
+  const unmeasuredCount = Math.max(0, configuredCount - freshEntries.length);
 
   const latencies = freshEntries
     .map(([, snapshot]) => snapshot.latencyMs)
@@ -73,7 +87,9 @@ export function formatDailyDigest(
 
   let message = `📋 *Yomirra · Ringkasan Harian*\n${formatWibDate(timestamp)}\n\n`;
   message += "*Stabilitas*\n";
-  message += `${healthy.length} dari ${ids.length} source normal\n`;
+  message += notConfiguredSorted.length > 0 && configuredCount > 0
+    ? `${healthy.length} dari ${configuredCount} source terkonfigurasi normal (${notConfiguredSorted.length} belum dikonfigurasi)\n`
+    : `${healthy.length} dari ${ids.length} source normal\n`;
 
   if (unhealthy.length) {
     message += `${unhealthy.length} perlu perhatian\n`;
@@ -86,7 +102,16 @@ export function formatDailyDigest(
   }
 
   const readerEvidenceCount = healthy.filter(([, snapshot]) => hasReaderPageEvidence(snapshot)).length;
-  message += `Referensi halaman terverifikasi: ${readerEvidenceCount}/${ids.length} source. Probe katalog bukan uji baca lengkap.\n`;
+  message += `${formatProbeCoverageSummary(
+    [...freshEntries, ...notConfiguredSorted],
+    healthy,
+    readerEvidenceCount,
+    ids.length,
+    metadataById
+  )}\n`;
+  if (notConfiguredSorted.length > 0) {
+    message += `Belum dikonfigurasi (non-alert): ${notConfiguredSorted.map(([id]) => sourceDisplayLabel(id, metadataById)).join(", ")}\n`;
+  }
   if (unmeasuredCount) message += `${unmeasuredCount} belum terukur atau belum diperbarui\n`;
   if (expiredCount) message += `${expiredCount} snapshot kedaluwarsa (>12 jam)\n`;
 
@@ -94,7 +119,7 @@ export function formatDailyDigest(
     message += "\n*Perlu perhatian*\n";
     for (const [sourceId, snapshot] of unhealthy) {
       const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
-      message += `${statusIcon(snapshot.status)} ${sourceDisplayName(sourceId)} · ${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`\n`;
+      message += `${statusIcon(snapshot.status)} ${sourceDisplayLabel(sourceId, metadataById)} · ${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`\n`;
       if (snapshot.status === "DEGRADED" && snapshot.lastFailureCode) {
         message += `Probe gagal ${snapshot.consecutiveFailures}/3 kali; reader masih bisa dicoba.\n`;
       }
@@ -107,7 +132,7 @@ export function formatDailyDigest(
     ? `Median ${formatLatency(medianLatency)}\n`
     : "Belum ada latency terbaru yang terukur\n";
   if (slowest) {
-    message += `Paling lambat: ${sourceDisplayName(slowest[0])} · ${formatLatency(slowest[1].latencyMs)}\n`;
+    message += `Paling lambat: ${sourceDisplayLabel(slowest[0], metadataById)} · ${formatLatency(slowest[1].latencyMs)}\n`;
   }
 
   message += "\n*Tindakan terbuka*\n";
@@ -130,9 +155,13 @@ export async function sendDailyDigest(): Promise<boolean> {
       isDiscoverySourceSystemEligible
     );
     const sourceIds = activeSources.map((source) => source.id);
+    const metadataById = new Map(
+      activeSources.map((source) => [source.id.toLowerCase().trim(), { isNsfw: source.isNsfw }])
+    );
     const snapshots = await sourceHealthStore.getAllSnapshots(sourceIds);
-    const budgets=await Promise.all([catalogBudgetSummary(),optionalServiceSummary("mangabaka"),optionalServiceSummary("gemini"),optionalServiceSummary("mangaupdates"),optionalServiceSummary("sqs")]);
-    const message = formatDailyDigest(sourceIds, snapshots)+"\n\n*Batas layanan opsional*\n"+budgets.join("\n")+"\nMeter billing Vercel/Redis/Firebase/Turso/Gemini: cek dashboard resmi; hitungan ini bukan pemakaian akun.";
+    const now = new Date();
+    const stack = await collectOpsStackState(now);
+    const message = `${formatDailyDigest(sourceIds, snapshots, now, metadataById)}\n\n${formatStackQuotaSection(stack)}`;
 
     return await sendTelegramMessage(message, {
       severity: AlertSeverity.INFO,

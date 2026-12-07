@@ -163,7 +163,15 @@ export async function probeSourceHealth(
     // A single failed monitor request does not prove the reader is down.
     const previous = await sourceHealthStore.getSnapshot(normalizedId);
     checkDeadline();
-    const neutral = ["RATE_LIMITED", "CONTENT_NOT_FOUND", "CHAPTER_UNAVAILABLE", "CONTENT_RESTRICTED", "MAPPING_UNAVAILABLE", "SOURCE_DISABLED"].includes(classified.code);
+    const neutral = [
+      "RATE_LIMITED",
+      "CONTENT_NOT_FOUND",
+      "CHAPTER_UNAVAILABLE",
+      "CONTENT_RESTRICTED",
+      "MAPPING_UNAVAILABLE",
+      "SOURCE_DISABLED",
+      "NOT_CONFIGURED",
+    ].includes(classified.code);
     const consecutiveFailures = neutral ? 0 : (previous?.consecutiveFailures ?? 0) + 1;
     let status: SourceHealthStatus = consecutiveFailures >= 3 ? "BROKEN" : "DEGRADED";
     if (classified.code === "RATE_LIMITED") {

@@ -8,7 +8,8 @@ import {
   formatRecoveryAlert,
   sendTelegramMessage,
 } from "./telegram-notifier";
-import { formatWibTime } from "./message-format";
+import { formatWibTime, type SourceMetadataMap } from "./message-format";
+import { collectOpsStackState, formatCompactStackLine } from "./ops-stack-state";
 import { AlertSeverity } from "./severity";
 import { logger } from "@/shared/logger";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
@@ -18,7 +19,8 @@ import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-sour
 export function formatHealthDigestWithCoverage(
   activeSourceIds: string[],
   probedSnapshots: Record<string, SourceHealthSnapshot>,
-  timestamp: Date = new Date()
+  timestamp: Date = new Date(),
+  metadataById?: SourceMetadataMap
 ): string {
   const ids = [...new Set(activeSourceIds.map((id) => id.toLowerCase().trim()).filter(Boolean))];
   if (!ids.length) {
@@ -40,7 +42,7 @@ export function formatHealthDigestWithCoverage(
     return `📊 *Yomirra · Health*\n${formatWibTime(timestamp)}\n\n0 dari ${ids.length} source berhasil diperiksa\n${unmeasured} belum terukur (probe gagal atau timeout). Status belum dapat dipastikan.`;
   }
 
-  const message = formatHealthDigest(completed, timestamp, ids.length);
+  const message = formatHealthDigest(completed, timestamp, ids.length, metadataById);
   return unmeasured
     ? `${message}\n\n${unmeasured} dari ${ids.length} source belum terukur (probe gagal atau timeout).`
     : message;
@@ -87,11 +89,16 @@ export async function sendHealthDigest(): Promise<boolean> {
       await notifySourceHealthTransition(transition).catch(() => false);
     }
     const runtimeSources = await getRuntimeSources();
-    const activeIds = runtimeSources
-      .filter(isDiscoverySourceSystemEligible)
-      .map((source) => source.id);
+    const eligibleSources = runtimeSources.filter(isDiscoverySourceSystemEligible);
+    const activeIds = eligibleSources.map((source) => source.id);
+    const metadataById = new Map(
+      eligibleSources.map((source) => [source.id.toLowerCase().trim(), { isNsfw: source.isNsfw }])
+    );
 
-    const message = formatHealthDigestWithCoverage(activeIds, probedSnapshots);
+    const now = new Date();
+    const baseMessage = formatHealthDigestWithCoverage(activeIds, probedSnapshots, now, metadataById);
+    const stack = await collectOpsStackState(now).catch(() => null);
+    const message = stack ? `${baseMessage}\n\n${formatCompactStackLine(stack)}` : baseMessage;
     return await sendTelegramMessage(message, { severity: AlertSeverity.INFO });
   } catch (error: unknown) {
     logger.error("Failed to generate and send health digest", {

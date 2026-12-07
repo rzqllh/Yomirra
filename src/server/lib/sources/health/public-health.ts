@@ -83,7 +83,12 @@ export function toPublicSourceHealth(
       status: "unknown",
       latency: "-",
       uptime: "-",
-      message: snapshot.lastFailureCode ? "Pemeriksaan belum konklusif; ketersediaan reader belum dapat dipastikan." : "Sumber belum diperiksa.",
+      message:
+        snapshot.lastFailureCode === "NOT_CONFIGURED"
+          ? "Kredensial sumber belum dikonfigurasi."
+          : snapshot.lastFailureCode
+          ? "Pemeriksaan belum konklusif; ketersediaan reader belum dapat dipastikan."
+          : "Sumber belum diperiksa.",
       checkedAt: snapshot.lastCheckedAt,
       errorCode: snapshot.lastFailureCode,
       sampleCount: rollingStats?.totalSamples ?? 0,

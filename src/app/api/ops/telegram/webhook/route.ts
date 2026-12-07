@@ -14,12 +14,19 @@ import { probeSourceHealth } from "@/server/lib/sources/health/probe";
 import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 import { sendHealthDigest } from "@/server/lib/ops/health-digest";
+import { collectOpsStackState, formatOpsStackReport } from "@/server/lib/ops/ops-stack-state";
+import { getUnifiedCatalogMode } from "@/server/lib/catalog/shadow-comparator";
 import {
   failureGuidance,
   formatLatency,
   formatWibTime,
+  isNotConfiguredSnapshot,
+  isSourceNsfw,
+  sortEntriesSfwFirst,
+  sourceDisplayLabel,
   sourceDisplayName,
   statusIcon,
+  type SourceMetadataMap,
 } from "@/server/lib/ops/message-format";
 
 export const dynamic = "force-dynamic";
@@ -91,45 +98,71 @@ export async function POST(req: Request) {
       case "/start":
       case "/help": {
         let message = "🤖 *Yomirra Ops Bot — Perintah Operasional*\n\n";
-        message += "• `/status` — Ringkasan kesehatan semua source & performa\n";
-        message += "• `/sources` — Daftar semua source aktif & status terkini\n";
+        message += "• `/status` (`/health`) — Ringkasan kesehatan semua source & stack\n";
+        message += "• `/ops` (`/stack`) — Mode Unified Catalog, Turso slot A/B, & kuota AI\n";
+        message += "• `/sources` — Daftar semua source aktif (SFW & NSFW) & status terkini\n";
         message += "• `/source <id>` — Detail kesehatan, rolling stats 24j, & latency\n";
         message += "• `/errors` — Daftar kendala atau issue aktif saat ini\n";
         message += "• `/recheck <id>` — Trigger deep probe langsung ke source tertentu\n";
-        message += "• `/version` — Info lingkungan runtime, commit SHA, & Redis status\n";
+        message += "• `/version` — Info lingkungan runtime, commit SHA, Unified Catalog, & Redis\n";
         message += "• `/help` — Panduan daftar perintah ini";
         await sendTelegramMessage(message, { severity: AlertSeverity.INFO });
         break;
       }
 
+      case "/health":
       case "/status":
         await sendHealthDigest();
         break;
+
+      case "/ops":
+      case "/stack": {
+        const stack = await collectOpsStackState();
+        const report = formatOpsStackReport(stack);
+        await sendTelegramMessage(report, { severity: AlertSeverity.INFO });
+        break;
+      }
 
       case "/sources": {
         const runtimeSources = await getRuntimeSources();
         const active = runtimeSources.filter(isDiscoverySourceSystemEligible);
         const snapshots = await sourceHealthStore.getAllSnapshots(active.map((source) => source.id));
         const nowMs = Date.now();
+        const sfwSources = active.filter((source) => !source.isNsfw);
+        const nsfwSources = active.filter((source) => Boolean(source.isNsfw));
 
-        let message = `📚 *Yomirra · Sources*\n\n${active.length} source aktif\n\n`;
-        for (const source of active) {
-          const rawSnapshot = snapshots[source.id];
-          const snapshot = isFreshOpsSnapshot(rawSnapshot, nowMs) ? rawSnapshot : undefined;
-          const status = snapshot?.status || "UNKNOWN";
-          const rolling = await sourceHealthStore.getRollingStats(source.id);
+        const formatSourceGroup = async (
+          title: string,
+          group: typeof active,
+        ): Promise<string> => {
+          if (group.length === 0) return "";
+          let section = `*${title} (${group.length})*\n`;
+          for (const source of group) {
+            const rawSnapshot = snapshots[source.id];
+            const snapshot = isFreshOpsSnapshot(rawSnapshot, nowMs) ? rawSnapshot : undefined;
+            const notConfigured = isNotConfiguredSnapshot(snapshot);
+            const status = notConfigured ? "UNKNOWN · NOT_CONFIGURED" : snapshot?.status || "UNKNOWN";
+            const rolling = await sourceHealthStore.getRollingStats(source.id);
 
-          message += `${statusIcon(status)} *${source.name}* (\`${source.id}\`) · ${status}`;
-          if (snapshot?.latencyMs && Number.isFinite(snapshot.latencyMs) && snapshot.latencyMs > 0) {
-            message += ` · ${formatLatency(snapshot.latencyMs)}`;
+            section += `${statusIcon(snapshot?.status || "UNKNOWN")} *${source.name}* (\`${source.id}\`) · ${status}`;
+            if (!notConfigured && snapshot?.latencyMs && Number.isFinite(snapshot.latencyMs) && snapshot.latencyMs > 0) {
+              section += ` · ${formatLatency(snapshot.latencyMs)}`;
+            }
+            if (rolling.hasSufficientData && rolling.successRate !== "-") {
+              section += ` · ${rolling.successRate} (24j)`;
+            }
+            section += "\n";
           }
-          if (rolling.hasSufficientData && rolling.successRate !== "-") {
-            message += ` · ${rolling.successRate} (24j)`;
-          }
-          message += "\n";
-        }
+          return section;
+        };
 
-        message += "\n_Gunakan \`/source <id>\` untuk detail atau \`/recheck <id>\` untuk probe._";
+        let message = `📚 *Yomirra · Sources*\n\n${active.length} source aktif (${sfwSources.length} SFW · ${nsfwSources.length} NSFW)\n\n`;
+        const sfwSection = await formatSourceGroup("SFW", sfwSources);
+        const nsfwSection = await formatSourceGroup("NSFW", nsfwSources);
+        if (sfwSection) message += `${sfwSection}\n`;
+        if (nsfwSection) message += `${nsfwSection}\n`;
+
+        message += "_Gunakan `/source <id>` untuk detail atau `/recheck <id>` untuk probe._";
         await sendTelegramMessage(message.trim(), { severity: AlertSeverity.INFO });
         break;
       }
@@ -155,10 +188,12 @@ export async function POST(req: Request) {
         const snapshot = isFreshOpsSnapshot(rawSnapshot) ? rawSnapshot : null;
         const rolling = await sourceHealthStore.getRollingStats(sourceId);
         const status = snapshot?.status || "UNKNOWN";
+        const notConfigured = isNotConfiguredSnapshot(snapshot);
+        const nsfwTag = meta.isNsfw ? " [NSFW]" : "";
 
-        let message = `🔎 *${meta.name}* (\`${meta.id}\`)\n\n`;
-        message += `Status: ${statusIcon(status)} ${status}\n`;
-        message += `Latency terkini: ${snapshot && snapshot.latencyMs ? formatLatency(snapshot.latencyMs) : "belum terukur"}\n`;
+        let message = `🔎 *${meta.name}${nsfwTag}* (\`${meta.id}\`)\n\n`;
+        message += `Status: ${statusIcon(status)} ${notConfigured ? "UNKNOWN · NOT_CONFIGURED" : status}\n`;
+        message += `Latency terkini: ${notConfigured ? "belum dikonfigurasi" : snapshot && snapshot.latencyMs ? formatLatency(snapshot.latencyMs) : "belum terukur"}\n`;
         if (rawSnapshot?.lastCheckedAt) {
           message += `Terakhir dicek: ${formatWibTime(rawSnapshot.lastCheckedAt)}${snapshot ? "" : " (kedaluwarsa >12j)"}\n`;
         }
@@ -168,7 +203,11 @@ export async function POST(req: Request) {
         message += `• p95 Latency: ${rolling.p95Latency}\n`;
         message += `• Sampel: ${rolling.totalSamples} probe${rolling.hasSufficientData ? "" : " (butuh ≥3 sampel)"}\n`;
 
-        if (snapshot && snapshot.status !== "HEALTHY" && snapshot.status !== "UNKNOWN") {
+        if (isNotConfiguredSnapshot(snapshot)) {
+          const guidance = failureGuidance("NOT_CONFIGURED", snapshot?.stage);
+          message += "\n*Status Konfigurasi*\n";
+          message += `\`NOT_CONFIGURED\`\n${guidance.cause}\n\n*Tindakan*\n${guidance.action}\n`;
+        } else if (snapshot && snapshot.status !== "HEALTHY" && snapshot.status !== "UNKNOWN") {
           const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
           message += "\n*Masalah Terdeteksi*\n";
           message += `\`${snapshot.lastFailureCode || snapshot.status}\``;
@@ -185,41 +224,58 @@ export async function POST(req: Request) {
 
       case "/errors": {
         const runtimeSources = await getRuntimeSources();
-        const sourceIds = runtimeSources
-          .filter(isDiscoverySourceSystemEligible)
-          .map((source) => source.id);
+        const eligibleSources = runtimeSources.filter(isDiscoverySourceSystemEligible);
+        const sourceIds = eligibleSources.map((source) => source.id);
+        const metadataMap: SourceMetadataMap = new Map(
+          eligibleSources.map((source) => [source.id.toLowerCase().trim(), { isNsfw: source.isNsfw }]),
+        );
         const snapshots = await sourceHealthStore.getAllSnapshots(sourceIds);
         const nowMs = Date.now();
         const activeErrors: Array<[string, SourceHealthSnapshot]> = [];
+        const notConfigured: string[] = [];
         const unmeasured: string[] = [];
         for (const sourceId of sourceIds) {
           const snap = snapshots[sourceId];
-          if (!isFreshOpsSnapshot(snap, nowMs) || snap.status === "UNKNOWN" || !snap.status) {
+          if (!isFreshOpsSnapshot(snap, nowMs)) {
+            unmeasured.push(sourceId);
+          } else if (isNotConfiguredSnapshot(snap)) {
+            notConfigured.push(sourceId);
+          } else if (snap.status === "UNKNOWN" || !snap.status) {
             unmeasured.push(sourceId);
           } else if (snap.status !== "HEALTHY") {
             activeErrors.push([sourceId, snap]);
           }
         }
 
+        const notConfiguredNote =
+          notConfigured.length > 0
+            ? `\n\n_Belum dikonfigurasi (${notConfigured.length}): ${notConfigured.map((id) => sourceDisplayLabel(id, metadataMap)).join(", ")}_`
+            : "";
+
         if (activeErrors.length === 0) {
-          let text = "🟢 *Tidak ada error aktif*\n\nSemua source yang terukur berjalan normal.";
+          let text = "🟢 *Tidak ada error aktif*\n\nSemua source terkonfigurasi yang terukur berjalan normal.";
           if (unmeasured.length > 0) {
             text += `\n\n_${unmeasured.length} source belum diperiksa. Ketik /status atau /recheck <id> untuk menguji._`;
           }
+          text += notConfiguredNote;
           await sendTelegramMessage(text, { severity: AlertSeverity.INFO });
           break;
         }
 
-        let message = `⚠️ *Error aktif · ${activeErrors.length}*\n\n`;
-        for (const [sourceId, snapshot] of activeErrors) {
+        const sortedErrors = sortEntriesSfwFirst(activeErrors, metadataMap);
+        let message = `⚠️ *Error aktif · ${sortedErrors.length}*\n\n`;
+        for (const [sourceId, snapshot] of sortedErrors) {
           const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
-          message += `${statusIcon(snapshot.status)} *${sourceDisplayName(sourceId)}* (\`${sourceId}\`)\n`;
+          const tag = isSourceNsfw(sourceId, metadataMap) ? " [NSFW]" : "";
+          message += `${statusIcon(snapshot.status)} *${sourceDisplayName(sourceId)}${tag}* (\`${sourceId}\`)\n`;
           message += `${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`\n`;
           message += `→ ${guidance.action}\n`;
           message += `Langkah: \`/recheck ${sourceId}\`\n\n`;
         }
 
-        await sendTelegramMessage(message.trim(), { severity: AlertSeverity.WARNING });
+        await sendTelegramMessage((message.trim() + notConfiguredNote).trim(), {
+          severity: AlertSeverity.WARNING,
+        });
         break;
       }
 
@@ -275,6 +331,13 @@ export async function POST(req: Request) {
             if (snapshot.resolvedHost) reply += `• Host: \`${snapshot.resolvedHost}\`\n`;
             reply += "\nTidak ada tindakan lanjutan yang diperlukan.";
             await sendTelegramMessage(reply, { severity: AlertSeverity.INFO });
+          } else if (isNotConfiguredSnapshot(snapshot)) {
+            const guidance = failureGuidance("NOT_CONFIGURED", snapshot.stage);
+            let reply = `⚪ *${meta.name} belum dikonfigurasi*\n\n`;
+            reply += "• Status: `UNKNOWN` (`NOT_CONFIGURED`)\n";
+            if (snapshot.stage) reply += `• Stage: \`${snapshot.stage}\`\n`;
+            reply += `\n*Catatan*\n${guidance.cause}\n\n*Tindakan*\n${guidance.action}`;
+            await sendTelegramMessage(reply, { severity: AlertSeverity.INFO });
           } else {
             const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
             let reply = `${statusIcon(snapshot.status)} *${meta.name} masih bermasalah*\n\n`;
@@ -307,6 +370,7 @@ export async function POST(req: Request) {
         let message = `⚙️ *Yomirra · Ops & Sistem*\n\n`;
         message += `• Environment: \`${envName}\`\n`;
         message += `• Commit: \`${commitHash.substring(0, 7)}\`\n`;
+        message += `• Unified Catalog: \`${getUnifiedCatalogMode()}\`\n`;
         message += `• Source aktif: ${activeSources} / ${totalSources}\n`;
         message += `• Cache/Redis: ${isRedisConfigured ? "✅ Terhubung (Upstash)" : "⚠️ In-Memory Fallback"}\n`;
         message += `• App URL: ${env.NEXT_PUBLIC_APP_URL || "https://www.yomirra.web.id"}`;

@@ -6,10 +6,16 @@ import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 import {
   failureGuidance,
   formatLatency,
+  formatProbeCoverageSummary,
   formatWibTime,
   impactForStage,
+  isNotConfiguredSnapshot,
+  isSourceNsfw,
+  sortEntriesSfwFirst,
+  sourceDisplayLabel,
   sourceDisplayName,
   statusIcon,
+  type SourceMetadataMap,
 } from "./message-format";
 
 export interface TelegramMessageOptions {
@@ -33,22 +39,35 @@ import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverag
 export function formatHealthDigest(
   snapshots: Record<string, SourceHealthSnapshot>,
   timestamp = new Date(),
-  expectedSourceCount?: number
+  expectedSourceCount?: number,
+  metadataById?: SourceMetadataMap
 ): string {
   const entries = Object.entries(snapshots);
   const missingCount = expectedSourceCount === undefined
     ? 0
     : Math.max(0, expectedSourceCount - entries.length);
   const healthy = entries.filter(([, snapshot]) => snapshot.status === "HEALTHY");
-  const unmeasured = entries.filter(([, snapshot]) => snapshot.status === "UNKNOWN" || !snapshot.status);
-  const unhealthy = entries.filter(
+  const notConfigured = sortEntriesSfwFirst(
+    entries.filter(([, snapshot]) => isNotConfiguredSnapshot(snapshot)),
+    metadataById
+  );
+  const unmeasured = entries.filter(
     ([, snapshot]) =>
-      snapshot.status !== "HEALTHY" &&
-      snapshot.status !== "UNKNOWN" &&
-      Boolean(snapshot.status)
+      (snapshot.status === "UNKNOWN" || !snapshot.status) &&
+      !isNotConfiguredSnapshot(snapshot)
+  );
+  const unhealthy = sortEntriesSfwFirst(
+    entries.filter(
+      ([, snapshot]) =>
+        snapshot.status !== "HEALTHY" &&
+        snapshot.status !== "UNKNOWN" &&
+        Boolean(snapshot.status)
+    ),
+    metadataById
   );
 
   const measuredLatencies = entries
+    .filter(([, snapshot]) => !isNotConfiguredSnapshot(snapshot))
     .map(([, snapshot]) => snapshot.latencyMs)
     .filter((latency) => Number.isFinite(latency) && latency > 0);
   const averageLatency = measuredLatencies.length
@@ -57,13 +76,17 @@ export function formatHealthDigest(
           measuredLatencies.length
       )
     : 0;
-  const slow = entries
-    .filter(([, snapshot]) => snapshot.status === "HEALTHY" && snapshot.latencyMs >= 1500)
-    .sort((a, b) => b[1].latencyMs - a[1].latencyMs)
-    .slice(0, 2);
+  const slow = sortEntriesSfwFirst(
+    entries
+      .filter(([, snapshot]) => snapshot.status === "HEALTHY" && snapshot.latencyMs >= 1500)
+      .sort((a, b) => b[1].latencyMs - a[1].latencyMs)
+      .slice(0, 2),
+    metadataById
+  );
 
   const healthyCount = healthy.length;
   const unmeasuredCount = unmeasured.length + missingCount;
+  const configuredCount = Math.max(0, entries.length - notConfigured.length);
 
   let text = `📊 *Yomirra · Health*\n${formatWibTime(timestamp)}\n\n`;
   text += missingCount
@@ -72,24 +95,30 @@ export function formatHealthDigest(
 
   if (unhealthy.length > 0) {
     text += `${healthyCount} normal · ${unhealthy.length} perlu perhatian`;
+    if (notConfigured.length > 0) text += ` · ${notConfigured.length} belum dikonfigurasi`;
     if (unmeasuredCount > 0) text += ` · ${unmeasuredCount} belum diperiksa`;
     text += "\n";
   } else if (unmeasuredCount > 0 && healthyCount > 0) {
-    text += `${healthyCount} normal · ${unmeasuredCount} belum diperiksa\n`;
+    text += `${healthyCount} normal`;
+    if (notConfigured.length > 0) text += ` · ${notConfigured.length} belum dikonfigurasi`;
+    text += ` · ${unmeasuredCount} belum diperiksa\n`;
   } else if (unmeasuredCount > 0 && healthyCount === 0) {
     text += `${unmeasuredCount} source belum diperiksa (menunggu probe)\n`;
+  } else if (notConfigured.length > 0) {
+    text += `${healthyCount}/${configuredCount} source terkonfigurasi normal · ${notConfigured.length} belum dikonfigurasi\n`;
   } else {
     text += `${healthyCount}/${entries.length} source normal\n`;
   }
 
   const readerEvidenceCount = healthy.filter(([, snapshot]) => hasReaderPageEvidence(snapshot)).length;
-  text += `Referensi halaman terverifikasi: ${readerEvidenceCount}/${entries.length + missingCount} source. Probe katalog bukan uji baca lengkap.\n`;
+  text += `${formatProbeCoverageSummary(entries, healthy, readerEvidenceCount, entries.length + missingCount, metadataById)}\n`;
 
   if (unhealthy.length) {
     text += "\n*Perlu perhatian*\n";
     for (const [sourceId, snapshot] of unhealthy) {
       const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
-      text += `${statusIcon(snapshot.status)} *${sourceDisplayName(sourceId)}*\n`;
+      const nsfwBadge = isSourceNsfw(sourceId, metadataById) ? " [NSFW]" : "";
+      text += `${statusIcon(snapshot.status)} *${sourceDisplayName(sourceId)}*${nsfwBadge}\n`;
       text += `${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\` · ${formatLatency(snapshot.latencyMs)}\n`;
       if (snapshot.status === "DEGRADED" && snapshot.lastFailureCode) {
         text += `Peringatan probe (${snapshot.consecutiveFailures}/3), reader belum tentu terganggu.\n`;
@@ -101,9 +130,13 @@ export function formatHealthDigest(
   if (slow.length) {
     text += "*Lambat*\n";
     for (const [sourceId, snapshot] of slow) {
-      text += `🟠 ${sourceDisplayName(sourceId)} · ${formatLatency(snapshot.latencyMs)}\n`;
+      text += `🟠 ${sourceDisplayLabel(sourceId, metadataById)} · ${formatLatency(snapshot.latencyMs)}\n`;
     }
     text += "\n";
+  }
+
+  if (notConfigured.length > 0) {
+    text += `⚪ Belum dikonfigurasi (non-alert): ${notConfigured.map(([id]) => sourceDisplayLabel(id, metadataById)).join(", ")}\n`;
   }
 
   if (!unhealthy.length && !slow.length) {
