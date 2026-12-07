@@ -61,6 +61,13 @@ export class SourceError extends Error {
 
     if (msg.includes("source_disabled")) {
       code = "SOURCE_DISABLED";
+    } else if (
+      msg.includes("not_configured") ||
+      msg.includes("credential is not configured") ||
+      msg.includes("credentials are not configured") ||
+      msg.includes("not configured")
+    ) {
+      code = "NOT_CONFIGURED";
     } else if (/^source .+ not found$/.test(msg)) {
       code = "SOURCE_DOWN";
     } else if (statusCode === 429 || msg.includes("429") || msg.includes("rate limit") || msg.includes("too many requests")) {
@@ -138,6 +145,8 @@ export function getFriendlyErrorMessage(codeOrMsg: SourceErrorCode | string): st
   switch (codeOrMsg) {
     case "SOURCE_DISABLED":
       return "dinonaktifkan oleh pengelola";
+    case "NOT_CONFIGURED":
+      return "kredensial sumber belum dikonfigurasi";
     case "CONTENT_RESTRICTED":
       return "konten ini disembunyikan oleh pengaturan konten";
     case "CONTENT_NOT_FOUND":

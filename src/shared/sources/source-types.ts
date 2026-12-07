@@ -154,6 +154,7 @@ export interface MangaSource extends SourceMetadata {
 
 export type SourceErrorCode =
   | "SOURCE_DISABLED"
+  | "NOT_CONFIGURED"
   | "CONTENT_RESTRICTED"
   | "CONTENT_NOT_FOUND"
   | "CHAPTER_UNAVAILABLE"

@@ -78,4 +78,14 @@ describe("SourceError and Error Normalization", () => {
     const reclassified = SourceError.classify(original, "komiknesia");
     expect(reclassified).toBe(original);
   });
+
+  it("classifies missing restricted credentials as NOT_CONFIGURED", () => {
+    const missingCredErr = new Error("Restricted source credential is not configured");
+    const classified = SourceError.classify(missingCredErr, "doujindesu", "search");
+
+    expect(classified.code).toBe("NOT_CONFIGURED");
+    expect(classified.sourceId).toBe("doujindesu");
+    expect(classified.stage).toBe("search");
+    expect(getFriendlyErrorMessage(classified.code)).toBe("kredensial sumber belum dikonfigurasi");
+  });
 });

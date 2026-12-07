@@ -1,9 +1,71 @@
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import type { SourceErrorCode, SourceHealthStage } from "@/shared/sources/source-types";
+import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 import type { ReportType, UserReportPayload } from "@/shared/types/report";
+
+export type SourceMetadataMap = ReadonlyMap<string, { isNsfw?: boolean }>;
 
 export function sourceDisplayName(sourceId: string): string {
   return getSourceMetadata(sourceId)?.name || sourceId;
+}
+
+export function isSourceNsfw(
+  sourceId: string,
+  metadataById?: SourceMetadataMap,
+): boolean {
+  const fromMap = metadataById?.get(sourceId.toLowerCase().trim());
+  if (fromMap && typeof fromMap.isNsfw === "boolean") {
+    return fromMap.isNsfw;
+  }
+  return Boolean(getSourceMetadata(sourceId)?.isNsfw);
+}
+
+export function sourceDisplayLabel(
+  sourceId: string,
+  metadataById?: SourceMetadataMap,
+): string {
+  const name = sourceDisplayName(sourceId);
+  return isSourceNsfw(sourceId, metadataById) ? `${name} [NSFW]` : name;
+}
+
+export function isNotConfiguredSnapshot(
+  snapshot: Pick<SourceHealthSnapshot, "status" | "lastFailureCode"> | null | undefined,
+): boolean {
+  return snapshot?.status === "UNKNOWN" && snapshot.lastFailureCode === "NOT_CONFIGURED";
+}
+
+export function sortEntriesSfwFirst<T>(
+  entries: readonly [string, T][],
+  metadataById?: SourceMetadataMap,
+): [string, T][] {
+  return [...entries].sort(
+    ([a], [b]) => Number(isSourceNsfw(a, metadataById)) - Number(isSourceNsfw(b, metadataById)),
+  );
+}
+
+export function formatProbeCoverageSummary(
+  entries: readonly [string, SourceHealthSnapshot][],
+  healthy: readonly [string, SourceHealthSnapshot][],
+  readerEvidenceCount: number,
+  expectedTotalCount: number,
+  metadataById?: SourceMetadataMap,
+): string {
+  if (readerEvidenceCount > 0) {
+    return `Referensi halaman terverifikasi: ${readerEvidenceCount}/${expectedTotalCount} source. Probe katalog bukan uji baca lengkap.`;
+  }
+  const configured = entries.filter(([, snapshot]) => !isNotConfiguredSnapshot(snapshot));
+  if (!configured.length) {
+    return "Probe katalog (ringan): belum ada source terkonfigurasi · uji baca via /recheck <id>";
+  }
+  const sfwTotal = configured.filter(([id]) => !isSourceNsfw(id, metadataById)).length;
+  const nsfwTotal = configured.filter(([id]) => isSourceNsfw(id, metadataById)).length;
+  const sfwHealthy = healthy.filter(([id]) => !isSourceNsfw(id, metadataById)).length;
+  const nsfwHealthy = healthy.filter(([id]) => isSourceNsfw(id, metadataById)).length;
+
+  const segments: string[] = [];
+  if (sfwTotal > 0) segments.push(`${sfwHealthy}/${sfwTotal} SFW`);
+  if (nsfwTotal > 0) segments.push(`${nsfwHealthy}/${nsfwTotal} NSFW`);
+  return `Probe katalog (ringan): ${segments.join(" · ")} normal · uji baca via /recheck <id>`;
 }
 
 export function formatLatency(latencyMs: number): string {
@@ -110,6 +172,11 @@ export function failureGuidance(
       return {
         cause: "Server atau domain source sedang tidak bisa dijangkau.",
         action: "Cek situs sumber dan domain aktif, lalu recheck.",
+      };
+    case "NOT_CONFIGURED":
+      return {
+        cause: "Kredensial opsional untuk sumber terbatas belum disetel di runtime.",
+        action: "Setel kredensial sumber bila diperlukan; abaikan jika sengaja nonaktif.",
       };
     default:
       return {
