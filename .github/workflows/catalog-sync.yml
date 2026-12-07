@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/catalog-sync.yml'
       - 'src/server/lib/catalog/source-enrichment.ts'
+      - 'scripts/collect-multi-source-cohort.mjs'
       - 'scripts/sync-turso-catalog.mjs'
       - 'scripts/__tests__/sync-turso-catalog.test.mjs'
   schedule:

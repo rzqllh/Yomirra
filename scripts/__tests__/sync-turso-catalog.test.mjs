@@ -10,6 +10,7 @@ import {
   resolveStandbySyncNamespace,
   runIncrementalTursoSync,
 } from "../sync-turso-catalog.mjs";
+import { isolateCollector } from "../collect-multi-source-cohort.mjs";
 
 const TABLE_NAMES = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
 const TABLE_PATTERN = new RegExp(`\\b(${TABLE_NAMES.join("|")})\\b`, "g");
@@ -755,6 +756,70 @@ test("resolveStandbySyncNamespace routes Slot A and Slot B across separate trans
 
   primaryDb.close();
   standbyDb.close();
+});
+
+test("isolateCollector converts single-provider rejection into providerError and preserves existing bindings in incremental sync", async () => {
+  const failedRun = await isolateCollector("shinigami", "direct-https", async () => {
+    throw new Error("HTTP_403");
+  });
+  assert.equal(failedRun.sourceId, "shinigami");
+  assert.deepEqual(failedRun.items, []);
+  assert.equal(failedRun.providerError, "HTTP_403");
+
+  const ns = "yv3stage_b_";
+  const db = new DatabaseSync(":memory:");
+  const transport = createNamespaceSqliteTransport(db, ns);
+  seedBase(db, ns);
+
+  db.exec(`
+    INSERT INTO "${ns}source_bindings" (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
+    VALUES ('shinigami:sh-10', 'mangabaka:10', 'shinigami', 'sh-10', 'CONFIRMED', 1.0, '2026-06-01T00:00:00.000Z', 1);
+  `);
+
+  const healthyKomiku = {
+    hasNewUpdate: true,
+    isHot: false,
+    work: {
+      workId: "mangabaka:10",
+      provider: "mangabaka",
+      externalId: 10,
+      title: "Canonical Title Ten",
+      aliases: ["Alias Ten"],
+      authors: ["Author A"],
+      format: "manhua",
+      status: "ongoing",
+      contentRating: "safe",
+      taxonomyKnown: true,
+      latestChapterAt: "2026-06-03T00:00:00.000Z",
+      latestChapterNum: 15,
+      chapterCount: 1,
+      updatedAt: "2026-06-03T00:00:00.000Z",
+    },
+    taxonomyTerms: [{ termId: "canonical:action", label: "Action", category: "genre", sourceProvenance: "komiku" }],
+    bindings: [{ sourceId: "komiku", sourceMangaId: "k-10", confidence: "CONFIRMED", isAvailable: true, lastSyncedAt: "2026-06-03T00:00:00.000Z" }],
+    chapters: [{ sourceId: "komiku", sourceChapterId: "k-ch-15", chapterNumber: 15, language: "id", publishedAt: "2026-06-03T00:00:00.000Z", updatedAt: "2026-06-03T00:00:00.000Z" }],
+  };
+
+  const res = await runIncrementalTursoSync({
+    namespace: ns,
+    candidates: [healthyKomiku],
+    providerErrors: { [failedRun.sourceId]: failedRun.providerError },
+    maxWorksPerRun: 10,
+    transport,
+    nowIso: "2026-06-03T01:00:00.000Z",
+  });
+  assert.equal(res.status, "SYNCED");
+  assert.equal(res.providerErrors.shinigami.transientError, "HTTP_403");
+  assert.equal(res.providerErrors.shinigami.existingBindingsPreserved, true);
+  assert.equal(
+    db.prepare(`SELECT is_available FROM "${ns}source_bindings" WHERE source_id='shinigami'`).get().is_available,
+    1,
+  );
+  assert.equal(
+    db.prepare(`SELECT is_available FROM "${ns}source_bindings" WHERE source_id='komiku'`).get().is_available,
+    1,
+  );
+  db.close();
 });
 
 test("static audit of .github/workflows/catalog-sync.yml enforces hardened inputs, concurrency, env passing, fail-closed dual-origin creds, standby resolution, and active-pointer protection", () => {
