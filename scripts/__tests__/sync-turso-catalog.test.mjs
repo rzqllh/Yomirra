@@ -187,18 +187,19 @@ test("rejects unauthorized namespace", async () => {
   );
 });
 
-test("createReadOnlyTursoTransportFromEnv enforces ro token, allowed host, and namespace", () => {
-  const mkJwt = (access) =>
-    `eyJhbGciOiJFZERTQSJ9.${Buffer.from(JSON.stringify({ a: access })).toString("base64url")}.sig`;
-  const allowedUrl = "https://yomirra-catalog-76aa8abcf1d9-557b061677e8-org.aws-ap-southeast-1.turso.io";
+test("createReadOnlyTursoTransportFromEnv enforces slot routing, ro token, distinct origins/tokens, and allowed hosts", () => {
+  const mkJwt = (access, id = "db") =>
+    `eyJhbGciOiJFZERTQSJ9.${Buffer.from(JSON.stringify({ a: access, id })).toString("base64url")}.sig`;
+  const primaryUrl = "https://yomirra-catalog-76aa8abcf1d9-557b061677e8-org.aws-ap-southeast-1.turso.io";
+  const standbyUrl = "https://yomirra-rzqllh.aws-ap-southeast-1.turso.io";
 
   assert.throws(
     () =>
       createReadOnlyTursoTransportFromEnv({
         namespace: "yv3stage_x_",
         env: {
-          YOMIRRA_TURSO_URL: allowedUrl,
-          YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro"),
+          YOMIRRA_TURSO_URL: primaryUrl,
+          YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro", "primary"),
         },
       }),
     /Disallowed namespace/,
@@ -207,10 +208,22 @@ test("createReadOnlyTursoTransportFromEnv enforces ro token, allowed host, and n
   assert.throws(
     () =>
       createReadOnlyTursoTransportFromEnv({
-        namespace: "yv3stage_b_",
+        namespace: "yv3stage_a_",
         env: {
           YOMIRRA_TURSO_URL: "https://evil-host.turso.io",
-          YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro"),
+          YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro", "primary"),
+        },
+      }),
+    /Unauthorized Turso origin/,
+  );
+
+  assert.throws(
+    () =>
+      createReadOnlyTursoTransportFromEnv({
+        namespace: "yv3stage_a_",
+        env: {
+          YOMIRRA_TURSO_URL: standbyUrl,
+          YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro", "primary"),
         },
       }),
     /Unauthorized Turso origin/,
@@ -221,22 +234,77 @@ test("createReadOnlyTursoTransportFromEnv enforces ro token, allowed host, and n
       createReadOnlyTursoTransportFromEnv({
         namespace: "yv3stage_b_",
         env: {
-          YOMIRRA_TURSO_URL: allowedUrl,
-          YOMIRRA_TURSO_READ_TOKEN: mkJwt("rw"),
+          YOMIRRA_TURSO_STANDBY_URL: primaryUrl,
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: mkJwt("ro", "standby"),
+        },
+      }),
+    /Unauthorized Turso origin/,
+  );
+
+  assert.throws(
+    () =>
+      createReadOnlyTursoTransportFromEnv({
+        namespace: "yv3stage_b_",
+        env: {
+          YOMIRRA_TURSO_STANDBY_URL: standbyUrl,
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: mkJwt("rw", "standby"),
         },
       }),
     /read-only \(ro\) token/,
   );
 
-  const roTransport = createReadOnlyTursoTransportFromEnv({
-    namespace: "yv3stage_b_",
+  // Returns null (never falls back to primary) when standby URL is absent
+  assert.equal(
+    createReadOnlyTursoTransportFromEnv({
+      namespace: "yv3stage_b_",
+      env: {
+        YOMIRRA_TURSO_URL: primaryUrl,
+        YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro", "primary"),
+      },
+    }),
+    null,
+  );
+
+  // Rejects shared primary/standby RO tokens
+  const sharedRoToken = mkJwt("ro", "shared");
+  assert.throws(
+    () =>
+      createReadOnlyTursoTransportFromEnv({
+        namespace: "yv3stage_b_",
+        env: {
+          YOMIRRA_TURSO_URL: primaryUrl,
+          YOMIRRA_TURSO_READ_TOKEN: sharedRoToken,
+          YOMIRRA_TURSO_STANDBY_URL: standbyUrl,
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: sharedRoToken,
+        },
+      }),
+    /Primary and standby read tokens must be distinct/,
+  );
+
+  const primaryRoTransport = createReadOnlyTursoTransportFromEnv({
+    namespace: "yv3stage_a_",
     env: {
-      YOMIRRA_TURSO_URL: allowedUrl,
-      YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro"),
+      YOMIRRA_TURSO_URL: primaryUrl,
+      YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro", "primary"),
+      YOMIRRA_TURSO_STANDBY_URL: standbyUrl,
+      YOMIRRA_TURSO_STANDBY_READ_TOKEN: mkJwt("ro", "standby"),
     },
   });
-  assert.equal(roTransport?.namespace, "yv3stage_b_");
-  assert.equal(typeof roTransport?.execute, "function");
+  assert.equal(primaryRoTransport?.namespace, "yv3stage_a_");
+  assert.equal(primaryRoTransport?.slot, "primary");
+
+  const standbyRoTransport = createReadOnlyTursoTransportFromEnv({
+    namespace: "yv3stage_b_",
+    env: {
+      YOMIRRA_TURSO_URL: primaryUrl,
+      YOMIRRA_TURSO_READ_TOKEN: mkJwt("ro", "primary"),
+      YOMIRRA_TURSO_STANDBY_URL: standbyUrl,
+      YOMIRRA_TURSO_STANDBY_READ_TOKEN: mkJwt("ro", "standby"),
+    },
+  });
+  assert.equal(standbyRoTransport?.namespace, "yv3stage_b_");
+  assert.equal(standbyRoTransport?.slot, "standby");
+  assert.equal(typeof standbyRoTransport?.execute, "function");
 });
 
 test("promotes source-native bindings to corroborated mangabaka works without conflictRejected and preserves exact manifest counts without scanning works", async () => {
@@ -631,7 +699,65 @@ test("resolveStandbySyncNamespace selects inactive standby slot, respects protec
   db.close();
 });
 
-test("static audit of .github/workflows/catalog-sync.yml enforces hardened inputs, concurrency, env passing, fail-closed creds, standby resolution, and active-pointer protection", () => {
+test("resolveStandbySyncNamespace routes Slot A and Slot B across separate transportsByNamespace DBs with zero writes", async () => {
+  const primaryDb = new DatabaseSync(":memory:");
+  const standbyDb = new DatabaseSync(":memory:");
+  const basePrimary = createNamespaceSqliteTransport(primaryDb, "yv3stage_a_");
+  const baseStandby = createNamespaceSqliteTransport(standbyDb, "yv3stage_b_");
+
+  primaryDb.exec(`
+    INSERT INTO "yv3stage_a_coverage_manifest" (snapshot_id, schema_version, created_at, source_sha256, license, provider, works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count)
+    VALUES ('snap-primary-a', 3, '2026-06-01T00:00:00.000Z', 'sha-fixed', 'CC-BY-NC-SA-4.0', 'mangabaka', 1, 0, 0, 0, 0);
+  `);
+  standbyDb.exec(`
+    INSERT INTO "yv3stage_b_coverage_manifest" (snapshot_id, schema_version, created_at, source_sha256, license, provider, works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count)
+    VALUES ('snap-standby-b', 3, '2026-06-02T00:00:00.000Z', 'sha-fixed', 'CC-BY-NC-SA-4.0', 'mangabaka', 1, 0, 0, 0, 0);
+  `);
+
+  let writes = 0;
+  const transportsByNamespace = {
+    yv3stage_a_: {
+      async execute(specs, opts) {
+        if (opts?.write !== false) writes += 1;
+        return basePrimary.execute(specs, opts);
+      },
+    },
+    yv3stage_b_: {
+      async execute(specs, opts) {
+        if (opts?.write !== false) writes += 1;
+        return baseStandby.execute(specs, opts);
+      },
+    },
+  };
+
+  const preferB = await resolveStandbySyncNamespace({
+    requestedNamespace: "auto",
+    transportsByNamespace,
+    protectedSnapshots: ["snap-primary-a"],
+  });
+  assert.deepEqual(preferB, {
+    namespace: "yv3stage_b_",
+    autoSelected: true,
+    slotSnapshots: { yv3stage_b_: "snap-standby-b", yv3stage_a_: "snap-primary-a" },
+  });
+
+  const fallbackA = await resolveStandbySyncNamespace({
+    requestedNamespace: "auto",
+    transportsByNamespace,
+    protectedSnapshots: ["snap-standby-b"],
+  });
+  assert.deepEqual(fallbackA, {
+    namespace: "yv3stage_a_",
+    autoSelected: true,
+    slotSnapshots: { yv3stage_b_: "snap-standby-b", yv3stage_a_: "snap-primary-a" },
+  });
+  assert.equal(writes, 0);
+
+  primaryDb.close();
+  standbyDb.close();
+});
+
+test("static audit of .github/workflows/catalog-sync.yml enforces hardened inputs, concurrency, env passing, fail-closed dual-origin creds, standby resolution, and active-pointer protection", () => {
   const workflowPath = resolve(".github/workflows/catalog-sync.yml");
   const raw = readFileSync(workflowPath, "utf8");
   const lines = raw.split(/\r?\n/);
@@ -666,7 +792,7 @@ test("static audit of .github/workflows/catalog-sync.yml enforces hardened input
   }
 
   // Push branches/paths + Node 22 alignment.
-  assert.match(raw, /branches:\s*\['main',\s*'feat\/yomirra-final-integration'\]/);
+  assert.match(raw, /branches:\s*\['main'\]/);
   assert.match(raw, /'scripts\/sync-turso-catalog\.mjs'/);
   assert.match(raw, /'scripts\/__tests__\/sync-turso-catalog\.test\.mjs'/);
   assert.match(raw, /node-version:\s*22\b/);
@@ -687,18 +813,21 @@ test("static audit of .github/workflows/catalog-sync.yml enforces hardened input
   assert.match(raw, /case\s+"\$REQUESTED_NAMESPACE"\s+in\s+auto\|yv3stage_a_\|yv3stage_b_\)/);
   assert.match(raw, /case\s+"\$TARGET_NAMESPACE"\s+in\s+yv3stage_a_\|yv3stage_b_\)/);
 
-  // Fail-closed check when SYNC_MODE != offline-verify for all required Turso AND Upstash secrets.
+  // Fail-closed check when SYNC_MODE != offline-verify for all required primary/standby Turso AND Upstash secrets + origin/token distinctness.
   assert.match(
     raw,
-    /if\s+\[\s+"\$SYNC_MODE"\s+!=\s+"offline-verify"\s+\];\s*then[\s\S]*?-z\s+"\$YOMIRRA_TURSO_URL"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_WRITE_TOKEN"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_READ_TOKEN"[\s\S]*?-z\s+"\$UPSTASH_REDIS_REST_URL"[\s\S]*?-z\s+"\$UPSTASH_REDIS_REST_TOKEN"[\s\S]*?exit 1/,
+    /if\s+\[\s+"\$SYNC_MODE"\s+!=\s+"offline-verify"\s+\];\s*then[\s\S]*?-z\s+"\$YOMIRRA_TURSO_URL"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_WRITE_TOKEN"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_READ_TOKEN"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_STANDBY_URL"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_STANDBY_WRITE_TOKEN"[\s\S]*?-z\s+"\$YOMIRRA_TURSO_STANDBY_READ_TOKEN"[\s\S]*?-z\s+"\$UPSTASH_REDIS_REST_URL"[\s\S]*?-z\s+"\$UPSTASH_REDIS_REST_TOKEN"[\s\S]*?\$YOMIRRA_TURSO_URL"\s*=\s*"\$YOMIRRA_TURSO_STANDBY_URL[\s\S]*?exit 1/,
   );
 
-  // Dynamic standby namespace resolution + cache key + Upstash active-pointer protection.
+  // Dynamic standby namespace resolution + cache key + Upstash active-pointer protection + standby secrets passed.
   assert.match(raw, /id:\s*resolve-namespace/);
   assert.match(raw, /--namespace "\$REQUESTED_NAMESPACE"[\s\S]*?--protect-active-pointer[\s\S]*?--resolve-target-namespace/);
   assert.match(raw, /TARGET_NAMESPACE=\$TARGET_NS"\s*>>\s*"\$GITHUB_ENV"/);
   assert.match(raw, /target_namespace=\$TARGET_NS"\s*>>\s*"\$GITHUB_OUTPUT"/);
   assert.match(raw, /steps\.resolve-namespace\.outputs\.target_namespace/);
+  assert.match(raw, /YOMIRRA_TURSO_STANDBY_URL:\s*\$\{\{\s*secrets\.YOMIRRA_TURSO_STANDBY_URL\s*\}\}/);
+  assert.match(raw, /YOMIRRA_TURSO_STANDBY_WRITE_TOKEN:\s*\$\{\{\s*secrets\.YOMIRRA_TURSO_STANDBY_WRITE_TOKEN\s*\}\}/);
+  assert.match(raw, /YOMIRRA_TURSO_STANDBY_READ_TOKEN:\s*\$\{\{\s*secrets\.YOMIRRA_TURSO_STANDBY_READ_TOKEN\s*\}\}/);
   assert.match(raw, /UPSTASH_REDIS_REST_URL:\s*\$\{\{\s*secrets\.UPSTASH_REDIS_REST_URL\s*\}\}/);
   assert.match(raw, /UPSTASH_REDIS_REST_TOKEN:\s*\$\{\{\s*secrets\.UPSTASH_REDIS_REST_TOKEN\s*\}\}/);
   assert.match(raw, /YOMIRRA_CATALOG_POINTER_KEY:/);

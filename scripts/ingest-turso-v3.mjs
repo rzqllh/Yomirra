@@ -13,7 +13,9 @@ import {
   V3_TABLE_STATEMENTS,
 } from "../src/server/lib/catalog/schema-v3.mjs";
 
-const ALLOWED_DATABASE = "yomirra-catalog-76aa8abcf1d9-557b061677e8";
+const PRIMARY_ALLOWED_HOST_RE =
+  /^yomirra-catalog-76aa8abcf1d9-557b061677e8(?:-[a-z0-9]+)?(?:\.[a-z0-9-]+)+\.turso\.io$/;
+const STANDBY_ALLOWED_HOST_RE = /^yomirra-rzqllh(?:\.[a-z0-9-]+)+\.turso\.io$/;
 const ALLOWED_NAMESPACE_RE = /^(?:yv3stage_[ab]_|yv3_[ab]_)$/;
 const TABLE_NAMES = [
   "works",
@@ -188,11 +190,41 @@ const WORK_COLS = [
   "snapshot_id",
 ];
 
+function resolveSlot(namespace, explicitSlot) {
+  const inferredSlot = namespace.endsWith("_b_") ? "standby" : namespace.endsWith("_a_") ? "primary" : null;
+  assert(inferredSlot, `Cannot infer slot from namespace: ${namespace}`);
+  if (explicitSlot !== undefined && explicitSlot.trim() !== "") {
+    const cleanSlot = explicitSlot.trim().toLowerCase();
+    assert(cleanSlot === "primary" || cleanSlot === "standby", `Invalid --slot: ${explicitSlot}`);
+    assert.equal(cleanSlot, inferredSlot, `Slot mismatch: --slot=${cleanSlot} conflicts with ${namespace}`);
+    return cleanSlot;
+  }
+  return inferredSlot;
+}
+
+function validateSlotUrl(rawUrl, slot) {
+  const originUrl = new URL(String(rawUrl ?? "").replace(/^(?:libsql|turso):\/\//, "https://"));
+  const hostRe = slot === "standby" ? STANDBY_ALLOWED_HOST_RE : PRIMARY_ALLOWED_HOST_RE;
+  assert(
+    originUrl.protocol === "https:" &&
+      !originUrl.port &&
+      !originUrl.username &&
+      !originUrl.password &&
+      !originUrl.search &&
+      !originUrl.hash &&
+      originUrl.pathname === "/" &&
+      hostRe.test(originUrl.hostname),
+    `Unauthorized Turso ${slot} target host: ${originUrl.hostname}`,
+  );
+  return originUrl;
+}
+
 async function run() {
   const { values } = parseArgs({
     options: {
       db: { type: "string" },
       namespace: { type: "string" },
+      slot: { type: "string" },
       limit: { type: "string" },
       calibrate: { type: "boolean", default: false },
       reset: { type: "boolean", default: false },
@@ -206,29 +238,49 @@ async function run() {
   assert(values.db && values.namespace, "Required: --db <local.sqlite> --namespace <yv3stage_a_|yv3stage_b_>");
   const namespace = values.namespace.trim();
   assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
+  const slot = resolveSlot(namespace, values.slot);
 
   const env = loadDotEnv();
-  const rawUrl = env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "";
-  const originUrl = new URL(rawUrl.replace(/^(?:libsql|turso):\/\//, "https://"));
-  assert(
-    originUrl.protocol === "https:" &&
-      !originUrl.port &&
-      !originUrl.username &&
-      !originUrl.password &&
-      originUrl.pathname === "/" &&
-      new RegExp(`^${ALLOWED_DATABASE}(?:-[a-z0-9]+)?(?:\\.[a-z0-9-]+)+\\.turso\\.io$`).test(originUrl.hostname),
-    `Unauthorized Turso target host: ${originUrl.hostname}`,
-  );
+  const isStandby = slot === "standby";
+  const rawUrl = (isStandby
+    ? env.YOMIRRA_TURSO_STANDBY_URL
+    : env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL) || "";
+  const originUrl = validateSlotUrl(rawUrl, slot);
 
-  const writeToken = env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN || "";
-  const readToken = env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "";
-  assert.equal(decodeJwtAccess(writeToken), "rw", "Write token must have a === 'rw'");
-  assert.equal(decodeJwtAccess(readToken), "ro", "Read token must have a === 'ro'");
+  const writeToken = ((isStandby
+    ? env.YOMIRRA_TURSO_STANDBY_WRITE_TOKEN
+    : env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN) || "").trim();
+  const readToken = ((isStandby
+    ? env.YOMIRRA_TURSO_STANDBY_READ_TOKEN
+    : env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN) || "").trim();
+  assert.equal(decodeJwtAccess(writeToken), "rw", `Write token for ${slot} must have a === 'rw'`);
+  assert.equal(decodeJwtAccess(readToken), "ro", `Read token for ${slot} must have a === 'ro'`);
+  assert.notEqual(writeToken, readToken, "Write and read tokens must be distinct");
+
+  const oppositeRawUrl = (isStandby
+    ? env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL
+    : env.YOMIRRA_TURSO_STANDBY_URL) || "";
+  if (oppositeRawUrl.trim()) {
+    const oppositeOriginUrl = validateSlotUrl(oppositeRawUrl, isStandby ? "primary" : "standby");
+    assert.notEqual(originUrl.origin, oppositeOriginUrl.origin, "Primary and standby Turso origins must be distinct");
+  }
+  const oppositeRead = ((isStandby
+    ? env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN
+    : env.YOMIRRA_TURSO_STANDBY_READ_TOKEN) || "").trim();
+  if (oppositeRead) {
+    assert.notEqual(readToken, oppositeRead, "Primary and standby read tokens must be distinct");
+  }
+  const oppositeWrite = ((isStandby
+    ? env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN
+    : env.YOMIRRA_TURSO_STANDBY_WRITE_TOKEN) || "").trim();
+  if (oppositeWrite) {
+    assert.notEqual(writeToken, oppositeWrite, "Primary and standby write tokens must be distinct");
+  }
 
   const batchRows = Math.max(10, Math.min(200, Number(values["batch-rows"])));
   const stmtsPerReq = Math.max(1, Math.min(10, Number(values["stmts-per-req"])));
   const limit = values.limit ? Number(values.limit) : values.calibrate ? 1000 : null;
-  const checkpointPath = resolve(values.checkpoint ?? `scratch/ingest-checkpoint-${namespace.slice(0, -1)}.json`);
+  const checkpointPath = resolve(values.checkpoint ?? `scratch/ingest-checkpoint-${slot}-${namespace.slice(0, -1)}.json`);
 
   const localDb = new DatabaseSync(resolve(values.db), { readOnly: true });
   const hrana = createHranaClient(originUrl, writeToken, readToken);
@@ -251,12 +303,20 @@ async function run() {
       .get();
     assert(localManifest?.schema_version === 3, "Local DB must be schema_version 3");
 
-    // Capture legacy baseline counts (must stay completely unchanged after ingest).
-    const [legacyBefore] = await hrana.pipeline(
-      [{ sql: "SELECT COUNT(*) AS cnt FROM works", maxRows: 1 }],
+    // Capture legacy baseline counts if legacy `works` table exists (must stay untouched after ingest).
+    const [legacyTableCheck] = await hrana.pipeline(
+      [{ sql: "SELECT name FROM sqlite_master WHERE type='table' AND name='works'", maxRows: 1 }],
       { token: readToken, phase: "legacy-baseline" },
     );
-    const legacyWorksBefore = legacyBefore.rows[0].cnt;
+    const hasLegacyWorksTable = legacyTableCheck.rows.length > 0;
+    let legacyWorksBefore = null;
+    if (hasLegacyWorksTable) {
+      const [legacyBefore] = await hrana.pipeline(
+        [{ sql: "SELECT COUNT(*) AS cnt FROM works", maxRows: 1 }],
+        { token: readToken, phase: "legacy-baseline" },
+      );
+      legacyWorksBefore = legacyBefore.rows[0].cnt;
+    }
 
     if (values.reset) {
       const dropSpecs = [
@@ -570,7 +630,9 @@ async function run() {
           maxRows: 1,
         },
         {
-          sql: "SELECT COUNT(*) AS cnt FROM works",
+          sql: hasLegacyWorksTable
+            ? "SELECT COUNT(*) AS cnt FROM works"
+            : "SELECT COUNT(*) AS cnt FROM sqlite_master WHERE type='table' AND name='works'",
           maxRows: 1,
         },
       ],
@@ -585,7 +647,11 @@ async function run() {
     assert.equal(hostedCounts.chapters, localCounts.chapters, "Hosted chapters mismatch");
     assert.equal(verifyManifest.rows[0].snapshot_id, localManifest.snapshot_id, "Snapshot ID mismatch");
     assert.equal(verifyManifest.rows[0].source_sha256, localManifest.source_sha256, "Canonical source_sha256 mismatch");
-    assert.equal(legacyAfter.rows[0].cnt, legacyWorksBefore, "Legacy v2 works table must be untouched");
+    assert.equal(
+      legacyAfter.rows[0].cnt,
+      hasLegacyWorksTable ? legacyWorksBefore : 0,
+      hasLegacyWorksTable ? "Legacy v2 works table must be untouched" : "Fresh DB must remain free of legacy works table",
+    );
 
     // Verify read-only credential cannot perform INSERT.
     let roWriteRejectedStatus = null;
@@ -611,6 +677,8 @@ async function run() {
 
     const report = {
       mode: "full-ingest",
+      slot,
+      targetHost: originUrl.hostname,
       namespace,
       dbPath: values.db,
       snapshotId: localManifest.snapshot_id,

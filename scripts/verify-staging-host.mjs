@@ -210,12 +210,29 @@ async function main() {
     throw new Error("IMAGE_PROXY_SECRET or --image-proxy-secret is required to sign SSRF probes");
   }
 
-  const primaryToken = process.env.YOMIRRA_TURSO_READ_TOKEN || "";
-  const standbyToken = process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN || primaryToken;
+  const normalizeOrigin = (raw) => {
+    try {
+      const u = new URL(String(raw ?? "").replace(/^(?:libsql|turso):\/\//, "https://"));
+      return u.protocol === "https:" && u.pathname === "/" ? u.origin : null;
+    } catch {
+      return null;
+    }
+  };
+  const primaryUrl = (process.env.YOMIRRA_TURSO_URL || "").trim();
+  const standbyUrl = (process.env.YOMIRRA_TURSO_STANDBY_URL || "").trim();
+  const primaryOrigin = primaryUrl ? normalizeOrigin(primaryUrl) : null;
+  const standbyOrigin = standbyUrl ? normalizeOrigin(standbyUrl) : null;
+  const primaryToken = (process.env.YOMIRRA_TURSO_READ_TOKEN || "").trim();
+  const standbyToken = (process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN || "").trim();
   const tokenChecks = {
-    primaryPresent: Boolean(primaryToken),
+    primaryPresent: Boolean(primaryUrl && primaryToken),
+    standbyPresent: Boolean(standbyUrl && standbyToken),
     primaryReadOnlyJwt: isReadOnlyTursoJwt(primaryToken),
     standbyReadOnlyJwt: isReadOnlyTursoJwt(standbyToken),
+    tokensDistinct: Boolean(primaryToken && standbyToken && primaryToken !== standbyToken),
+    originsDistinct: Boolean(primaryOrigin && standbyOrigin && primaryOrigin !== standbyOrigin),
+    primaryHost: primaryOrigin ? new URL(primaryOrigin).hostname : null,
+    standbyHost: standbyOrigin ? new URL(standbyOrigin).hostname : null,
   };
 
   const trustedHeaders = (ip = "203.0.113.10") => ({
@@ -397,6 +414,52 @@ async function main() {
       { headers: trustedHeaders("203.0.113.35") },
     );
 
+    // 6b. Live Workers AI quota admission & budget-exceeded graceful fallback checks
+    let quotaAdmission = null;
+    let semanticQuotaAdmissionOk = false;
+    let semanticQuotaFallbackOk = false;
+    if (args.semanticMode === "workers-ai") {
+      const utcDay = new Date().toISOString().slice(0, 10);
+      const neuronsKey = `yomirra:semantic:ai:neurons:${utcDay}`;
+      const savedNeuronsRaw = await redis.get(neuronsKey);
+      const observedNeuronsMicro = savedNeuronsRaw !== null ? Number(savedNeuronsRaw) : 0;
+      semanticQuotaAdmissionOk = Number.isFinite(observedNeuronsMicro) && observedNeuronsMicro > 0;
+
+      let quotaFallbackProbe = null;
+      try {
+        await redis.set(neuronsKey, "9000000000", "EX", 60);
+        quotaFallbackProbe = await timedFetch(
+          `${args.baseUrl}/api/catalog/query?q=${encodeURIComponent("dark dungeon regressor revenge")}&pageSize=5`,
+          { headers: trustedHeaders("203.0.113.36") },
+        );
+        semanticQuotaFallbackOk =
+          quotaFallbackProbe.status === 200 &&
+          quotaFallbackProbe.json?.available === true &&
+          quotaFallbackProbe.json?.semantic?.enabled === true &&
+          quotaFallbackProbe.json?.semantic?.applied === false &&
+          quotaFallbackProbe.json?.semantic?.degraded === true &&
+          quotaFallbackProbe.json?.semantic?.reason === "budget-exceeded";
+      } finally {
+        if (savedNeuronsRaw !== null) {
+          await redis.set(neuronsKey, String(savedNeuronsRaw), "EX", 3600);
+        } else {
+          await redis.del(neuronsKey);
+        }
+      }
+      quotaAdmission = {
+        neuronsKey,
+        observedNeuronsMicro,
+        fallbackProbe: quotaFallbackProbe
+          ? {
+              status: quotaFallbackProbe.status,
+              durationMs: quotaFallbackProbe.durationMs,
+              available: quotaFallbackProbe.json?.available ?? null,
+              semantic: quotaFallbackProbe.json?.semantic ?? null,
+            }
+          : null,
+      };
+    }
+
     // 7. Atomic CAS dual-slot swap + rollback (Slot A -> Slot B -> Slot A)
     const staleCasRejected =
       Number(
@@ -475,15 +538,23 @@ async function main() {
         semanticAbstain.json?.semantic?.enabled === true &&
         semanticAbstain.json?.semantic?.abstained === true &&
         semanticAbstain.json?.semantic?.applied === false;
-      semanticGates = { semanticLiveAppliedOnTurso, semanticOffTopicAbstained };
-      semanticCheckStatus =
-        semanticLiveAppliedOnTurso && semanticOffTopicAbstained ? "PASS" : "FAIL";
+      semanticGates =
+        args.semanticMode === "workers-ai"
+          ? {
+              semanticLiveAppliedOnTurso,
+              semanticOffTopicAbstained,
+              semanticQuotaAdmissionOk,
+              semanticQuotaFallbackOk,
+            }
+          : { semanticLiveAppliedOnTurso, semanticOffTopicAbstained };
+      semanticCheckStatus = Object.values(semanticGates).every(Boolean) ? "PASS" : "FAIL";
     }
 
     const gates = {
       stagingPointerIsolated: args.pointerKey === CATALOG_STAGING_POINTER_KEY && seededPointer === args.slotA,
       prodPointerUntouched: prodPointerBefore === prodPointerAfter,
       tursoTokensReadOnly: tokenChecks.primaryReadOnlyJwt && tokenChecks.standbyReadOnlyJwt,
+      tursoSeparateOriginIsolation: tokenChecks.originsDistinct && tokenChecks.tokensDistinct,
       healthLiveOk: healthLive.status === 200 && healthLive.json?.status === "ok",
       healthReadyOk:
         healthReady.status === 200 &&
@@ -575,6 +646,7 @@ async function main() {
           durationMs: semanticAbstain.durationMs,
           semantic: semanticAbstain.json?.semantic ?? null,
         },
+        quotaAdmission,
         paginationDisjoint,
         q5Fallback: {
           catalogUnknownStatus: catalogUnknownSource.status,

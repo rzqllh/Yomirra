@@ -2,7 +2,7 @@ name: Hosted Catalog Incremental Sync
 
 on:
   push:
-    branches: ['main', 'feat/yomirra-final-integration']
+    branches: ['main']
     paths:
       - '.github/workflows/catalog-sync.yml'
       - 'src/server/lib/catalog/source-enrichment.ts'
@@ -63,6 +63,9 @@ jobs:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN }}
           YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_WRITE_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
         run: |
@@ -81,8 +84,16 @@ jobs:
               ;;
           esac
           if [ "$SYNC_MODE" != "offline-verify" ]; then
-            if [ -z "$YOMIRRA_TURSO_URL" ] || [ -z "$YOMIRRA_TURSO_WRITE_TOKEN" ] || [ -z "$YOMIRRA_TURSO_READ_TOKEN" ] || [ -z "$UPSTASH_REDIS_REST_URL" ] || [ -z "$UPSTASH_REDIS_REST_TOKEN" ]; then
-              echo "Missing required Turso/Upstash sync credentials for SYNC_MODE=$SYNC_MODE (event=$EVENT_NAME)" >&2
+            if [ -z "$YOMIRRA_TURSO_URL" ] || [ -z "$YOMIRRA_TURSO_WRITE_TOKEN" ] || [ -z "$YOMIRRA_TURSO_READ_TOKEN" ] || [ -z "$YOMIRRA_TURSO_STANDBY_URL" ] || [ -z "$YOMIRRA_TURSO_STANDBY_WRITE_TOKEN" ] || [ -z "$YOMIRRA_TURSO_STANDBY_READ_TOKEN" ] || [ -z "$UPSTASH_REDIS_REST_URL" ] || [ -z "$UPSTASH_REDIS_REST_TOKEN" ]; then
+              echo "Missing required primary/standby Turso or Upstash sync credentials for SYNC_MODE=$SYNC_MODE (event=$EVENT_NAME)" >&2
+              exit 1
+            fi
+            if [ "$YOMIRRA_TURSO_URL" = "$YOMIRRA_TURSO_STANDBY_URL" ]; then
+              echo "Primary and standby Turso URLs must be distinct" >&2
+              exit 1
+            fi
+            if [ "$YOMIRRA_TURSO_READ_TOKEN" = "$YOMIRRA_TURSO_STANDBY_READ_TOKEN" ] || [ "$YOMIRRA_TURSO_WRITE_TOKEN" = "$YOMIRRA_TURSO_STANDBY_WRITE_TOKEN" ] || [ "$YOMIRRA_TURSO_READ_TOKEN" = "$YOMIRRA_TURSO_WRITE_TOKEN" ] || [ "$YOMIRRA_TURSO_STANDBY_READ_TOKEN" = "$YOMIRRA_TURSO_STANDBY_WRITE_TOKEN" ]; then
+              echo "Primary and standby Turso RO/RW tokens must be distinct" >&2
               exit 1
             fi
           fi
@@ -93,6 +104,8 @@ jobs:
         env:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
           YOMIRRA_CATALOG_POINTER_KEY: ${{ vars.YOMIRRA_CATALOG_POINTER_KEY || secrets.YOMIRRA_CATALOG_POINTER_KEY }}
@@ -135,6 +148,9 @@ jobs:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN }}
           YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_WRITE_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
           YOMIRRA_CATALOG_POINTER_KEY: ${{ vars.YOMIRRA_CATALOG_POINTER_KEY || secrets.YOMIRRA_CATALOG_POINTER_KEY }}
