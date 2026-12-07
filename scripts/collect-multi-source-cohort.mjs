@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import * as cheerio from "cheerio";
 import { createServer } from "vite";
-import { createReadOnlyTursoTransportFromEnv } from "./sync-turso-catalog.mjs";
+import { createReadOnlyTursoTransportFromEnv, isolateCollector } from "./sync-turso-catalog.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -419,10 +419,26 @@ async function collectMangadexViaPreview({ previewOrigin, previewCachePath, refr
 async function collectShinigami({ helpers, canonicalCtx }) {
   const base = "https://api.shinigami.io";
   const observedAt = new Date().toISOString();
-  const [latestRes, popularRes] = await Promise.all([
+  const [latestResult, popularResult] = await Promise.allSettled([
     fetchJson(`${base}/v1/manga/list?offset=0&limit=24&sort=latest`),
     fetchJson(`${base}/v1/manga/list?offset=0&limit=24&sort=popularity`),
   ]);
+  if (latestResult.status === "rejected" && popularResult.status === "rejected") {
+    const errMsg =
+      latestResult.reason instanceof Error
+        ? latestResult.reason.message
+        : String(latestResult.reason ?? "UPSTREAM_UNAVAILABLE");
+    return {
+      sourceId: "shinigami",
+      transport: "direct-https",
+      observedAt,
+      sampledTarget: 28,
+      items: [],
+      providerError: errMsg,
+    };
+  }
+  const latestRes = latestResult.status === "fulfilled" ? latestResult.value : null;
+  const popularRes = popularResult.status === "fulfilled" ? popularResult.value : null;
 
   const seen = new Set();
   const cohort = [];
@@ -587,10 +603,26 @@ async function collectShinigami({ helpers, canonicalCtx }) {
 async function collectAsuraScans({ helpers, canonicalCtx }) {
   const base = "https://api.asurascans.com/api";
   const observedAt = new Date().toISOString();
-  const [latestRes, popularRes] = await Promise.all([
+  const [latestResult, popularResult] = await Promise.allSettled([
     fetchJson(`${base}/series?page=1&order=update`),
     fetchJson(`${base}/series?page=1&order=popular`),
   ]);
+  if (latestResult.status === "rejected" && popularResult.status === "rejected") {
+    const errMsg =
+      latestResult.reason instanceof Error
+        ? latestResult.reason.message
+        : String(latestResult.reason ?? "UPSTREAM_UNAVAILABLE");
+    return {
+      sourceId: "asurascans",
+      transport: "direct-https",
+      observedAt,
+      sampledTarget: 24,
+      items: [],
+      providerError: errMsg,
+    };
+  }
+  const latestRes = latestResult.status === "fulfilled" ? latestResult.value : null;
+  const popularRes = popularResult.status === "fulfilled" ? popularResult.value : null;
 
   const seen = new Set();
   const cohort = [];
@@ -744,10 +776,26 @@ async function collectAsuraScans({ helpers, canonicalCtx }) {
 async function collectKomikuII({ helpers, canonicalCtx }) {
   const base = "https://01.komiku.asia/api/v2";
   const observedAt = new Date().toISOString();
-  const [p1, p2] = await Promise.all([
+  const [p1Result, p2Result] = await Promise.allSettled([
     fetchJson(`${base}/comics?page=1`),
     fetchJson(`${base}/comics?page=2`),
   ]);
+  if (p1Result.status === "rejected" && p2Result.status === "rejected") {
+    const errMsg =
+      p1Result.reason instanceof Error
+        ? p1Result.reason.message
+        : String(p1Result.reason ?? "UPSTREAM_UNAVAILABLE");
+    return {
+      sourceId: "komiku-ii",
+      transport: "direct-https",
+      observedAt,
+      sampledTarget: 24,
+      items: [],
+      providerError: errMsg,
+    };
+  }
+  const p1 = p1Result.status === "fulfilled" ? p1Result.value : null;
+  const p2 = p2Result.status === "fulfilled" ? p2Result.value : null;
 
   const seen = new Set();
   const cohort = [];
@@ -1423,19 +1471,21 @@ async function run() {
     );
 
     const [mangadex, shinigami, asurascans, komikuII, komiku, westmanga] = await Promise.all([
-      collectMangadexViaPreview({
-        previewOrigin: values.preview,
-        previewCachePath: values["preview-cache"],
-        refreshPreview: values["refresh-preview"],
-        skipPreviewIfMissing: values["skip-preview-if-missing"],
-        helpers,
-        canonicalCtx,
-      }),
-      collectShinigami({ helpers, canonicalCtx }),
-      collectAsuraScans({ helpers, canonicalCtx }),
-      collectKomikuII({ helpers, canonicalCtx }),
-      collectKomiku({ helpers, canonicalCtx }),
-      probeWestManga(),
+      isolateCollector("mangadex", "authorized-vercel-preview-adapter", () =>
+        collectMangadexViaPreview({
+          previewOrigin: values.preview,
+          previewCachePath: values["preview-cache"],
+          refreshPreview: values["refresh-preview"],
+          skipPreviewIfMissing: values["skip-preview-if-missing"],
+          helpers,
+          canonicalCtx,
+        }),
+      ),
+      isolateCollector("shinigami", "direct-https", () => collectShinigami({ helpers, canonicalCtx })),
+      isolateCollector("asurascans", "direct-https", () => collectAsuraScans({ helpers, canonicalCtx })),
+      isolateCollector("komiku-ii", "direct-https", () => collectKomikuII({ helpers, canonicalCtx })),
+      isolateCollector("komiku", "direct-https-html", () => collectKomiku({ helpers, canonicalCtx })),
+      isolateCollector("westmanga", "direct-https-probe", () => probeWestManga()),
     ]);
 
     const coreTwoRuns = [mangadex, shinigami];
@@ -1486,6 +1536,14 @@ async function run() {
     const allEligibleSourcesCandidates = mergeCandidates(
       perSourceRuns.flatMap((r) => r.items.map((i) => i.candidate)),
     );
+    const activeSourceRuns = perSourceRuns.filter((r) => r.transport !== "skipped-no-preview-cache");
+    if (
+      allEligibleSourcesCandidates.length === 0 &&
+      activeSourceRuns.length > 0 &&
+      activeSourceRuns.every((r) => Boolean(r.providerError))
+    ) {
+      throw new Error("All active source collectors failed with zero candidates; aborting cohort generation");
+    }
 
     const report = {
       schemaVersion: 1,

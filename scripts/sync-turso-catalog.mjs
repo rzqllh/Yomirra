@@ -15,7 +15,9 @@ import {
 } from "../src/server/lib/metadata/catalog-slots.mjs";
 import { normalizeTitle } from "../src/shared/lib/normalize-title.mjs";
 
-const ALLOWED_DATABASE = "yomirra-catalog-76aa8abcf1d9-557b061677e8";
+const PRIMARY_ALLOWED_HOST_RE =
+  /^yomirra-catalog-76aa8abcf1d9-557b061677e8(?:-[a-z0-9]+)?(?:\.[a-z0-9-]+)+\.turso\.io$/;
+const STANDBY_ALLOWED_HOST_RE = /^yomirra-rzqllh(?:\.[a-z0-9-]+)+\.turso\.io$/;
 const ALLOWED_NAMESPACE_RE = /^(?:yv3stage_[ab]_|yv3_[ab]_)$/;
 
 function loadDotEnv() {
@@ -670,47 +672,166 @@ export async function readProtectedSnapshotsFromUpstash({
   return [...snapshots];
 }
 
-export function resolveAllowedTursoOrigin(rawUrl) {
+export function inferTursoSlotFromNamespace(namespace) {
+  const cleanNs = String(namespace ?? "").trim();
+  if (!ALLOWED_NAMESPACE_RE.test(cleanNs)) {
+    throw new Error(`Disallowed namespace: ${cleanNs}`);
+  }
+  return cleanNs.endsWith("_b_") ? "standby" : "primary";
+}
+
+export function resolveAllowedTursoOrigin(rawUrl, slot = "primary") {
   const originUrl = new URL(String(rawUrl ?? "").replace(/^(?:libsql|turso):\/\//, "https://"));
+  const matchesHost =
+    slot === "standby"
+      ? STANDBY_ALLOWED_HOST_RE.test(originUrl.hostname)
+      : slot === "any"
+        ? PRIMARY_ALLOWED_HOST_RE.test(originUrl.hostname) || STANDBY_ALLOWED_HOST_RE.test(originUrl.hostname)
+        : PRIMARY_ALLOWED_HOST_RE.test(originUrl.hostname);
   if (
     originUrl.protocol !== "https:" ||
-    !new RegExp(`^${ALLOWED_DATABASE}(?:-[a-z0-9]+)?(?:\\.[a-z0-9-]+)+\\.turso\\.io$`).test(originUrl.hostname)
+    originUrl.username ||
+    originUrl.password ||
+    originUrl.port ||
+    originUrl.search ||
+    originUrl.hash ||
+    originUrl.pathname !== "/" ||
+    !matchesHost
   ) {
     throw new Error("Unauthorized Turso origin");
   }
   return originUrl;
 }
 
+export function resolveTursoSlotCredentialsFromEnv({
+  namespace,
+  env = loadDotEnv(),
+  requireWrite = false,
+  requireDistinctFromOtherSlot = true,
+  allowMissingUrl = false,
+} = {}) {
+  const cleanNs = String(namespace ?? "").trim();
+  const slot = inferTursoSlotFromNamespace(cleanNs);
+  const isStandby = slot === "standby";
+
+  const rawUrl = String(
+    (isStandby
+      ? env.YOMIRRA_TURSO_STANDBY_URL
+      : env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL) ?? "",
+  ).trim();
+  if (!rawUrl) {
+    if (allowMissingUrl) return null;
+    throw new Error(`Missing Turso ${slot} URL for namespace ${cleanNs}`);
+  }
+
+  const readToken = String(
+    (isStandby
+      ? env.YOMIRRA_TURSO_STANDBY_READ_TOKEN
+      : env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN) ?? "",
+  ).trim();
+  if (decodeJwtAccess(readToken) !== "ro") {
+    throw new Error(`Turso ${slot} read access requires a read-only (ro) token`);
+  }
+
+  let writeToken = "";
+  if (requireWrite) {
+    writeToken = String(
+      (isStandby
+        ? env.YOMIRRA_TURSO_STANDBY_WRITE_TOKEN
+        : env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN) ?? "",
+    ).trim();
+    if (decodeJwtAccess(writeToken) !== "rw") {
+      throw new Error(`Turso ${slot} sync requires a read-write (rw) token`);
+    }
+    assert.notEqual(writeToken, readToken, "Write and read tokens must be distinct credentials");
+  }
+
+  if (requireDistinctFromOtherSlot) {
+    const oppositeRawUrl = String(
+      (isStandby
+        ? env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL
+        : env.YOMIRRA_TURSO_STANDBY_URL) ?? "",
+    ).trim();
+    if (oppositeRawUrl) {
+      const normalizedSelf = new URL(rawUrl.replace(/^(?:libsql|turso):\/\//, "https://")).origin;
+      const normalizedOpposite = new URL(oppositeRawUrl.replace(/^(?:libsql|turso):\/\//, "https://")).origin;
+      assert.notEqual(normalizedSelf, normalizedOpposite, "Primary and standby Turso origins must be distinct");
+    }
+    const oppositeReadToken = String(
+      (isStandby
+        ? env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN
+        : env.YOMIRRA_TURSO_STANDBY_READ_TOKEN) ?? "",
+    ).trim();
+    if (oppositeReadToken) {
+      assert.notEqual(readToken, oppositeReadToken, "Primary and standby read tokens must be distinct credentials");
+    }
+    if (writeToken) {
+      const oppositeWriteToken = String(
+        (isStandby
+          ? env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN
+          : env.YOMIRRA_TURSO_STANDBY_WRITE_TOKEN) ?? "",
+      ).trim();
+      if (oppositeWriteToken) {
+        assert.notEqual(writeToken, oppositeWriteToken, "Primary and standby write tokens must be distinct credentials");
+      }
+    }
+  }
+
+  const originUrl = resolveAllowedTursoOrigin(rawUrl, slot);
+  return {
+    namespace: cleanNs,
+    slot,
+    originUrl,
+    readToken,
+    writeToken,
+  };
+}
+
 export function createReadOnlyTursoTransportFromEnv({
   namespace,
   env = loadDotEnv(),
 } = {}) {
-  const cleanNs = String(namespace ?? "").trim();
-  if (!ALLOWED_NAMESPACE_RE.test(cleanNs)) {
-    throw new Error(`Disallowed namespace: ${cleanNs}`);
-  }
-  const rawUrl = env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "";
-  if (!rawUrl) return null;
-  const originUrl = resolveAllowedTursoOrigin(rawUrl);
-  const readToken = env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "";
-  if (decodeJwtAccess(readToken) !== "ro") {
-    throw new Error("Turso canonical lookup requires a read-only (ro) token");
-  }
+  const creds = resolveTursoSlotCredentialsFromEnv({
+    namespace,
+    env,
+    requireWrite: false,
+    requireDistinctFromOtherSlot: true,
+    allowMissingUrl: true,
+  });
+  if (!creds) return null;
   const transport = createDefaultHranaTransport({
-    originUrl,
+    originUrl: creds.originUrl,
     writeToken: "",
-    readToken,
+    readToken: creds.readToken,
   });
   return {
-    namespace: cleanNs,
+    namespace: creds.namespace,
+    slot: creds.slot,
+    host: creds.originUrl.hostname,
     execute: (specs) => transport.execute(specs, { write: false }),
   };
+}
+
+export async function isolateCollector(sourceId, transport, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    return {
+      sourceId,
+      transport,
+      observedAt: new Date().toISOString(),
+      sampledTarget: 0,
+      items: [],
+      providerError: err instanceof Error ? err.message : String(err ?? "UPSTREAM_UNAVAILABLE"),
+    };
+  }
 }
 
 export async function resolveStandbySyncNamespace({
   requestedNamespace = "auto",
   candidateNamespaces = ["yv3stage_b_", "yv3stage_a_"],
   transport,
+  transportsByNamespace,
   protectedSnapshots = [],
 } = {}) {
   assert(
@@ -734,16 +855,17 @@ export async function resolveStandbySyncNamespace({
     };
   }
 
-  assert(
-    transport && typeof transport.execute === "function",
-    "Auto namespace resolution requires a read-only transport",
-  );
   const protectedSnapshotSet = new Set(
     [...(protectedSnapshots ?? [])].map((s) => String(s ?? "").trim()).filter(Boolean),
   );
   const slotSnapshots = {};
   for (const ns of candidateNamespaces) {
-    const [res] = await transport.execute(
+    const nsTransport = transportsByNamespace?.[ns] ?? transport;
+    assert(
+      nsTransport && typeof nsTransport.execute === "function",
+      "Auto namespace resolution requires a read-only transport",
+    );
+    const [res] = await nsTransport.execute(
       [
         {
           sql: `SELECT snapshot_id, created_at FROM "${ns}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
@@ -797,17 +919,6 @@ async function runCli() {
   const resolveOnly = values["resolve-target-namespace"] === true;
 
   const env = loadDotEnv();
-  const originUrl = resolveAllowedTursoOrigin(env.YOMIRRA_TURSO_URL || env.YOMIRRA_TURSO_STAGING_URL || "");
-  const readToken = (env.YOMIRRA_TURSO_READ_TOKEN || env.YOMIRRA_TURSO_STAGING_READ_TOKEN || "").trim();
-  assert.equal(decodeJwtAccess(readToken), "ro");
-
-  let writeToken = "";
-  if (!resolveOnly) {
-    writeToken = (env.YOMIRRA_TURSO_WRITE_TOKEN || env.YOMIRRA_TURSO_STAGING_WRITE_TOKEN || "").trim();
-    assert.equal(decodeJwtAccess(writeToken), "rw");
-    assert.notEqual(writeToken, readToken, "Write and read tokens must be distinct credentials");
-  }
-
   const protectedSnapshots = new Set(
     (values["protect-active-snapshot"] ?? []).map((s) => String(s).trim()).filter(Boolean),
   );
@@ -817,11 +928,51 @@ async function runCli() {
     }
   }
 
-  const transport = createDefaultHranaTransport({ originUrl, writeToken, readToken });
-  const resolution = await resolveStandbySyncNamespace({
-    requestedNamespace,
-    transport,
-    protectedSnapshots: [...protectedSnapshots],
+  let resolution;
+  if (requestedNamespace === "auto") {
+    const primaryCreds = resolveTursoSlotCredentialsFromEnv({
+      namespace: "yv3stage_a_",
+      env,
+      requireWrite: false,
+      requireDistinctFromOtherSlot: true,
+    });
+    const standbyCreds = resolveTursoSlotCredentialsFromEnv({
+      namespace: "yv3stage_b_",
+      env,
+      requireWrite: false,
+      requireDistinctFromOtherSlot: true,
+    });
+    const transportsByNamespace = {
+      yv3stage_a_: createDefaultHranaTransport({
+        originUrl: primaryCreds.originUrl,
+        writeToken: "",
+        readToken: primaryCreds.readToken,
+      }),
+      yv3stage_b_: createDefaultHranaTransport({
+        originUrl: standbyCreds.originUrl,
+        writeToken: "",
+        readToken: standbyCreds.readToken,
+      }),
+    };
+    resolution = await resolveStandbySyncNamespace({
+      requestedNamespace,
+      transportsByNamespace,
+      protectedSnapshots: [...protectedSnapshots],
+    });
+  } else {
+    resolution = await resolveStandbySyncNamespace({
+      requestedNamespace,
+      protectedSnapshots: [...protectedSnapshots],
+    });
+  }
+
+  const namespace = resolution.namespace;
+  assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
+  const targetCreds = resolveTursoSlotCredentialsFromEnv({
+    namespace,
+    env,
+    requireWrite: !resolveOnly,
+    requireDistinctFromOtherSlot: true,
   });
 
   if (resolveOnly) {
@@ -829,8 +980,11 @@ async function runCli() {
       JSON.stringify(
         {
           namespace: resolution.namespace,
+          slot: targetCreds.slot,
+          targetHost: targetCreds.originUrl.hostname,
           autoSelected: resolution.autoSelected,
           slotSnapshots: resolution.slotSnapshots,
+          distinctOrigins: true,
           protectedSnapshotsCount: protectedSnapshots.size,
         },
         null,
@@ -840,10 +994,13 @@ async function runCli() {
     return;
   }
 
-  const namespace = resolution.namespace;
-  assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
+  const transport = createDefaultHranaTransport({
+    originUrl: targetCreds.originUrl,
+    writeToken: targetCreds.writeToken,
+    readToken: targetCreds.readToken,
+  });
   const cohort = JSON.parse((await readFile(resolve(values.cohort), "utf8")).replace(/^\uFEFF/, ""));
-  const cpPath = resolve(values.checkpoint ?? `scratch/sync-checkpoint-${namespace.slice(0, -1)}.json`);
+  const cpPath = resolve(values.checkpoint ?? `scratch/sync-checkpoint-${targetCreds.slot}-${namespace.slice(0, -1)}.json`);
   const checkpointState = existsSync(cpPath) ? JSON.parse(await readFile(cpPath, "utf8")) : {};
 
   const result = await runIncrementalTursoSync({
@@ -857,13 +1014,19 @@ async function runCli() {
     transport,
   });
 
+  const cliReport = {
+    ...result,
+    targetSlot: targetCreds.slot,
+    targetHost: targetCreds.originUrl.hostname,
+  };
+
   await mkdir(dirname(cpPath), { recursive: true });
   await writeFile(cpPath, `${JSON.stringify(result.checkpoint, null, 2)}\n`);
   if (values.out) {
     await mkdir(dirname(resolve(values.out)), { recursive: true });
-    await writeFile(resolve(values.out), `${JSON.stringify(result, null, 2)}\n`);
+    await writeFile(resolve(values.out), `${JSON.stringify(cliReport, null, 2)}\n`);
   }
-  console.log(JSON.stringify(result, null, 2));
+  console.log(JSON.stringify(cliReport, null, 2));
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop() || "")) {

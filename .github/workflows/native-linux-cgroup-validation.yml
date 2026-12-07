@@ -7,7 +7,7 @@ name: Native Linux cgroup validation (staging)
 
 on:
   push:
-    branches: ['main', 'feat/yomirra-final-integration']
+    branches: ['main']
     paths:
       - '.github/workflows/native-linux-cgroup-validation.yml'
       - 'scripts/verify-linux-cgroup-workload.mjs'
@@ -78,88 +78,109 @@ jobs:
           free -m
           systemctl --version | head -1
 
-      - name: Resolve SLOT_A and SLOT_B from hosted Turso (yv3stage_a_ & yv3stage_b_)
+      - name: Resolve SLOT_A and SLOT_B from separate hosted Turso origins (yv3stage_a_ & yv3stage_b_)
         env:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
         run: |
           node -e '
             (async () => {
-              const rawUrl = (process.env.YOMIRRA_TURSO_URL || "").trim();
-              const token = (process.env.YOMIRRA_TURSO_READ_TOKEN || "").trim();
-              if (!rawUrl || !token) throw new Error("Missing YOMIRRA_TURSO_URL or YOMIRRA_TURSO_READ_TOKEN");
-
-              const jwtParts = token.split(".");
-              if (jwtParts.length !== 3 || !jwtParts[1]) {
-                throw new Error("YOMIRRA_TURSO_READ_TOKEN must be a valid JWT");
-              }
-              let jwtClaims;
-              try {
-                jwtClaims = JSON.parse(Buffer.from(jwtParts[1], "base64url").toString("utf8"));
-              } catch {
-                throw new Error("Invalid YOMIRRA_TURSO_READ_TOKEN JWT payload");
-              }
-              if (jwtClaims?.a !== "ro") {
-                throw new Error("YOMIRRA_TURSO_READ_TOKEN must have read-only (a=ro) claim");
+              const primaryRawUrl = (process.env.YOMIRRA_TURSO_URL || "").trim();
+              const primaryToken = (process.env.YOMIRRA_TURSO_READ_TOKEN || "").trim();
+              const standbyRawUrl = (process.env.YOMIRRA_TURSO_STANDBY_URL || "").trim();
+              const standbyToken = (process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN || "").trim();
+              if (!primaryRawUrl || !primaryToken || !standbyRawUrl || !standbyToken) {
+                throw new Error("Missing primary or standby Turso URL/READ_TOKEN secret");
               }
 
-              let origin;
-              try {
-                const url = new URL(rawUrl.replace(/^(?:libsql|turso):\/\//, "https://"));
-                if (
-                  url.protocol !== "https:" ||
-                  url.username ||
-                  url.password ||
-                  url.port ||
-                  url.search ||
-                  url.hash ||
-                  url.pathname !== "/" ||
-                  !/^[a-z0-9-]+(?:\.[a-z0-9-]+)?\.turso\.io$/.test(url.hostname)
-                ) {
-                  throw new Error("Invalid scheme, host, or path");
+              function assertRoJwt(token, label) {
+                const parts = token.split(".");
+                if (parts.length !== 3 || !parts[1]) {
+                  throw new Error(`${label} must be a valid JWT`);
                 }
-                origin = url.origin;
-              } catch {
-                throw new Error("Invalid YOMIRRA_TURSO_URL");
+                let claims;
+                try {
+                  claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+                } catch {
+                  throw new Error(`Invalid ${label} JWT payload`);
+                }
+                if (claims?.a !== "ro") {
+                  throw new Error(`${label} must have read-only (a=ro) claim`);
+                }
               }
 
-              const res = await fetch(new URL("/v2/pipeline", origin), {
-                method: "POST",
-                redirect: "error",
-                signal: AbortSignal.timeout(15000),
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  "Content-Type": "application/json",
-                  Accept: "application/json",
-                },
-                body: JSON.stringify({
-                  requests: [
-                    {
-                      type: "execute",
-                      stmt: {
-                        sql: "SELECT snapshot_id, bindings_count, chapters_count FROM yv3stage_a_coverage_manifest ORDER BY created_at DESC LIMIT 1",
-                        args: [],
-                      },
-                    },
-                    {
-                      type: "execute",
-                      stmt: {
-                        sql: "SELECT snapshot_id, bindings_count, chapters_count FROM yv3stage_b_coverage_manifest ORDER BY created_at DESC LIMIT 1",
-                        args: [],
-                      },
-                    },
-                    { type: "close" },
-                  ],
-                }),
-              });
-              if (!res.ok) {
-                await res.body?.cancel().catch(() => undefined);
-                throw new Error(`Turso HTTP ${res.status}`);
+              function parseTursoUrl(rawUrl, label, hostRe) {
+                try {
+                  const url = new URL(rawUrl.replace(/^(?:libsql|turso):\/\//, "https://"));
+                  if (
+                    url.protocol !== "https:" ||
+                    url.username ||
+                    url.password ||
+                    url.port ||
+                    url.search ||
+                    url.hash ||
+                    url.pathname !== "/" ||
+                    !hostRe.test(url.hostname)
+                  ) {
+                    throw new Error("Invalid scheme, host, or path");
+                  }
+                  return url;
+                } catch {
+                  throw new Error(`Invalid or unauthorized ${label}`);
+                }
               }
-              const data = await res.json();
 
-              function parseManifestRow(idx, label) {
-                const entry = data?.results?.[idx];
+              assertRoJwt(primaryToken, "YOMIRRA_TURSO_READ_TOKEN");
+              assertRoJwt(standbyToken, "YOMIRRA_TURSO_STANDBY_READ_TOKEN");
+              if (primaryToken === standbyToken) {
+                throw new Error("Primary and standby READ_TOKENs must be distinct credentials");
+              }
+
+              const primaryUrl = parseTursoUrl(
+                primaryRawUrl,
+                "YOMIRRA_TURSO_URL",
+                /^yomirra-catalog-76aa8abcf1d9-557b061677e8(?:-[a-z0-9]+)?(?:\.[a-z0-9-]+)+\.turso\.io$/,
+              );
+              const standbyUrl = parseTursoUrl(
+                standbyRawUrl,
+                "YOMIRRA_TURSO_STANDBY_URL",
+                /^yomirra-rzqllh(?:\.[a-z0-9-]+)+\.turso\.io$/,
+              );
+              if (primaryUrl.origin === standbyUrl.origin) {
+                throw new Error("Primary and standby Turso origins must be distinct");
+              }
+
+              async function querySlotManifest(origin, token, namespace, label) {
+                const res = await fetch(new URL("/v2/pipeline", origin), {
+                  method: "POST",
+                  redirect: "error",
+                  signal: AbortSignal.timeout(15000),
+                  headers: {
+                    Authorization: `Bearer ${token}`,
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                  },
+                  body: JSON.stringify({
+                    requests: [
+                      {
+                        type: "execute",
+                        stmt: {
+                          sql: `SELECT snapshot_id, bindings_count, chapters_count FROM "${namespace}coverage_manifest" ORDER BY created_at DESC LIMIT 1`,
+                          args: [],
+                        },
+                      },
+                      { type: "close" },
+                    ],
+                  }),
+                });
+                if (!res.ok) {
+                  await res.body?.cancel().catch(() => undefined);
+                  throw new Error(`${label} Turso HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                const entry = data?.results?.[0];
                 if (entry?.type !== "ok") throw new Error(`${label} Turso query failed`);
                 const row = entry?.response?.result?.rows?.[0];
                 if (!Array.isArray(row) || row.length < 3) {
@@ -189,11 +210,13 @@ jobs:
                     `${label} must have positive bindings_count and chapters_count (got bindings=${bindingsCount}, chapters=${chaptersCount})`,
                   );
                 }
-                return { snapshotId, bindingsCount, chaptersCount };
+                return { snapshotId, bindingsCount, chaptersCount, host: new URL(origin).hostname };
               }
 
-              const slotA = parseManifestRow(0, "SLOT_A");
-              const slotB = parseManifestRow(1, "SLOT_B");
+              const [slotA, slotB] = await Promise.all([
+                querySlotManifest(primaryUrl.origin, primaryToken, "yv3stage_a_", "SLOT_A"),
+                querySlotManifest(standbyUrl.origin, standbyToken, "yv3stage_b_", "SLOT_B"),
+              ]);
               if (slotA.snapshotId === slotB.snapshotId) {
                 throw new Error("Resolved SLOT_A and SLOT_B must be distinct");
               }
@@ -203,7 +226,7 @@ jobs:
               if (!envFile) throw new Error("Missing GITHUB_ENV");
               fs.appendFileSync(envFile, `SLOT_A=${slotA.snapshotId}\nSLOT_B=${slotB.snapshotId}\n`, "utf8");
               console.log(
-                `Resolved SLOT_A (${slotA.snapshotId.slice(0, 12)}..., bindings=${slotA.bindingsCount}, chapters=${slotA.chaptersCount}) and SLOT_B (${slotB.snapshotId.slice(0, 12)}..., bindings=${slotB.bindingsCount}, chapters=${slotB.chaptersCount})`,
+                `Resolved SLOT_A @ ${slotA.host} (${slotA.snapshotId.slice(0, 12)}..., bindings=${slotA.bindingsCount}, chapters=${slotA.chaptersCount}) and SLOT_B @ ${slotB.host} (${slotB.snapshotId.slice(0, 12)}..., bindings=${slotB.bindingsCount}, chapters=${slotB.chaptersCount})`,
               );
             })().catch((err) => {
               console.error(err instanceof Error ? err.message : "Slot resolution failed");
@@ -215,9 +238,19 @@ jobs:
         env:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
+          if [ -z "$YOMIRRA_TURSO_URL" ] || [ -z "$YOMIRRA_TURSO_READ_TOKEN" ] || [ -z "$YOMIRRA_TURSO_STANDBY_URL" ] || [ -z "$YOMIRRA_TURSO_STANDBY_READ_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Missing required dual-origin Turso or Cloudflare Workers AI staging secrets" >&2
+            exit 1
+          fi
+          if [ "$YOMIRRA_TURSO_URL" = "$YOMIRRA_TURSO_STANDBY_URL" ] || [ "$YOMIRRA_TURSO_READ_TOKEN" = "$YOMIRRA_TURSO_STANDBY_READ_TOKEN" ]; then
+            echo "Primary and standby Turso origins and READ_TOKENs must be distinct" >&2
+            exit 1
+          fi
           umask 077
           {
             echo "NODE_ENV=production"
@@ -236,27 +269,19 @@ jobs:
             echo "YOMIRRA_TURSO_NAMESPACE=yv3stage_a_"
             echo "YOMIRRA_TURSO_SNAPSHOT=$SLOT_A"
             echo "YOMIRRA_TURSO_STANDBY=yes"
-            echo "YOMIRRA_TURSO_STANDBY_URL=$YOMIRRA_TURSO_URL"
-            echo "YOMIRRA_TURSO_STANDBY_READ_TOKEN=$YOMIRRA_TURSO_READ_TOKEN"
+            echo "YOMIRRA_TURSO_STANDBY_URL=$YOMIRRA_TURSO_STANDBY_URL"
+            echo "YOMIRRA_TURSO_STANDBY_READ_TOKEN=$YOMIRRA_TURSO_STANDBY_READ_TOKEN"
             echo "YOMIRRA_TURSO_STANDBY_NAMESPACE=yv3stage_b_"
             echo "YOMIRRA_TURSO_STANDBY_SNAPSHOT=$SLOT_B"
-            if [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
-              echo "YOMIRRA_SEMANTIC_MODEL_ENABLED=yes"
-              echo "YOMIRRA_SEMANTIC_PROVIDER=workers-ai"
-              echo "YOMIRRA_SEMANTIC_MODEL_ID=@cf/baai/bge-m3"
-              echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
-              echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN"
-            else
-              echo "YOMIRRA_SEMANTIC_MODEL_ENABLED=no"
-            fi
+            echo "YOMIRRA_SEMANTIC_MODEL_ENABLED=yes"
+            echo "YOMIRRA_SEMANTIC_PROVIDER=workers-ai"
+            echo "YOMIRRA_SEMANTIC_MODEL_ID=@cf/baai/bge-m3"
+            echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+            echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN"
             echo "NEXT_TELEMETRY_DISABLED=1"
             echo "XDG_CACHE_HOME=/tmp/yomirra-cache"
           } > /tmp/yomirra-cg.env
-          if [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "SEMANTIC_MODE=workers-ai" >> "$GITHUB_ENV"
-          else
-            echo "SEMANTIC_MODE=disabled" >> "$GITHUB_ENV"
-          fi
+          echo "SEMANTIC_MODE=workers-ai" >> "$GITHUB_ENV"
           sudo chown root:root /tmp/yomirra-cg.env
           mkdir -p /tmp/yomirra-cache
 
@@ -289,7 +314,10 @@ jobs:
 
       - name: Run integrated staging verifier against the 512 MiB service
         env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
         run: |
           node scripts/verify-staging-host.mjs \
             --base-url http://127.0.0.1:3000 \

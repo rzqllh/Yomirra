@@ -47,6 +47,11 @@ Choose a small owner-approved, publicly accessible, permitted source sample. Rec
 
 Run five cold and five warm samples each on representative desktop Chromium and physical mobile Safari. Capture browser version, device, viewport, connection, deployed SHA, route, cache condition, navigation timing, JavaScript/CSS transferred bytes, LCP, INP after a real interaction, and image proxy count/bytes. For catalog, sample a fixed permitted query and record result count plus request timing. For reader, sample one fixed public chapter and record time to first decoded image and first five image proxy durations. For sources, record list/search/detail/chapter durations and failures by source. Report medians, p75, and p95 where sample volume supports them. Do not treat browser emulation or fixture data as production evidence.
 
+## Dual-origin Turso isolation and Workers AI cgroup validation (2026-12-07)
+
+- **Separate-origin Turso slots (`Slot A` vs `Slot B`):** `yv3stage_a_` routes exclusively to the primary Turso origin (`YOMIRRA_TURSO_URL`, `YOMIRRA_TURSO_READ_TOKEN`, `YOMIRRA_TURSO_WRITE_TOKEN`), while `yv3stage_b_` routes exclusively to the standby Turso origin (`YOMIRRA_TURSO_STANDBY_URL`, `YOMIRRA_TURSO_STANDBY_READ_TOKEN`, `YOMIRRA_TURSO_STANDBY_WRITE_TOKEN`). Application and verification runtime use read-only (`a=ro`) JWTs; `scripts/ingest-turso-v3.mjs`, `scripts/sync-turso-catalog.mjs`, `.github/workflows/catalog-sync.yml`, and `.github/workflows/native-linux-cgroup-validation.yml` fail closed on shared origins, shared tokens, missing `a=ro`/`a=rw` claims, or cross-origin fallback. Write credentials never go to Vercel.
+- **Linux `cgroup2fs` + live `@cf/baai/bge-m3` validation:** `.github/workflows/native-linux-cgroup-validation.yml` validates the production build under `systemd-run -p MemoryMax=512M -p MemorySwapMax=0` with `YOMIRRA_SEMANTIC_MODEL_ENABLED=yes`, `YOMIRRA_SEMANTIC_PROVIDER=workers-ai`, and `YOMIRRA_SEMANTIC_MODEL_ID=@cf/baai/bge-m3`, verifying live Workers AI retrieval, off-topic abstention, Redis neuron quota admission, `budget-exceeded` graceful fallback, cross-origin Slot A/Slot B CAS swap/rollback, and untouched `yomirra:catalog:active-snapshot:v1`.
+
 ## Results ledger
 
 | UTC time | deployed SHA | device/browser | test area | result | evidence link or sanitized note |
