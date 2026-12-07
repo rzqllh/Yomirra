@@ -218,6 +218,23 @@ export async function GET(request: NextRequest) {
 
   const indexResult = await queryCatalogIndex(catalogRequest);
   if (!indexResult.available) {
+    if (mode === "shadow") {
+      const response = NextResponse.json({
+        mode: "shadow",
+        enabled: true,
+        available: false,
+        reason: indexResult.reason,
+        intent: intentDiagnostics,
+        items: [],
+        facets: { genres: [], formats: [], statuses: [] },
+        totalMatched: 0,
+        hasNextPage: false,
+        emptyReason: null,
+      });
+      response.headers.set("Cache-Control", "private, no-store");
+      return applyRateLimitHeaders(response, rateLimit);
+    }
+
     return applySourceCacheHeaders(
       NextResponse.json(
         {

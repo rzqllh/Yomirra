@@ -899,4 +899,17 @@ test("static audit of .github/workflows/catalog-sync.yml enforces hardened input
   assert.match(raw, /--turso-namespace "\$TARGET_NAMESPACE"/);
   assert.match(raw, /--namespace "\$TARGET_NAMESPACE"/);
   assert.match(raw, /--protect-active-pointer/);
+
+  // Cohort collection step must receive only RO Turso secrets and zero write/Upstash tokens.
+  const collectStepMatch = raw.match(
+    /- name: Collect bounded multi-source cohort\r?\n([\s\S]*?)\r?\n\s+- name: Run bounded incremental catalog sync/,
+  );
+  assert.ok(collectStepMatch, "Expected isolated Collect bounded multi-source cohort step");
+  const collectStepBlock = collectStepMatch[1];
+  assert.equal(/YOMIRRA_TURSO_WRITE_TOKEN/.test(collectStepBlock), false);
+  assert.equal(/YOMIRRA_TURSO_STANDBY_WRITE_TOKEN/.test(collectStepBlock), false);
+  assert.equal(/UPSTASH_REDIS_REST_TOKEN/.test(collectStepBlock), false);
+  assert.equal(/UPSTASH_REDIS_REST_URL/.test(collectStepBlock), false);
+  assert.match(collectStepBlock, /scripts\/collect-multi-source-cohort\.mjs/);
+  assert.equal(/scripts\/sync-turso-catalog\.mjs/.test(collectStepBlock), false);
 });

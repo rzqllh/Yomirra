@@ -143,6 +143,27 @@ jobs:
           restore-keys: |
             catalog-sync-${{ steps.resolve-namespace.outputs.target_namespace }}-
 
+      - name: Collect bounded multi-source cohort
+        if: env.SYNC_MODE != 'offline-verify'
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
+        run: |
+          case "$TARGET_NAMESPACE" in
+            yv3stage_a_|yv3stage_b_) ;;
+            *)
+              echo "Invalid TARGET_NAMESPACE: $TARGET_NAMESPACE" >&2
+              exit 1
+              ;;
+          esac
+          node scripts/collect-multi-source-cohort.mjs \
+            --allow-missing-canonical \
+            --turso-namespace "$TARGET_NAMESPACE" \
+            --skip-preview-if-missing \
+            --out /tmp/cohort.json
+
       - name: Run bounded incremental catalog sync
         if: env.SYNC_MODE != 'offline-verify'
         env:
@@ -163,11 +184,6 @@ jobs:
               exit 1
               ;;
           esac
-          node scripts/collect-multi-source-cohort.mjs \
-            --allow-missing-canonical \
-            --turso-namespace "$TARGET_NAMESPACE" \
-            --skip-preview-if-missing \
-            --out /tmp/cohort.json
           node scripts/sync-turso-catalog.mjs \
             --namespace "$TARGET_NAMESPACE" \
             --cohort /tmp/cohort.json \

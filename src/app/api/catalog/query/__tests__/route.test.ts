@@ -238,6 +238,24 @@ describe("GET /api/catalog/query", () => {
     expect(shadowRes.status).toBe(200);
     expect((await shadowRes.json()).mode).toBe("shadow");
 
+    // Missing v3 DB in shadow mode => non-blocking 200 private, no-store
+    delete process.env.YOMIRRA_CATALOG_V3_PATH;
+    const shadowUnavailRes = await GET(new NextRequest("https://yomirra.local/api/catalog/query"));
+    expect(shadowUnavailRes.status).toBe(200);
+    expect(shadowUnavailRes.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(shadowUnavailRes.headers.get("CDN-Cache-Control")).toBeNull();
+    expect(await shadowUnavailRes.json()).toMatchObject({
+      mode: "shadow",
+      enabled: true,
+      available: false,
+      reason: "not-configured",
+      items: [],
+      facets: { genres: [], formats: [], statuses: [] },
+      totalMatched: 0,
+      hasNextPage: false,
+      emptyReason: null,
+    });
+
     // Missing v3 DB in active mode => 503 private, no-store
     vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
     delete process.env.YOMIRRA_CATALOG_V3_PATH;

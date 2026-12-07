@@ -213,7 +213,16 @@ async function main() {
   const normalizeOrigin = (raw) => {
     try {
       const u = new URL(String(raw ?? "").replace(/^(?:libsql|turso):\/\//, "https://"));
-      return u.protocol === "https:" && u.pathname === "/" ? u.origin : null;
+      return u.protocol === "https:" &&
+        !u.username &&
+        !u.password &&
+        !u.port &&
+        !u.search &&
+        !u.hash &&
+        u.pathname === "/" &&
+        /^[a-z0-9-]+(?:\.[a-z0-9-]+)?\.turso\.io$/.test(u.hostname)
+        ? u.origin
+        : null;
     } catch {
       return null;
     }
