@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import * as cheerio from "cheerio";
 import { createServer } from "vite";
-import { createReadOnlyTursoTransportFromEnv } from "./sync-turso-catalog.mjs";
+import { createReadOnlyTursoTransportFromEnv, isolateCollector } from "./sync-turso-catalog.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -414,21 +414,6 @@ async function collectMangadexViaPreview({ previewOrigin, previewCachePath, refr
     sampledTarget: 24,
     items,
   };
-}
-
-export async function isolateCollector(sourceId, transport, fn) {
-  try {
-    return await fn();
-  } catch (err) {
-    return {
-      sourceId,
-      transport,
-      observedAt: new Date().toISOString(),
-      sampledTarget: 0,
-      items: [],
-      providerError: err instanceof Error ? err.message : String(err ?? "UPSTREAM_UNAVAILABLE"),
-    };
-  }
 }
 
 async function collectShinigami({ helpers, canonicalCtx }) {

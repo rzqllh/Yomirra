@@ -812,6 +812,21 @@ export function createReadOnlyTursoTransportFromEnv({
   };
 }
 
+export async function isolateCollector(sourceId, transport, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    return {
+      sourceId,
+      transport,
+      observedAt: new Date().toISOString(),
+      sampledTarget: 0,
+      items: [],
+      providerError: err instanceof Error ? err.message : String(err ?? "UPSTREAM_UNAVAILABLE"),
+    };
+  }
+}
+
 export async function resolveStandbySyncNamespace({
   requestedNamespace = "auto",
   candidateNamespaces = ["yv3stage_b_", "yv3stage_a_"],

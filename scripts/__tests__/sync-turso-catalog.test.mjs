@@ -6,11 +6,11 @@ import test from "node:test";
 import { V3_INDEX_STATEMENTS, V3_TABLE_STATEMENTS } from "../../src/server/lib/catalog/schema-v3.mjs";
 import {
   createReadOnlyTursoTransportFromEnv,
+  isolateCollector,
   readProtectedSnapshotsFromUpstash,
   resolveStandbySyncNamespace,
   runIncrementalTursoSync,
 } from "../sync-turso-catalog.mjs";
-import { isolateCollector } from "../collect-multi-source-cohort.mjs";
 
 const TABLE_NAMES = ["works", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
 const TABLE_PATTERN = new RegExp(`\\b(${TABLE_NAMES.join("|")})\\b`, "g");
