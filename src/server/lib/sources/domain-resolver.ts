@@ -120,7 +120,7 @@ export const SOURCE_DOMAINS: Record<string, SourceDomainConfig> = {
     },
     api: {
       defaultDomain: "https://v1.westmanga.my",
-      mirrors: [],
+      mirrors: ["https://v1.westmanga.top"],
     },
   },
 };
@@ -149,16 +149,15 @@ export class DomainResolver {
   }
 
   /**
-   * Resolves the rewrite target for an adapter baseUrl. Adapters with
-   * setBaseUrl follow the probed frontend mirror; adapters without a rewrite
-   * hook (fixed API clients) keep their curated/default domain.
+   * Resolves the rewrite target for an adapter baseUrl. Sources with a dedicated
+   * API backend always resolve their `"api"` role (never a frontend mirror); frontend-scraping
+   * adapters use their `"frontend"` role when rewriting is supported.
    */
   async resolveBaseUrl(sourceId: string, canRewriteBaseUrl: boolean): Promise<string> {
-    return this.resolveDomainFrom(
-      sourceId,
-      canRewriteBaseUrl ? "frontend" : "api",
-      !canRewriteBaseUrl
-    );
+    const normalizedId = sourceId.toLowerCase().trim();
+    const config = SOURCE_DOMAINS[normalizedId];
+    const role: DomainRole = config?.api ? "api" : canRewriteBaseUrl ? "frontend" : "api";
+    return this.resolveDomainFrom(normalizedId, role, !canRewriteBaseUrl);
   }
 
   private async resolveDomainFrom(

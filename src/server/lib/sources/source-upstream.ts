@@ -2,7 +2,7 @@ import { SourceError, type SourceHealthStage } from "./error";
 import { withSourceCapacity } from "./source-capacity";
 
 const FAILURE_WINDOW_MS = 30_000;
-const NEGATIVE_TTL_MS = 30_000;
+export const NEGATIVE_TTL_MS = 5 * 60_000;
 const MAX_CIRCUITS = 256;
 const MAX_MISSING = 512;
 const circuitCodes = new Set(["UPSTREAM_BLOCKED", "UPSTREAM_TIMEOUT", "RATE_LIMITED", "SOURCE_DOWN", "ROUTE_CHANGED", "SCHEMA_CHANGED", "PARSER_BROKEN"]);

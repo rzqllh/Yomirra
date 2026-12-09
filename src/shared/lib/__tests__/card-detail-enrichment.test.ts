@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CARD_DETAIL_NEGATIVE_TTL_MS,
   MAX_CONCURRENT_CARD_DETAIL_REQUESTS,
   getCardDetailEnrichmentState,
+  resetCardDetailEnrichmentCache,
   runCardDetailEnrichment,
+  shouldRetryCardDetailEnrichment,
 } from "../card-detail-enrichment";
 
 describe("card detail enrichment budget", () => {
@@ -68,5 +71,45 @@ describe("card detail enrichment budget", () => {
 
     release?.();
     await Promise.all(activeJobs);
+  });
+
+  afterEach(() => {
+    resetCardDetailEnrichmentCache();
+    vi.useRealTimers();
+  });
+
+  it("caches 404/403 enrichment failures to suppress repeated bursts while never suppressing transient 500s", async () => {
+    vi.useFakeTimers();
+    const notFoundErr = Object.assign(new Error("Missing"), { status: 404, code: "CONTENT_NOT_FOUND" });
+    const run404 = vi.fn().mockRejectedValueOnce(notFoundErr).mockResolvedValue("recovered");
+
+    await expect(
+      runCardDetailEnrichment(run404, { cacheKey: "asurascans:missing-1" })
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      runCardDetailEnrichment(run404, { cacheKey: "asurascans:missing-1" })
+    ).rejects.toMatchObject({ status: 404 });
+    expect(run404).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(CARD_DETAIL_NEGATIVE_TTL_MS + 1);
+    await expect(
+      runCardDetailEnrichment(run404, { cacheKey: "asurascans:missing-1" })
+    ).resolves.toBe("recovered");
+    expect(run404).toHaveBeenCalledTimes(2);
+
+    const transientErr = Object.assign(new Error("Server error"), { status: 500 });
+    const run500 = vi.fn().mockRejectedValueOnce(transientErr).mockResolvedValue("ok");
+    await expect(
+      runCardDetailEnrichment(run500, { cacheKey: "komiku:transient-1" })
+    ).rejects.toMatchObject({ status: 500 });
+    await expect(
+      runCardDetailEnrichment(run500, { cacheKey: "komiku:transient-1" })
+    ).resolves.toBe("ok");
+    expect(run500).toHaveBeenCalledTimes(2);
+
+    expect(shouldRetryCardDetailEnrichment(0, notFoundErr)).toBe(false);
+    expect(shouldRetryCardDetailEnrichment(0, Object.assign(new Error("Forbidden"), { status: 403 }))).toBe(false);
+    expect(shouldRetryCardDetailEnrichment(0, transientErr)).toBe(true);
+    expect(shouldRetryCardDetailEnrichment(1, transientErr)).toBe(false);
   });
 });

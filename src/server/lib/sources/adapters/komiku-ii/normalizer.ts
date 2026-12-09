@@ -1,4 +1,5 @@
 import { parseDate, normalizeSynopsis } from "@/shared/utils/normalize";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import type { Chapter, ChapterPages, MangaDetail, MangaItem } from "@/shared/types/source";
 import type {
   KomikuIIChapterItem,
@@ -111,18 +112,22 @@ export function normalizeKomikuIIMangaItem(item: KomikuIIItem): MangaItem {
     ? item.genres.map((g) => (typeof g === "string" ? g.trim() : "")).filter(Boolean)
     : undefined;
 
-  return {
-    id: compoundId,
-    title: item.title?.trim() || item.slug,
-    coverUrl: item.coverUrl || "",
-    status: normalizeKomikuIIStatus(item.status),
-    format: item.type || undefined,
-    ...(genres !== undefined ? { genres } : {}),
-    latestChapter: item.latestChapter ? `Chapter ${item.latestChapter}` : undefined,
-    latestChapterTime,
-    score: typeof item.rating === "number" ? item.rating : undefined,
-    originalTitle: item.alt ? item.alt.trim() : undefined,
-  };
+  return applyGenreNsfwClassification(
+    "komiku-ii",
+    {
+      id: compoundId,
+      title: item.title?.trim() || item.slug,
+      coverUrl: item.coverUrl || "",
+      status: normalizeKomikuIIStatus(item.status),
+      format: item.type || undefined,
+      ...(genres !== undefined ? { genres } : {}),
+      latestChapter: item.latestChapter ? `Chapter ${item.latestChapter}` : undefined,
+      latestChapterTime,
+      score: typeof item.rating === "number" ? item.rating : undefined,
+      originalTitle: item.alt ? item.alt.trim() : undefined,
+    },
+    genres,
+  );
 }
 
 /**
@@ -130,15 +135,20 @@ export function normalizeKomikuIIMangaItem(item: KomikuIIItem): MangaItem {
  */
 export function normalizeKomikuIIMangaDetail(detail: KomikuIIDetail): MangaDetail {
   const baseItem = normalizeKomikuIIMangaItem(detail);
+  const genres = Array.isArray(detail.genres) ? detail.genres.filter(Boolean) : [];
 
-  return {
-    ...baseItem,
-    description: normalizeSynopsis(detail.synopsis || "Belum ada sinopsis."),
-    author: detail.author?.trim() || undefined,
-    artist: detail.artist?.trim() || undefined,
-    genres: Array.isArray(detail.genres) ? detail.genres.filter(Boolean) : [],
-    status: normalizeKomikuIIStatus(detail.status),
-  };
+  return applyGenreNsfwClassification(
+    "komiku-ii",
+    {
+      ...baseItem,
+      description: normalizeSynopsis(detail.synopsis || "Belum ada sinopsis."),
+      author: detail.author?.trim() || undefined,
+      artist: detail.artist?.trim() || undefined,
+      genres,
+      status: normalizeKomikuIIStatus(detail.status),
+    },
+    genres,
+  );
 }
 
 /**

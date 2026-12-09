@@ -117,5 +117,20 @@ describe("DomainResolver (D-001)", () => {
 
       expect(target).toBe("https://api.asurascans.com/api");
     });
+
+    it("routes API adapters via api role even when rewriting is supported, including WestManga mirror and env overrides", async () => {
+      delete process.env.SOURCE_ASURASCANS_API_DOMAIN;
+      delete process.env.SOURCE_KOMIKNESIA_API_DOMAIN;
+      expect(SOURCE_DOMAINS.westmanga.api?.mirrors).toContain("https://v1.westmanga.top");
+
+      await domainResolver.recordWorkingDomain("asurascans", "https://frontend-only.example", "frontend");
+      expect(await domainResolver.resolveBaseUrl("asurascans", true)).toBe("https://api.asurascans.com/api");
+
+      process.env.SOURCE_KOMIKNESIA_API_DOMAIN = "https://api-custom.komiknesia.example/api";
+      expect(await domainResolver.resolveBaseUrl("komiknesia", true)).toBe(
+        "https://api-custom.komiknesia.example/api"
+      );
+      delete process.env.SOURCE_KOMIKNESIA_API_DOMAIN;
+    });
   });
 });

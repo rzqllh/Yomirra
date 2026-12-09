@@ -128,6 +128,30 @@ function tierWeight(candidate) {
   return 3;
 }
 
+const RESTRICTED_RATING_RANK = {
+  suggestive: 1,
+  erotica: 2,
+  pornographic: 3,
+};
+
+/**
+ * Monotonically tightens `content_rating` when a restricted rating arrives,
+ * never weakening an existing stricter rating and never turning `safe` into `unknown`.
+ */
+export function resolveMonotonicContentRating(currentRating, incomingRating) {
+  const current = typeof currentRating === "string" ? currentRating.trim().toLowerCase() : "";
+  const incoming = typeof incomingRating === "string" ? incomingRating.trim().toLowerCase() : "";
+  if (!current) {
+    return incoming || "unknown";
+  }
+  const incomingRank = RESTRICTED_RATING_RANK[incoming] ?? 0;
+  const currentRank = RESTRICTED_RATING_RANK[current] ?? 0;
+  if (incomingRank > currentRank) {
+    return incoming;
+  }
+  return current;
+}
+
 /**
  * Runs a bounded, resumable Q12 incremental catalog synchronization batch against a namespaced Turso v3 slot.
  */
@@ -306,7 +330,7 @@ export async function runIncrementalTursoSync({
     const masks = computeAsciiCharMasks(title, mergedAliases, mergedAuthors);
     const format = current && current.format !== "unknown" ? current.format : (work.format ?? "unknown");
     const status = current && current.status !== "unknown" && !work.status ? current.status : (work.status ?? current?.status ?? "unknown");
-    const contentRating = current ? current.content_rating : (work.contentRating ?? "unknown");
+    const contentRating = resolveMonotonicContentRating(current?.content_rating, work.contentRating);
     const isNsfw = contentRating === "safe" ? 0 : 1;
     const synopsisVerified = current?.synopsis_verified ?? (work.verifiedFirstPartyDescription ? work.synopsisVerified ?? null : null);
     const anyPromotedTaxonomyKnown = [...promotableOwners.values()].some((m) => m.taxonomyKnown === 1);
@@ -363,6 +387,8 @@ export async function runIncrementalTursoSync({
           works.authors_json IS NOT excluded.authors_json OR
           works.format IS NOT excluded.format OR
           works.status IS NOT excluded.status OR
+          works.content_rating IS NOT excluded.content_rating OR
+          works.is_nsfw IS NOT excluded.is_nsfw OR
           works.cover_url IS NOT excluded.cover_url OR
           works.popular_score IS NOT excluded.popular_score OR
           works.chapter_count IS NOT excluded.chapter_count OR

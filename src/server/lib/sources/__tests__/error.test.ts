@@ -88,4 +88,15 @@ describe("SourceError and Error Normalization", () => {
     expect(classified.stage).toBe("search");
     expect(getFriendlyErrorMessage(classified.code)).toBe("kredensial sumber belum dikonfigurasi");
   });
+
+  it("classifies Cloudflare HTTP 525 / origin SSL handshake failures as SOURCE_DOWN", () => {
+    const cf525 = Object.assign(new Error("HTTP Error 525: Cloudflare SSL handshake failed"), { status: 525 });
+    const classified = SourceError.classify(cf525, "komiknesia", "search");
+
+    expect(classified.code).toBe("SOURCE_DOWN");
+    expect(classified.statusCode).toBe(525);
+
+    const text525 = new Error("Cloudflare 525 origin error");
+    expect(SourceError.classify(text525, "komiknesia", "search").code).toBe("SOURCE_DOWN");
+  });
 });

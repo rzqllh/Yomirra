@@ -3,14 +3,17 @@ import type {
   Chapter,
   ChapterPages,
   MangaDetail,
+  MangaItem,
   MangaPageResult,
   MangaSource,
   FilterList,
 } from "@/shared/sources/source-types";
 import { HttpClient } from "../base/http-client";
+import { validateScopedBaseUrl } from "../base/scoped-base-url";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { getKomikindoFilters } from "./filter-cache";
 import { SourceError } from "@/server/lib/sources/error";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 
 export class KomikindoSource implements MangaSource {
   id = "komikindo";
@@ -23,7 +26,8 @@ export class KomikindoSource implements MangaSource {
   isEnabled = true;
   isInstalled = true;
   status = "online" as const;
-  isNsfw = true;
+  // Mixed catalog: Layer 3 genre/badge classification filters restricted titles.
+  isNsfw = false;
   isDynamic = false;
   capabilities = {
     popular: true,
@@ -57,13 +61,17 @@ export class KomikindoSource implements MangaSource {
   }
 
   withBaseUrl(url: string): KomikindoSource {
-    const normalized = url.replace(/\/+$/, "");
-    if (!normalized || normalized === this.baseUrl) return this;
+    const validated = validateScopedBaseUrl(url);
+    if (validated.baseUrl === this.baseUrl) return this;
     const scoped = Object.assign(Object.create(Object.getPrototypeOf(this)), this) as KomikindoSource;
-    scoped.baseUrl = normalized;
-    scoped.client = new HttpClient(normalized, {
-      "User-Agent": this.getRandomUA(),
-      "Referer": normalized,
+    scoped.baseUrl = validated.baseUrl;
+    scoped.client = new HttpClient({
+      baseUrl: validated.baseUrl,
+      allowedHosts: [validated.hostname],
+      defaultHeaders: {
+        "User-Agent": this.getRandomUA(),
+        Referer: validated.origin,
+      },
     });
     return scoped;
   }
@@ -82,16 +90,30 @@ export class KomikindoSource implements MangaSource {
       const latestChapter = $el.find(".lsch a").text().trim();
       const format = $el.find(".typeflag").attr("class")?.replace("typeflag", "").trim() || "Manga";
       const scoreText = $el.find(".rating i").text().trim();
+      const cardTags: string[] = [];
+      $el.find(".genre a, .mgen a, .genre-info a").each((_, gEl) => {
+        const gText = $(gEl).text().trim();
+        if (gText) cardTags.push(gText);
+      });
+      if ($el.find(".adult, .nsfw, .warn, .flag-18").length > 0) {
+        cardTags.push("18+");
+      }
 
       if (id && title) {
-        mangas.push({
-          id,
-          title,
-          coverUrl,
-          latestChapter,
-          format,
-          score: parseFloat(scoreText) || undefined,
-        });
+        mangas.push(
+          applyGenreNsfwClassification<MangaItem>(
+            "komikindo",
+            {
+              id,
+              title,
+              coverUrl,
+              latestChapter,
+              format,
+              score: parseFloat(scoreText) || undefined,
+            },
+            cardTags.length > 0 ? cardTags : undefined,
+          ),
+        );
       }
     });
 
@@ -186,16 +208,20 @@ export class KomikindoSource implements MangaSource {
       genres.push($(el).text().trim());
     });
 
-    return {
-      id: mangaId,
-      title,
-      coverUrl,
-      description: normalizeSynopsis(description),
-      author,
-      status: status as any,
-      format,
+    return applyGenreNsfwClassification(
+      "komikindo",
+      {
+        id: mangaId,
+        title,
+        coverUrl,
+        description: normalizeSynopsis(description),
+        author,
+        status: status as any,
+        format,
+        genres,
+      },
       genres,
-    };
+    );
   }
 
   async getChapters(mangaId: string): Promise<Chapter[]> {
@@ -255,6 +281,6 @@ export class KomikindoSource implements MangaSource {
   }
 
   async getFilters(): Promise<FilterList> {
-    return getKomikindoFilters();
+    return getKomikindoFilters(this.baseUrl);
   }
 }

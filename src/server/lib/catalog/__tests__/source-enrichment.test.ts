@@ -267,7 +267,7 @@ describe("Q10 canonical corroboration and multi-source candidates", () => {
     expect(candidate.work.workId).toBe("mangabaka:555");
     expect(candidate.work.provider).toBe("mangabaka");
     expect(candidate.work.taxonomyKnown).toBe(true);
-    expect(candidate.work.contentRating).toBe("suggestive");
+    expect(candidate.work.contentRating).toBe("erotica");
     expect(candidate.work.synopsisVerified).toBeUndefined();
     expect(candidate.taxonomyTerms?.some((t) => t.termId === "canonical:action" && t.category === "genre")).toBe(true);
     expect(candidate.chapters).toMatchObject([{ sourceId: "shinigami", sourceChapterId: "ch-10", chapterNumber: 10 }]);
@@ -885,5 +885,47 @@ describe("Q10 canonical corroboration and multi-source candidates", () => {
 
     dbSqlite.close();
     dbTurso.close();
+  });
+
+  it("Gap A: upgrades both 'unknown' and 'safe' content ratings when taxonomy flags NSFW tags", () => {
+    const baseRecord = {
+      sourceId: "komikindo",
+      sourceMangaId: "k-1",
+      strand: "popular" as const,
+      observedAt: "2026-12-07T00:00:00.000Z",
+      title: "Sample Mixed Title",
+      fromDetailEndpoint: true,
+    };
+
+    const unknownWithEcchi = buildMultiSourceCandidate({
+      ...baseRecord,
+      contentRating: "unknown",
+      rawGenres: ["Action", "Ecchi"],
+    });
+    expect(unknownWithEcchi.work.contentRating).toBe("suggestive");
+
+    const unknownWithAdult = buildMultiSourceCandidate({
+      ...baseRecord,
+      sourceId: "komiknesia",
+      contentRating: "unknown",
+      rawGenres: ["Romance", "Adult", "Smut"],
+    });
+    expect(unknownWithAdult.work.contentRating).toBe("erotica");
+
+    const safeWith18Plus = buildMultiSourceCandidate({
+      ...baseRecord,
+      sourceId: "westmanga",
+      contentRating: "safe",
+      rawGenres: ["Drama", "18+"],
+    });
+    expect(safeWith18Plus.work.contentRating).toBe("pornographic");
+
+    // Never weaken an existing stricter canonical rating
+    const alreadyPornographic = buildMultiSourceCandidate({
+      ...baseRecord,
+      contentRating: "pornographic",
+      rawGenres: ["Ecchi"],
+    });
+    expect(alreadyPornographic.work.contentRating).toBe("pornographic");
   });
 });

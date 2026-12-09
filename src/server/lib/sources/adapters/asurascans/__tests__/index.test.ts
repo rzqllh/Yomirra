@@ -86,7 +86,7 @@ describe("AsuraScansSource Adapter", () => {
     });
 
     it("normalizeAsuraMangaDetail formats full detail", () => {
-      const detail = normalizeAsuraMangaDetail(mockAsuraSeriesDetail.series);
+      const detail = normalizeAsuraMangaDetail(mockAsuraSeriesDetail.series!);
       expect(detail.id).toBe("war-of-extinction");
       expect(detail.genres).toEqual(["Action", "Adventure", "Fantasy"]);
       expect(detail.description).toBe("Heavenly Demons. Hunters. Giant robots. With video-game powers & abilities.");
@@ -259,12 +259,32 @@ describe("AsuraScansSource Adapter", () => {
       expect(detail.genres).toContain("Action");
     });
 
-    it("getDetail throws for missing manga", async () => {
+    it("getDetail unwraps data-wrapped API payloads (data.series and data direct)", async () => {
+      mockHttpClient.get.mockResolvedValueOnce({
+        data: {
+          series: { ...mockAsuraSeriesDetail.series, slug: "solo-bug-player", title: "Solo Bug Player" },
+          recommended_series: [],
+        },
+      });
+      const wrapped = await adapter.getDetail("solo-bug-player");
+      expect(wrapped.id).toBe("solo-bug-player");
+      expect(wrapped.title).toBe("Solo Bug Player");
+
+      mockHttpClient.get.mockResolvedValueOnce({
+        data: { ...mockAsuraSeriesDetail.series, slug: "30-years-since-the-prologue", title: "30 Years Since the Prologue" },
+      });
+      const directData = await adapter.getDetail("30-years-since-the-prologue");
+      expect(directData.id).toBe("30-years-since-the-prologue");
+      expect(directData.title).toBe("30 Years Since the Prologue");
+    });
+
+    it("getDetail throws CONTENT_NOT_FOUND SourceError for missing manga", async () => {
       mockHttpClient.get.mockResolvedValueOnce({ series: null });
 
-      await expect(adapter.getDetail("non-existent")).rejects.toThrow(
-        /Manga "non-existent" not found/
-      );
+      await expect(adapter.getDetail("non-existent")).rejects.toMatchObject({
+        code: "CONTENT_NOT_FOUND",
+        statusCode: 404,
+      });
     });
 
     it("getDetail rejects empty mangaId", async () => {

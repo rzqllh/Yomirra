@@ -10,7 +10,7 @@ import type {
   IncrementalSyncCandidate,
   SqliteDatabaseLike,
 } from "./incremental-sync";
-import { resolveProviderTaxonomy } from "./taxonomy-contract";
+import { classifyNsfwGenreTags, resolveProviderTaxonomy } from "./taxonomy-contract";
 
 const origin = "https://api.mangadex.org";
 const sourceId = "mangadex";
@@ -78,6 +78,8 @@ function readWork(value: unknown, latest: boolean): IncrementalSyncCandidate | u
   const updatedAt = timestamp(attributes.updatedAt);
   if (!title || !updatedAt) return;
   const terms = taxonomy(attributes.tags);
+  const tagClassification = classifyNsfwGenreTags(terms.map((tag) => tag.label), sourceId);
+  const resolvedRating: ContentRating = tagClassification.contentRating ?? "safe";
   const explicitFormats = formats.filter((format) => terms.some((tag) => tag.category === "format" && tag.label.toLowerCase() === format));
   const altTitles = Array.isArray(attributes.altTitles) ? attributes.altTitles.slice(0, 100) : [];
   const status = string(attributes.status);
@@ -92,7 +94,7 @@ function readWork(value: unknown, latest: boolean): IncrementalSyncCandidate | u
       format: explicitFormats.length === 1 ? explicitFormats[0] : "unknown", updatedAt, authors,
       aliases: strings([...Object.values(titles), ...altTitles.flatMap((entry) => Object.values(object(entry)))], 100),
       ...(status && statuses.has(status) ? { status } : {}),
-      contentRating: "safe",
+      contentRating: resolvedRating,
       chapterCount: 0,
       // Source tags establish presence, while catalog-wide absence remains unknown.
       taxonomyKnown: false,
@@ -219,6 +221,7 @@ export function readPreviewCatalogObservation(value: unknown, limit = maxWorks) 
     const status = string(row.status)?.toLowerCase();
     const format = string(row.format)?.toLowerCase();
     const labels = Array.isArray(row.genres) ? strings(row.genres.slice(0, 64), 64) : [];
+    const tagClassification = classifyNsfwGenreTags(labels, sourceId);
     const terms = new Map<string, CatalogTaxonomySyncInput>();
     for (const name of labels) {
       const termId = `${sourceId}:observed:${name.normalize("NFKC").toLowerCase()}`;
@@ -236,7 +239,7 @@ export function readPreviewCatalogObservation(value: unknown, limit = maxWorks) 
         format: formats.find((candidate) => format === candidate) ?? "unknown",
         status: status && statuses.has(status) ? status : undefined,
         aliases: Array.isArray(row.aliases) ? strings(row.aliases.slice(0, 100), 100) : [], authors: strings([row.author], 1),
-        contentRating: "safe", taxonomyKnown: false, latestChapterAt: publishedAt, latestChapterNum: chapterNumber,
+        contentRating: tagClassification.contentRating ?? "safe", taxonomyKnown: false, latestChapterAt: publishedAt, latestChapterNum: chapterNumber,
       },
       taxonomyTerms: [...terms.values()],
       bindings: chapter ? [{ sourceId, sourceMangaId: id, confidence: "CONFIRMED", isAvailable: true, lastSyncedAt: observedAt }] : [],
@@ -1120,8 +1123,18 @@ export function buildMultiSourceCandidate(
   } else if (record.contentRating && ["safe", "suggestive", "erotica", "pornographic"].includes(record.contentRating)) {
     resolvedRating = record.contentRating;
   }
-  if (taxonomy.hasAdultWarningTag && resolvedRating === "safe") {
-    resolvedRating = "suggestive";
+  const ratingRank: Record<ContentRating, number> = {
+    safe: 0,
+    unknown: 0,
+    suggestive: 1,
+    erotica: 2,
+    pornographic: 3,
+  };
+  if (taxonomy.hasAdultWarningTag) {
+    const tagRating: ContentRating = taxonomy.recommendedRating ?? "suggestive";
+    if (ratingRank[tagRating] > ratingRank[resolvedRating]) {
+      resolvedRating = tagRating;
+    }
   }
 
   const normStatus = String(record.status ?? "").trim().toLowerCase();

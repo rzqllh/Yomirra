@@ -9,6 +9,8 @@ describe("public source restriction classification", () => {
 
   it("keeps source-level restricted counting driven by registry metadata", () => {
     const restricted = sourceRegistry.filter((source) => source.isNsfw);
-    expect(restricted.map((source) => source.id).sort()).toEqual(["doujindesu", "komikindo", "komiknesia"]);
+    expect(restricted.map((source) => source.id).sort()).toEqual(["doujindesu"]);
+    expect(sourceRegistry.find((source) => source.id === "komikindo")?.isNsfw).toBe(false);
+    expect(sourceRegistry.find((source) => source.id === "komiknesia")?.isNsfw).toBe(false);
   });
 });

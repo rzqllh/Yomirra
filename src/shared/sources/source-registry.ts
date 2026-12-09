@@ -59,7 +59,8 @@ export const sourceRegistry: SourceMetadata[] = [
       lastChecked: "Belum diperiksa",
       message: "Status sumber belum diperiksa."
     },
-    isNsfw: true,
+    // Mixed catalog: content/genre classification filters restricted titles.
+    isNsfw: false,
     capabilities: {
       popular: true,
       latest: true,
@@ -259,7 +260,8 @@ export const sourceRegistry: SourceMetadata[] = [
       lastChecked: "Belum diperiksa",
       message: "Status sumber belum diperiksa."
     },
-    isNsfw: true,
+    // Mixed catalog: content/genre classification filters restricted titles.
+    isNsfw: false,
     capabilities: {
       popular: true,
       latest: true,

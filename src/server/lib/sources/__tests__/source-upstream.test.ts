@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadSourceUpstream } from "../source-upstream";
+import { NEGATIVE_TTL_MS, loadSourceUpstream } from "../source-upstream";
 
 describe("source upstream resilience", () => {
   afterEach(() => vi.useRealTimers());
@@ -33,15 +33,17 @@ describe("source upstream resilience", () => {
     await expect(loadSourceUpstream("healthy-test", "search", null, async () => 1)).resolves.toBe(1);
   });
 
-  it("caches a missing resource briefly without tripping the source", async () => {
+  it("caches a missing resource for extended NEGATIVE_TTL_MS without tripping the source", async () => {
     vi.useFakeTimers();
     const upstream = vi.fn().mockRejectedValueOnce(new Error("404")).mockResolvedValue(2);
     const load = (key: string) => loadSourceUpstream("missing-test", "detail", key, upstream);
     await expect(load("missing-title")).rejects.toMatchObject({ code: "CONTENT_NOT_FOUND" });
     await expect(load("missing-title")).rejects.toMatchObject({ code: "CONTENT_NOT_FOUND" });
+    await vi.advanceTimersByTimeAsync(30_001);
+    await expect(load("missing-title")).rejects.toMatchObject({ code: "CONTENT_NOT_FOUND" });
     await expect(load("other-title")).resolves.toBe(2);
     expect(upstream).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(30_001);
+    await vi.advanceTimersByTimeAsync(NEGATIVE_TTL_MS);
     await expect(load("missing-title")).resolves.toBe(2);
   });
 });

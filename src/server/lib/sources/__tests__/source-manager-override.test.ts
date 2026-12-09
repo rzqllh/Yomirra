@@ -8,9 +8,13 @@ vi.mock("@/server/lib/sources/custom-source-service", () => ({
   getCustomSourceById: vi.fn(),
 }));
 
-vi.mock("@/server/lib/security/outbound-policy", () => ({
-  safeFetch: vi.fn(),
-}));
+vi.mock("@/server/lib/security/outbound-policy", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/lib/security/outbound-policy")>();
+  return {
+    ...actual,
+    safeFetch: vi.fn(),
+  };
+});
 
 import { sourceManager } from "../source-manager";
 import { sourceMap } from "../adapters";
@@ -168,5 +172,74 @@ describe("SourceManager Kill-Switch", () => {
     } finally {
       resolveSpy.mockRestore();
     }
+  });
+
+  it("propagates validated scoped baseUrl overrides across API adapters without mutating singletons", async () => {
+    vi.mocked(getCoreSourceOverrides).mockResolvedValue({});
+
+    const westmanga = sourceMap.get("westmanga")!;
+    const komiknesia = sourceMap.get("komiknesia")!;
+    const asurascans = sourceMap.get("asurascans")!;
+
+    const origWm = westmanga.baseUrl;
+    const origKn = komiknesia.baseUrl;
+    const origAs = asurascans.baseUrl;
+
+    vi.mocked(safeFetch).mockImplementation(async (url) => {
+      const target = String(url);
+      if (target === "https://v1.westmanga.top/api/visit-token") {
+        return new Response(
+          JSON.stringify({ token: "wm-tok", expires_at: Math.floor(Date.now() / 1000) + 3600 }),
+          { status: 200 },
+        );
+      }
+      if (target.startsWith("https://v1.westmanga.top/api/contents")) {
+        return new Response(
+          JSON.stringify({
+            data: [{ id: 1, title: "Mirror Work", slug: "mirror-work", cover: "/cover.jpg" }],
+            paginator: { current_page: 1, last_page: 1 },
+          }),
+          { status: 200 },
+        );
+      }
+      if (target.startsWith("https://mirror.asura.example/api/series")) {
+        return new Response(
+          JSON.stringify({ data: [], meta: { total: 0, per_page: 20, has_more: false } }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ status: true, encrypted: false, data: JSON.stringify({ data: [], totalPages: 1 }), time: 1 }), { status: 200 });
+    });
+
+    const scopedWm = await sourceManager.getSource("westmanga", null, {
+      baseUrlOverride: "https://v1.westmanga.top",
+    });
+    expect(scopedWm.baseUrl).toBe("https://v1.westmanga.top");
+    const wmRes = await scopedWm.getPopular(1);
+    expect(wmRes.mangas[0]?.coverUrl).toBe("https://v1.westmanga.top/cover.jpg");
+    expect(westmanga.baseUrl).toBe(origWm);
+
+    const scopedKn = await sourceManager.getSource("komiknesia", null, {
+      baseUrlOverride: "https://api-mirror.komiknesia.example/api",
+    });
+    expect(scopedKn.baseUrl).toBe("https://api-mirror.komiknesia.example/api");
+    expect(komiknesia.baseUrl).toBe(origKn);
+
+    const scopedAs = await sourceManager.getSource("asurascans", null, {
+      baseUrlOverride: "https://mirror.asura.example/api",
+    });
+    expect(scopedAs.baseUrl).toBe("https://mirror.asura.example/api");
+    await scopedAs.getPopular(1);
+    expect(asurascans.baseUrl).toBe(origAs);
+
+    await expect(
+      sourceManager.getSource("westmanga", null, { baseUrlOverride: "http://127.0.0.1" }),
+    ).rejects.toThrow(/SECURITY_REJECTED/);
+    await expect(
+      sourceManager.getSource("komiknesia", null, { baseUrlOverride: "https://169.254.169.254/api" }),
+    ).rejects.toThrow(/SECURITY_REJECTED/);
+    await expect(
+      sourceManager.getSource("asurascans", null, { baseUrlOverride: "https://localhost/api" }),
+    ).rejects.toThrow(/SECURITY_REJECTED/);
   });
 });
