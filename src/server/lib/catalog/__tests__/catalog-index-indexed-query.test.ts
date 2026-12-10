@@ -806,7 +806,8 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
     expect(hranaStats.capturedSql.some((sql) => /\bdescription\b/i.test(sql))).toBe(false);
   });
 
-  it("ranks and paginates broad exact matches past the fuzzy budget on unbound snapshots", async () => {
+  // The test builds 10,001 matches and queries both SQLite and loopback Hrana, including historical schemas.
+  it("ranks and paginates broad exact matches past the fuzzy budget on unbound snapshots", { timeout: 30_000 }, async () => {
     const broadPath = join(dir, "broad-v3.sqlite");
     buildLargeV3Fixture(broadPath);
     const { DatabaseSync } = getSqlite();
