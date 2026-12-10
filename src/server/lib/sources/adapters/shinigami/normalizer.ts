@@ -1,4 +1,5 @@
 import { parseDate, normalizeSynopsis } from "@/shared/utils/normalize";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import type { Chapter, MangaDetail, MangaItem } from "@/shared/types/source";
 import type {
   ShinigamiChapterItem,
@@ -36,18 +37,25 @@ export function normalizeMangaItem(item: ShinigamiMangaItem & Record<string, unk
   }
 
   const rawDesc = typeof item.description === "string" ? normalizeSynopsis(item.description) : undefined;
+  const rawGenres = Array.isArray(item.taxonomy?.Genre)
+    ? item.taxonomy.Genre.map((g) => g?.name).filter((value): value is string => Boolean(value))
+    : undefined;
 
-  return {
-    id: item.manga_id,
-    title: item.title,
-    coverUrl: coverUrl,
-    status: normalizeShinigamiStatus(item.status),
-    format,
-    latestChapter: item.latest_chapter_number ? `Chapter ${item.latest_chapter_number}` : undefined,
-    latestChapterTime: item.latest_chapter_time,
-    score: (item.user_rate ?? item.rating) as number | undefined,
-    description: rawDesc,
-  };
+  return applyGenreNsfwClassification<MangaItem>(
+    "shinigami",
+    {
+      id: item.manga_id,
+      title: item.title,
+      coverUrl: coverUrl,
+      status: normalizeShinigamiStatus(item.status),
+      format,
+      latestChapter: item.latest_chapter_number ? `Chapter ${item.latest_chapter_number}` : undefined,
+      latestChapterTime: item.latest_chapter_time,
+      score: (item.user_rate ?? item.rating) as number | undefined,
+      description: rawDesc,
+    },
+    rawGenres,
+  );
 }
 
 export function normalizeMangaDetail(detail: ShinigamiMangaDetail): MangaDetail {
@@ -70,17 +78,21 @@ export function normalizeMangaDetail(detail: ShinigamiMangaDetail): MangaDetail 
     genres = detail.taxonomy.Genre.map(g => g.name);
   }
 
-  return {
-    id: detail.manga_id,
-    title: detail.title,
-    coverUrl: coverUrl,
-    description: normalizeSynopsis(detail.description),
-    author,
-    artist,
+  return applyGenreNsfwClassification(
+    "shinigami",
+    {
+      id: detail.manga_id,
+      title: detail.title,
+      coverUrl: coverUrl,
+      description: normalizeSynopsis(detail.description),
+      author,
+      artist,
+      genres,
+      status: normalizeShinigamiStatus(detail.status),
+      score: ((detail as any).user_rate ?? (detail as any).rating) as number | undefined,
+    },
     genres,
-    status: normalizeShinigamiStatus(detail.status),
-    score: ((detail as any).user_rate ?? (detail as any).rating) as number | undefined,
-  };
+  );
 }
 
 export function normalizeChapter(chapter: ShinigamiChapterItem, mangaId: string): Chapter {

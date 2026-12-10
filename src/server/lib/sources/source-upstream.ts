@@ -2,7 +2,7 @@ import { SourceError, type SourceHealthStage } from "./error";
 import { withSourceCapacity } from "./source-capacity";
 
 const FAILURE_WINDOW_MS = 30_000;
-const NEGATIVE_TTL_MS = 30_000;
+export const NEGATIVE_TTL_MS = 5 * 60_000;
 const MAX_CIRCUITS = 256;
 const MAX_MISSING = 512;
 const circuitCodes = new Set(["UPSTREAM_BLOCKED", "UPSTREAM_TIMEOUT", "RATE_LIMITED", "SOURCE_DOWN", "ROUTE_CHANGED", "SCHEMA_CHANGED", "PARSER_BROKEN"]);
@@ -47,7 +47,7 @@ export async function loadSourceUpstream<T>(
       return result;
     } catch (cause) {
       const error = SourceError.classify(cause, sourceId, stage);
-      if (resourceKey && resourceKey.length <= 768 && error.code === "CONTENT_NOT_FOUND") {
+      if (resourceKey && resourceKey.length <= 768 && error.code === "CONTENT_NOT_FOUND" && error.statusCode === 404) {
         if (missing.size >= MAX_MISSING) missing.delete(missing.keys().next().value!);
         missing.set(resourceKey, { error, expiresAt: Date.now() + NEGATIVE_TTL_MS });
         if (halfOpen) clearCurrentCircuit();

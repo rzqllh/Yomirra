@@ -13,7 +13,10 @@ import {
 } from "@/components/ui/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
-import { runCardDetailEnrichment } from "@/shared/lib/card-detail-enrichment";
+import {
+  runCardDetailEnrichment,
+  shouldRetryCardDetailEnrichment,
+} from "@/shared/lib/card-detail-enrichment";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { MangaCardMeta } from "./primitives";
 import { cn } from "@/shared/utils/cn";
@@ -151,11 +154,11 @@ export function LazySynopsisPreview({
     queryFn: ({ signal }) =>
       runCardDetailEnrichment(
         () => apiClient.getDetail(sourceId, mangaId, { signal }),
-        signal
+        { signal, cacheKey: `${sourceId}:${mangaId}` }
       ),
     enabled: shouldFetch,
     staleTime: 30 * 60 * 1000,
-    retry: 1,
+    retry: shouldRetryCardDetailEnrichment,
     refetchOnWindowFocus: false,
   });
 

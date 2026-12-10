@@ -10,6 +10,7 @@ import type {
 } from "@/shared/sources/source-types";
 import type { SourceCapabilities } from "@/shared/sources/source-capabilities";
 import { HttpClient } from "../base/http-client";
+import { validateScopedBaseUrl } from "../base/scoped-base-url";
 import {
   normalizeAsuraChapter,
   normalizeAsuraMangaDetail,
@@ -22,6 +23,7 @@ import type {
   AsuraChaptersResponse,
   AsuraGenresResponse,
   AsuraSeriesDetailResponse,
+  AsuraSeriesItem,
   AsuraSeriesListResponse,
 } from "./types";
 
@@ -34,8 +36,8 @@ export class AsuraScansSource implements MangaSource {
   public readonly name = "Asura Scans";
   public readonly description = "Official English manhwa & manhua scans with direct JSON API";
   public readonly language = "en";
-  public readonly baseUrl = "https://api.asurascans.com/api";
-  public readonly upstreamDomain = "api.asurascans.com";
+  public readonly baseUrl: string = "https://api.asurascans.com/api";
+  public readonly upstreamDomain: string = "api.asurascans.com";
   public readonly supportedLanguages = ["en"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
@@ -74,6 +76,25 @@ export class AsuraScansSource implements MangaSource {
           Accept: "application/json",
         },
       });
+  }
+
+  withBaseUrl(url: string): AsuraScansSource {
+    const validated = validateScopedBaseUrl(url);
+    if (validated.baseUrl === this.baseUrl) return this;
+    const scoped = Object.assign(Object.create(Object.getPrototypeOf(this)), this) as AsuraScansSource;
+    (scoped as { baseUrl: string }).baseUrl = validated.baseUrl;
+    (scoped as { upstreamDomain: string }).upstreamDomain = validated.hostname;
+    scoped.client = new HttpClient({
+      baseUrl: validated.baseUrl,
+      timeoutMs: 15000,
+      allowedHosts: [validated.hostname],
+      defaultHeaders: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "application/json",
+      },
+    });
+    return scoped;
   }
 
   async getPopular(page: number): Promise<MangaPageResult> {
@@ -198,11 +219,25 @@ export class AsuraScansSource implements MangaSource {
       `/series/${encodeURIComponent(slug)}`
     );
 
-    if (!res || !res.series || !res.series.title) {
-      throw new Error(`Asura Scans: Manga "${mangaId}" not found`);
+    const wrappedData = res?.data;
+    const nestedSeries =
+      wrappedData && typeof wrappedData === "object" && "series" in wrappedData
+        ? wrappedData.series
+        : wrappedData && typeof wrappedData === "object" && "title" in wrappedData
+          ? (wrappedData as AsuraSeriesItem)
+          : undefined;
+    const series = res?.series ?? nestedSeries;
+
+    if (!series || typeof series.title !== "string" || !series.title.trim() || series.slug !== slug) {
+      throw new SourceError("Asura Scans returned an invalid series detail response", {
+        code: "SCHEMA_CHANGED",
+        sourceId: this.id,
+        stage: "detail",
+        statusCode: 502,
+      });
     }
 
-    return normalizeAsuraMangaDetail(res.series);
+    return normalizeAsuraMangaDetail(series);
   }
 
   async getChapters(mangaId: string): Promise<Chapter[]> {

@@ -1,4 +1,5 @@
 import { normalizeSynopsis as normalizeSharedSynopsis } from "@/shared/utils/normalize";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import type {
   Chapter,
   ChapterPages,
@@ -39,19 +40,26 @@ export function normalizeAsuraMangaItem(item: AsuraSeriesItem): MangaItem {
   const latestCh = Array.isArray(item.latest_chapters) && item.latest_chapters.length > 0
     ? item.latest_chapters[0]
     : undefined;
+  const rawGenres = Array.isArray(item.genres)
+    ? item.genres.map((g) => g?.name).filter((value): value is string => Boolean(value))
+    : undefined;
 
-  return {
-    id: item.slug,
-    title: item.title,
-    coverUrl: item.cover,
-    status: normalizeAsuraStatus(item.status),
-    format: formatComicType(item.type),
-    latestChapter: latestCh?.number != null ? `Chapter ${latestCh.number}` : undefined,
-    latestChapterTime: latestCh?.published_at || item.last_chapter_at || undefined,
-    rank: typeof item.popularity_rank === "number" ? item.popularity_rank : undefined,
-    score: typeof item.rating === "number" ? Math.round(item.rating * 10) / 10 : undefined,
-    description: item.description ? normalizeSynopsis(item.description) : undefined,
-  };
+  return applyGenreNsfwClassification<MangaItem>(
+    "asurascans",
+    {
+      id: item.slug,
+      title: item.title,
+      coverUrl: item.cover,
+      status: normalizeAsuraStatus(item.status),
+      format: formatComicType(item.type),
+      latestChapter: latestCh?.number != null ? `Chapter ${latestCh.number}` : undefined,
+      latestChapterTime: latestCh?.published_at || item.last_chapter_at || undefined,
+      rank: typeof item.popularity_rank === "number" ? item.popularity_rank : undefined,
+      score: typeof item.rating === "number" ? Math.round(item.rating * 10) / 10 : undefined,
+      description: item.description ? normalizeSynopsis(item.description) : undefined,
+    },
+    rawGenres,
+  );
 }
 
 export function normalizeAsuraMangaDetail(series: AsuraSeriesItem): MangaDetail {
@@ -60,12 +68,16 @@ export function normalizeAsuraMangaDetail(series: AsuraSeriesItem): MangaDetail 
     ? series.genres.map((g) => g.name).filter(Boolean)
     : [];
 
-  return {
-    ...base,
-    description: series.description ? normalizeSynopsis(series.description) : "",
+  return applyGenreNsfwClassification(
+    "asurascans",
+    {
+      ...base,
+      description: series.description ? normalizeSynopsis(series.description) : "",
+      genres,
+      status: normalizeAsuraStatus(series.status),
+    },
     genres,
-    status: normalizeAsuraStatus(series.status),
-  };
+  );
 }
 
 export function buildAsuraChapterId(seriesSlug: string, chapterParam: string | number): string {

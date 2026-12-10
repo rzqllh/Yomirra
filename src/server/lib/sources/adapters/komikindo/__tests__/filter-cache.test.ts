@@ -5,6 +5,14 @@ vi.mock("@/server/lib/cache/redis-cache", () => ({
   withCache: vi.fn(async (_key: string, fn: () => Promise<unknown>) => fn()),
 }));
 
+vi.mock("@/server/lib/security/outbound-policy", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/lib/security/outbound-policy")>();
+  return {
+    ...actual,
+    safeFetch: vi.fn(),
+  };
+});
+
 describe("komikindo filter-cache", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -15,7 +23,7 @@ describe("komikindo filter-cache", () => {
     vi.restoreAllMocks();
   });
 
-  it("parses genres, formats, statuses, sorts and forwards redirect: 'error'", async () => {
+  it("parses genres, formats, statuses, sorts from default and validated override domains", async () => {
     const html = `
       <html><body>
         <form>
@@ -29,27 +37,49 @@ describe("komikindo filter-cache", () => {
       </body></html>
     `;
 
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(html, { status: 200, headers: { "content-type": "text/html" } }));
+    const { safeFetch } = await import("@/server/lib/security/outbound-policy");
+    const fetchMock = vi.mocked(safeFetch);
+    fetchMock
+      .mockResolvedValueOnce(new Response(html, { status: 200, headers: { "content-type": "text/html" } }))
+      .mockResolvedValueOnce(new Response(html, { status: 200, headers: { "content-type": "text/html" } }));
 
-    const { getKomikindoFilters } = await import("../filter-cache");
-    const filters = await getKomikindoFilters();
+    const { getKomikindoFilters, resetKomikindoFilterCache } = await import("../filter-cache");
+    resetKomikindoFilterCache();
 
-    expect(fetchSpy).toHaveBeenCalledWith(
+    const defaultFilters = await getKomikindoFilters();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
       "https://komikindo.ch/daftar-manga/",
       expect.objectContaining({
-        redirect: "error",
+        maxRedirects: 0,
         cache: "no-store",
+        headers: expect.objectContaining({
+          Referer: "https://komikindo.ch/",
+        }),
       }),
     );
-    expect(filters.genres).toEqual([
+    expect(defaultFilters.genres).toEqual([
       { id: "action", name: "Action" },
       { id: "fantasy", name: "Fantasy" },
     ]);
-    expect(filters.formats).toEqual([{ id: "manhwa", name: "Manhwa" }]);
-    expect(filters.statuses).toEqual([{ id: "ongoing", name: "Ongoing" }]);
-    expect(filters.sorts).toEqual([{ id: "popular", name: "Populer" }]);
+    expect(defaultFilters.formats).toEqual([{ id: "manhwa", name: "Manhwa" }]);
+    expect(defaultFilters.statuses).toEqual([{ id: "ongoing", name: "Ongoing" }]);
+    expect(defaultFilters.sorts).toEqual([{ id: "popular", name: "Populer" }]);
+
+    await getKomikindoFilters("https://mirror-a.example");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://mirror-a.example/daftar-manga/",
+      expect.objectContaining({
+        maxRedirects: 0,
+        headers: expect.objectContaining({
+          Referer: "https://mirror-a.example/",
+        }),
+      }),
+    );
+
+    await expect(getKomikindoFilters("http://127.0.0.1")).rejects.toThrow(/SECURITY_REJECTED/);
+    await expect(getKomikindoFilters("https://169.254.169.254")).rejects.toThrow(/SECURITY_REJECTED/);
   });
 
   it("rejects HTML responses exceeding 2 MiB via streaming limit and Content-Length", async () => {
@@ -72,25 +102,27 @@ describe("komikindo filter-cache", () => {
       },
     });
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(oversizedStream, { status: 200, headers: { "content-type": "text/html" } }),
-    );
+    const { safeFetch } = await import("@/server/lib/security/outbound-policy");
+    const fetchMock = vi.mocked(safeFetch);
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(oversizedStream, { status: 200, headers: { "content-type": "text/html" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response("<html></html>", {
+          status: 200,
+          headers: {
+            "content-type": "text/html",
+            "content-length": String(2 * 1024 * 1024 + 1),
+          },
+        }),
+      );
 
-    const { getKomikindoFilters } = await import("../filter-cache");
+    const { getKomikindoFilters, resetKomikindoFilterCache } = await import("../filter-cache");
+    resetKomikindoFilterCache();
+
     await expect(getKomikindoFilters()).rejects.toThrow("Response body exceeds limit");
     expect(cancelled).toBe(true);
-
-    // Also reject oversized Content-Length before streaming
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response("<html></html>", {
-        status: 200,
-        headers: {
-          "content-type": "text/html",
-          "content-length": String(2 * 1024 * 1024 + 1),
-        },
-      }),
-    );
-
     await expect(getKomikindoFilters()).rejects.toThrow("Response body exceeds limit");
   });
 });

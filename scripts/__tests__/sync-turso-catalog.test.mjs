@@ -8,6 +8,7 @@ import {
   createReadOnlyTursoTransportFromEnv,
   isolateCollector,
   readProtectedSnapshotsFromUpstash,
+  resolveMonotonicContentRating,
   resolveStandbySyncNamespace,
   runIncrementalTursoSync,
 } from "../sync-turso-catalog.mjs";
@@ -326,7 +327,7 @@ test("promotes source-native bindings to corroborated mangabaka works without co
     INSERT INTO "${ns}works" (work_id, provider, external_id, title, normalized_title, aliases_json, authors_json, format, status, content_rating, is_nsfw, popular_score, chapter_count, taxonomy_known, updated_at, snapshot_id)
     VALUES
       ('mangabaka:20', 'mangabaka', 20, 'Canonical Twenty', 'canonical twenty', '[]', '["Author Twenty"]', 'manhwa', 'ongoing', 'safe', 0, 100, 0, 0, '2026-06-01T00:00:00.000Z', 'base-snap'),
-      ('shinigami:sh-20', 'shinigami', NULL, 'Canonical Twenty', 'canonical twenty', '[]', '["Author Twenty"]', 'manhwa', 'ongoing', 'unknown', 1, 10, 1, 1, '2026-06-01T12:00:00.000Z', 'base-snap');
+      ('shinigami:sh-20', 'shinigami', NULL, 'Canonical Twenty', 'canonical twenty', '[]', '["Author Twenty"]', 'manhwa', 'ongoing', 'erotica', 1, 10, 1, 1, '2026-06-01T12:00:00.000Z', 'base-snap');
     INSERT INTO "${ns}taxonomy_terms" (term_id, label, category, aliases_json) VALUES ('canonical:action', 'Action', 'genre', '[]');
     INSERT INTO "${ns}work_taxonomy" (work_id, term_id, source_provenance) VALUES ('shinigami:sh-20', 'canonical:action', 'shinigami');
     INSERT INTO "${ns}source_bindings" (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
@@ -384,6 +385,8 @@ test("promotes source-native bindings to corroborated mangabaka works without co
   assert.deepEqual(res.conflictRejected, ["mangabaka:20"]);
   assert.equal(db.prepare(`SELECT work_id FROM "${ns}source_bindings" WHERE source_id='shinigami' AND source_manga_id='sh-20'`).get().work_id, "mangabaka:20");
   assert.equal(db.prepare(`SELECT work_id FROM "${ns}works" WHERE work_id='shinigami:sh-20'`).get(), undefined);
+  const canonicalRating = db.prepare(`SELECT content_rating, is_nsfw FROM "${ns}works" WHERE work_id='mangabaka:20'`).get();
+  assert.deepEqual({ ...canonicalRating }, { content_rating: "erotica", is_nsfw: 1 });
   assert.equal(db.prepare(`SELECT COUNT(*) AS cnt FROM "${ns}chapters" WHERE work_id='mangabaka:20'`).get().cnt, 2);
 
   // Verify delta manifest counts match actual table counts without scanning works!
@@ -873,7 +876,13 @@ test("static audit of .github/workflows/catalog-sync.yml enforces hardened input
 
   // Explicit env mapping + allowlist case checks.
   assert.match(raw, /REQUESTED_NAMESPACE:\s*\$\{\{\s*inputs\.namespace\s*\|\|\s*'auto'\s*\}\}/);
-  assert.match(raw, /SYNC_MODE:\s*\$\{\{/);
+  assert.match(raw, /SYNC_MODE:\s*\$\{\{ github\.event_name == 'push' && 'offline-verify' \|\| inputs\.mode \|\| 'sync' \}\}/);
+  const steps = raw.split(/^      - /m).slice(1);
+  const hostedSteps = steps.filter((step) => /secrets\.(?:YOMIRRA_TURSO_|UPSTASH_REDIS_)/.test(step));
+  assert.equal(hostedSteps.length, 4);
+  for (const step of hostedSteps) {
+    assert.match(step, /^        if: env\.SYNC_MODE != 'offline-verify'$/m);
+  }
   assert.match(raw, /EVENT_NAME:\s*\$\{\{\s*github\.event_name\s*\}\}/);
   assert.match(raw, /case\s+"\$REQUESTED_NAMESPACE"\s+in\s+auto\|yv3stage_a_\|yv3stage_b_\)/);
   assert.match(raw, /case\s+"\$TARGET_NAMESPACE"\s+in\s+yv3stage_a_\|yv3stage_b_\)/);
@@ -912,4 +921,162 @@ test("static audit of .github/workflows/catalog-sync.yml enforces hardened input
   assert.equal(/UPSTASH_REDIS_REST_URL/.test(collectStepBlock), false);
   assert.match(collectStepBlock, /scripts\/collect-multi-source-cohort\.mjs/);
   assert.equal(/scripts\/sync-turso-catalog\.mjs/.test(collectStepBlock), false);
+});
+
+test("Gap C: resolveMonotonicContentRating and incremental sync strictly tighten safe/unknown to restricted without weakening", async () => {
+  assert.equal(resolveMonotonicContentRating("safe", "suggestive"), "suggestive");
+  assert.equal(resolveMonotonicContentRating("unknown", "erotica"), "erotica");
+  assert.equal(resolveMonotonicContentRating("suggestive", "pornographic"), "pornographic");
+  assert.equal(resolveMonotonicContentRating("pornographic", "safe"), "pornographic");
+  assert.equal(resolveMonotonicContentRating("suggestive", "unknown"), "suggestive");
+  assert.equal(resolveMonotonicContentRating("safe", "unknown"), "safe");
+
+  const ns = "yv3stage_b_";
+  const db = new DatabaseSync(":memory:");
+  const transport = createNamespaceSqliteTransport(db, ns);
+  seedBase(db, ns);
+
+  db.exec(`
+    INSERT INTO "${ns}works" (work_id, provider, external_id, title, normalized_title, search_text_json, norm_aliases_flat, norm_authors_flat, aliases_json, authors_json, format, status, content_rating, is_nsfw, popular_score, chapter_count, latest_chapter_at, taxonomy_known, updated_at, snapshot_id)
+    VALUES
+      ('komikindo:k-safe', 'komikindo', NULL, 'K Safe Work', 'k safe work', '{"title":["k safe work"],"aliases":[],"authors":[]}', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 100, 1, NULL, 1, '2026-12-01T00:00:00.000Z', 'base-snap'),
+      ('komiknesia:k-unk', 'komiknesia', NULL, 'K Unknown Work', 'k unknown work', '{"title":["k unknown work"],"aliases":[],"authors":[]}', '', '', '[]', '[]', 'manhwa', 'ongoing', 'unknown', 1, 100, 1, NULL, 1, '2026-12-01T00:00:00.000Z', 'base-snap'),
+      ('mangabaka:99', 'mangabaka', 99, 'Strict Adult Work', 'strict adult work', '{"title":["strict adult work"],"aliases":[],"authors":[]}', '', '', '[]', '[]', 'manga', 'ongoing', 'pornographic', 1, 100, 1, NULL, 1, '2026-12-01T00:00:00.000Z', 'base-snap');
+  `);
+
+  const batch = await runIncrementalTursoSync({
+    namespace: ns,
+    candidates: [
+      {
+        hasNewUpdate: true,
+        work: {
+          workId: "komikindo:k-safe",
+          provider: "komikindo",
+          title: "K Safe Work",
+          format: "manhwa",
+          status: "ongoing",
+          contentRating: "erotica",
+          taxonomyKnown: true,
+          updatedAt: "2026-12-02T00:00:00.000Z",
+        },
+        bindings: [],
+        chapters: [],
+        taxonomyTerms: [],
+      },
+      {
+        hasNewUpdate: true,
+        work: {
+          workId: "komiknesia:k-unk",
+          provider: "komiknesia",
+          title: "K Unknown Work",
+          format: "manhwa",
+          status: "ongoing",
+          contentRating: "suggestive",
+          taxonomyKnown: true,
+          updatedAt: "2026-12-02T00:00:00.000Z",
+        },
+        bindings: [],
+        chapters: [],
+        taxonomyTerms: [],
+      },
+      {
+        hasNewUpdate: true,
+        work: {
+          workId: "mangabaka:99",
+          provider: "mangabaka",
+          externalId: 99,
+          title: "Strict Adult Work",
+          format: "manga",
+          status: "ongoing",
+          contentRating: "safe",
+          taxonomyKnown: true,
+          updatedAt: "2026-12-02T00:00:00.000Z",
+        },
+        bindings: [],
+        chapters: [],
+        taxonomyTerms: [],
+      },
+    ],
+    maxWorksPerRun: 10,
+    transport,
+    nowIso: "2026-12-02T01:00:00.000Z",
+  });
+
+  assert.equal(batch.status, "SYNCED");
+  assert.deepEqual(
+    { ...db.prepare(`SELECT content_rating, is_nsfw FROM "${ns}works" WHERE work_id = 'komikindo:k-safe'`).get() },
+    { content_rating: "erotica", is_nsfw: 1 },
+  );
+  assert.deepEqual(
+    { ...db.prepare(`SELECT content_rating, is_nsfw FROM "${ns}works" WHERE work_id = 'komiknesia:k-unk'`).get() },
+    { content_rating: "suggestive", is_nsfw: 1 },
+  );
+  assert.deepEqual(
+    { ...db.prepare(`SELECT content_rating, is_nsfw FROM "${ns}works" WHERE work_id = 'mangabaka:99'`).get() },
+    { content_rating: "pornographic", is_nsfw: 1 },
+  );
+
+  // Idempotent replay produces 0 writes
+  const replay = await runIncrementalTursoSync({
+    namespace: ns,
+    candidates: [
+      {
+        hasNewUpdate: true,
+        work: {
+          workId: "komikindo:k-safe",
+          provider: "komikindo",
+          title: "K Safe Work",
+          format: "manhwa",
+          status: "ongoing",
+          contentRating: "erotica",
+          taxonomyKnown: true,
+          updatedAt: "2026-12-02T00:00:00.000Z",
+        },
+        bindings: [],
+        chapters: [],
+        taxonomyTerms: [],
+      },
+    ],
+    maxWorksPerRun: 10,
+    transport,
+    nowIso: "2026-12-02T02:00:00.000Z",
+  });
+  assert.equal(replay.status, "UNCHANGED");
+  assert.equal(replay.totalRowsWritten, 0);
+
+  db.close();
+});
+
+test("Gap C: the upsert preserves preexisting flags and stricter ratings written after the read", async () => {
+  const ns = "yv3stage_b_";
+  const db = new DatabaseSync(":memory:");
+  const baseTransport = createNamespaceSqliteTransport(db, ns);
+  seedBase(db, ns);
+  db.exec(`UPDATE "${ns}works" SET content_rating = 'safe', is_nsfw = 1`);
+
+  const candidate = {
+    work: {
+      workId: "mangabaka:10",
+      title: "Canonical Title Ten",
+      contentRating: "safe",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    },
+  };
+  const rating = db.prepare(`SELECT content_rating, is_nsfw FROM "${ns}works"`);
+  const options = { namespace: ns, candidates: [candidate], nowIso: "2026-12-02T01:00:00.000Z" };
+  assert.equal((await runIncrementalTursoSync({ ...options, transport: baseTransport })).status, "SYNCED");
+  assert.deepEqual({ ...rating.get() }, { content_rating: "safe", is_nsfw: 1 });
+
+  const transport = {
+    async execute(specs, executeOptions) {
+      if (executeOptions.write && specs[0].sql.startsWith(`INSERT INTO "${ns}works"`)) {
+        db.exec(`UPDATE "${ns}works" SET content_rating = 'pornographic', is_nsfw = 1`);
+      }
+      return baseTransport.execute(specs);
+    },
+  };
+  candidate.work.contentRating = "suggestive";
+  await runIncrementalTursoSync({ ...options, transport });
+  assert.deepEqual({ ...rating.get() }, { content_rating: "pornographic", is_nsfw: 1 });
+  db.close();
 });

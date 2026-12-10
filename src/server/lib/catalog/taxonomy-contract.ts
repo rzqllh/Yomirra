@@ -38,6 +38,16 @@ export interface ProviderTaxonomyResolution {
   rawTerms: RawObservedTerm[];
   unmappedRawTags: string[];
   hasAdultWarningTag: boolean;
+  recommendedRating: "suggestive" | "erotica" | "pornographic" | null;
+}
+
+export type RestrictedContentRating = "suggestive" | "erotica" | "pornographic";
+export type ContentRatingValue = "safe" | RestrictedContentRating | "unknown";
+
+export interface GenreNsfwClassification {
+  isNsfw: boolean;
+  contentRating: RestrictedContentRating | null;
+  matchedTags: string[];
 }
 
 export interface ProviderTaxonomyContractSpec {
@@ -360,6 +370,243 @@ const KOMIKU_II_TAG_MAP = mapEntries([
   ["yuri", "girls-love"],
 ]);
 
+const PORNOGRAPHIC_NSFW_TAG_KEYS = new Set<string>([
+  "hentai",
+  "pornographic",
+  "porno",
+  "porn",
+  "hardcore",
+  "r-18",
+  "r18",
+  "18-plus",
+  "21-plus",
+  "incest",
+  "loli",
+  "lolicon",
+  "shota",
+  "shotacon",
+  "doujinshi-18",
+  "yaoi-18",
+  "yuri-18",
+]);
+
+const EROTICA_NSFW_TAG_KEYS = new Set<string>([
+  "erotica",
+  "erotic",
+  "smut",
+  "adult",
+  "dewasa",
+  "nsfw",
+  "explicit",
+  "sexually-explicit",
+  "sexual-violence",
+  "nc-17",
+  "nc17",
+]);
+
+const SUGGESTIVE_NSFW_TAG_KEYS = new Set<string>([
+  "ecchi",
+  "mature",
+  "borderline-h",
+]);
+
+export const SHARED_NSFW_TAG_KEYS: readonly string[] = [
+  ...PORNOGRAPHIC_NSFW_TAG_KEYS,
+  ...EROTICA_NSFW_TAG_KEYS,
+  ...SUGGESTIVE_NSFW_TAG_KEYS,
+];
+
+const EXPLICIT_AGE_PLUS_TAG_RE = /\b(?:18|21)\s*\+/i;
+
+const CONTENT_RATING_RANK: Readonly<Record<ContentRatingValue, number>> = {
+  unknown: 0,
+  safe: 1,
+  suggestive: 2,
+  erotica: 3,
+  pornographic: 4,
+};
+
+export function strictestContentRating(...ratings: (ContentRatingValue | null | undefined)[]): ContentRatingValue {
+  let strictest: ContentRatingValue = "unknown";
+  for (const rating of ratings) {
+    if (rating && CONTENT_RATING_RANK[rating] > CONTENT_RATING_RANK[strictest]) {
+      strictest = rating;
+    }
+  }
+  return strictest;
+}
+
+function higherRestrictedRating(
+  current: RestrictedContentRating | null,
+  candidate: RestrictedContentRating,
+): RestrictedContentRating {
+  if (!current) return candidate;
+  return CONTENT_RATING_RANK[candidate] > CONTENT_RATING_RANK[current] ? candidate : current;
+}
+
+function classifySingleNsfwTag(
+  rawTag: string,
+  normalizedKey: string,
+  contractKeys?: readonly string[],
+): RestrictedContentRating | null {
+  if (PORNOGRAPHIC_NSFW_TAG_KEYS.has(normalizedKey) || EXPLICIT_AGE_PLUS_TAG_RE.test(rawTag.normalize("NFKC"))) {
+    return "pornographic";
+  }
+  if (EROTICA_NSFW_TAG_KEYS.has(normalizedKey)) {
+    return "erotica";
+  }
+  if (SUGGESTIVE_NSFW_TAG_KEYS.has(normalizedKey) || contractKeys?.includes(normalizedKey)) {
+    return "suggestive";
+  }
+  return null;
+}
+
+/**
+ * Classifies explicit adult/NSFW genres or warning tags using the shared Yomirra
+ * 3-layer taxonomy contract. Distinguishes `"18+"` / `"21+"` without false-positiving `"18"`.
+ */
+export function classifyNsfwGenreTags(
+  rawTags: readonly string[] | undefined | null,
+  sourceId?: string,
+): GenreNsfwClassification {
+  const sid = typeof sourceId === "string" ? sourceId.trim().toLowerCase() : "";
+  const contractKeys = sid ? PROVIDER_TAXONOMY_CONTRACTS[sid]?.nsfwIndicatorKeys : undefined;
+  const list = Array.isArray(rawTags) ? rawTags : [];
+  const matchedTags: string[] = [];
+  const seen = new Set<string>();
+  let rating: RestrictedContentRating | null = null;
+
+  for (const raw of list) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = normalizeProviderTagKey(trimmed);
+    const tier = classifySingleNsfwTag(trimmed, key, contractKeys);
+    if (!tier) continue;
+    rating = higherRestrictedRating(rating, tier);
+    const dedupeKey = key || trimmed.toLowerCase();
+    if (!seen.has(dedupeKey)) {
+      seen.add(dedupeKey);
+      matchedTags.push(trimmed);
+    }
+  }
+
+  return {
+    isNsfw: matchedTags.length > 0,
+    contentRating: rating,
+    matchedTags,
+  };
+}
+
+/**
+ * Applies Layer 3 genre/tag NSFW classification onto normalized adapter items or details.
+ * Returns the original object untouched when unflagged so clean safe fixtures remain unchanged.
+ */
+export function applyGenreNsfwClassification<
+  T extends { genres?: string[]; isNsfw?: boolean; contentRating?: ContentRatingValue },
+>(
+  sourceId: string,
+  item: T,
+  rawGenres?: readonly string[],
+  explicitUnsafe?: boolean,
+): T {
+  const classification = classifyNsfwGenreTags(rawGenres ?? item.genres, sourceId);
+  const flagged = Boolean(explicitUnsafe || classification.isNsfw || item.isNsfw === true);
+  if (!flagged) {
+    return item;
+  }
+
+  const existing: ContentRatingValue = item.contentRating ?? "unknown";
+  let nextRating: RestrictedContentRating =
+    existing === "suggestive" || existing === "erotica" || existing === "pornographic"
+      ? existing
+      : "suggestive";
+
+  if (
+    classification.contentRating &&
+    CONTENT_RATING_RANK[classification.contentRating] > CONTENT_RATING_RANK[nextRating]
+  ) {
+    nextRating = classification.contentRating;
+  }
+
+  return {
+    ...item,
+    isNsfw: true,
+    contentRating: nextRating,
+  };
+}
+
+const INDONESIAN_MIXED_TAG_MAP = mapEntries([
+  ["action", "action"],
+  ["adventure", "adventure"],
+  ["apocalypse", "post-apocalyptic"],
+  ["boys-love", "boys-love"],
+  ["comedy", "comedy"],
+  ["cooking", "cooking"],
+  ["crime", "crime"],
+  ["dark-fantasy", "dark-fantasy"],
+  ["demon", "demons"],
+  ["demons", "demons"],
+  ["drama", "drama"],
+  ["dungeons", "dungeons"],
+  ["ecchi", "ecchi"],
+  ["fantasy", "fantasy"],
+  ["game", "video-games"],
+  ["gender-bender", "genderswap"],
+  ["genderswap", "genderswap"],
+  ["girls-love", "girls-love"],
+  ["gore", "gore"],
+  ["harem", "harem"],
+  ["historical", "historical"],
+  ["horror", "horror"],
+  ["isekai", "isekai"],
+  ["josei", "josei"],
+  ["magic", "magic"],
+  ["martial-arts", "martial-arts"],
+  ["mecha", "mecha"],
+  ["medical", "medical"],
+  ["military", "military"],
+  ["monster-girls", "monster-girls"],
+  ["monsters", "monsters"],
+  ["murim", "murim"],
+  ["music", "music"],
+  ["mystery", "mystery"],
+  ["police", "police"],
+  ["post-apocalyptic", "post-apocalyptic"],
+  ["psychological", "psychological"],
+  ["regression", "regression"],
+  ["reincarnation", "reincarnation"],
+  ["revenge", "revenge"],
+  ["reverse-harem", "reverse-harem"],
+  ["romance", "romance"],
+  ["samurai", "samurai"],
+  ["school", "school"],
+  ["school-life", "school"],
+  ["sci-fi", "sci-fi"],
+  ["seinen", "seinen"],
+  ["shoujo", "shoujo"],
+  ["shoujo-ai", "girls-love"],
+  ["shounen", "shounen"],
+  ["shounen-ai", "boys-love"],
+  ["slice-of-life", "slice-of-life"],
+  ["sports", "sports"],
+  ["super-power", "super-power"],
+  ["superpower", "super-power"],
+  ["superhero", "superhero"],
+  ["supernatural", "supernatural"],
+  ["survival", "survival"],
+  ["system", "system"],
+  ["thriller", "thriller"],
+  ["time-travel", "time-travel"],
+  ["tragedy", "tragedy"],
+  ["vampire", "vampire"],
+  ["villainess", "villainess"],
+  ["violence", "violence"],
+  ["wuxia", "wuxia"],
+  ["yuri", "girls-love"],
+  ["zombies", "zombies"],
+]);
+
 export const PROVIDER_TAXONOMY_CONTRACTS: Readonly<Record<string, ProviderTaxonomyContractSpec>> = {
   mangadex: {
     sourceId: "mangadex",
@@ -367,7 +614,7 @@ export const PROVIDER_TAXONOMY_CONTRACTS: Readonly<Record<string, ProviderTaxono
     requiresDetailPayload: true,
     minimumTermsForComplete: 1,
     tagMap: MANGADEX_TAG_MAP,
-    nsfwIndicatorKeys: ["incest", "loli", "shota"],
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
   },
   shinigami: {
     sourceId: "shinigami",
@@ -375,7 +622,7 @@ export const PROVIDER_TAXONOMY_CONTRACTS: Readonly<Record<string, ProviderTaxono
     requiresDetailPayload: true,
     minimumTermsForComplete: 1,
     tagMap: SHINIGAMI_TAG_MAP,
-    nsfwIndicatorKeys: ["adult", "mature", "smut"],
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
   },
   asurascans: {
     sourceId: "asurascans",
@@ -383,7 +630,7 @@ export const PROVIDER_TAXONOMY_CONTRACTS: Readonly<Record<string, ProviderTaxono
     requiresDetailPayload: true,
     minimumTermsForComplete: 1,
     tagMap: ASURASCANS_TAG_MAP,
-    nsfwIndicatorKeys: ["adult", "mature", "smut", "ecchi"],
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
   },
   "komiku-ii": {
     sourceId: "komiku-ii",
@@ -391,7 +638,39 @@ export const PROVIDER_TAXONOMY_CONTRACTS: Readonly<Record<string, ProviderTaxono
     requiresDetailPayload: true,
     minimumTermsForComplete: 1,
     tagMap: KOMIKU_II_TAG_MAP,
-    nsfwIndicatorKeys: ["adult", "mature", "smut", "hentai"],
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
+  },
+  komikindo: {
+    sourceId: "komikindo",
+    vocabularyType: "closed-api-detail",
+    requiresDetailPayload: true,
+    minimumTermsForComplete: 1,
+    tagMap: INDONESIAN_MIXED_TAG_MAP,
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
+  },
+  komiknesia: {
+    sourceId: "komiknesia",
+    vocabularyType: "closed-api-detail",
+    requiresDetailPayload: true,
+    minimumTermsForComplete: 1,
+    tagMap: INDONESIAN_MIXED_TAG_MAP,
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
+  },
+  westmanga: {
+    sourceId: "westmanga",
+    vocabularyType: "closed-api-detail",
+    requiresDetailPayload: true,
+    minimumTermsForComplete: 1,
+    tagMap: INDONESIAN_MIXED_TAG_MAP,
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
+  },
+  komiku: {
+    sourceId: "komiku",
+    vocabularyType: "closed-api-detail",
+    requiresDetailPayload: true,
+    minimumTermsForComplete: 1,
+    tagMap: INDONESIAN_MIXED_TAG_MAP,
+    nsfwIndicatorKeys: [...SHARED_NSFW_TAG_KEYS],
   },
 };
 
@@ -406,6 +685,7 @@ export function resolveProviderTaxonomy(input: {
   const rawById = new Map<string, RawObservedTerm>();
   const unmappedRawTags: string[] = [];
   let hasAdultWarningTag = false;
+  let recommendedRating: RestrictedContentRating | null = null;
 
   const list = Array.isArray(input.rawTags) ? input.rawTags : [];
   for (const raw of list) {
@@ -415,8 +695,10 @@ export function resolveProviderTaxonomy(input: {
     const key = normalizeProviderTagKey(trimmed);
     if (!key) continue;
 
-    if (contract?.nsfwIndicatorKeys.includes(key)) {
+    const tagTier = classifySingleNsfwTag(trimmed, key, contract?.nsfwIndicatorKeys);
+    if (tagTier) {
       hasAdultWarningTag = true;
+      recommendedRating = higherRestrictedRating(recommendedRating, tagTier);
     }
 
     const mapped = contract?.tagMap[key];
@@ -463,5 +745,6 @@ export function resolveProviderTaxonomy(input: {
     rawTerms,
     unmappedRawTags,
     hasAdultWarningTag,
+    recommendedRating,
   };
 }

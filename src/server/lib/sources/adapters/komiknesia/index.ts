@@ -8,6 +8,7 @@ import type {
 } from "@/shared/sources/source-types";
 import type { SourceCapabilities } from "@/shared/sources/source-capabilities";
 import { HttpClient } from "../base/http-client";
+import { validateScopedBaseUrl } from "../base/scoped-base-url";
 import { decryptEnvelope } from "./crypto";
 import type { KomikNesiaEnvelope } from "./types";
 import {
@@ -57,14 +58,14 @@ export class KomikNesiaSource implements MangaSource {
   public readonly name = "KomikNesia";
   public readonly description = "Baca Komik Bahasa Indonesia (Encrypted API)";
   public readonly language = "id";
-  public readonly baseUrl = "https://api-be.komiknesia.my.id/api";
-  public readonly upstreamDomain = "api-be.komiknesia.my.id";
+  public readonly baseUrl: string = "https://api-be.komiknesia.my.id/api";
+  public readonly upstreamDomain: string = "api-be.komiknesia.my.id";
   public readonly supportedLanguages = ["id"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
   public readonly isEnabled = true;
   public readonly isInstalled = true;
-  public readonly isNsfw = true;
+  public readonly isNsfw = false;
   public readonly isDynamic = false;
   public readonly status = "online" as const;
 
@@ -98,6 +99,26 @@ export class KomikNesiaSource implements MangaSource {
           Accept: "application/json",
         },
       });
+  }
+
+  withBaseUrl(url: string): KomikNesiaSource {
+    const validated = validateScopedBaseUrl(url);
+    if (validated.baseUrl === this.baseUrl) return this;
+    const scoped = Object.assign(Object.create(Object.getPrototypeOf(this)), this) as KomikNesiaSource;
+    (scoped as { baseUrl: string }).baseUrl = validated.baseUrl;
+    (scoped as { upstreamDomain: string }).upstreamDomain = validated.hostname;
+    scoped.client = new HttpClient({
+      baseUrl: validated.baseUrl,
+      timeoutMs: 15000,
+      allowedHosts: [validated.hostname],
+      defaultHeaders: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Referer: "https://komiknesia.site/",
+        Accept: "application/json",
+      },
+    });
+    return scoped;
   }
 
   private makeHeaders(): Record<string, string> {

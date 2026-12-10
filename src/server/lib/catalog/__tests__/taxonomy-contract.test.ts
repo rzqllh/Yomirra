@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PROVIDER_TAXONOMY_CONTRACTS,
+  classifyNsfwGenreTags,
   resolveProviderTaxonomy,
 } from "../taxonomy-contract";
 
@@ -73,12 +74,53 @@ describe("provider taxonomy contract", () => {
     expect(res.rawTerms.map((t) => t.termId)).toEqual(["shinigami:observed:adult"]);
   });
 
-  it("exposes explicit closed contracts for all four primary catalog sources", () => {
+  it("exposes explicit closed contracts for all eight built-in mixed catalog sources", () => {
     expect(Object.keys(PROVIDER_TAXONOMY_CONTRACTS).sort()).toEqual([
       "asurascans",
+      "komikindo",
+      "komiknesia",
+      "komiku",
       "komiku-ii",
       "mangadex",
       "shinigami",
+      "westmanga",
     ]);
+  });
+
+  it("classifies normalized NSFW genres/tags deterministically without false-positiving bare '18'", () => {
+    expect(classifyNsfwGenreTags(["Action", "Ecchi"], "komikindo")).toMatchObject({
+      isNsfw: true,
+      contentRating: "suggestive",
+      matchedTags: ["Ecchi"],
+    });
+    expect(classifyNsfwGenreTags(["Romance", "Dewasa 18+"], "komiknesia")).toMatchObject({
+      isNsfw: true,
+      contentRating: "pornographic",
+      matchedTags: ["Dewasa 18+"],
+    });
+    expect(classifyNsfwGenreTags(["Hentai", "Smut", "Adult"], "westmanga")).toMatchObject({
+      isNsfw: true,
+      contentRating: "pornographic",
+      matchedTags: ["Hentai", "Smut", "Adult"],
+    });
+    expect(classifyNsfwGenreTags(["Chapter 18", "18th Century", "Fantasy"], "komiku")).toEqual({
+      isNsfw: false,
+      contentRating: null,
+      matchedTags: [],
+    });
+  });
+
+  it.each(["18+", "１８＋", "２１＋"])("preserves age-plus warnings after Unicode normalization (%s)", (tag) => {
+    expect(classifyNsfwGenreTags([tag], "komikindo")).toMatchObject({
+      isNsfw: true,
+      contentRating: "pornographic",
+      matchedTags: [tag],
+    });
+    expect(resolveProviderTaxonomy({
+      sourceId: "komikindo",
+      rawTags: [tag],
+      fromDetailEndpoint: true,
+    })).toMatchObject({ hasAdultWarningTag: true, recommendedRating: "pornographic" });
+    expect(classifyNsfwGenreTags(["18", "１８"], "komikindo").isNsfw).toBe(false);
   });
 });

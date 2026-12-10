@@ -263,7 +263,7 @@ export async function GET(req: NextRequest) {
             ...group,
             results: group.results
               .map(applyLocalCanonicalMetadata)
-              .filter((item) => isContentVisible(item, readOptions.hideNsfw !== false)),
+              .filter((item) => isContentVisible(item, readOptions.hideNsfw !== false, id)),
           },
         ])
       );

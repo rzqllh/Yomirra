@@ -6,7 +6,10 @@ import { ArrowRight, CaretLeft, CaretRight, Star } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { useQuery, QueryClientContext } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
-import { runCardDetailEnrichment } from "@/shared/lib/card-detail-enrichment";
+import {
+  runCardDetailEnrichment,
+  shouldRetryCardDetailEnrichment,
+} from "@/shared/lib/card-detail-enrichment";
 import { MangaCover } from "@/components/komik/manga-cover";
 import { getMangaDetailHref } from "@/shared/lib/routes";
 import { transitions } from "@/shared/lib/motion/tokens";
@@ -119,11 +122,11 @@ function SpotlightLazySynopsis({
     queryFn: ({ signal }) =>
       runCardDetailEnrichment(
         () => apiClient.getDetail(sourceId, manga.id, { signal }),
-        signal
+        { signal, cacheKey: `${sourceId}:${manga.id}` }
       ),
     enabled: Boolean(sourceId && manga.id),
     staleTime: 30 * 60 * 1000,
-    retry: 1,
+    retry: shouldRetryCardDetailEnrichment,
     refetchOnWindowFocus: false,
   });
 

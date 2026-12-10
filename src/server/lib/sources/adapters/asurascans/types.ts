@@ -46,8 +46,14 @@ export interface AsuraSeriesListResponse {
 }
 
 export interface AsuraSeriesDetailResponse {
-  series: AsuraSeriesItem;
+  series?: AsuraSeriesItem;
   recommended_series?: AsuraSeriesItem[];
+  data?:
+    | {
+        series?: AsuraSeriesItem;
+        recommended_series?: AsuraSeriesItem[];
+      }
+    | AsuraSeriesItem;
 }
 
 export interface AsuraChapterItem {

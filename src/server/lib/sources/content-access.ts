@@ -74,7 +74,7 @@ export async function loadSourceCatalog(source: MangaSource, operation: "popular
   assertSourceAccess(source, options);
   const result = await withCache(contentCacheKey(source, operation, String(page), options),
     () => loadSourceUpstream(source.id, "search", null, () => operation === "popular" ? source.getPopular(page, options) : source.getLatest(page, options), source.cacheFingerprint), CACHE_TTL.DISCOVERY);
-  return { ...result, mangas: result.mangas.map(applyLocalCanonicalMetadata).filter((item) => isContentVisible(item, options.hideNsfw !== false)) };
+  return { ...result, mangas: result.mangas.map(applyLocalCanonicalMetadata).filter((item) => isContentVisible(item, options.hideNsfw !== false, source.id)) };
 }
 
 export async function loadSourceDetail(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {
@@ -89,7 +89,7 @@ export async function loadSourceDetail(source: MangaSource, mangaId: string, opt
     const observed=await lookupTursoCatalog(detail.title,detail.externalWorkIds);
     if(observed)detail=inheritCanonicalRating(detail,matchCanonicalMetadata(detail,observed.works));
   }
-  if (!isContentVisible(detail, options.hideNsfw !== false)) {
+  if (!isContentVisible(detail, options.hideNsfw !== false, source.id)) {
     throw new SourceError("Konten disembunyikan oleh pengaturan konten", {
       code: "CONTENT_RESTRICTED", sourceId: source.id, stage: "detail", statusCode: 403,
     });

@@ -10,7 +10,9 @@ import type {
 } from "@/shared/sources/source-types";
 import type { SourceCapabilities } from "@/shared/sources/source-capabilities";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import { HttpClient, UpstreamHttpError } from "../base/http-client";
+import { validateScopedBaseUrl } from "../base/scoped-base-url";
 
 import type {
   WestMangaApiResponse,
@@ -20,10 +22,13 @@ import type {
   WestMangaReaderData,
 } from "./types";
 
-function resolveMediaUrl(raw: string | undefined | null): string {
+function resolveMediaUrl(
+  raw: string | undefined | null,
+  baseUrl = "https://v1.westmanga.my"
+): string {
   if (!raw?.trim()) return "";
   try {
-    const url = new URL(raw, "https://v1.westmanga.my");
+    const url = new URL(raw, baseUrl);
     return url.protocol === "https:" ? url.toString() : "";
   } catch {
     return "";
@@ -38,41 +43,62 @@ function hasNextPage(
   return pagination ? pagination.current_page < pagination.last_page : listLength >= 20;
 }
 
-function normalizeMangaItem(item: WestMangaItem): MangaItem {
-  const statusLower = item.status?.toLowerCase();
-  return {
-    id: item.slug || String(item.id),
-    title: item.title,
-    coverUrl: resolveMediaUrl(item.cover),
-    description: item.sinopsis ? normalizeSynopsis(item.sinopsis) : undefined,
-    status:
-      statusLower === "ongoing" || statusLower === "publishing"
-        ? "ONGOING"
-        : statusLower === "completed"
-          ? "COMPLETED"
-          : "UNKNOWN",
-    score: item.rating ? Number(item.rating) : undefined,
-  };
+function extractWestMangaGenreNames(genres?: WestMangaGenre[]): string[] {
+  return (genres || [])
+    .map((g) => g.name || g.slug || "")
+    .filter((name): name is string => typeof name === "string" && name.length > 0);
 }
 
-function normalizeMangaDetail(item: WestMangaDetail): MangaDetail {
-  const genres = (item.genres || [])
-    .map((g) => g.name)
-    .filter((name): name is string => typeof name === "string" && name.length > 0);
+function normalizeMangaItem(
+  item: WestMangaItem,
+  mediaBaseUrl = "https://v1.westmanga.my"
+): MangaItem {
+  const statusLower = item.status?.toLowerCase();
+  const rawGenres = extractWestMangaGenreNames((item as Partial<WestMangaDetail>).genres);
+  return applyGenreNsfwClassification<MangaItem>(
+    "westmanga",
+    {
+      id: item.slug || String(item.id),
+      title: item.title,
+      coverUrl: resolveMediaUrl(item.cover, mediaBaseUrl),
+      description: item.sinopsis ? normalizeSynopsis(item.sinopsis) : undefined,
+      status:
+        statusLower === "ongoing" || statusLower === "publishing"
+          ? "ONGOING"
+          : statusLower === "completed"
+            ? "COMPLETED"
+            : "UNKNOWN",
+      score: item.rating ? Number(item.rating) : undefined,
+    },
+    rawGenres,
+    item.is_safe === false,
+  );
+}
+
+function normalizeMangaDetail(
+  item: WestMangaDetail,
+  mediaBaseUrl = "https://v1.westmanga.my"
+): MangaDetail {
+  const genres = extractWestMangaGenreNames(item.genres);
 
   const statusLower = item.status?.toLowerCase();
-  return {
-    ...normalizeMangaItem(item),
-    description: normalizeSynopsis(item.sinopsis || ""),
-    author: item.author || undefined,
+  return applyGenreNsfwClassification(
+    "westmanga",
+    {
+      ...normalizeMangaItem(item, mediaBaseUrl),
+      description: normalizeSynopsis(item.sinopsis || ""),
+      author: item.author || undefined,
+      genres,
+      status:
+        statusLower === "ongoing" || statusLower === "publishing"
+          ? "ONGOING"
+          : statusLower === "completed"
+            ? "COMPLETED"
+            : "UNKNOWN",
+    },
     genres,
-    status:
-      statusLower === "ongoing" || statusLower === "publishing"
-        ? "ONGOING"
-        : statusLower === "completed"
-          ? "COMPLETED"
-          : "UNKNOWN",
-  };
+    item.is_safe === false,
+  );
 }
 
 export class WestMangaSource implements MangaSource {
@@ -110,21 +136,47 @@ export class WestMangaSource implements MangaSource {
   private apiBaseUrl: string;
 
   constructor(client?: HttpClient, apiBaseUrl = "https://v1.westmanga.my") {
-    this.apiBaseUrl = apiBaseUrl;
+    this.apiBaseUrl = apiBaseUrl.replace(/\/+$/, "");
     this.client =
       client ??
       new HttpClient({
         baseUrl: this.apiBaseUrl,
         timeoutMs: 15000,
-        allowedHosts: ["v1.westmanga.my", "v1.westmanga.top"],
+        allowedHosts: ["v1.westmanga.my"],
         defaultHeaders: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          Referer: "https://v1.westmanga.my/",
-          Origin: "https://v1.westmanga.my",
+          Referer: `${this.apiBaseUrl}/`,
+          Origin: this.apiBaseUrl,
           Accept: "application/json, text/plain, */*",
         },
       });
+  }
+
+  withBaseUrl(url: string): WestMangaSource {
+    const validated = validateScopedBaseUrl(url);
+    if (validated.baseUrl === this.apiBaseUrl && validated.baseUrl === this.baseUrl) {
+      return this;
+    }
+    const scoped = Object.assign(Object.create(Object.getPrototypeOf(this)), this) as WestMangaSource;
+    (scoped as { baseUrl: string }).baseUrl = validated.baseUrl;
+    (scoped as { upstreamDomain: string }).upstreamDomain = validated.hostname;
+    scoped.apiBaseUrl = validated.baseUrl;
+    scoped.visitToken = null;
+    scoped.visitTokenFlight = null;
+    scoped.client = new HttpClient({
+      baseUrl: validated.baseUrl,
+      timeoutMs: 15000,
+      allowedHosts: [validated.hostname],
+      defaultHeaders: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Referer: `${validated.origin}/`,
+        Origin: validated.origin,
+        Accept: "application/json, text/plain, */*",
+      },
+    });
+    return scoped;
   }
 
   // The current public web API uses a short-lived visitor token, not the legacy HMAC.
@@ -190,7 +242,7 @@ export class WestMangaSource implements MangaSource {
     });
 
     const mangaList = Array.isArray(res?.data) ? res.data : [];
-    const mangas: MangaItem[] = mangaList.map(normalizeMangaItem);
+    const mangas: MangaItem[] = mangaList.map((entry) => normalizeMangaItem(entry, this.apiBaseUrl));
 
     return {
       mangas,
@@ -208,7 +260,7 @@ export class WestMangaSource implements MangaSource {
     });
 
     const mangaList = Array.isArray(res?.data) ? res.data : [];
-    const mangas: MangaItem[] = mangaList.map(normalizeMangaItem);
+    const mangas: MangaItem[] = mangaList.map((entry) => normalizeMangaItem(entry, this.apiBaseUrl));
 
     return {
       mangas,
@@ -237,7 +289,7 @@ export class WestMangaSource implements MangaSource {
     const res = await this.requestApi<WestMangaApiResponse<WestMangaItem[]>>("/api/contents", params);
 
     const mangaList = Array.isArray(res?.data) ? res.data : [];
-    const mangas: MangaItem[] = mangaList.map(normalizeMangaItem);
+    const mangas: MangaItem[] = mangaList.map((entry) => normalizeMangaItem(entry, this.apiBaseUrl));
 
     return {
       mangas,
@@ -259,7 +311,7 @@ export class WestMangaSource implements MangaSource {
       throw new Error(`MANGA_NOT_FOUND: Failed to find manga with slug ${slug}`);
     }
 
-    return normalizeMangaDetail(res.data);
+    return normalizeMangaDetail(res.data, this.apiBaseUrl);
   }
 
   async getChapters(mangaId: string): Promise<Chapter[]> {
@@ -296,8 +348,8 @@ export class WestMangaSource implements MangaSource {
     const urls = res?.data?.images || [];
     const pages: PageItem[] = urls.map((url, idx) => ({
       index: idx,
-      url: resolveMediaUrl(url),
-      referer: "https://v1.westmanga.my/",
+      url: resolveMediaUrl(url, this.apiBaseUrl),
+      referer: `${this.apiBaseUrl}/`,
     }));
 
     return {

@@ -45,7 +45,7 @@ jobs:
     timeout-minutes: 8
     env:
       REQUESTED_NAMESPACE: ${{ inputs.namespace || 'auto' }}
-      SYNC_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'sync' }}
+      SYNC_MODE: ${{ github.event_name == 'push' && 'offline-verify' || inputs.mode || 'sync' }}
       EVENT_NAME: ${{ github.event_name }}
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +60,7 @@ jobs:
         run: node --test scripts/__tests__/sync-turso-catalog.test.mjs
 
       - name: Validate target namespace and required Turso sync credentials
+        if: env.SYNC_MODE != 'offline-verify'
         env:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
           YOMIRRA_TURSO_WRITE_TOKEN: ${{ secrets.YOMIRRA_TURSO_WRITE_TOKEN }}

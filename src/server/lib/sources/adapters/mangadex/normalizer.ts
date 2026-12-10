@@ -1,5 +1,6 @@
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import type {
   MangaItem,
   MangaDetail,
@@ -87,6 +88,15 @@ function identityMetadata(manga: MangaDexManga): Pick<MangaItem, "originalTitle"
   };
 }
 
+function mangaDexContent(manga: MangaDexManga): Pick<MangaItem, "contentRating" | "isNsfw"> {
+  const { contentRating } = applyGenreNsfwClassification<Pick<MangaItem, "contentRating" | "isNsfw">>(
+    "mangadex",
+    { contentRating: manga.attributes.contentRating ?? "unknown" },
+    manga.attributes.tags.map((tag) => pickTitle(tag.attributes.name)),
+  );
+  return { contentRating, isNsfw: contentRating !== "safe" };
+}
+
 export function normalizeMangaItem(manga: MangaDexManga): MangaItem {
   const desc = normalizeSynopsis(pickDescription(manga.attributes.description));
   const lastCh = manga.attributes.lastChapter ? `Chapter ${manga.attributes.lastChapter}` : undefined;
@@ -100,8 +110,7 @@ export function normalizeMangaItem(manga: MangaDexManga): MangaItem {
     format: getFormat(manga),
     latestChapter: lastCh,
     description: desc || undefined,
-    contentRating: manga.attributes.contentRating ?? "unknown",
-    isNsfw: manga.attributes.contentRating !== "safe",
+    ...mangaDexContent(manga),
   };
 }
 
@@ -121,8 +130,7 @@ export function normalizeMangaDetail(manga: MangaDexManga): MangaDetail {
     genres,
     status: normalizeMangaDexStatus(manga.attributes.status),
     format: getFormat(manga),
-    contentRating: manga.attributes.contentRating ?? "unknown",
-    isNsfw: manga.attributes.contentRating !== "safe",
+    ...mangaDexContent(manga),
   };
 }
 

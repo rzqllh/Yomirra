@@ -73,6 +73,11 @@ export class SourceError extends Error {
     } else if (statusCode === 429 || msg.includes("429") || msg.includes("rate limit") || msg.includes("too many requests")) {
       code = "RATE_LIMITED";
     } else if (
+      (statusCode !== undefined && statusCode >= 520 && statusCode <= 526) ||
+      (statusCode === undefined && (/\b(?:cloudflare|http(?: error)?)\s+52[0-6]\b/.test(msg) || msg.includes("ssl handshake")))
+    ) {
+      code = "SOURCE_DOWN";
+    } else if (
       statusCode === 403 ||
       msg.includes("403") ||
       msg.includes("cloudflare") ||

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { domainResolver, SOURCE_DOMAINS } from "../domain-resolver";
+import { domainResolver } from "../domain-resolver";
 import { AsuraScansSource } from "../adapters/asurascans";
 import { KomikindoSource } from "../adapters/komikindo";
 
@@ -14,6 +14,7 @@ describe("DomainResolver (D-001)", () => {
     delete process.env.SOURCE_KOMIKINDO_DOMAIN;
     delete process.env.SOURCE_SHINIGAMI_DOMAIN;
     delete process.env.SOURCE_SHINIGAMI_API_DOMAIN;
+    delete process.env.SOURCE_WESTMANGA_API_DOMAIN;
   });
 
   it("resolves bundled default domain when no cache or env is set", async () => {
@@ -116,6 +117,24 @@ describe("DomainResolver (D-001)", () => {
       const target = await domainResolver.resolveBaseUrl("asurascans", false);
 
       expect(target).toBe("https://api.asurascans.com/api");
+    });
+
+    it("routes API adapters via the API role even when rewriting is supported", async () => {
+      delete process.env.SOURCE_ASURASCANS_API_DOMAIN;
+      delete process.env.SOURCE_KOMIKNESIA_API_DOMAIN;
+      await domainResolver.recordWorkingDomain("asurascans", "https://frontend-only.example", "frontend");
+      expect(await domainResolver.resolveBaseUrl("asurascans", true)).toBe("https://api.asurascans.com/api");
+
+      process.env.SOURCE_KOMIKNESIA_API_DOMAIN = "https://api-custom.komiknesia.example/api";
+      expect(await domainResolver.resolveBaseUrl("komiknesia", true)).toBe(
+        "https://api-custom.komiknesia.example/api"
+      );
+      delete process.env.SOURCE_KOMIKNESIA_API_DOMAIN;
+    });
+
+    it("keeps the WestManga API on its curated host when the frontend mirror is not viable", async () => {
+      await domainResolver.recordWorkingDomain("westmanga", "https://v1.westmanga.top", "api");
+      expect(await domainResolver.resolveBaseUrl("westmanga", true)).toBe("https://v1.westmanga.my");
     });
   });
 });

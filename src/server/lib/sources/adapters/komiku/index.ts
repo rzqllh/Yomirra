@@ -3,12 +3,14 @@ import type {
   Chapter,
   ChapterPages,
   MangaDetail,
+  MangaItem,
   MangaPageResult,
   MangaSource,
   FilterList,
 } from "@/shared/sources/source-types";
 import { HttpClient } from "../base/http-client";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 
 export class KomikuSource implements MangaSource {
   id = "komiku";
@@ -97,14 +99,25 @@ export class KomikuSource implements MangaSource {
 
         if (id && !seenIds.has(id)) {
           seenIds.add(id);
-          mangas.push({
-            id,
-            title,
-            coverUrl: coverUrl.startsWith("//") ? `https:${coverUrl}` : coverUrl,
-            latestChapter: latestChapter || undefined,
-            format: "Manga",
-            score,
+          const cardGenres: string[] = [];
+          $el.find(".genre a, .genre li, .adult, .nsfw, .flag-18").each((_, gEl) => {
+            const gText = $(gEl).text().trim();
+            if (gText) cardGenres.push(gText);
           });
+          mangas.push(
+            applyGenreNsfwClassification<MangaItem>(
+              "komiku",
+              {
+                id,
+                title,
+                coverUrl: coverUrl.startsWith("//") ? `https:${coverUrl}` : coverUrl,
+                latestChapter: latestChapter || undefined,
+                format: "Manga",
+                score,
+              },
+              cardGenres.length > 0 ? cardGenres : undefined,
+            ),
+          );
         }
       }
     });
@@ -199,16 +212,20 @@ export class KomikuSource implements MangaSource {
       if (g && !genres.includes(g)) genres.push(g);
     });
 
-    return {
-      id: mangaId,
-      title: title || mangaId,
-      coverUrl: coverUrl.startsWith("//") ? `https:${coverUrl}` : coverUrl,
-      description: normalizeSynopsis(description),
-      author: author || undefined,
-      status,
-      format,
+    return applyGenreNsfwClassification(
+      "komiku",
+      {
+        id: mangaId,
+        title: title || mangaId,
+        coverUrl: coverUrl.startsWith("//") ? `https:${coverUrl}` : coverUrl,
+        description: normalizeSynopsis(description),
+        author: author || undefined,
+        status,
+        format,
+        genres,
+      },
       genres,
-    };
+    );
   }
 
   async getChapters(mangaId: string): Promise<Chapter[]> {

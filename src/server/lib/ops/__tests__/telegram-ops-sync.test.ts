@@ -148,8 +148,12 @@ describe("Telegram ops stack synchronization", () => {
   });
 
   it("formats health digest separating SFW vs NSFW, isolating NOT_CONFIGURED, and replacing 0/9 reader text on shallow probes", () => {
+    const metadataById = new Map([
+      ["custom-nsfw", { isNsfw: true }],
+      ["doujindesu", { isNsfw: true }],
+    ]);
     const snapshots: Record<string, SourceHealthSnapshot> = {
-      komikindo: makeSnapshot("komikindo", {
+      "custom-nsfw": makeSnapshot("custom-nsfw", {
         status: "DEGRADED",
         stage: "search",
         lastFailureCode: "UPSTREAM_TIMEOUT",
@@ -167,16 +171,23 @@ describe("Telegram ops stack synchronization", () => {
         lastFailureCode: "UPSTREAM_TIMEOUT",
         latencyMs: 2250,
       }),
-      mangadex: makeSnapshot("mangadex", { status: "HEALTHY", latencyMs: 210 }),
+      komikindo: makeSnapshot("komikindo", { status: "HEALTHY", latencyMs: 210 }),
       komiknesia: makeSnapshot("komiknesia", { status: "HEALTHY", latencyMs: 320 }),
     };
 
-    const digest = formatHealthDigest(snapshots, new Date("2026-12-07T06:00:00.000Z"), 5);
-    expect(digest.indexOf("Shinigami")).toBeLessThan(digest.indexOf("Komikindo* [NSFW]"));
-    expect(digest).toContain("*Komikindo* [NSFW]");
+    const digest = formatHealthDigest(
+      snapshots,
+      new Date("2026-12-07T06:00:00.000Z"),
+      5,
+      metadataById,
+    );
+    expect(digest.indexOf("Shinigami")).toBeLessThan(digest.indexOf("custom-nsfw* [NSFW]"));
+    expect(digest).toContain("*custom-nsfw* [NSFW]");
+    expect(digest).not.toContain("*Komikindo* [NSFW]");
+    expect(digest).not.toContain("*KomikNesia* [NSFW]");
     expect(digest).toContain("Belum dikonfigurasi (non-alert): Doujindesu [NSFW]");
     expect(digest).not.toContain("0/5 source");
-    expect(digest).toContain("Probe katalog (ringan): 1/2 SFW · 1/2 NSFW normal");
+    expect(digest).toContain("Probe katalog (ringan): 2/3 SFW · 0/1 NSFW normal");
   });
 
   it("sendHealthDigest and sendDailyDigest include live stack/quota without legacy optional noise", async () => {
@@ -267,13 +278,14 @@ describe("Telegram ops stack synchronization", () => {
 
     await POST(makeWebhookRequest("/sources"));
     const sourcesMsg = sentMessages.at(-1)!.message;
-    expect(sourcesMsg).toContain("*SFW (6)*");
-    expect(sourcesMsg).toContain("*NSFW (3)*");
+    expect(sourcesMsg).toContain("*SFW (8)*");
+    expect(sourcesMsg).toContain("*NSFW (1)*");
     expect(sourcesMsg).toContain("UNKNOWN · NOT_CONFIGURED");
 
     await POST(makeWebhookRequest("/errors"));
     const errorsMsg = sentMessages.at(-1)!.message;
-    expect(errorsMsg).toContain("*KomikNesia [NSFW]*");
+    expect(errorsMsg).toContain("*KomikNesia* (`komiknesia`)");
+    expect(errorsMsg).not.toContain("*KomikNesia [NSFW]*");
     expect(errorsMsg).toContain("Belum dikonfigurasi (1): Doujindesu [NSFW]");
 
     mockProbeResult.current = makeSnapshot("doujindesu", {

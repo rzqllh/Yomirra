@@ -30,8 +30,17 @@ describe("tri-state content classification", () => {
   });
 
   it("changes safe cache scope to avoid reusing pre-warning catalog cache", () => {
-    expect(sourceReadScope()).toContain("safe-v2");
-    expect(sourceReadScope({ hideNsfw: false })).toContain("opt-in-v1");
+    expect(sourceReadScope()).toContain("safe-v3");
+    expect(sourceReadScope({ hideNsfw: false })).toContain("opt-in-v2");
     expect(sourceReadScope()).not.toEqual(sourceReadScope({ hideNsfw: false }));
+  });
+
+  it.each(["komikindo", "komiknesia"])("requires item evidence in safe mode for %s", (sourceId) => {
+    expect(isContentVisible({ contentRating: "unknown" }, true, sourceId)).toBe(false);
+    expect(isContentVisible({ genres: [" "] }, true, sourceId)).toBe(false);
+    expect(isContentVisible({ genres: ["Action"] }, true, sourceId)).toBe(true);
+    expect(isContentVisible({ contentRating: "safe" }, true, sourceId)).toBe(true);
+    expect(isContentVisible({ genres: ["Action"], isNsfw: true }, true, sourceId)).toBe(false);
+    expect(isContentVisible({}, false, sourceId)).toBe(true);
   });
 });

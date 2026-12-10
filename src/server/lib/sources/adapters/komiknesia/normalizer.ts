@@ -1,4 +1,5 @@
 import { normalizeSynopsis } from "@/shared/utils/normalize";
+import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import type {
   Chapter,
   ChapterPages,
@@ -27,8 +28,8 @@ export function normalizeKomikNesiaStatus(
 function extractGenreNames(genres?: string[] | KomikNesiaGenreRef[]): string[] {
   if (!Array.isArray(genres)) return [];
   return genres
-    .map((g) => (typeof g === "string" ? g : g?.name ?? ""))
-    .filter(Boolean) as string[];
+    .map((genre) => typeof genre === "string" ? genre : genre?.name || genre?.slug)
+    .filter((label): label is string => typeof label === "string" && label.trim().length > 0);
 }
 
 export function normalizeKomikNesiaMangaItem(item: KomikNesiaItem): MangaItem {
@@ -36,31 +37,40 @@ export function normalizeKomikNesiaMangaItem(item: KomikNesiaItem): MangaItem {
   const latestChNum =
     latestCh?.number != null ? `Chapter ${latestCh.number}` : undefined;
   const latestChTime = latestCh?.releasedAt || latestCh?.createdAt || item.updatedAt || undefined;
+  const rawGenres = extractGenreNames(item.genres);
 
-  return {
-    id: item.slug,
-    title: item.title,
-    coverUrl: item.cover || item.thumbnail || "",
-    status: normalizeKomikNesiaStatus(item.status),
-    format: item.type ? item.type.toUpperCase() : undefined,
-    latestChapter: latestChNum,
-    latestChapterTime: latestChTime,
-    description: item.description ? normalizeSynopsis(item.description) : undefined,
-  };
+  return applyGenreNsfwClassification<MangaItem>(
+    "komiknesia",
+    {
+      id: item.slug,
+      title: item.title,
+      coverUrl: item.cover || item.thumbnail || "",
+      status: normalizeKomikNesiaStatus(item.status),
+      format: item.type ? item.type.toUpperCase() : undefined,
+      latestChapter: latestChNum,
+      latestChapterTime: latestChTime,
+      description: item.description ? normalizeSynopsis(item.description) : undefined,
+      ...(rawGenres.length > 0 ? { genres: rawGenres } : {}),
+    },
+  );
 }
 
 export function normalizeKomikNesiaMangaDetail(detail: KomikNesiaDetail): MangaDetail {
   const base = normalizeKomikNesiaMangaItem(detail);
   const genres = extractGenreNames(detail.genres);
 
-  return {
-    ...base,
-    status: normalizeKomikNesiaStatus(detail.status),
-    description: normalizeSynopsis(detail.description || ""),
+  return applyGenreNsfwClassification(
+    "komiknesia",
+    {
+      ...base,
+      status: normalizeKomikNesiaStatus(detail.status),
+      description: normalizeSynopsis(detail.description || ""),
+      genres,
+      author: detail.author || undefined,
+      artist: detail.artist || undefined,
+    },
     genres,
-    author: detail.author || undefined,
-    artist: detail.artist || undefined,
-  };
+  );
 }
 
 export function normalizeKomikNesiaChapter(

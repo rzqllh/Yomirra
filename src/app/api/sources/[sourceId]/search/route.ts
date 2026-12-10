@@ -74,11 +74,11 @@ export async function GET(
         source.cacheFingerprint
       );
     },
-    transformResult: (data, { readOptions }) => ({
+    transformResult: (data, { readOptions, source }) => ({
       ...data,
       mangas: data.mangas
         .map(applyLocalCanonicalMetadata)
-        .filter((item) => isContentVisible(item, readOptions.hideNsfw !== false)),
+        .filter((item) => isContentVisible(item, readOptions.hideNsfw !== false, source.id)),
     }),
   });
 }
