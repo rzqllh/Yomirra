@@ -116,11 +116,11 @@ export const SOURCE_DOMAINS: Record<string, SourceDomainConfig> = {
     sourceId: "westmanga",
     frontend: {
       defaultDomain: "https://v1.westmanga.my",
-      mirrors: [],
+      mirrors: ["https://v1.westmanga.top"],
     },
     api: {
       defaultDomain: "https://v1.westmanga.my",
-      mirrors: ["https://v1.westmanga.top"],
+      mirrors: [],
     },
   },
 };
