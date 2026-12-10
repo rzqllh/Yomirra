@@ -449,7 +449,7 @@ function classifySingleNsfwTag(
   normalizedKey: string,
   contractKeys?: readonly string[],
 ): RestrictedContentRating | null {
-  if (PORNOGRAPHIC_NSFW_TAG_KEYS.has(normalizedKey) || EXPLICIT_AGE_PLUS_TAG_RE.test(rawTag)) {
+  if (PORNOGRAPHIC_NSFW_TAG_KEYS.has(normalizedKey) || EXPLICIT_AGE_PLUS_TAG_RE.test(rawTag.normalize("NFKC"))) {
     return "pornographic";
   }
   if (EROTICA_NSFW_TAG_KEYS.has(normalizedKey)) {

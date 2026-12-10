@@ -109,4 +109,18 @@ describe("provider taxonomy contract", () => {
       matchedTags: [],
     });
   });
+
+  it.each(["18+", "１８＋", "２１＋"])("preserves age-plus warnings after Unicode normalization (%s)", (tag) => {
+    expect(classifyNsfwGenreTags([tag], "komikindo")).toMatchObject({
+      isNsfw: true,
+      contentRating: "pornographic",
+      matchedTags: [tag],
+    });
+    expect(resolveProviderTaxonomy({
+      sourceId: "komikindo",
+      rawTags: [tag],
+      fromDetailEndpoint: true,
+    })).toMatchObject({ hasAdultWarningTag: true, recommendedRating: "pornographic" });
+    expect(classifyNsfwGenreTags(["18", "１８"], "komikindo").isNsfw).toBe(false);
+  });
 });
