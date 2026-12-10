@@ -100,6 +100,7 @@ export interface MangaCardProps extends BaseCardProps {
 export function MangaCard({
   manga,
   sourceId,
+  explicitSearchSourceIds,
   variant = "discovery",
   viewMode = "grid",
   priority = false,
@@ -188,6 +189,7 @@ export function MangaCard({
     savedLibraryCard,
     savedChapterUpdates,
     disabledSources,
+    explicitSearchSourceIds,
     hideNsfw,
     fullPath,
     showSourceBadge,

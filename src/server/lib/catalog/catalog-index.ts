@@ -124,7 +124,7 @@ function setCachedSourceSha256(cacheKey: string | undefined, sourceSha256: strin
 const DEFAULT_MAX_SCAN_WORKS = 5000;
 const TURSO_DEFAULT_MAX_SCAN_WORKS = 250;
 const TURSO_MAX_SCAN_WORKS = 500;
-const TURSO_TIMEOUT_MS = 2500;
+const TURSO_TIMEOUT_MS = 4500;
 const MAX_TURSO_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_DB_FILE_BYTES = 512 * 1024 * 1024;
 const MAX_PAYLOAD_BYTES = 128 * 1024;

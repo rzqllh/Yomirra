@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { isCurrentImageProxyUrl } from "@/shared/lib/image-proxy-version";
+import { getMangaDexOriginalCoverUrl } from "@/shared/lib/mangadex-cover";
 import { useLibraryStore } from "./library-store";
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -105,7 +107,9 @@ export const useCoverCacheStore = create<CoverCacheState>()(
     {
       name: "yomirra-cover-cache",
       partialize: (state) => ({
-        resolutions: state.resolutions,
+        resolutions: Object.fromEntries(Object.entries(state.resolutions).filter(
+          ([, entry]) => !isCurrentImageProxyUrl(entry.coverUrl)
+        )),
       }),
       onRehydrateStorage: () => (state) => {
         state?.clearExpired();
@@ -115,7 +119,12 @@ export const useCoverCacheStore = create<CoverCacheState>()(
 );
 
 // In-flight request deduplication map
-const inFlightRequests = new Map<string, Promise<string | null>>();
+interface CoverDetailResponse {
+  coverUrl?: string;
+  coverProxyUrl?: string;
+}
+
+const inFlightRequests = new Map<string, Promise<CoverDetailResponse | null>>();
 let activeFetchCount = 0;
 const fetchQueue: (() => void)[] = [];
 
@@ -181,52 +190,48 @@ export async function resolveMangaCover(
     // Non-blocking library store check
   }
 
-  // Deduplicate in-flight requests for same sourceId::mangaId
-  const key = `${sourceId}::${mangaId}`;
-  const existingPromise = inFlightRequests.get(key);
-  if (existingPromise) {
-    const candidate = await existingPromise;
-    return candidate && !failedCoverUrls.includes(candidate) ? candidate : null;
-  }
+  const withCoverFallback = sourceId === "mangadex" && failedCoverUrls.some((url) =>
+    getMangaDexOriginalCoverUrl(url, mangaId) === url
+  );
+  const url = `/api/sources/${encodeURIComponent(sourceId)}/manga/${encodeURIComponent(mangaId)}${withCoverFallback ? "?coverFallback=1" : ""}`;
+  let fetchPromise = inFlightRequests.get(url);
 
   // Tier 3: Bounded Upstream Fetch
-  const fetchPromise = (async (): Promise<string | null> => {
-    await acquireFetchSlot();
-    const url = `/api/sources/${encodeURIComponent(sourceId)}/manga/${encodeURIComponent(mangaId)}`;
-    // AbortSignal.timeout is unavailable before Safari 16; keep a manual timer.
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-      const res = await fetch(url, {
-        headers: { Accept: "application/json" },
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        store.markFailed(sourceId, mangaId);
+  if (!fetchPromise) {
+    fetchPromise = (async () => {
+      await acquireFetchSlot();
+      // AbortSignal.timeout is unavailable before Safari 16; keep a manual timer.
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(url, {
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+        if (!res.ok) return null;
+        const response = (await res.json()) as CoverDetailResponse & { data?: CoverDetailResponse };
+        return response.data ?? response;
+      } catch {
         return null;
+      } finally {
+        clearTimeout(timeout);
+        releaseFetchSlot();
+        inFlightRequests.delete(url);
       }
+    })();
+    inFlightRequests.set(url, fetchPromise);
+  }
 
-      const data = (await res.json()) as { coverUrl?: string; data?: { coverUrl?: string } };
-      const resolvedUrl = data.coverUrl || data.data?.coverUrl;
-
-      if (resolvedUrl && typeof resolvedUrl === "string" && !failedCoverUrls.includes(resolvedUrl)) {
-        store.setResolvedCover(sourceId, mangaId, resolvedUrl, "upstream");
-        return resolvedUrl;
-      } else {
-        store.markFailed(sourceId, mangaId);
-        return null;
-      }
-    } catch {
-      store.markFailed(sourceId, mangaId);
-      return null;
-    } finally {
-      clearTimeout(timeout);
-      releaseFetchSlot();
-      inFlightRequests.delete(key);
-    }
-  })();
-
-  inFlightRequests.set(key, fetchPromise);
-  return fetchPromise;
+  const detail = await fetchPromise;
+  const latest = store.getResolvedCover(sourceId, mangaId);
+  if (latest && !failedCoverUrls.includes(latest)) return latest;
+  const proxy = detail?.coverProxyUrl;
+  const candidate = [detail?.coverUrl, withCoverFallback && typeof proxy === "string" && isCurrentImageProxyUrl(proxy) ? proxy : undefined]
+    .find((cover) => typeof cover === "string" && cover.length > 0 && !failedCoverUrls.includes(cover));
+  if (candidate) {
+    store.setResolvedCover(sourceId, mangaId, candidate, "upstream");
+    return candidate;
+  }
+  store.markFailed(sourceId, mangaId);
+  return null;
 }

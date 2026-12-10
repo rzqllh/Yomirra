@@ -17,6 +17,8 @@ describe("SourceError and Error Normalization", () => {
     const classified = SourceError.classify(cfErr, "shinigami", "transport");
 
     expect(classified.code).toBe("UPSTREAM_BLOCKED");
+    expect(classified.statusCode).toBeUndefined();
+    expect(classified.upstreamHttpStatus).toBe(403);
     expect(getFriendlyErrorMessage(classified.code)).toBe("akses ke sumber ditolak");
   });
 

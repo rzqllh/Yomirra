@@ -33,6 +33,12 @@ vi.mock("@/server/lib/auth/admin-auth", async (importOriginal) => {
 });
 
 import { GET } from "../route";
+import { GET as getPublicSiteConfig } from "../../../site/config/route";
+import { DEFAULT_SITE_CONFIG } from "@/shared/types/site-config";
+
+vi.mock("@/server/lib/site/site-config-service", () => ({
+  getSiteConfig: async () => DEFAULT_SITE_CONFIG,
+}));
 
 type BuiltinSqlite = {
   DatabaseSync: new (path: string) => {
@@ -186,6 +192,30 @@ describe("GET /api/catalog/query", () => {
     expect(json.items[0].synopsisVerified).toBe("Verified story");
     expect("description" in json.items[0]).toBe(false);
     expect(json.facets.genres.map((g: { id: string }) => g.id)).toEqual(["action", "fantasy", "harem"]);
+  });
+
+  it("aligns public config and catalog query diagnostics with effective semantic activation", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "yomirra-route-semantic-state-"));
+    vi.stubEnv("YOMIRRA_CATALOG_V3_PATH", await createSampleV3Db(tempDir));
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED", undefined);
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ID", "@cf/baai/bge-m3");
+    vi.stubEnv("YOMIRRA_SEMANTIC_PROVIDER", "workers-ai");
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "test_account");
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "test-placeholder");
+    // A short query exercises the gate without contacting a provider.
+    const query = () => GET(new NextRequest("https://yomirra.local/api/catalog/query?q=a"));
+
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
+    expect((await (await getPublicSiteConfig()).json()).features.semanticSearchEnabled).toBe(false);
+    expect((await (await query()).json()).semantic).toMatchObject({ enabled: false, reason: "disabled" });
+
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED", "yes");
+    expect((await (await getPublicSiteConfig()).json()).features.semanticSearchEnabled).toBe(true);
+    expect((await (await query()).json()).semantic).toMatchObject({ enabled: true, reason: "short-query" });
+
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "shadow");
+    expect((await (await getPublicSiteConfig()).json()).features.semanticSearchEnabled).toBe(false);
+    expect((await (await query()).json()).semantic).toBeUndefined();
   });
 
   it("enforces fail-closed NSFW and private no-store for adult requests and unkeyed cookies", async () => {

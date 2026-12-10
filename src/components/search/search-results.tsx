@@ -34,6 +34,7 @@ import { SearchSourceErrorSummary } from "./source-error-summary";
 
 export interface SearchResultsProps {
   activeSelectedSources: string[];
+  explicitSearchSourceIds?: readonly string[];
   searchableSources: SourceMetadata[];
   errorsToDisplay: { sourceId: string; error: string }[];
   isInitialLoading: boolean;
@@ -52,6 +53,7 @@ export interface SearchResultsProps {
 
 export function SearchResults({
   activeSelectedSources,
+  explicitSearchSourceIds,
   searchableSources,
   errorsToDisplay,
   isInitialLoading,
@@ -237,6 +239,7 @@ export function SearchResults({
                     <CompactCard
                       key={item.canonicalKey ?? JSON.stringify([item.sourceId, item.manga.id])}
                       sourceId={item.sourceId}
+                      explicitSearchSourceIds={explicitSearchSourceIds}
                       manga={item.manga}
                       sourceBindings={item.sourceBindings || (item.manga as any)?.sourceBindings}
                       canonicalDetailHref={canonicalHrefFor(item)}
@@ -249,6 +252,7 @@ export function SearchResults({
                     <ShelfCard
                       key={item.canonicalKey ?? JSON.stringify([item.sourceId, item.manga.id])}
                       sourceId={item.sourceId}
+                      explicitSearchSourceIds={explicitSearchSourceIds}
                       manga={item.manga}
                       sourceBindings={item.sourceBindings || (item.manga as any)?.sourceBindings}
                       canonicalDetailHref={canonicalHrefFor(item)}

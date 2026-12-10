@@ -870,6 +870,7 @@ function makeDiag(
 }
 
 export async function augmentCatalogResultWithSemanticRetrieval(params: {
+  enabled?: boolean;
   rawQuery: string;
   catalogRequest: CatalogQueryRequest;
   hardConstraintRequest?: CatalogQueryRequest;
@@ -898,7 +899,7 @@ export async function augmentCatalogResultWithSemanticRetrieval(params: {
   } = params;
   const constraintRequest = hardConstraintRequest ?? catalogRequest;
   const activeProfile = resolveSemanticModelConfig();
-  const enabled = isSemanticModelEnabled();
+  const enabled = params.enabled ?? isSemanticModelEnabled();
 
   if (!enabled) {
     return {

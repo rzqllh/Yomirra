@@ -14,6 +14,7 @@ export interface SourceHealthSnapshot {
   lastFailureAt: string | null;
   consecutiveFailures: number;
   lastFailureCode?: SourceErrorCode;
+  lastFailureHttpStatus?: number;
   errorMessage?: string;
   metadata?: {
     totalParsed?: number;

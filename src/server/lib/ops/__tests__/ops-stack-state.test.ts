@@ -94,7 +94,7 @@ describe("ops-stack-state", () => {
     process.env.YOMIRRA_TURSO_STANDBY_URL = "libsql://secret-standby.turso.io";
     process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = "SECRET_STANDBY_RO_TOKEN_DEF";
     process.env.YOMIRRA_TURSO_STANDBY_SNAPSHOT = SNAPSHOT_B;
-    process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "1";
+    process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "yes";
     process.env.YOMIRRA_SEMANTIC_PROVIDER = "workers-ai";
     process.env.CLOUDFLARE_ACCOUNT_ID = "SECRET_CF_ACCOUNT_ID";
     process.env.CLOUDFLARE_API_TOKEN = "SECRET_CF_API_TOKEN";
@@ -105,6 +105,25 @@ describe("ops-stack-state", () => {
   afterEach(() => {
     process.env = { ...savedEnv };
     vi.restoreAllMocks();
+  });
+
+  it("reports AI Discovery as inactive in shadow and without a model opt-in", async () => {
+    for (const mode of ["shadow", "active"]) {
+      process.env.YOMIRRA_UNIFIED_CATALOG_MODE = mode;
+      if (mode === "active") delete process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED;
+      const state = await collectOpsStackState(fixedNow);
+      expect(state.ai.enabled).toBe(false);
+      expect(formatOpsStackReport(state, fixedNow)).toContain("AI Discovery: nonaktif");
+      expect(formatCompactStackLine(state)).toContain("*AI:* nonaktif");
+    }
+  });
+
+  it("reports AI Discovery as active in active mode with an opted-in valid provider", async () => {
+    process.env.YOMIRRA_UNIFIED_CATALOG_MODE = "active";
+    const state = await collectOpsStackState(fixedNow);
+    expect(state.ai.enabled).toBe(true);
+    expect(formatOpsStackReport(state, fixedNow)).toContain("AI Discovery: aktif");
+    expect(formatCompactStackLine(state)).toContain("@cf/baai/bge-m3");
   });
 
   it("collects read-only stack state without leaking secrets, performing writes, or calling fetch", async () => {
@@ -132,7 +151,7 @@ describe("ops-stack-state", () => {
       admissionUsed: 42,
     });
     expect(state.ai).toMatchObject({
-      enabled: true,
+      enabled: false,
       provider: "workers-ai",
       modelId: "@cf/baai/bge-m3",
       neuronsUsed: 2.45,
@@ -157,7 +176,7 @@ describe("ops-stack-state", () => {
     }
 
     expect(compact).toContain("Catalog `shadow` (dual-origin aaaaaaaa/bbbbbbbb · ptr `null` · adm 42/");
-    expect(compact).toContain("@cf/baai/bge-m3 (2.45/");
+    expect(compact).toContain("*AI:* nonaktif (2.45/");
     expect(section).toContain("null (default Slot A)");
     expect(section).toContain("2.45 /");
     expect(section).toContain("Cloudflare AI");

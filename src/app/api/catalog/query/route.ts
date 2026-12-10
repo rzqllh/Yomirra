@@ -5,6 +5,7 @@ import { z } from "zod";
 import { queryCatalogIndex } from "@/server/lib/catalog/catalog-index";
 import { getUnifiedCatalogMode } from "@/server/lib/catalog/shadow-comparator";
 import { applySourceCacheHeaders } from "@/server/lib/http/cache-headers";
+import { isSemanticDiscoveryEnabled } from "@/server/lib/search/semantic-model";
 import {
   augmentCatalogResultWithSemanticRetrieval,
   type SemanticRetrievalDiagnostics,
@@ -289,6 +290,7 @@ export async function GET(request: NextRequest) {
           : {}),
     };
     const augmented = await augmentCatalogResultWithSemanticRetrieval({
+      enabled: isSemanticDiscoveryEnabled(mode),
       rawQuery: data.q,
       catalogRequest,
       hardConstraintRequest: semanticHardRequest,

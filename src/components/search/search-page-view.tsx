@@ -52,6 +52,7 @@ export function SearchPageView() {
         {/* Results & Pagination */}
         <SearchResults
           activeSelectedSources={search.activeSelectedSources}
+          explicitSearchSourceIds={search.explicitSearchSourceIds}
           searchableSources={search.searchableSources}
           errorsToDisplay={search.errorsToDisplay}
           isInitialLoading={search.isInitialLoading}

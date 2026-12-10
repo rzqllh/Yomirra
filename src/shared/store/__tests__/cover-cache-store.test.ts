@@ -17,6 +17,19 @@ describe("coverCacheStore and resolveMangaCover", () => {
     expect(store.getResolvedCover("shinigami", "manga-1")).toBe("https://cdn.example.com/cover1.jpg");
   });
 
+  it("keeps signed fallback URLs out of persistent cover storage", () => {
+    const store = useCoverCacheStore.getState();
+    const original = "https://uploads.mangadex.org/covers/manga-id/cover-id.png";
+    const proxy = `/api/proxy/image?v=2&url=${encodeURIComponent(original)}&sig=${"a".repeat(64)}`;
+    store.setResolvedCover("mangadex", "manga-id", proxy);
+    store.setResolvedCover("mangadex", "other-manga", original);
+
+    expect(store.getResolvedCover("mangadex", "manga-id")).toBe(proxy);
+    const stored = JSON.parse(localStorage.getItem("yomirra-cover-cache") ?? "{}");
+    expect(stored.state.resolutions["mangadex::manga-id"]).toBeUndefined();
+    expect(stored.state.resolutions["mangadex::other-manga"].coverUrl).toBe(original);
+  });
+
   it("enforces cooldown when failure count >= 2", () => {
     const store = useCoverCacheStore.getState();
     expect(store.isFailedCooldown("shinigami", "manga-fail")).toBe(false);

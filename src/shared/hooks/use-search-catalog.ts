@@ -1235,6 +1235,7 @@ export function useSearchCatalog() {
     setPage,
     searchableSources,
     activeSelectedSources,
+    explicitSearchSourceIds: hasCustomizedSources && selectedSources !== null ? activeSelectedSources : undefined,
     toggleSource,
     searchMangas: effectiveSearchMangas,
     metadataOnly: unifiedCatalogReady

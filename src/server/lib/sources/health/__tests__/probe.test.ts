@@ -114,6 +114,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
 
     expect(snapshot.status).toBe("DEGRADED");
     expect(snapshot.lastFailureCode).toBe("UPSTREAM_BLOCKED");
+    expect(snapshot).toMatchObject({ stage: "search", lastFailureHttpStatus: 403 });
   });
 
   it("detects HTTP 429 as RATE_LIMITED", async () => {

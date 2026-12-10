@@ -3,6 +3,25 @@ import { normalizeMangaItem, normalizeMangaDetail } from "../normalizer";
 import type { MangaDexManga } from "../types";
 
 describe("MangaDex catalog identity", () => {
+  it("ignores malformed cover relationships and uses the first valid filename", () => {
+    const fixture: MangaDexManga = {
+      id: "manga-id", type: "manga",
+      relationships: [
+        { id: "missing", type: "cover_art" },
+        { id: "invalid", type: "cover_art", attributes: { fileName: "../private.png" } },
+        { id: "valid", type: "cover_art", attributes: { fileName: "cover-id.png" } },
+      ],
+      attributes: {
+        title: { en: "Fixture" }, altTitles: [], description: {}, status: "ongoing",
+        year: null, contentRating: "safe", tags: [], originalLanguage: "ja",
+        publicationDemographic: null, lastChapter: null, lastVolume: null,
+      },
+    };
+    expect(normalizeMangaItem(fixture).coverUrl).toBe("https://uploads.mangadex.org/covers/manga-id/cover-id.png.512.jpg");
+    fixture.relationships.pop();
+    expect(normalizeMangaDetail(fixture).coverUrl).toBe("");
+  });
+
   it("preserves aliases and namespaced identifiers without extra requests", () => {
     const fixture: MangaDexManga = {
       id:"fixture", type:"manga", relationships:[],

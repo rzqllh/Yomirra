@@ -13,6 +13,7 @@ import {MAX_CATALOG_FRESHNESS_MS,type CatalogSlot as Config} from "./catalog-slo
 
 const MAX_RESPONSE=2*1024*1024;
 const MAX_AGE=MAX_CATALOG_FRESHNESS_MS;
+const TURSO_TIMEOUT_MS = 4500;
 let pausedUntil=0;
 type Query={sql:string;args:string[];maxRows:number};
 type PipelineValue={type:string;value?:string;base64?:string};
@@ -31,7 +32,7 @@ async function request(c:Config,queries:Query[]):Promise<PipelineValue[][][]>{
   if(Date.now()<pausedUntil)throw Error("Catalog temporarily paused");
   if(!await reserveCatalogRequest())throw Error("Catalog admission unavailable");
   const response=await fetch(c.origin+"/v2/pipeline",{
-    method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(2500),
+    method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(TURSO_TIMEOUT_MS),
     headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json",Accept:"application/json"},
     body:JSON.stringify({requests:[...queries.map(q=>({type:"execute",stmt:{sql:q.sql,args:q.args.map(value=>({type:"text",value}))}})),{type:"close"}]}),
   });

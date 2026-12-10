@@ -36,6 +36,11 @@ export class SourceError extends Error {
     return err instanceof SourceError;
   }
 
+  get upstreamHttpStatus(): number | undefined {
+    const reportedStatus = /\bhttp(?: error| status)?\s+([45]\d{2})\b/i.exec(this.message)?.[1];
+    return this.statusCode ?? (reportedStatus ? Number(reportedStatus) : undefined);
+  }
+
   /**
    * Classify an arbitrary caught error into a normalized SourceError.
    */

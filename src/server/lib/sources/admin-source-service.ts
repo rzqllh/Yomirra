@@ -3,6 +3,7 @@ import { cache } from "react";
 import { clearNearCache } from "@/server/lib/cache/redis-cache";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { probeSourceHealth } from "@/server/lib/sources/health/probe";
+import type { SourceHealthStage } from "@/server/lib/sources/error";
 import * as domainResolverModule from "@/server/lib/sources/domain-resolver";
 import { isRedisConfigured, isRedisReady, redis, ensureRedisReady } from "@/server/lib/cache/redis";
 import { deleteMatchedRedisKeys } from "@/server/lib/sources/custom-source-service";
@@ -13,6 +14,8 @@ export interface ProbeResult {
   sourceId: string;
   success: boolean;
   statusCode?: number;
+  upstreamHttpStatus?: number;
+  stage?: SourceHealthStage;
   latencyMs: number;
   message?: string;
   itemCount?: number;
@@ -337,6 +340,8 @@ export async function probeSource(sourceId: string): Promise<ProbeResult> {
       success: isSuccess,
       latencyMs: snapshot.latencyMs,
       statusCode: isSuccess ? 200 : snapshot.lastFailureCode === "UPSTREAM_BLOCKED" ? 403 : 500,
+      upstreamHttpStatus: snapshot.lastFailureHttpStatus,
+      stage: snapshot.stage,
       itemCount: snapshot.metadata?.totalParsed ?? 0,
       message: isSuccess
         ? `Berhasil memuat ${snapshot.metadata?.totalParsed ?? 0} judul manga`
