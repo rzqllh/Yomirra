@@ -2,6 +2,7 @@ import {test,expect} from "./fixtures";
 import Redis from "ioredis";
 import {randomUUID} from "node:crypto";
 import {redisKeyNamespace} from "../src/server/lib/cache/redis-key-scope";
+import {sourceReadScope} from "../src/shared/sources/content-policy";
 
 test.use({serviceWorkers:"block",reducedMotion:"reduce"});
 // Reader acceptance must pass on the first attempt, not hide a WebKit race.
@@ -37,7 +38,7 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
     const detail={id,title,format:"manga",contentRating:"safe",isNsfw:false,coverUrl:"",description:"Fixture",genres:[],status:"ONGOING"};
     const pages={chapterId:chapter,pages:Array.from({length:mode==="vertical"?8:2},(_,index)=>({index:index+1,url:"https://example.test/fixture-"+index+".png",width:80,height:120}))};
     const nextPages={...pages,chapterId:after};
-    const scope=JSON.stringify({safety:"safe-v2",languages:["id","en"],dataSaver:false});
+    const scope=sourceReadScope();
     const key=(op:string,params:string)=>"source:mangadex:"+op+":content-v2:"+scope+":"+params;
     try{
       for(const [k,data] of [[key("manga",id),detail],[key("chapters",id),entries],[key("pages",JSON.stringify([id,chapter])),pages],[key("pages",JSON.stringify([id,after])),nextPages]] as const)
