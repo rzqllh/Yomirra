@@ -113,8 +113,8 @@ describe("ops-stack-state", () => {
       if (mode === "active") delete process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED;
       const state = await collectOpsStackState(fixedNow);
       expect(state.ai.enabled).toBe(false);
-      expect(formatOpsStackReport(state, fixedNow)).toContain("AI Discovery: nonaktif");
-      expect(formatCompactStackLine(state)).toContain("*AI:* nonaktif");
+      expect(formatOpsStackReport(state, fixedNow)).toContain("AI Discovery: nonaktif · Profil: `@cf/baai/bge-m3` (workers-ai)");
+      expect(formatCompactStackLine(state)).toContain("*AI:* nonaktif · Profil: `@cf/baai/bge-m3` (workers-ai)");
     }
   });
 
@@ -122,8 +122,8 @@ describe("ops-stack-state", () => {
     process.env.YOMIRRA_UNIFIED_CATALOG_MODE = "active";
     const state = await collectOpsStackState(fixedNow);
     expect(state.ai.enabled).toBe(true);
-    expect(formatOpsStackReport(state, fixedNow)).toContain("AI Discovery: aktif");
-    expect(formatCompactStackLine(state)).toContain("@cf/baai/bge-m3");
+    expect(formatOpsStackReport(state, fixedNow)).toContain("AI Discovery: aktif · Profil: `@cf/baai/bge-m3` (workers-ai)");
+    expect(formatCompactStackLine(state)).toContain("*AI:* aktif · Profil: `@cf/baai/bge-m3` (workers-ai)");
   });
 
   it("collects read-only stack state without leaking secrets, performing writes, or calling fetch", async () => {
@@ -176,7 +176,7 @@ describe("ops-stack-state", () => {
     }
 
     expect(compact).toContain("Catalog `shadow` (dual-origin aaaaaaaa/bbbbbbbb · ptr `null` · adm 42/");
-    expect(compact).toContain("*AI:* nonaktif (2.45/");
+    expect(compact).toContain("(2.45/");
     expect(section).toContain("null (default Slot A)");
     expect(section).toContain("2.45 /");
     expect(section).toContain("Cloudflare AI");

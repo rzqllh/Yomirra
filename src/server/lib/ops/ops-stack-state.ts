@@ -340,7 +340,7 @@ export function formatCompactStackLine(stack: OpsStackSnapshot): string {
     stack.catalog.admissionUsed === null
       ? "?/" + stack.catalog.admissionCap
       : `${stack.catalog.admissionUsed}/${stack.catalog.admissionCap}`;
-  const aiState = stack.ai.enabled ? stack.ai.modelId : "nonaktif";
+  const aiState = stack.ai.enabled ? "aktif" : "nonaktif";
   const neurons = stack.ai.neuronsUsed === null ? "?" : stack.ai.neuronsUsed.toFixed(2);
   const circuit =
     stack.ai.circuitState === "open"
@@ -349,7 +349,7 @@ export function formatCompactStackLine(stack: OpsStackSnapshot): string {
 
   return (
     `*Stack:* Catalog \`${stack.catalog.mode}\` (${formatCompactCatalogTopology(stack.catalog)} · ptr \`${formatCompactPointer(stack.catalog)}\` · adm ${adm})\n` +
-    `*AI:* ${aiState} (${neurons}/${stack.ai.dailyBudget} Neurons · circuit ${circuit})`
+    `*AI:* ${aiState} · Profil: \`${stack.ai.modelId}\` (${stack.ai.provider}) (${neurons}/${stack.ai.dailyBudget} Neurons · circuit ${circuit})`
   );
 }
 
@@ -363,7 +363,7 @@ export function formatStackQuotaSection(stack: OpsStackSnapshot): string {
   out += `• Unified Catalog: \`${stack.catalog.mode}\` · ${formatCatalogTopology(stack.catalog)}\n`;
   out += `• Pointer Aktif: ${formatPointerLabel(stack.catalog)}\n`;
   out += `• Admission Katalog: ${admText}\n`;
-  out += `• AI Discovery: ${stack.ai.enabled ? "aktif" : "nonaktif"} · \`${stack.ai.modelId}\` (${stack.ai.provider})\n`;
+  out += `• AI Discovery: ${stack.ai.enabled ? "aktif" : "nonaktif"} · Profil: \`${stack.ai.modelId}\` (${stack.ai.provider})\n`;
   out += `• Kuota Workers AI: ${formatNeuronsUsage(stack.ai)} / ${stack.ai.dailyBudget} Neurons (batas free ${stack.ai.freeCap}/hari) · Circuit ${formatCircuitSummary(stack.ai)}`;
 
   if (stack.optionalLegacy.length > 0) {
