@@ -78,7 +78,7 @@ describe("card detail enrichment budget", () => {
     vi.useRealTimers();
   });
 
-  it("caches 404/403 enrichment failures to suppress repeated bursts while never suppressing transient 500s", async () => {
+  it("caches confirmed missing enrichment while allowing transient failures to recover", async () => {
     vi.useFakeTimers();
     const notFoundErr = Object.assign(new Error("Missing"), { status: 404, code: "CONTENT_NOT_FOUND" });
     const run404 = vi.fn().mockRejectedValueOnce(notFoundErr).mockResolvedValue("recovered");
@@ -111,5 +111,25 @@ describe("card detail enrichment budget", () => {
     expect(shouldRetryCardDetailEnrichment(0, Object.assign(new Error("Forbidden"), { status: 403 }))).toBe(false);
     expect(shouldRetryCardDetailEnrichment(0, transientErr)).toBe(true);
     expect(shouldRetryCardDetailEnrichment(1, transientErr)).toBe(false);
+  });
+
+  it("skips queued enrichment after another request confirms the same title is missing", async () => {
+    const missing = Object.assign(new Error("Missing"), { status: 404, code: "CONTENT_NOT_FOUND" });
+    const request = vi.fn().mockRejectedValue(missing);
+    const results = await Promise.allSettled(Array.from({ length: 5 }, () =>
+      runCardDetailEnrichment(request, { cacheKey: "asurascans:queued-missing" })
+    ));
+
+    expect(results).toEqual(Array.from({ length: 5 }, () => ({ status: "rejected", reason: missing })));
+    expect(request).toHaveBeenCalledTimes(MAX_CONCURRENT_CARD_DETAIL_REQUESTS);
+  });
+
+  it("allows a fresh enrichment request after content access changes", async () => {
+    const restricted = Object.assign(new Error("Restricted"), { status: 403, code: "CONTENT_RESTRICTED" });
+    const request = vi.fn().mockRejectedValueOnce(restricted).mockResolvedValue("visible");
+    const options = { cacheKey: "komikindo:restricted" };
+
+    await expect(runCardDetailEnrichment(request, options)).rejects.toBe(restricted);
+    await expect(runCardDetailEnrichment(request, options)).resolves.toBe("visible");
   });
 });

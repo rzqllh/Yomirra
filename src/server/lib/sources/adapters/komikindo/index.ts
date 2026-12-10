@@ -83,8 +83,9 @@ export class KomikindoSource implements MangaSource {
 
     $(".animepost").each((i, el) => {
       const $el = $(el);
-      const url = $el.find("a[itemprop='url']").first().attr("href") || "";
-      const id = url.replace(this.baseUrl, "").replace("/komik/", "").replace(/\//g, "");
+      const href = $el.find("a[itemprop='url']").first().attr("href");
+      if (!href || !URL.canParse(href, this.baseUrl)) return;
+      const id = /^\/komik\/([^/]+)\/?$/.exec(new URL(href, this.baseUrl).pathname)?.[1];
       const title = $el.find("h3 a").text().trim() || $el.find(".tt h4").text().trim();
       const coverUrl = $el.find("img[itemprop='image']").attr("src") || "";
       const latestChapter = $el.find(".lsch a").text().trim();
@@ -110,8 +111,8 @@ export class KomikindoSource implements MangaSource {
               latestChapter,
               format,
               score: parseFloat(scoreText) || undefined,
+              ...(cardTags.length > 0 ? { genres: cardTags } : {}),
             },
-            cardTags.length > 0 ? cardTags : undefined,
           ),
         );
       }
@@ -205,8 +206,10 @@ export class KomikindoSource implements MangaSource {
 
     const genres: string[] = [];
     $(".genre-info a").each((i, el) => {
-      genres.push($(el).text().trim());
+      const genre = $(el).text().trim();
+      if (genre) genres.push(genre);
     });
+    const adultWarning = $(".adult, .nsfw, .flag-18").length > 0;
 
     return applyGenreNsfwClassification(
       "komikindo",
@@ -221,6 +224,7 @@ export class KomikindoSource implements MangaSource {
         genres,
       },
       genres,
+      adultWarning,
     );
   }
 

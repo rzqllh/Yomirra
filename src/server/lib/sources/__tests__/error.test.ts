@@ -99,4 +99,9 @@ describe("SourceError and Error Normalization", () => {
     const text525 = new Error("Cloudflare 525 origin error");
     expect(SourceError.classify(text525, "komiknesia", "search").code).toBe("SOURCE_DOWN");
   });
+
+  it("keeps an actual 403 blocked even if its error text mentions a Cloudflare 525", () => {
+    const blocked = Object.assign(new Error("Access denied: Cloudflare 525"), { status: 403 });
+    expect(SourceError.classify(blocked, "westmanga", "search").code).toBe("UPSTREAM_BLOCKED");
+  });
 });

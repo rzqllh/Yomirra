@@ -228,12 +228,12 @@ export class AsuraScansSource implements MangaSource {
           : undefined;
     const series = res?.series ?? nestedSeries;
 
-    if (!series || !series.title) {
-      throw new SourceError(`Asura Scans: Manga "${mangaId}" not found`, {
-        code: "CONTENT_NOT_FOUND",
+    if (!series || typeof series.title !== "string" || !series.title.trim() || series.slug !== slug) {
+      throw new SourceError("Asura Scans returned an invalid series detail response", {
+        code: "SCHEMA_CHANGED",
         sourceId: this.id,
         stage: "detail",
-        statusCode: 404,
+        statusCode: 502,
       });
     }
 

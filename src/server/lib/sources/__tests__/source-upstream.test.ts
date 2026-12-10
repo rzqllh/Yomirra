@@ -35,7 +35,7 @@ describe("source upstream resilience", () => {
 
   it("caches a missing resource for extended NEGATIVE_TTL_MS without tripping the source", async () => {
     vi.useFakeTimers();
-    const upstream = vi.fn().mockRejectedValueOnce(new Error("404")).mockResolvedValue(2);
+    const upstream = vi.fn().mockRejectedValueOnce(Object.assign(new Error("404"), { status: 404 })).mockResolvedValue(2);
     const load = (key: string) => loadSourceUpstream("missing-test", "detail", key, upstream);
     await expect(load("missing-title")).rejects.toMatchObject({ code: "CONTENT_NOT_FOUND" });
     await expect(load("missing-title")).rejects.toMatchObject({ code: "CONTENT_NOT_FOUND" });
@@ -45,5 +45,12 @@ describe("source upstream resilience", () => {
     expect(upstream).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(NEGATIVE_TTL_MS);
     await expect(load("missing-title")).resolves.toBe(2);
+  });
+
+  it("does not extend the negative cache for an unconfirmed missing response", async () => {
+    const upstream = vi.fn().mockRejectedValueOnce(new Error("Title not found")).mockResolvedValue(2);
+    const load = () => loadSourceUpstream("unknown-missing-test", "detail", "unknown-missing-title", upstream);
+    await expect(load()).rejects.toMatchObject({ code: "CONTENT_NOT_FOUND" });
+    await expect(load()).resolves.toBe(2);
   });
 });

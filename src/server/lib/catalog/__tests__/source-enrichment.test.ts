@@ -920,12 +920,39 @@ describe("Q10 canonical corroboration and multi-source candidates", () => {
     });
     expect(safeWith18Plus.work.contentRating).toBe("pornographic");
 
-    // Never weaken an existing stricter canonical rating
+    // Never weaken an existing stricter provider rating.
     const alreadyPornographic = buildMultiSourceCandidate({
       ...baseRecord,
       contentRating: "pornographic",
       rawGenres: ["Ecchi"],
     });
     expect(alreadyPornographic.work.contentRating).toBe("pornographic");
+  });
+
+  it.each([
+    ["komikindo", "safe", "erotica", "erotica"],
+    ["komikindo", "pornographic", "suggestive", "pornographic"],
+    ["komikindo", "unknown", "unknown", "unknown"],
+    ["doujindesu", "safe", "safe", "suggestive"],
+  ] as const)("preserves restrictive evidence for %s (%s, %s)", (sourceId, canonicalRating, contentRating, expected) => {
+    const candidate = buildMultiSourceCandidate({
+      sourceId,
+      sourceMangaId: "fixture",
+      strand: "popular",
+      observedAt: "2026-12-07T00:00:00.000Z",
+      title: "Sample Title",
+      fromDetailEndpoint: true,
+      contentRating,
+      canonicalMatch: {
+        workId: "mangabaka:1",
+        externalId: 1,
+        title: "Sample Title",
+        aliases: [],
+        authors: [],
+        format: "manga",
+        contentRating: canonicalRating,
+      },
+    });
+    expect(candidate.work.contentRating).toBe(expected);
   });
 });

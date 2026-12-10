@@ -3,6 +3,7 @@ import { decodeCatalogPayload } from "@/server/lib/metadata/catalog-payload.mjs"
 import { VALID_TURSO_NAMESPACE_RE } from "@/server/lib/metadata/catalog-slots.mjs";
 import { normalizeTitle } from "@/shared/lib/normalize-title.mjs";
 import { comicFormat, type ComicFormat, type MetadataWork } from "@/shared/lib/metadata-catalog";
+import { getSourceMetadata } from "@/shared/sources/source-registry";
 import type {
   CatalogChapterSyncInput,
   CatalogTaxonomySyncInput,
@@ -10,7 +11,7 @@ import type {
   IncrementalSyncCandidate,
   SqliteDatabaseLike,
 } from "./incremental-sync";
-import { classifyNsfwGenreTags, resolveProviderTaxonomy } from "./taxonomy-contract";
+import { classifyNsfwGenreTags, resolveProviderTaxonomy, strictestContentRating } from "./taxonomy-contract";
 
 const origin = "https://api.mangadex.org";
 const sourceId = "mangadex";
@@ -1117,25 +1118,12 @@ export function buildMultiSourceCandidate(
     ? match.format
     : formats.find((f) => f === String(record.format ?? "").trim().toLowerCase()) ?? "unknown";
 
-  let resolvedRating: ContentRating = "unknown";
-  if (match?.contentRating && ["safe", "suggestive", "erotica", "pornographic"].includes(match.contentRating)) {
-    resolvedRating = match.contentRating;
-  } else if (record.contentRating && ["safe", "suggestive", "erotica", "pornographic"].includes(record.contentRating)) {
-    resolvedRating = record.contentRating;
-  }
-  const ratingRank: Record<ContentRating, number> = {
-    safe: 0,
-    unknown: 0,
-    suggestive: 1,
-    erotica: 2,
-    pornographic: 3,
-  };
-  if (taxonomy.hasAdultWarningTag) {
-    const tagRating: ContentRating = taxonomy.recommendedRating ?? "suggestive";
-    if (ratingRank[tagRating] > ratingRank[resolvedRating]) {
-      resolvedRating = tagRating;
-    }
-  }
+  const resolvedRating = strictestContentRating(
+    match?.contentRating,
+    record.contentRating,
+    taxonomy.recommendedRating,
+    getSourceMetadata(sid)?.isNsfw ? "suggestive" : undefined,
+  );
 
   const normStatus = String(record.status ?? "").trim().toLowerCase();
   const resolvedStatus = statuses.has(normStatus) ? normStatus : undefined;

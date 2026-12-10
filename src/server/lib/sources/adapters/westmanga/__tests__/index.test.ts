@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { WestMangaSource } from "../index";
 import { generateWestMangaSignature, getWestMangaHeaders, WESTMANGA_DEFAULT_KEY, WESTMANGA_SALT } from "../crypto";
-import { HttpClient } from "../../base/http-client";
+import { HttpClient, UpstreamHttpError } from "../../base/http-client";
 import { sourceRegistry } from "@/shared/sources/source-registry";
 
 describe("WestMangaSource", () => {
@@ -20,6 +20,13 @@ describe("WestMangaSource", () => {
   });
 
   describe("Visitor token", () => {
+    it("does not retry or change hosts after a catalog request is forbidden", async () => {
+      const forbidden = new UpstreamHttpError(403, "Forbidden", null);
+      const get = vi.spyOn(mockHttpClient, "get").mockRejectedValueOnce(forbidden);
+      await expect(source.getPopular(1)).rejects.toBe(forbidden);
+      expect(get).toHaveBeenCalledTimes(1);
+    });
+
     it("fetches an upstream visitor token before calling the catalog and does not log it", async () => {
       (source as unknown as { visitToken: unknown }).visitToken = null;
       const get = vi.spyOn(mockHttpClient, "get");

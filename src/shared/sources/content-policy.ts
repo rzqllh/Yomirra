@@ -22,9 +22,17 @@ export function classifyContent(item: Pick<MangaItem, "contentRating" | "isNsfw"
   return "UNKNOWN";
 }
 
-export function isContentVisible(item: Pick<MangaItem, "contentRating" | "isNsfw">, hideNsfw = true): boolean {
+export function isContentVisible(
+  item: Pick<MangaItem, "contentRating" | "isNsfw" | "genres">,
+  hideNsfw = true,
+  sourceId?: string,
+): boolean {
   if (!hideNsfw) return true;
-  return classifyContent(item) !== "NSFW";
+  const classification = classifyContent(item);
+  if (classification === "UNKNOWN" && (sourceId === "komikindo" || sourceId === "komiknesia")) {
+    return item.genres?.some((genre) => genre.trim().length > 0) ?? false;
+  }
+  return classification !== "NSFW";
 }
 
 export function isSourceContentVisible(source: Pick<SourceMetadata, "isNsfw">, hideNsfw = true): boolean {
@@ -33,7 +41,7 @@ export function isSourceContentVisible(source: Pick<SourceMetadata, "isNsfw">, h
 
 export function sourceReadScope(options: SourceReadOptions = {}): string {
   return JSON.stringify({
-    safety: options.hideNsfw !== false ? "safe-v2" : "opt-in-v1",
+    safety: options.hideNsfw !== false ? "safe-v3" : "opt-in-v2",
     languages: options.preferredLanguages ?? ["id", "en"],
     dataSaver: options.dataSaver === true,
   });

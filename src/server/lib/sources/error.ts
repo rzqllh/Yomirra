@@ -74,14 +74,7 @@ export class SourceError extends Error {
       code = "RATE_LIMITED";
     } else if (
       (statusCode !== undefined && statusCode >= 520 && statusCode <= 526) ||
-      /\b52[0-6]\b/.test(msg) ||
-      msg.includes("ssl handshake") ||
-      msg.includes("econnrefused") ||
-      msg.includes("enotfound") ||
-      msg.includes("fetch failed") ||
-      msg.includes("dns error") ||
-      msg.includes("cert_has_expired") ||
-      (statusCode !== undefined && statusCode >= 500)
+      (statusCode === undefined && (/\b(?:cloudflare|http(?: error)?)\s+52[0-6]\b/.test(msg) || msg.includes("ssl handshake")))
     ) {
       code = "SOURCE_DOWN";
     } else if (
@@ -108,6 +101,15 @@ export class SourceError extends Error {
       msg.includes("etimedout")
     ) {
       code = "UPSTREAM_TIMEOUT";
+    } else if (
+      msg.includes("econnrefused") ||
+      msg.includes("enotfound") ||
+      msg.includes("fetch failed") ||
+      msg.includes("dns error") ||
+      msg.includes("cert_has_expired") ||
+      (statusCode !== undefined && statusCode >= 500)
+    ) {
+      code = "SOURCE_DOWN";
     } else if (msg.includes("decrypt") || msg.includes("cipher") || msg.includes("aes-256")) {
       code = "DECRYPT_FAILURE";
     } else if (

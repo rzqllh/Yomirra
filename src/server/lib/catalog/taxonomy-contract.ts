@@ -419,12 +419,22 @@ export const SHARED_NSFW_TAG_KEYS: readonly string[] = [
 const EXPLICIT_AGE_PLUS_TAG_RE = /\b(?:18|21)\s*\+/i;
 
 const CONTENT_RATING_RANK: Readonly<Record<ContentRatingValue, number>> = {
-  safe: 0,
   unknown: 0,
-  suggestive: 1,
-  erotica: 2,
-  pornographic: 3,
+  safe: 1,
+  suggestive: 2,
+  erotica: 3,
+  pornographic: 4,
 };
+
+export function strictestContentRating(...ratings: (ContentRatingValue | null | undefined)[]): ContentRatingValue {
+  let strictest: ContentRatingValue = "unknown";
+  for (const rating of ratings) {
+    if (rating && CONTENT_RATING_RANK[rating] > CONTENT_RATING_RANK[strictest]) {
+      strictest = rating;
+    }
+  }
+  return strictest;
+}
 
 function higherRestrictedRating(
   current: RestrictedContentRating | null,

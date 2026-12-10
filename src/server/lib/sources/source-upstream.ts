@@ -47,7 +47,7 @@ export async function loadSourceUpstream<T>(
       return result;
     } catch (cause) {
       const error = SourceError.classify(cause, sourceId, stage);
-      if (resourceKey && resourceKey.length <= 768 && error.code === "CONTENT_NOT_FOUND") {
+      if (resourceKey && resourceKey.length <= 768 && error.code === "CONTENT_NOT_FOUND" && error.statusCode === 404) {
         if (missing.size >= MAX_MISSING) missing.delete(missing.keys().next().value!);
         missing.set(resourceKey, { error, expiresAt: Date.now() + NEGATIVE_TTL_MS });
         if (halfOpen) clearCurrentCircuit();

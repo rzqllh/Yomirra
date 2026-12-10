@@ -102,7 +102,7 @@ describe("SourceManager Kill-Switch", () => {
 
       const html = targetUrl.includes("/ch-1/")
         ? `<div id="chimg-auh"><img src="https://cdn.example/1.jpg" /></div>`
-        : `<div class="animepost"><a itemprop="url" href="${targetUrl.startsWith("https://mirror-a.example") ? "https://mirror-a.example" : "https://mirror-b.example"}/komik/work-a/"></a><h3><a href="#">Work</a></h3><img itemprop="image" src="https://img.example/a.jpg" /></div>`;
+        : `<div class="animepost"><a itemprop="url" href="https://komikindo.ch/komik/work-a/"></a><h3><a href="#">Work</a></h3><img itemprop="image" src="https://img.example/a.jpg" /></div>`;
       return new Response(html, { status: 200 });
     });
 
@@ -133,6 +133,8 @@ describe("SourceManager Kill-Switch", () => {
 
     expect(resA.baseUrl).toBe("https://mirror-a.example");
     expect(resB.baseUrl).toBe("https://mirror-b.example");
+    expect(resA.catalog.mangas[0]?.id).toBe("work-a");
+    expect(resB.catalog.mangas[0]?.id).toBe("work-a");
     expect(resA.pages.pages[0]?.referer).toBe("https://mirror-a.example");
     expect(resB.pages.pages[0]?.referer).toBe("https://mirror-b.example");
     expect(observedRequests).toContainEqual({
@@ -241,5 +243,8 @@ describe("SourceManager Kill-Switch", () => {
     await expect(
       sourceManager.getSource("asurascans", null, { baseUrlOverride: "https://localhost/api" }),
     ).rejects.toThrow(/SECURITY_REJECTED/);
+    await expect(
+      sourceManager.getSource("asurascans", null, { baseUrlOverride: "malformed-test-secret" }),
+    ).rejects.toThrow(/^SECURITY_REJECTED: Invalid base URL override$/);
   });
 });

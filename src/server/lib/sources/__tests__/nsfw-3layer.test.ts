@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { sourceRegistry } from "@/shared/sources/source-registry";
 import { isContentVisible } from "@/shared/sources/content-policy";
-import { loadSourceDetail } from "@/server/lib/sources/content-access";
+import { loadReadableSourcePages, loadSourceCatalog, loadSourceDetail } from "@/server/lib/sources/content-access";
+import { normalizeMangaItem as normalizeMangaDexItem } from "../adapters/mangadex/normalizer";
 import { DoujinDesuSource } from "../adapters/doujindesu";
 import { KomikindoSource } from "../adapters/komikindo";
 import { KomikNesiaSource } from "../adapters/komiknesia";
@@ -32,6 +33,37 @@ vi.mock("@/server/lib/sources/admin-source-service", () => ({
 }));
 
 describe("3-layer automatic NSFW classification", () => {
+  it("keeps mixed-source cards and reader pages with missing classification behind adult access", async () => {
+    const source = new KomikindoSource();
+    const card = (id: string, genre: string) =>
+      `<div class="animepost"><a itemprop="url" href="https://komikindo.ch/komik/${id}/"></a><h3><a>${id}</a></h3>${genre ? `<div class="genre-info"><a>${genre}</a></div>` : ""}</div>`;
+    const listing = card("safe", "Action") + card("unknown", "") + card("restricted", "Ecchi");
+    const getHtml = vi.fn().mockResolvedValueOnce(listing).mockResolvedValueOnce(listing).mockResolvedValue("<h1>Unknown work</h1>");
+    (source as unknown as { client: unknown }).client = { getHtml };
+    vi.spyOn(source, "getChapters").mockResolvedValue([]);
+    const getPages = vi.spyOn(source, "getPages");
+
+    expect((await loadSourceCatalog(source, "popular", 1, { hideNsfw: true })).mangas.map(({ id }) => id)).toEqual(["safe"]);
+    const search = await source.search("test", 1);
+    expect(search.mangas.filter((item) => isContentVisible(item, true, source.id)).map(({ id }) => id)).toEqual(["safe"]);
+    await expect(loadReadableSourcePages(source, "unknown", "chapter-1", { hideNsfw: true }))
+      .rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });
+    expect(getPages).not.toHaveBeenCalled();
+    await expect(loadSourceDetail(source, "unknown", { hideNsfw: false })).resolves.toMatchObject({ id: "unknown" });
+  });
+
+  it("restricts MangaDex content tags even when the explicit rating says safe", () => {
+    const item = normalizeMangaDexItem({
+      id: "manga-id", type: "manga", relationships: [],
+      attributes: {
+        title: { en: "Fixture" }, altTitles: [], description: {}, contentRating: "safe", status: "ongoing",
+        tags: [{ id: "smut-tag", type: "tag", attributes: { name: { en: "Smut" }, group: "content" } }],
+        year: null, originalLanguage: "ja", publicationDemographic: null, lastChapter: null, lastVolume: null,
+      },
+    });
+    expect(item).toMatchObject({ contentRating: "erotica", isNsfw: true });
+  });
+
   it("Layer 1: keeps only DoujinDesu source-wide NSFW while komikindo and komiknesia are mixed SFW", () => {
     const nsfwIds = sourceRegistry.filter((s) => s.isNsfw).map((s) => s.id);
     expect(nsfwIds).toEqual(["doujindesu"]);

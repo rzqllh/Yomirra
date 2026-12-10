@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AsuraScansSource } from "../index";
-import { HttpClient } from "../../base/http-client";
+import { HttpClient, UpstreamHttpError } from "../../base/http-client";
+import { SourceError } from "../../../error";
 import {
   mockAsuraChapters,
   mockAsuraGenres,
@@ -278,10 +279,20 @@ describe("AsuraScansSource Adapter", () => {
       expect(directData.title).toBe("30 Years Since the Prologue");
     });
 
-    it("getDetail throws CONTENT_NOT_FOUND SourceError for missing manga", async () => {
-      mockHttpClient.get.mockResolvedValueOnce({ series: null });
+    it.each([{ series: null }, { data: { series: {} } }, { unexpected: [] }])(
+      "does not report an HTTP 200 with an invalid detail envelope as confirmed missing (%j)", async (payload) => {
+        mockHttpClient.get.mockResolvedValueOnce(payload);
+        await expect(adapter.getDetail("invalid-envelope")).rejects.toMatchObject({
+          code: "SCHEMA_CHANGED",
+          statusCode: 502,
+        });
+      },
+    );
 
-      await expect(adapter.getDetail("non-existent")).rejects.toMatchObject({
+    it("classifies an upstream detail HTTP 404 as confirmed missing", async () => {
+      mockHttpClient.get.mockRejectedValueOnce(new UpstreamHttpError(404, "Not Found", null));
+      const detail = adapter.getDetail("non-existent").catch((error) => SourceError.classify(error, "asurascans", "detail"));
+      await expect(detail).resolves.toMatchObject({
         code: "CONTENT_NOT_FOUND",
         statusCode: 404,
       });

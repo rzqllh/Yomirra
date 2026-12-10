@@ -28,8 +28,8 @@ export function normalizeKomikNesiaStatus(
 function extractGenreNames(genres?: string[] | KomikNesiaGenreRef[]): string[] {
   if (!Array.isArray(genres)) return [];
   return genres
-    .map((g) => (typeof g === "string" ? g : g?.name ?? ""))
-    .filter(Boolean) as string[];
+    .map((genre) => typeof genre === "string" ? genre : genre?.name || genre?.slug)
+    .filter((label): label is string => typeof label === "string" && label.trim().length > 0);
 }
 
 export function normalizeKomikNesiaMangaItem(item: KomikNesiaItem): MangaItem {
@@ -50,8 +50,8 @@ export function normalizeKomikNesiaMangaItem(item: KomikNesiaItem): MangaItem {
       latestChapter: latestChNum,
       latestChapterTime: latestChTime,
       description: item.description ? normalizeSynopsis(item.description) : undefined,
+      ...(rawGenres.length > 0 ? { genres: rawGenres } : {}),
     },
-    rawGenres,
   );
 }
 

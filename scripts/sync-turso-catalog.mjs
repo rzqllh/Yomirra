@@ -134,6 +134,15 @@ const RESTRICTED_RATING_RANK = {
   pornographic: 3,
 };
 
+function restrictedRatingRankSql(column) {
+  const ranks = Object.entries(RESTRICTED_RATING_RANK)
+    .map(([rating, rank]) => `WHEN '${rating}' THEN ${rank}`)
+    .join(" ");
+  return `CASE lower(trim(${column})) ${ranks} ELSE 0 END`;
+}
+
+const RATING_TIGHTENS_SQL = `${restrictedRatingRankSql("excluded.content_rating")} > ${restrictedRatingRankSql("works.content_rating")}`;
+
 /**
  * Monotonically tightens `content_rating` when a restricted rating arrives,
  * never weakening an existing stricter rating and never turning `safe` into `unknown`.
@@ -268,7 +277,7 @@ export async function runIncrementalTursoSync({
     if (bindings.length > 0) {
       const pairPreds = bindings.map(() => "(b.source_id = ? AND b.source_manga_id = ?)").join(" OR ");
       readSpecs.push({
-        sql: `SELECT b.source_id, b.source_manga_id, b.work_id, w.provider AS owner_provider, w.taxonomy_known AS owner_taxonomy_known, w.synopsis_verified AS owner_synopsis_verified
+        sql: `SELECT b.source_id, b.source_manga_id, b.work_id, w.provider AS owner_provider, w.taxonomy_known AS owner_taxonomy_known, w.synopsis_verified AS owner_synopsis_verified, w.content_rating AS owner_content_rating
           FROM "${ns}source_bindings" b
           LEFT JOIN "${ns}works" w ON w.work_id = b.work_id
           WHERE ${pairPreds}`,
@@ -298,6 +307,7 @@ export async function runIncrementalTursoSync({
         promotableOwners.set(own.work_id, {
           taxonomyKnown: own.owner_taxonomy_known === 1 ? 1 : 0,
           synopsisKnown: own.owner_synopsis_verified !== null && own.owner_synopsis_verified !== undefined ? 1 : 0,
+          contentRating: own.owner_content_rating,
         });
       }
     }
@@ -330,7 +340,10 @@ export async function runIncrementalTursoSync({
     const masks = computeAsciiCharMasks(title, mergedAliases, mergedAuthors);
     const format = current && current.format !== "unknown" ? current.format : (work.format ?? "unknown");
     const status = current && current.status !== "unknown" && !work.status ? current.status : (work.status ?? current?.status ?? "unknown");
-    const contentRating = resolveMonotonicContentRating(current?.content_rating, work.contentRating);
+    let contentRating = resolveMonotonicContentRating(current?.content_rating, work.contentRating);
+    for (const owner of promotableOwners.values()) {
+      contentRating = resolveMonotonicContentRating(contentRating, owner.contentRating);
+    }
     const isNsfw = contentRating === "safe" ? 0 : 1;
     const synopsisVerified = current?.synopsis_verified ?? (work.verifiedFirstPartyDescription ? work.synopsisVerified ?? null : null);
     const anyPromotedTaxonomyKnown = [...promotableOwners.values()].some((m) => m.taxonomyKnown === 1);
@@ -368,8 +381,8 @@ export async function runIncrementalTursoSync({
           authors_json = excluded.authors_json,
           format = excluded.format,
           status = excluded.status,
-          content_rating = excluded.content_rating,
-          is_nsfw = excluded.is_nsfw,
+          content_rating = CASE WHEN ${RATING_TIGHTENS_SQL} THEN excluded.content_rating ELSE works.content_rating END,
+          is_nsfw = MAX(works.is_nsfw, excluded.is_nsfw),
           cover_url = excluded.cover_url,
           popular_score = excluded.popular_score,
           chapter_count = excluded.chapter_count,
@@ -387,8 +400,8 @@ export async function runIncrementalTursoSync({
           works.authors_json IS NOT excluded.authors_json OR
           works.format IS NOT excluded.format OR
           works.status IS NOT excluded.status OR
-          works.content_rating IS NOT excluded.content_rating OR
-          works.is_nsfw IS NOT excluded.is_nsfw OR
+          (${RATING_TIGHTENS_SQL}) OR
+          works.is_nsfw < excluded.is_nsfw OR
           works.cover_url IS NOT excluded.cover_url OR
           works.popular_score IS NOT excluded.popular_score OR
           works.chapter_count IS NOT excluded.chapter_count OR

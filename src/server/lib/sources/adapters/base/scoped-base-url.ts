@@ -22,7 +22,7 @@ export function validateScopedBaseUrl(rawUrl: string): ValidatedScopedBaseUrl {
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new Error(`SECURITY_REJECTED: Invalid base URL "${trimmed}"`);
+    throw new Error("SECURITY_REJECTED: Invalid base URL override");
   }
 
   if (parsed.protocol !== "https:") {
