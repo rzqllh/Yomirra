@@ -22,7 +22,7 @@ import {
 import {
   CLOUDFLARE_FREE_DAILY_NEURONS,
   SEMANTIC_CIRCUIT_REDIS_KEY,
-  isSemanticModelEnabled,
+  isSemanticDiscoveryEnabled,
   resolveSemanticDailyNeuronBudget,
   resolveSemanticModelConfig,
   semanticNeuronsRedisKey,
@@ -262,7 +262,7 @@ export async function collectOpsStackState(now: Date = new Date()): Promise<OpsS
       admissionCap: CATALOG_DAILY_CAP,
     },
     ai: {
-      enabled: isSemanticModelEnabled(),
+      enabled: isSemanticDiscoveryEnabled(mode),
       provider: aiProfile.provider,
       modelId: aiProfile.modelId,
       neuronsUsed,

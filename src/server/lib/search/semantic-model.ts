@@ -5,6 +5,7 @@ import {
   redis,
 } from "@/server/lib/cache/redis";
 import { getWorkersEnv, isCloudflareWorkersRuntime } from "../runtime/cloudflare";
+import type { UnifiedCatalogMode } from "@/shared/catalog/discovery-adapter";
 
 export const SEMANTIC_MODEL_ID = "Xenova/multilingual-e5-small";
 export const SEMANTIC_MODEL_LICENSE = "MIT (weights) / Apache-2.0 (@huggingface/transformers)";
@@ -358,6 +359,7 @@ export function resolveSemanticMemoryBudgetAllowLocalOnnx(): boolean {
   const explicit = parseBooleanEnvFlag(readSemanticEnv("YOMIRRA_SEMANTIC_ALLOW_LOCAL_ONNX"));
   if (explicit === false) return false;
   if (explicit === true) return true;
+  if (readSemanticEnv("VERCEL") === "1" || readSemanticEnv("AWS_LAMBDA_FUNCTION_NAME")) return false;
 
   const explicitProvider = readSemanticEnv("YOMIRRA_SEMANTIC_PROVIDER")?.toLowerCase();
   if (explicitProvider === "workers-ai") return false;
@@ -370,9 +372,20 @@ export function resolveSemanticMemoryBudgetAllowLocalOnnx(): boolean {
 }
 
 export function isSemanticModelEnabled(): boolean {
-  const parsed = parseBooleanEnvFlag(readSemanticEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED"));
-  if (parsed !== null) return parsed;
-  return process.env.NODE_ENV !== "test";
+  const enabled = readSemanticEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED");
+  return enabled === "yes" || enabled === "true";
+}
+
+export function isSemanticDiscoveryEnabled(mode: UnifiedCatalogMode): boolean {
+  if (mode !== "active" || !isSemanticModelEnabled()) return false;
+
+  const profile = resolveSemanticModelConfig();
+  const provider = readSemanticEnv("YOMIRRA_SEMANTIC_PROVIDER")?.toLowerCase();
+  if (!isKnownSemanticModel(profile.modelId) || (provider && provider !== profile.provider)) return false;
+  if (profile.provider === "local-e5") return resolveSemanticMemoryBudgetAllowLocalOnnx();
+
+  const credentials = resolveWorkersAiRestCredentials();
+  return Boolean(resolveWorkersAiBinding() || (credentials && ACCOUNT_ID_PATTERN.test(credentials.accountId)));
 }
 
 export function resolveSemanticTimeoutMs(): number {

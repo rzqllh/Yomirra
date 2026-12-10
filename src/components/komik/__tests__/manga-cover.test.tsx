@@ -75,6 +75,27 @@ describe("MangaCover", () => {
     expect(screen.getByRole("img", { name: "Manga" }).getAttribute("src")).toContain("new.jpg");
   });
 
+  it("tries the MangaDex original before asking for the signed fallback", async () => {
+    const original = "https://uploads.mangadex.org/covers/manga-id/cover-id.png";
+    const thumbnail = `${original}.512.jpg`;
+    const proxy = `/api/proxy/image?v=2&url=${encodeURIComponent(original)}&sig=${"a".repeat(64)}`;
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ data: { coverUrl: thumbnail, coverProxyUrl: proxy } })
+    );
+    render(<MangaCover src={thumbnail} sourceId="mangadex" mangaId="manga-id" alt="Manga" />);
+
+    fireEvent.error(screen.getByRole("img", { name: "Manga" }));
+    expect(screen.getByRole("img", { name: "Manga" }).getAttribute("src")).toBe(original);
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.error(screen.getByRole("img", { name: "Manga" }));
+    expect((await screen.findByRole("img", { name: "Manga" })).getAttribute("src")).toBe(proxy);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("/api/sources/mangadex/manga/manga-id?coverFallback=1", expect.any(Object));
+    fireEvent.error(screen.getByRole("img", { name: "Manga" }));
+    expect(screen.getByText("Sampul tidak tersedia")).not.toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("renders broken fallback directly when src is missing", () => {
     render(<MangaCover alt="No Cover Manga" fallbackTitle="No Cover Manga" />);
 

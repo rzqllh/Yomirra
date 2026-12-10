@@ -159,6 +159,8 @@ export async function probeSourceHealth(
     checkDeadline(); // Do not persist an observation abandoned by its caller.
     const latencyMs = Date.now() - startTime;
     const classified = SourceError.classify(err, normalizedId, stage);
+    const failedStage = classified.stage ?? stage;
+    const httpStatus = classified.upstreamHttpStatus;
 
     // A single failed monitor request does not prove the reader is down.
     const previous = await sourceHealthStore.getSnapshot(normalizedId);
@@ -184,7 +186,8 @@ export async function probeSourceHealth(
 
     logger.warn(`Source health probe failed for ${normalizedId}`, {
       code: classified.code,
-      stage,
+      stage: failedStage,
+      statusCode: httpStatus,
       latencyMs,
       error: classified.message,
     });
@@ -194,7 +197,7 @@ export async function probeSourceHealth(
     const snapshot: SourceHealthSnapshot = {
       sourceId: normalizedId,
       status,
-      stage,
+      stage: failedStage,
       latencyMs,
       resolvedHost,
       lastCheckedAt: new Date().toISOString(),
@@ -202,6 +205,7 @@ export async function probeSourceHealth(
       lastFailureAt: new Date().toISOString(),
       consecutiveFailures,
       lastFailureCode: classified.code,
+      lastFailureHttpStatus: httpStatus,
       errorMessage: classified.message,
       metadata: {
         probeType: options.deep ? "deep" : "lightweight",

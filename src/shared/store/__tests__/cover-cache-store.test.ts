@@ -17,6 +17,19 @@ describe("coverCacheStore and resolveMangaCover", () => {
     expect(store.getResolvedCover("shinigami", "manga-1")).toBe("https://cdn.example.com/cover1.jpg");
   });
 
+  it("keeps signed fallback URLs out of persistent cover storage", () => {
+    const store = useCoverCacheStore.getState();
+    const original = "https://uploads.mangadex.org/covers/manga-id/cover-id.png";
+    const proxy = `/api/proxy/image?v=2&url=${encodeURIComponent(original)}&sig=${"a".repeat(64)}`;
+    store.setResolvedCover("mangadex", "manga-id", proxy);
+    store.setResolvedCover("mangadex", "other-manga", original);
+
+    expect(store.getResolvedCover("mangadex", "manga-id")).toBe(proxy);
+    const stored = JSON.parse(localStorage.getItem("yomirra-cover-cache") ?? "{}");
+    expect(stored.state.resolutions["mangadex::manga-id"]).toBeUndefined();
+    expect(stored.state.resolutions["mangadex::other-manga"].coverUrl).toBe(original);
+  });
+
   it("enforces cooldown when failure count >= 2", () => {
     const store = useCoverCacheStore.getState();
     expect(store.isFailedCooldown("shinigami", "manga-fail")).toBe(false);
@@ -26,6 +39,20 @@ describe("coverCacheStore and resolveMangaCover", () => {
 
     store.markFailed("shinigami", "manga-fail");
     expect(store.isFailedCooldown("shinigami", "manga-fail")).toBe(true);
+  });
+
+  it("counts a failed cover fetch once across concurrent callers", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const store = useCoverCacheStore.getState();
+
+    await expect(Promise.all([
+      resolveMangaCover("shinigami", "shared"),
+      resolveMangaCover("shinigami", "shared"),
+    ])).resolves.toEqual([null, null]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useCoverCacheStore.getState().resolutions["shinigami::shared"].retryCount).toBe(1);
+    expect(store.isFailedCooldown("shinigami", "shared")).toBe(false);
   });
 
   it("resolves from Tier 1 local cache without making any fetch request", async () => {

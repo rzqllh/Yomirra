@@ -7,6 +7,8 @@ import { useSearchFilterStore } from '@/shared/store/search-filter-store';
 import { useSettingsStore } from '@/shared/store/settings-store';
 import { apiClient } from '@/shared/api-client';
 import { dynamicSourceRegistry } from '@/shared/sources/dynamic-source-registry';
+import { getSourceMetadata } from '@/shared/sources/source-registry';
+import { useSourcePreferencesStore } from '@/shared/store/source-preferences-store';
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('?q=test'),
@@ -110,6 +112,41 @@ describe('Search Page Revamp Unit Tests', () => {
     // Explicitly deselect the last source; never silently select all.
     fireEvent.click(komikindoBtn);
     expect(useSearchFilterStore.getState().selectedSources).toEqual([]);
+  });
+
+  it.each([
+    { sourceId: 'mangadex', listingViewMode: 'grid' },
+    { sourceId: 'komiku', listingViewMode: 'compact' },
+  ] as const)('opens a selected $sourceId card while hiding restricted results', async ({ sourceId, listingViewMode }) => {
+    const disabledSources = useSourcePreferencesStore.getState().disabledSources;
+    const previousViewMode = useSettingsStore.getState().listingViewMode;
+    useSourcePreferencesStore.setState({ disabledSources: ['mangadex', 'komiku'] });
+    useSearchFilterStore.setState({ selectedSources: [sourceId], hasCustomizedSources: true });
+    useSettingsStore.setState({ hideNsfw: true, listingViewMode });
+    vi.mocked(apiClient.getSources).mockResolvedValue([getSourceMetadata(sourceId)!]);
+    vi.mocked(apiClient.search).mockResolvedValue({
+      sourceId, query: 'test', page: 1,
+      results: [
+        { id: 'safe', title: 'Safe Title', coverUrl: '/safe.jpg', contentRating: 'safe' },
+        { id: 'adult', title: 'Restricted Title', coverUrl: '/adult.jpg', contentRating: 'erotica' },
+      ],
+    });
+
+    const view = render(<QueryClientProvider client={queryClient}><SearchPage /></QueryClientProvider>);
+    try {
+      const links = await screen.findAllByRole('link', { name: 'Lihat Safe Title' });
+      for (const link of links) {
+        expect(link.getAttribute('href')).toContain(`/manga/${sourceId}/safe`);
+        expect(link.hasAttribute('aria-disabled')).toBe(false);
+      }
+      expect(screen.queryByText('Sumber tidak tersedia')).toBeNull();
+      expect(screen.queryByText('Cari sumber lain')).toBeNull();
+      expect(screen.queryByText('Restricted Title')).toBeNull();
+    } finally {
+      view.unmount();
+      useSourcePreferencesStore.setState({ disabledSources });
+      useSettingsStore.setState({ listingViewMode: previousViewMode });
+    }
   });
 
   it('displays compact warning for partial source failure alongside successful results', async () => {

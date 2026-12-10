@@ -1,5 +1,6 @@
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
+import { getMangaDexOriginalCoverUrl, MANGADEX_COVER_BASE } from "@/shared/lib/mangadex-cover";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import type {
   MangaItem,
@@ -13,8 +14,6 @@ import type {
   MangaDexRelationship,
 } from "./types";
 
-const COVER_BASE = "https://uploads.mangadex.org/covers";
-
 /** Pick best localized string: ja → en → first available */
 function pickTitle(titles: MangaDexLocalizedString): string {
   return titles.en || titles.ja || titles["ja-ro"] || Object.values(titles)[0] || "Untitled";
@@ -25,22 +24,20 @@ function pickDescription(desc: MangaDexLocalizedString): string {
   return desc.id || desc.en || Object.values(desc)[0] || "";
 }
 
-/** Extract cover filename from relationships */
-function getCoverFilename(relationships: MangaDexRelationship[]): string | null {
-  const cover = relationships.find(r => r.type === "cover_art");
-  return (cover?.attributes?.fileName as string) || null;
-}
-
-/** Build cover URL with 512px thumbnail */
 function buildCoverUrl(mangaId: string, relationships: MangaDexRelationship[]): string {
-  const filename = getCoverFilename(relationships);
-  if (!filename) return "";
-  return `${COVER_BASE}/${mangaId}/${filename}.512.jpg`;
+  if (!Array.isArray(relationships)) return "";
+  for (const relationship of relationships) {
+    const filename = relationship?.type === "cover_art" ? relationship.attributes?.fileName : undefined;
+    if (typeof filename !== "string") continue;
+    const original = getMangaDexOriginalCoverUrl(`${MANGADEX_COVER_BASE}/${mangaId}/${filename}`, mangaId);
+    if (original) return `${original}.512.jpg`;
+  }
+  return "";
 }
 
 /** Extract author/artist name from relationships */
 function getCreator(relationships: MangaDexRelationship[], type: "author" | "artist"): string | undefined {
-  const match = relationships.find(r => r.type === type);
+  const match = Array.isArray(relationships) ? relationships.find(r => r?.type === type) : undefined;
   return (match?.attributes?.name as string) || undefined;
 }
 

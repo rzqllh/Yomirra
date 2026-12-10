@@ -211,6 +211,32 @@ describe("semantic-model multi-isolate Redis enforcement & host memory-budget gu
     return import("../semantic-model");
   }
 
+  it.each([undefined, "1", "no", "yes", "true"])("requires explicit opt-in (%s) in production", async (value) => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED", value);
+    const { isSemanticModelEnabled } = await importFreshIsolate(createFakeRedisHarness());
+    expect(isSemanticModelEnabled()).toBe(value === "yes" || value === "true");
+  });
+
+  it("reports active discovery only with a usable provider and safeguards local ONNX", async () => {
+    const { isSemanticDiscoveryEnabled } = await importFreshIsolate(createFakeRedisHarness());
+    expect(isSemanticDiscoveryEnabled("active")).toBe(true);
+    expect(isSemanticDiscoveryEnabled("shadow")).toBe(false);
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "invalid/account");
+    expect(isSemanticDiscoveryEnabled("active")).toBe(false);
+
+    vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ID", "Xenova/multilingual-e5-small");
+    vi.stubEnv("YOMIRRA_SEMANTIC_PROVIDER", "local-e5");
+    vi.stubEnv("YOMIRRA_SEMANTIC_ALLOW_LOCAL_ONNX", undefined);
+    vi.stubEnv("YOMIRRA_MEMORY_LIMIT_MB", "512");
+    expect(isSemanticDiscoveryEnabled("active")).toBe(false);
+    vi.stubEnv("YOMIRRA_MEMORY_LIMIT_MB", "2048");
+    vi.stubEnv("VERCEL", "1");
+    expect(isSemanticDiscoveryEnabled("active")).toBe(false);
+    vi.stubEnv("YOMIRRA_SEMANTIC_ALLOW_LOCAL_ONNX", "yes");
+    expect(isSemanticDiscoveryEnabled("active")).toBe(true);
+  });
+
   it("enforces shared daily neuron budget across separate isolates with strict UTC day TTL", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-05T20:00:00.000Z")); // 4 hours (14400s) before UTC midnight

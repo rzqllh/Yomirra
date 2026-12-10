@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { sourceManager } from "@/server/lib/sources/source-manager";
+import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
 import type { MangaSource } from "@/shared/sources/source-types";
 
 vi.mock("@/server/lib/cache/redis", () => ({
@@ -95,6 +96,32 @@ function createTestSource(overrides: Partial<MangaSource> = {}): MangaSource {
 describe("Refactored /api/sources/[sourceId]/* routes via SourceExecutionSeam", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("signs the original MangaDex cover only for a matching safe detail", async () => {
+    const original = "https://uploads.mangadex.org/covers/manga-safe/cover-id.png";
+    const base = createTestSource({ id: "mangadex" });
+    const getDetail = vi.fn(async (id: string) => ({
+      ...await base.getDetail(id),
+      coverUrl: id === "manga-safe" || id === "manga-adult" ? `${original}.512.jpg` : "https://cdn.example.com/other.png",
+      contentRating: id === "manga-adult" ? "erotica" as const : "safe" as const,
+    }));
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue({ ...base, getDetail });
+    const detail = (mangaId: string, query = "") => getMangaDetail(
+      new NextRequest(`https://yomirra.example/api/sources/mangadex/manga/${mangaId}${query}`),
+      { params: Promise.resolve({ sourceId: "mangadex", mangaId }) }
+    );
+
+    expect((await (await detail("manga-safe")).json()).data.coverProxyUrl).toBeUndefined();
+    const response = await detail("manga-safe", "?coverFallback=1&url=https://cdn.example.com/ignore.png");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, max-age=120");
+    const proxy = new URL((await response.json()).data.coverProxyUrl, "https://yomirra.example");
+    expect(proxy.pathname).toBe("/api/proxy/image");
+    expect(proxy.searchParams.get("url")).toBe(original);
+    expect(verifyImageUrl(original, proxy.searchParams.get("sig") ?? "")).toBe(true);
+    expect((await (await detail("manga-other", "?coverFallback=1")).json()).data.coverProxyUrl).toBeUndefined();
+    expect((await detail("manga-adult", "?coverFallback=1")).status).toBe(403);
   });
 
   it("handles filters, popular, latest, search, detail, and chapters with Wave 1A cache headers", async () => {

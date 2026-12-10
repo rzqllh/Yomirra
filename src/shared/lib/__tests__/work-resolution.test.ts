@@ -275,6 +275,20 @@ describe("work-resolution consolidation", () => {
   });
 
   describe("Rule 4: Card work resolution", () => {
+    it.each(["mangadex", "komiku"])("opens an explicitly selected %s result and preserves NSFW gating", (sourceId) => {
+      const manga = { id: "hit", title: "Result", coverUrl: "", contentRating: "safe" as const };
+      const options = { sourceId, manga, disabledSources: ["mangadex", "komiku"], hideNsfw: true, fullPath: "/search" };
+      expect(resolveMangaCardWork(options).noEligibleSource).toBe(true);
+      const selected = { ...options, explicitSearchSourceIds: [sourceId] };
+      expect(resolveMangaCardWork(selected).noEligibleSource).toBe(false);
+      expect(resolveMangaCardWork({
+        ...selected,
+        sourceBindings: [{ sourceId, mangaId: manga.id, title: manga.title, contentRating: "safe" }],
+      }).cardDetailHref).toContain(`/manga/${sourceId}/hit`);
+      expect(resolveMangaCardWork({ ...selected, manga: { ...manga, isNsfw: true } }).isContentAllowed).toBe(false);
+      expect(resolveMangaCardWork({ ...selected, sourceId: "unknown", explicitSearchSourceIds: ["unknown"] }).noEligibleSource).toBe(true);
+    });
+
     it("switches to the sole eligible alternate source when primary is disabled", () => {
       const resolved = resolveMangaCardWork({
         sourceId: "komiku",

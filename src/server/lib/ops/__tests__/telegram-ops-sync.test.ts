@@ -138,7 +138,7 @@ describe("Telegram ops stack synchronization", () => {
     process.env.YOMIRRA_TURSO_STANDBY_URL = "libsql://test-b.turso.io";
     process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = "SECRET_RO_TOKEN_B";
     process.env.YOMIRRA_TURSO_STANDBY_SNAPSHOT = "b".repeat(64);
-    process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "1";
+    process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "yes";
     process.env.YOMIRRA_SEMANTIC_PROVIDER = "workers-ai";
     delete process.env.RESTRICTED_SOURCE_APP_SECRET;
   });
@@ -205,7 +205,7 @@ describe("Telegram ops stack synchronization", () => {
     await sendHealthDigest();
     expect(sentMessages).toHaveLength(1);
     expect(sentMessages[0]?.message).toContain("*Stack:* Catalog `shadow`");
-    expect(sentMessages[0]?.message).toContain("*AI:* @cf/baai/bge-m3");
+    expect(sentMessages[0]?.message).toContain("*AI:* nonaktif");
     expect(sentMessages[0]?.message).not.toContain("SECRET_RO_TOKEN");
 
     sentMessages.length = 0;
@@ -268,10 +268,12 @@ describe("Telegram ops stack synchronization", () => {
     await POST(makeWebhookRequest("/health"));
     expect(sentMessages.at(-1)?.message).toContain("Yomirra · Health");
     expect(sentMessages.at(-1)?.message).toContain("*Stack:* Catalog `shadow`");
+    expect(sentMessages.at(-1)?.message).toContain("*AI:* nonaktif");
 
     await POST(makeWebhookRequest("/ops"));
     expect(sentMessages.at(-1)?.message).toContain("Yomirra · Stack & Kuota");
     expect(sentMessages.at(-1)?.message).toContain("Unified Catalog: `shadow`");
+    expect(sentMessages.at(-1)?.message).toContain("AI Discovery: nonaktif");
 
     await POST(makeWebhookRequest("/stack"));
     expect(sentMessages.at(-1)?.message).toContain("Kuota Workers AI:");

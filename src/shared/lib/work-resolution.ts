@@ -517,6 +517,7 @@ export interface ResolveMangaCardWorkOptions {
   savedLibraryCard?: boolean;
   savedChapterUpdates?: MangaUpdateItem[];
   disabledSources: readonly string[];
+  explicitSearchSourceIds?: readonly string[];
   hideNsfw: boolean;
   fullPath: string;
   showSourceBadge?: boolean;
@@ -551,6 +552,7 @@ export function resolveMangaCardWork({
   savedLibraryCard = false,
   savedChapterUpdates,
   disabledSources,
+  explicitSearchSourceIds,
   hideNsfw,
   fullPath,
   showSourceBadge = false,
@@ -565,16 +567,22 @@ export function resolveMangaCardWork({
   const effectiveBindings = (sourceBindings ||
     manga.sourceBindings ||
     []) as SourceBinding[];
+  const searchBindings = explicitSearchSourceIds
+    ? effectiveBindings.filter((binding) => explicitSearchSourceIds.includes(binding.sourceId))
+    : effectiveBindings;
   const availableBindings = eligibleCanonicalBindings(
-    effectiveBindings,
-    disabledSources,
+    searchBindings,
+    explicitSearchSourceIds ? [] : disabledSources,
     hideNsfw
   );
   const isMultiSource = availableBindings.length > 1;
   const noEligibleSource =
     (effectiveBindings.length > 0 && availableBindings.length === 0) ||
     (effectiveBindings.length === 0 &&
-      (isUnavailable ||
+      (explicitSearchSourceIds
+        ? !explicitSearchSourceIds.includes(sourceId) ||
+          !isCanonicalBindingAvailable({ sourceId, mangaId: manga.id })
+        : isUnavailable ||
         disabledSources.includes(sourceId) ||
         sourceObj?.isEnabled === false ||
         sourceObj?.isInstalled === false));
@@ -609,10 +617,10 @@ export function resolveMangaCardWork({
     ? cardSource?.name || getSourceDisplayName(cardSourceId)
     : null;
 
-  const workHref =
+  const workHref = explicitSearchSourceIds && noEligibleSource ? undefined : (
     canonicalDetailHref ??
     getReviewedWorkHref(sourceId, manga.id) ??
-    getObservedCatalogHref(availableBindings, fullPath);
+    getObservedCatalogHref(availableBindings, fullPath));
   const cardDetailHref =
     workHref ?? getMangaDetailHref(cardSourceId, cardMangaId, fullPath);
   const allowCatalogNavigation = Boolean(workHref);
