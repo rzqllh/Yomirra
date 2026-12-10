@@ -41,6 +41,20 @@ describe("coverCacheStore and resolveMangaCover", () => {
     expect(store.isFailedCooldown("shinigami", "manga-fail")).toBe(true);
   });
 
+  it("counts a failed cover fetch once across concurrent callers", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const store = useCoverCacheStore.getState();
+
+    await expect(Promise.all([
+      resolveMangaCover("shinigami", "shared"),
+      resolveMangaCover("shinigami", "shared"),
+    ])).resolves.toEqual([null, null]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useCoverCacheStore.getState().resolutions["shinigami::shared"].retryCount).toBe(1);
+    expect(store.isFailedCooldown("shinigami", "shared")).toBe(false);
+  });
+
   it("resolves from Tier 1 local cache without making any fetch request", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     useCoverCacheStore.getState().setResolvedCover("shinigami", "manga-tier1", "https://cdn.example.com/tier1.jpg");

@@ -124,7 +124,12 @@ interface CoverDetailResponse {
   coverProxyUrl?: string;
 }
 
-const inFlightRequests = new Map<string, Promise<CoverDetailResponse | null>>();
+interface CoverRequest {
+  response: Promise<CoverDetailResponse | null>;
+  failureRecorded: boolean;
+}
+
+const inFlightRequests = new Map<string, CoverRequest>();
 let activeFetchCount = 0;
 const fetchQueue: (() => void)[] = [];
 
@@ -194,11 +199,11 @@ export async function resolveMangaCover(
     getMangaDexOriginalCoverUrl(url, mangaId) === url
   );
   const url = `/api/sources/${encodeURIComponent(sourceId)}/manga/${encodeURIComponent(mangaId)}${withCoverFallback ? "?coverFallback=1" : ""}`;
-  let fetchPromise = inFlightRequests.get(url);
+  let request = inFlightRequests.get(url);
 
   // Tier 3: Bounded Upstream Fetch
-  if (!fetchPromise) {
-    fetchPromise = (async () => {
+  if (!request) {
+    const response = (async () => {
       await acquireFetchSlot();
       // AbortSignal.timeout is unavailable before Safari 16; keep a manual timer.
       const controller = new AbortController();
@@ -219,10 +224,11 @@ export async function resolveMangaCover(
         inFlightRequests.delete(url);
       }
     })();
-    inFlightRequests.set(url, fetchPromise);
+    request = { response, failureRecorded: false };
+    inFlightRequests.set(url, request);
   }
 
-  const detail = await fetchPromise;
+  const detail = await request.response;
   const latest = store.getResolvedCover(sourceId, mangaId);
   if (latest && !failedCoverUrls.includes(latest)) return latest;
   const proxy = detail?.coverProxyUrl;
@@ -232,6 +238,9 @@ export async function resolveMangaCover(
     store.setResolvedCover(sourceId, mangaId, candidate, "upstream");
     return candidate;
   }
-  store.markFailed(sourceId, mangaId);
+  if (!latest && !request.failureRecorded) {
+    request.failureRecorded = true;
+    store.markFailed(sourceId, mangaId);
+  }
   return null;
 }
