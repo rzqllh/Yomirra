@@ -11,7 +11,7 @@ import {
   shouldRetryCardDetailEnrichment,
 } from "@/shared/lib/card-detail-enrichment";
 import { MangaCover } from "@/components/komik/manga-cover";
-import { getMangaDetailHref } from "@/shared/lib/routes";
+import { getCatalogWorkHref, getMangaDetailHref } from "@/shared/lib/routes";
 import { transitions } from "@/shared/lib/motion/tokens";
 import { cn } from "@/shared/utils/cn";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
@@ -179,7 +179,7 @@ export function EditorialSpotlight({
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const source = getSourceMetadata(sourceId);
   const restricted = hideNsfw && (source?.isNsfw === true || !isContentVisible(manga, true));
-  const href = getMangaDetailHref(sourceId, manga.id, "/");
+  const href = getCatalogWorkHref(manga.catalogWorkId) ?? getMangaDetailHref(sourceId, manga.id, "/");
   const rawDesc = manga.description || (manga as any)?.synopsis || (manga as any)?.summary || (manga as any)?.excerpt;
   const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)).trim() : "";
 

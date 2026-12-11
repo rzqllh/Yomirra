@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { idbStorage } from "../lib/idb-storage";
-import { getDownloadChapterId } from "../utils/download-helpers";
+import { getDownloadChapterId, supportsChapterDownloads } from "../utils/download-helpers";
 import { deleteDownloadCacheEntries } from "../lib/download-cache";
 import { EXPLICIT_DOWNLOADS_CACHE_NAME } from "../lib/pwa-cache-policy";
 
@@ -82,6 +82,7 @@ export const useDownloadStore = create<DownloadState>()(
       maxConcurrency: 1, // Only 1 chapter at a time, but pages inside can be concurrent
 
       addDownload: (item) => {
+        if (!supportsChapterDownloads(item.sourceId)) return;
         const id = getDownloadChapterId(item.sourceId, item.mangaId, item.chapterId);
         const { downloads, queue, _processQueue } = get();
 
@@ -134,7 +135,8 @@ export const useDownloadStore = create<DownloadState>()(
 
       resumeDownload: (id) => {
         const { downloads, queue, activeDownloads } = get();
-        if (!downloads[id] || downloads[id].status === "downloaded" || queue.includes(id) || activeDownloads.includes(id)) return;
+        const item = downloads[id];
+        if (!item || !supportsChapterDownloads(item.sourceId) || item.status === "downloaded" || queue.includes(id) || activeDownloads.includes(id)) return;
         
         set({
           downloads: {
@@ -263,6 +265,7 @@ export const useDownloadStore = create<DownloadState>()(
       },
 
       isDownloaded: (sourceId, mangaId, chapterId) => {
+        if (!supportsChapterDownloads(sourceId)) return false;
         const id = getDownloadChapterId(sourceId, mangaId, chapterId);
         return get().downloads[id]?.status === "downloaded";
       },

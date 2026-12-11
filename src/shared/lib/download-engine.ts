@@ -2,7 +2,7 @@ import { rasterImageContentType } from "./raster-image";
 import { isCurrentImageProxyUrl } from "./image-proxy-version";
 import type { DownloadChapter } from "../store/download-store";
 import { EXPLICIT_DOWNLOADS_CACHE_NAME } from "./pwa-cache-policy";
-import { getOfflineImageUrl } from "../utils/download-helpers";
+import { getOfflineImageUrl, MANGADEX_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads } from "../utils/download-helpers";
 
 export const abortControllers: Record<string, AbortController> = {};
 export let processingLock = false;
@@ -70,6 +70,10 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
 
     didProcessItem = true;
     setQueue(queue.slice(1));
+    if (!supportsChapterDownloads(item.sourceId)) {
+      updateDownload(id, { status: "failed", error: MANGADEX_DOWNLOAD_UNAVAILABLE });
+      return;
+    }
     setActiveDownloads([...activeDownloads, id]);
     registerDownloadCompletion(id);
     

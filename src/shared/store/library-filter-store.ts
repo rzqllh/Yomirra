@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { GenreFilterMode } from "@/shared/utils/genre-filter";
+import type { CatalogLanguage } from "@/shared/catalog/languages";
 
 interface LibraryFilterState {
   selectedGenres: string[];
@@ -8,6 +9,7 @@ interface LibraryFilterState {
   genreIncludeMode: GenreFilterMode;
   genreExcludeMode: GenreFilterMode;
   selectedFormats: string[];
+  selectedLanguages: CatalogLanguage[];
   selectedStatuses: string[];
   selectedCollections: string[];
   selectedReadingStatuses: string[];
@@ -37,6 +39,7 @@ export const useLibraryFilterStore = create<LibraryFilterState>()(
       genreIncludeMode: "AND",
       genreExcludeMode: "OR",
       selectedFormats: [],
+      selectedLanguages: [],
       selectedStatuses: [],
       selectedCollections: [],
       selectedReadingStatuses: [],
@@ -51,6 +54,7 @@ export const useLibraryFilterStore = create<LibraryFilterState>()(
         genreIncludeMode: "AND",
         genreExcludeMode: "OR",
         selectedFormats: [],
+        selectedLanguages: [],
         selectedStatuses: [],
         selectedCollections: [],
         selectedReadingStatuses: [],

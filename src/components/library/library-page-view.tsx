@@ -83,7 +83,7 @@ export function LibraryPageView() {
           </PageToolbar>
         </CatalogControls>
         <div id="library-filter-panel" className="hidden lg:block" />
-        <AppliedFilters items={catalog.appliedFilters} onReset={catalog.resetFilters} />
+        <AppliedFilters items={catalog.appliedFilters} onReset={catalog.resetFilters} hasLanguageFilter={catalog.hasLanguageFilter} />
         {catalog.sourceChangeNotice && <p role="status" className="mb-3 text-xs text-text-muted">{catalog.sourceChangeNotice}</p>}
         {catalog.catalogState === "partial" && (
           <p role="status" className="mb-3 text-xs text-text-muted">

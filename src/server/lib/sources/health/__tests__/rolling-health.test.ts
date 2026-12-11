@@ -3,6 +3,8 @@ import { SourceHealthStore } from "../health-store";
 import type { SourceHealthSnapshot } from "../types";
 import { toPublicSourceHealth, createUnknownPublicSourceHealth } from "../public-health";
 
+vi.mock("@/server/lib/cache/redis", () => ({ isRedisConfigured: false, redis: null }));
+
 describe("Rolling Source Health & Uptime Engine", () => {
   let store: SourceHealthStore;
 

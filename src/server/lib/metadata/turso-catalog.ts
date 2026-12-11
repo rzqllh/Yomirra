@@ -10,6 +10,7 @@ import {reserveCatalogRequest} from "./catalog-budget";
 import {resolveCatalogVerifiedAt} from "./catalog-freshness";
 import {currentTursoCatalog,isTursoCatalogConfigured} from "./catalog-pointer";
 import {MAX_CATALOG_FRESHNESS_MS,type CatalogSlot as Config} from "./catalog-slots.mjs";
+import {isUnifiedCatalogActive} from "@/server/lib/catalog/shadow-comparator";
 
 const MAX_RESPONSE=2*1024*1024;
 const MAX_AGE=MAX_CATALOG_FRESHNESS_MS;
@@ -17,7 +18,7 @@ const TURSO_TIMEOUT_MS = 4500;
 let pausedUntil=0;
 type Query={sql:string;args:string[];maxRows:number};
 type PipelineValue={type:string;value?:string;base64?:string};
-export function isTursoCatalogEnabled(){return isTursoCatalogConfigured();}
+export function isTursoCatalogEnabled(){return !isUnifiedCatalogActive()&&isTursoCatalogConfigured();}
 function textCell(cell:PipelineValue):string{
   if(cell?.type!=="text"||typeof cell.value!=="string")throw Error("Invalid catalog cell");
   return cell.value;
@@ -89,6 +90,7 @@ async function cachedQuery<T>(c:Config,queries:Query[],parse:(rows:PipelineValue
 /** Explicit search/detail only; one bounded pipeline, no per-cover fan-out.
  * Returns null for unavailable; empty results remain distinct from an outage. */
 export async function lookupTursoCatalog(query:string,externalIds?:ExternalWorkIds,includeDiscovery=false):Promise<CatalogResult|null>{
+  if(isUnifiedCatalogActive())return null;
   const title=normalizeTitle(query);
   if(title.length<3||title.length>160)return null;
   const c=await currentTursoCatalog();
@@ -113,6 +115,7 @@ export async function lookupTursoCatalog(query:string,externalIds?:ExternalWorkI
   }catch{return null;}
 }
 export async function getTursoMetadataWork(id:number):Promise<MetadataWork|null>{
+  if(isUnifiedCatalogActive())return null;
   if(!Number.isSafeInteger(id)||id<=0)return null;
   const c=await currentTursoCatalog();
   if(!c)return null;
@@ -129,6 +132,7 @@ export async function getTursoMetadataWork(id:number):Promise<MetadataWork|null>
  * never one request per item. Missing identity evidence or an ambiguous
  * bucket cannot inherit a rating. All ratings remain in the candidate set. */
 export async function lookupTursoCatalogBatch(items:readonly MangaItem[]):Promise<MetadataWork[][]|null>{
+  if(isUnifiedCatalogActive())return null;
   if(items.length>24)return null;
   const keysByItem:string[][]=items.map(()=>[]);
   let eligible=0;

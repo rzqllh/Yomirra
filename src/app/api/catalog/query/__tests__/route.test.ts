@@ -55,8 +55,15 @@ async function createSampleV3Db(dir: string): Promise<string> {
   const dbPath = join(dir, "catalog-v3.sqlite");
   const db = new mod.DatabaseSync(dbPath);
   db.exec(`
-    CREATE TABLE manifest (schema_version INTEGER NOT NULL, snapshot_id TEXT NOT NULL);
-    INSERT INTO manifest VALUES (3, 'snap-route-test');
+    CREATE TABLE manifest (
+      schema_version INTEGER NOT NULL, snapshot_id TEXT NOT NULL, source_sha256 TEXT NOT NULL,
+      created_at TEXT NOT NULL, provider TEXT NOT NULL, notes TEXT NOT NULL,
+      works_count INTEGER NOT NULL, bindings_count INTEGER NOT NULL, chapters_count INTEGER NOT NULL
+    );
+    INSERT INTO manifest VALUES (
+      3, '${"a".repeat(64)}', '${"b".repeat(64)}', '${new Date().toISOString()}',
+      'yomirra', 'readable-only-v1', 3, 3, 3
+    );
     CREATE TABLE works (
       work_id TEXT PRIMARY KEY,
       title TEXT NOT NULL,

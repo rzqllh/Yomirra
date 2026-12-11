@@ -1,5 +1,6 @@
 import { isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
 import { logger } from "@/shared/logger";
+import { hasReaderImageEvidence } from "./probe-coverage";
 import type {
   SourceHealthSnapshot,
   SourceHealthTransition,
@@ -13,13 +14,37 @@ const SNAPSHOT_TTL_SECONDS = 604800; // 7 days
 const HISTORY_KEY_PREFIX = "yomirra:health:history:";
 const MAX_HISTORY_SAMPLES = 50;
 const HISTORY_TTL_SECONDS = 604800; // 7 days (covers 24h rolling window safely)
+const RECORD_SNAPSHOT_LUA = `
+local raw = redis.call("GET", KEYS[1])
+if raw then
+  local ok, previous = pcall(cjson.decode, raw)
+  if ok and type(previous) == "table" and
+    (previous.revision or previous.lastCheckedAt or "") ~= ARGV[1] then return 0 end
+elseif ARGV[1] ~= "" then return 0 end
+redis.call("SETEX", KEYS[1], ARGV[3], ARGV[2])
+redis.call("LPUSH", KEYS[2], ARGV[4])
+redis.call("LTRIM", KEYS[2], 0, ARGV[5])
+redis.call("EXPIRE", KEYS[2], ARGV[6])
+return 1
+`;
 
 type TransitionListener = (transition: SourceHealthTransition) => void | Promise<void>;
+
+function isReaderStage(stage?: SourceHealthSnapshot["stage"]): boolean {
+  return stage === "detail" || stage === "chapters" || stage === "pages";
+}
 
 export class SourceHealthStore {
   private memorySnapshots = new Map<string, SourceHealthSnapshot>();
   private memoryHistory = new Map<string, SourceProbeSample[]>();
   private listeners: TransitionListener[] = [];
+
+  async recordProbe(snapshot: SourceHealthSnapshot, onTransition?: TransitionListener): Promise<SourceHealthSnapshot> {
+    const transition = await this.recordSnapshot(snapshot);
+    if (transition) await onTransition?.(transition);
+    return this.memorySnapshots.get(snapshot.sourceId.toLowerCase().trim()) ??
+      await this.getSnapshot(snapshot.sourceId) ?? snapshot;
+  }
 
   /**
    * Register a listener for source health transitions (e.g. for future Telegram Ops alerts).
@@ -35,9 +60,11 @@ export class SourceHealthStore {
    * Records a new health check result, calculates consecutive failure count,
    * detects status transitions (including SOURCE_RECOVERED), and updates the store.
    */
-  async recordSnapshot(newSnapshot: SourceHealthSnapshot): Promise<SourceHealthTransition | null> {
+  async recordSnapshot(newSnapshot: SourceHealthSnapshot, attempt = 0): Promise<SourceHealthTransition | null> {
     const sourceId = newSnapshot.sourceId.toLowerCase().trim();
-    const prev = await this.getSnapshot(sourceId);
+    let prev = await this.getSnapshot(sourceId, true);
+    const atomicRedis = isRedisConfigured && isRedisCommandAllowed() && typeof redis.eval === "function";
+    if (!atomicRedis) prev = this.memorySnapshots.get(sourceId) ?? prev;
 
     if (prev && newSnapshot.lastCheckedAt < prev.lastCheckedAt) return null;
     const now = new Date().toISOString();
@@ -48,7 +75,15 @@ export class SourceHealthStore {
     // A failed probe awaiting confirmation is DEGRADED but not successful.
     const isSuccessfulProbe = newSnapshot.status === "HEALTHY"
       || (newSnapshot.status === "DEGRADED" && !newSnapshot.lastFailureCode);
-    if (isSuccessfulProbe) {
+    const decodedReader = hasReaderImageEvidence(newSnapshot);
+    const readerFailurePending = Boolean(prev?.lastFailureCode && isReaderStage(prev.stage) &&
+      (prev.status === "BROKEN" || prev.status === "DEGRADED" || prev.status === "DOMAIN_CHANGED"));
+    const evidenceNotComparable = !isReaderStage(newSnapshot.stage) ||
+      isSuccessfulProbe || newSnapshot.status === "RATE_LIMITED" || newSnapshot.status === "UNKNOWN";
+    const retainReaderFailure = Boolean(prev && readerFailurePending && !decodedReader && evidenceNotComparable);
+    if (retainReaderFailure) {
+      consecutiveFailures = prev?.consecutiveFailures ?? 0;
+    } else if (isSuccessfulProbe) {
       consecutiveFailures = 0;
       lastSuccessAt = now;
     } else if (newSnapshot.status === "UNKNOWN" || newSnapshot.status === "RATE_LIMITED") {
@@ -62,13 +97,20 @@ export class SourceHealthStore {
 
     const updatedSnapshot: SourceHealthSnapshot = {
       ...newSnapshot,
+      ...(retainReaderFailure && prev ? {
+        status: prev.status,
+        stage: prev.stage,
+        lastFailureCode: prev.lastFailureCode,
+        lastFailureHttpStatus: prev.lastFailureHttpStatus,
+        errorMessage: prev.errorMessage,
+      } : {}),
       consecutiveFailures,
       lastSuccessAt,
       lastFailureAt,
+      lastReaderImageDecodedAt: decodedReader ? newSnapshot.lastCheckedAt : prev?.lastReaderImageDecodedAt,
+      lastReaderProbeAt: newSnapshot.lastReaderProbeAt ?? prev?.lastReaderProbeAt,
+      revision: crypto.randomUUID(),
     };
-
-    // Save in memory
-    this.memorySnapshots.set(sourceId, updatedSnapshot);
 
     // Record probe sample in rolling history
     const sample: SourceProbeSample = {
@@ -81,18 +123,25 @@ export class SourceHealthStore {
       errorCode: newSnapshot.lastFailureCode,
     };
 
-    const existingHistory = this.memoryHistory.get(sourceId) || [];
-    const updatedHistory = [sample, ...existingHistory].slice(0, MAX_HISTORY_SAMPLES);
-    this.memoryHistory.set(sourceId, updatedHistory);
-
-    // Persist snapshot and rolling sample in one Redis pipeline roundtrip when available
+    // Compare and update together so overlapping serverless probes cannot drop an incident.
     if (isRedisConfigured && isRedisCommandAllowed()) {
       const snapshotKey = `${SNAPSHOT_KEY_PREFIX}${sourceId}`;
       const historyKey = `${HISTORY_KEY_PREFIX}${sourceId}`;
       const serializedSnapshot = JSON.stringify(updatedSnapshot);
       const serializedSample = JSON.stringify(sample);
       try {
-        if (typeof redis.pipeline === "function") {
+        if (atomicRedis) {
+          const saved = await redis.eval(
+            RECORD_SNAPSHOT_LUA, 2, snapshotKey, historyKey,
+            prev?.revision ?? prev?.lastCheckedAt ?? "",
+            serializedSnapshot, SNAPSHOT_TTL_SECONDS,
+            serializedSample, MAX_HISTORY_SAMPLES - 1, HISTORY_TTL_SECONDS,
+          );
+          if (Number(saved) !== 1) {
+            if (attempt < 2) return this.recordSnapshot(newSnapshot, attempt + 1);
+            return null;
+          }
+        } else if (typeof redis.pipeline === "function") {
           const pipeline = redis.pipeline();
           pipeline.setex(snapshotKey, SNAPSHOT_TTL_SECONDS, serializedSnapshot);
           pipeline.lpush(historyKey, serializedSample);
@@ -109,9 +158,15 @@ export class SourceHealthStore {
         }
       } catch (err) {
         logger.warn("Failed to persist source health snapshot and history to Redis", { sourceId, error: err });
+        // Avoid emitting a recovery from state that could not be serialized
+        // with another worker's update.
+        if (atomicRedis) return null;
       }
     }
 
+    this.memorySnapshots.set(sourceId, updatedSnapshot);
+    const existingHistory = this.memoryHistory.get(sourceId) || [];
+    this.memoryHistory.set(sourceId, [sample, ...existingHistory].slice(0, MAX_HISTORY_SAMPLES));
 
     // Detect state transition
     let transition: SourceHealthTransition | null = null;
@@ -120,7 +175,7 @@ export class SourceHealthStore {
 
     if (previousStatus !== currentStatus) {
       let event: SourceHealthTransition["event"] = "STATUS_CHANGED";
-      if ((previousStatus === "BROKEN" || previousStatus === "DEGRADED") && currentStatus === "HEALTHY") {
+      if ((previousStatus === "BROKEN" || previousStatus === "DOMAIN_CHANGED") && isSuccessfulProbe && !retainReaderFailure) {
         event = "SOURCE_RECOVERED";
       } else if (currentStatus === "BROKEN") {
         event = "SOURCE_BROKEN";
@@ -150,7 +205,7 @@ export class SourceHealthStore {
     return transition;
   }
 
-  async getSnapshot(sourceId: string): Promise<SourceHealthSnapshot | null> {
+  async getSnapshot(sourceId: string, preferPersisted = false): Promise<SourceHealthSnapshot | null> {
     const normalizedId = sourceId.toLowerCase().trim();
 
     if (isRedisConfigured && isRedisCommandAllowed()) {
@@ -159,8 +214,9 @@ export class SourceHealthStore {
         if (raw) {
           const persisted = (typeof raw === "string" ? JSON.parse(raw) : raw) as SourceHealthSnapshot;
           const memory = this.memorySnapshots.get(normalizedId);
-          return memory && memory.lastCheckedAt > persisted.lastCheckedAt ? memory : persisted;
+          return !preferPersisted && memory && memory.lastCheckedAt > persisted.lastCheckedAt ? memory : persisted;
         }
+        if (preferPersisted) return null;
       } catch {
         // fallback to memory
       }

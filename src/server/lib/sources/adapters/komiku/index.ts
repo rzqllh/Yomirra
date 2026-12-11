@@ -8,6 +8,7 @@ import type {
   MangaSource,
   FilterList,
 } from "@/shared/sources/source-types";
+import { readChapterNumberEvidence } from "@/shared/lib/alternate-chapter-mapping";
 import { HttpClient } from "../base/http-client";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
@@ -66,6 +67,15 @@ export class KomikuSource implements MangaSource {
     return url.startsWith("//") ? `https:${url}` : url;
   }
 
+  private mangaId(href: string): string | undefined {
+    const link = URL.parse(href, this.baseUrl);
+    if (!link || !["http:", "https:"].includes(link.protocol) ||
+        !["komiku.org", "www.komiku.org", "api.komiku.org"].includes(link.host) ||
+        link.username || link.password) return undefined;
+    return /^\/(?:manga|komik)\/([^/]+)\/?$/i.exec(link.pathname)?.[1];
+  }
+
+
   private parseMangaList(html: string): MangaPageResult {
     const $ = cheerio.load(html);
     const mangas: any[] = [];
@@ -87,15 +97,7 @@ export class KomikuSource implements MangaSource {
       const score = parseFloat(scoreRaw) || undefined;
 
       if (href && title && (href.includes("/manga/") || href.includes("/komik/"))) {
-        let id = "";
-        try {
-          const link = new URL(href, this.baseUrl);
-          if (["komiku.org", "api.komiku.org"].includes(link.hostname)) {
-            id = link.pathname.match(/^\/(?:manga|komik)\/([^/]+)\/?$/i)?.[1] ?? "";
-          }
-        } catch {
-          // Ignore invalid links in upstream HTML.
-        }
+        const id = this.mangaId(href);
 
         if (id && !seenIds.has(id)) {
           seenIds.add(id);
@@ -127,11 +129,7 @@ export class KomikuSource implements MangaSource {
         const href = $(el).attr("href");
         const title = $(el).text().trim() || $(el).attr("title") || "";
         if (href && title) {
-          const id = href
-            .replace(/https?:\/\/komiku\.org/g, "")
-            .replace(/^\/manga\//, "")
-            .replace(/^\/komik\//, "")
-            .replace(/\//g, "");
+          const id = this.mangaId(href);
 
           if (id && !seenIds.has(id)) {
             seenIds.add(id);
@@ -234,19 +232,20 @@ export class KomikuSource implements MangaSource {
 
     const chapters: Chapter[] = [];
     const seenIds = new Set<string>();
+    const origin = new URL(this.baseUrl);
+    const wwwOrigin = origin.hostname.startsWith("www.") ? origin.origin : `${origin.protocol}//www.${origin.host}`;
 
     $("#Daftar_Chapter td.judulseries a, .ls25 a, a[href*='/ch/']").each((_, el) => {
       const $a = $(el);
       const title = $a.text().trim();
-      const href = $a.attr("href") || "";
-      const chapterId = href
-        .replace(/https?:\/\/komiku\.org/g, "")
-        .replace(/^\/ch\//, "")
-        .replace(/\//g, "");
+      const href = $a.attr("href")?.trim();
+      const link = href && URL.parse(href, origin.href);
+      if (!link || ![origin.origin, wwwOrigin, "http://komiku.org"].includes(link.origin)) return;
+      const slugPath = link.pathname.startsWith("/ch/") ? link.pathname.slice(3) : link.pathname;
+      const chapterId = /^\/([^/]+)\/?$/.exec(slugPath)?.[1];
       const date = $a.closest("tr").find(".tgl").text().trim() || "";
 
-      const match = title.match(/Chapter\s*([\d\.]+)/i) || title.match(/Ch\.\s*([\d\.]+)/i);
-      const number = match ? parseFloat(match[1]) : chapters.length + 1;
+      const number = readChapterNumberEvidence(title)?.number ?? null;
 
       if (chapterId && !seenIds.has(chapterId)) {
         seenIds.add(chapterId);
@@ -254,7 +253,7 @@ export class KomikuSource implements MangaSource {
           id: chapterId,
           mangaId,
           number,
-          title: title || `Chapter ${number}`,
+          title: title || chapterId,
           date,
           isLocked: false,
         });
@@ -265,27 +264,32 @@ export class KomikuSource implements MangaSource {
   }
 
   async getPages(chapterId: string): Promise<ChapterPages> {
-    const html = await this.client.getHtml(`/ch/${chapterId}/`);
+    const path = `/ch/${chapterId}/`;
+    const html = await this.client.getHtml(path);
     const $ = cheerio.load(html);
+    const chapterUrl = new URL(path, this.baseUrl);
 
     const pages: { index: number; url: string; referer: string }[] = [];
     const seenUrls = new Set<string>();
 
     $("#Baca_Komik img, #baca_komik img, .baca-komik img, #pembaca img").each((_, el) => {
       if ($(el).parent().is("a")) return;
-      let src =
+      const src = (
         $(el).attr("data-src") ||
         $(el).attr("lazy-src") ||
         $(el).attr("src") ||
-        "";
+        ""
+      ).trim();
       if (!src || src.includes(".gif")) return;
-      src = src.trim().startsWith("//") ? `https:${src.trim()}` : src.trim();
+      const image = URL.parse(src, chapterUrl.href);
+      if (!image || (image.protocol !== "https:" && image.protocol !== "http:")) return;
+      const pageUrl = /^https?:\/\//i.test(src) ? src : image.href;
 
-      if (!seenUrls.has(src)) {
-        seenUrls.add(src);
+      if (!seenUrls.has(pageUrl)) {
+        seenUrls.add(pageUrl);
         pages.push({
           index: pages.length,
-          url: src,
+          url: pageUrl,
           referer: this.baseUrl,
         });
       }

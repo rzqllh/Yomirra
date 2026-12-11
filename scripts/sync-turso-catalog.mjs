@@ -214,6 +214,7 @@ export async function runIncrementalTursoSync({
   let worksConsidered = 0;
   let worksApplied = 0;
   let totalChanges = 0;
+  let observationChanges = 0;
   let totalRowsRead = 0;
   let totalRowsWritten = 0;
   let interruptedByBudget = false;
@@ -230,7 +231,7 @@ export async function runIncrementalTursoSync({
   const [manifestRes] = await transport.execute(
     [
       {
-        sql: `SELECT snapshot_id, schema_version, created_at, source_sha256, license, provider, works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count FROM "${ns}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
+        sql: `SELECT snapshot_id, schema_version, created_at, source_sha256, license, provider, works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count, notes FROM "${ns}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
       },
     ],
     { write: false },
@@ -240,6 +241,9 @@ export async function runIncrementalTursoSync({
   assert(prevManifest && Number(prevManifest.schema_version) === 3, "Target slot must have a schema_version=3 manifest");
   if (protectedSnapshotSet.has(String(prevManifest.snapshot_id ?? "").trim())) {
     throw new Error(`Refusing incremental sync against active protected snapshot: ${prevManifest.snapshot_id}`);
+  }
+  if (prevManifest.notes === "readable-only-v1") {
+    throw new Error("Refusing legacy sync against a published-readable snapshot or its rollback copy");
   }
 
   const trackedWorkStates = new Map();
@@ -389,7 +393,7 @@ export async function runIncrementalTursoSync({
           latest_chapter_num = excluded.latest_chapter_num,
           latest_chapter_at = excluded.latest_chapter_at,
           taxonomy_known = excluded.taxonomy_known,
-          updated_at = excluded.updated_at
+          updated_at = MAX(works.updated_at, excluded.updated_at)
         WHERE
           works.title IS NOT excluded.title OR
           works.norm_aliases_flat IS NOT excluded.norm_aliases_flat OR
@@ -407,8 +411,7 @@ export async function runIncrementalTursoSync({
           works.chapter_count IS NOT excluded.chapter_count OR
           works.latest_chapter_num IS NOT excluded.latest_chapter_num OR
           works.latest_chapter_at IS NOT excluded.latest_chapter_at OR
-          works.taxonomy_known IS NOT excluded.taxonomy_known OR
-          works.updated_at IS NOT excluded.updated_at`.replace(/\bworks\./g, `${ns}works.`),
+          works.taxonomy_known IS NOT excluded.taxonomy_known`.replace(/\bworks\./g, `${ns}works.`),
         args: [
           work.workId,
           work.provider ?? "mangabaka",
@@ -461,7 +464,7 @@ export async function runIncrementalTursoSync({
         sql: `INSERT INTO "${ns}source_bindings" (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(source_id, source_manga_id) DO UPDATE SET work_id=excluded.work_id, confidence=excluded.confidence, title_match_score=excluded.title_match_score, last_synced_at=excluded.last_synced_at, is_available=excluded.is_available
-          WHERE work_id IS NOT excluded.work_id OR confidence IS NOT excluded.confidence OR title_match_score IS NOT excluded.title_match_score OR last_synced_at IS NOT excluded.last_synced_at OR is_available IS NOT excluded.is_available`,
+          WHERE work_id IS NOT excluded.work_id OR confidence IS NOT excluded.confidence OR title_match_score IS NOT excluded.title_match_score OR is_available IS NOT excluded.is_available`,
         args: [bindingId, work.workId, b.sourceId, b.sourceMangaId, b.confidence, b.titleMatchScore ?? 0, b.lastSyncedAt ?? updatedAt, b.isAvailable === false ? 0 : 1],
       });
       perSourceCheckpoints[b.sourceId] = {
@@ -477,7 +480,7 @@ export async function runIncrementalTursoSync({
         sql: `INSERT INTO "${ns}chapters" (chapter_pk, work_id, source_id, source_chapter_id, chapter_number, chapter_label, language, published_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(chapter_pk) DO UPDATE SET chapter_number=excluded.chapter_number, chapter_label=excluded.chapter_label, published_at=excluded.published_at, updated_at=excluded.updated_at
-          WHERE chapter_number IS NOT excluded.chapter_number OR chapter_label IS NOT excluded.chapter_label OR published_at IS NOT excluded.published_at OR updated_at IS NOT excluded.updated_at`,
+          WHERE chapter_number IS NOT excluded.chapter_number OR chapter_label IS NOT excluded.chapter_label OR published_at IS NOT excluded.published_at`,
         args: [chapterPk, work.workId, ch.sourceId, ch.sourceChapterId, ch.chapterNumber ?? null, ch.chapterLabel ?? null, ch.language ?? "en", ch.publishedAt ?? null, ch.updatedAt ?? updatedAt],
       });
     }
@@ -520,8 +523,19 @@ export async function runIncrementalTursoSync({
       });
     }
 
+    // The work timestamp is the durable observation watermark. Binding and
+    // chapter timestamps are visible to readers, so identical material keeps
+    // those values and the public snapshot identity stable.
+    const watermarkIndex = writeSpecs.length;
+    if (current && updatedAt > current.updated_at) {
+      writeSpecs.push({
+        sql: `UPDATE "${ns}works" SET updated_at = ? WHERE work_id = ? AND updated_at < ?`,
+        args: [updatedAt, work.workId, updatedAt],
+      });
+    }
     const writeRes = await transport.execute(writeSpecs, { write: true });
     track(writeRes);
+    observationChanges += writeRes[watermarkIndex]?.changes ?? 0;
     if ((writeRes[0]?.changes ?? 0) > 0) {
       const prev = trackedWorkStates.get(work.workId);
       const nextSyn = synopsisVerified !== null && synopsisVerified !== undefined ? 1 : 0;
@@ -566,9 +580,10 @@ export async function runIncrementalTursoSync({
     }
   }
 
-  // Update manifest counts ONLY if actual row mutations happened (preserves 0-change idempotent replay).
+  // Observation-only writes must not invalidate reader-facing catalog data.
+  const materialChanges = totalChanges - observationChanges;
   let nextSnapshotId = prevManifest.snapshot_id;
-  if (totalChanges > 0) {
+  if (materialChanges > 0) {
     const hasPrevWorkCounts =
       Number.isSafeInteger(prevManifest.works_count) &&
       Number.isSafeInteger(prevManifest.taxonomy_known_count) &&
@@ -600,7 +615,7 @@ export async function runIncrementalTursoSync({
       ? Number(prevManifest.verified_synopsis_count) + verifiedSynopsisDelta
       : Number(c.verified_synopsis_count);
     nextSnapshotId = createHash("sha256")
-      .update(JSON.stringify([prevManifest.snapshot_id, totalChanges, nowIso]))
+      .update(JSON.stringify([prevManifest.snapshot_id, materialChanges, nowIso]))
       .digest("hex");
     const [mRes] = await transport.execute(
       [
@@ -630,7 +645,7 @@ export async function runIncrementalTursoSync({
   }
 
   return {
-    status: totalChanges === 0 && !interruptedByBudget ? "UNCHANGED" : interruptedByBudget ? "PARTIAL_BUDGET_REACHED" : "SYNCED",
+    status: materialChanges === 0 && !interruptedByBudget ? "UNCHANGED" : interruptedByBudget ? "PARTIAL_BUDGET_REACHED" : "SYNCED",
     namespace: ns,
     previousSnapshotId: prevManifest.snapshot_id,
     snapshotId: nextSnapshotId,
@@ -643,6 +658,7 @@ export async function runIncrementalTursoSync({
     withdrawalsApplied,
     providerErrors: sourceStatus,
     totalChanges,
+    observationChanges,
     totalRowsRead,
     totalRowsWritten,
     interruptedByBudget,

@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { reserveCatalogRequest } from "@/server/lib/metadata/catalog-budget";
 import { currentTursoCatalog } from "@/server/lib/metadata/catalog-pointer";
-import type { CatalogSlot } from "@/server/lib/metadata/catalog-slots.mjs";
+import { VALID_TURSO_NAMESPACE_RE, type CatalogSlot } from "@/server/lib/metadata/catalog-slots.mjs";
 import {
   canonicalizeCatalogToken,
   runCatalogQuery,
@@ -18,11 +18,13 @@ import {
 import {
   executeIndexedCatalogQuery,
   inspectIndexedCatalogStatus,
+  readableCatalogExpiry,
   type CatalogSqlExecutor,
   type SqlQuerySpec,
 } from "@/server/lib/catalog/indexed-query";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
+import { isUnifiedCatalogActive } from "@/server/lib/catalog/shadow-comparator";
 
 interface SqliteStatement {
   all(...params: (string | number | null)[]): Record<string, unknown>[];
@@ -48,6 +50,7 @@ export type CatalogUnavailableReason =
   | "missing-file"
   | "invalid-file"
   | "unsupported-schema-version"
+  | "unverified-snapshot"
   | "corrupt-database"
   | "provider-error";
 
@@ -611,11 +614,12 @@ function selectSafeWorkColumns(cols: Set<string>): string[] {
   return allowed.filter((col) => cols.has(col) && col.toLowerCase() !== "description");
 }
 
-function readV3SqliteSnapshot(
+async function readV3SqliteSnapshot(
   dbPath: string,
   maxScanWorks: number,
   queryHint?: CatalogQueryRequest,
-): CatalogIndexLoadResult {
+  requireReadableManifest = false,
+): Promise<CatalogIndexLoadResult> {
   const sqlite = getBuiltinSqlite();
   if (!sqlite) {
     return { available: false, reason: "sqlite-unavailable" };
@@ -658,6 +662,9 @@ function readV3SqliteSnapshot(
     const manifest = db.prepare(`SELECT * FROM ${quoteIdent(manifestTable)}${manifestOrder} LIMIT 1`).get();
     if (!manifest || Number(manifest.schema_version) !== 3) {
       return { available: false, reason: "unsupported-schema-version" };
+    }
+    if (requireReadableManifest && await readableCatalogExpiry(manifest) <= Date.now()) {
+      return { available: false, reason: "unverified-snapshot" };
     }
 
     const worksTable = pickTable(tables, ["works", "catalog_works"]);
@@ -1031,7 +1038,7 @@ async function loadTursoV3Snapshot(
   slot: CatalogSlot,
   maxScanWorks: number,
   queryHint: CatalogQueryRequest | undefined,
-  options: { reserveBudget: boolean },
+  options: { reserveBudget: boolean; requireReadableManifest?: boolean },
 ): Promise<CatalogIndexLoadResult> {
   if (slot.namespace) return { available: false, reason: "not-configured" };
   if (!slot.origin || typeof slot.token !== "string" || !slot.token.trim()) {
@@ -1150,6 +1157,9 @@ async function loadTursoV3Snapshot(
     }
     if (!manifest || Number(manifest.schema_version) !== 3) {
       return { available: false, reason: "unsupported-schema-version" };
+    }
+    if (options.requireReadableManifest && await readableCatalogExpiry(manifest, slot.snapshot) <= Date.now()) {
+      return { available: false, reason: "unverified-snapshot" };
     }
     if (!worksTable || worksColsIdx < 0) {
       return { available: false, reason: "corrupt-database" };
@@ -1579,7 +1589,7 @@ function createSqliteExecutor(db: ReadOnlySqliteDb): CatalogSqlExecutor {
 
 function createTursoHranaExecutor(endpoint: string, token: string, namespace?: string): CatalogSqlExecutor {
   const deadline = AbortSignal.timeout(TURSO_TIMEOUT_MS);
-  if (namespace && !/^(?:yv3pilot_[a-f0-9]{12}_[ab]_|yv3stage_[ab]_|yv3_[ab]_)$/.test(namespace)) {
+  if (namespace && !VALID_TURSO_NAMESPACE_RE.test(namespace)) {
     throw new Error("Invalid catalog namespace");
   }
   const tables = ["works", "works_fts", "chapters", "work_taxonomy", "taxonomy_terms", "source_bindings", "coverage_manifest"];
@@ -1694,17 +1704,20 @@ function readSqliteSourceSha256Fallback(
 async function queryV3SqliteIndexed(
   dbPath: string,
   request: CatalogQueryRequest,
+  requireReadableManifest: boolean,
 ): Promise<CatalogIndexResponse> {
   const opened = openValidatedReadOnlySqlite(dbPath);
   if (!opened.ok) {
     return { available: false, reason: opened.reason };
   }
-  const { db, versionKey } = opened;
+  const { db } = opened;
+  const versionKey = requireReadableManifest ? `${opened.versionKey}:readable` : opened.versionKey;
   let observedSha: { seen: boolean; value?: string } = { seen: false };
   try {
     const response = await executeIndexedCatalogQuery(
       {
         source: "sqlite-v3",
+        requireReadableManifest,
         fallbackSnapshotId: "sqlite-v3",
         cacheKey: versionKey,
         executor: observeManifestSourceSha256(createSqliteExecutor(db), versionKey, (sha) => {
@@ -1736,6 +1749,7 @@ async function queryV3SqliteIndexed(
 
 async function inspectV3SqliteStatus(
   dbPath: string,
+  requireReadableManifest: boolean,
 ): Promise<
   | { available: true; source: "sqlite-v3"; snapshotId: string }
   | { available: false; reason: CatalogUnavailableReason }
@@ -1744,10 +1758,12 @@ async function inspectV3SqliteStatus(
   if (!opened.ok) {
     return { available: false, reason: opened.reason };
   }
-  const { db, versionKey } = opened;
+  const { db } = opened;
+  const versionKey = requireReadableManifest ? `${opened.versionKey}:readable` : opened.versionKey;
   try {
     const status = await inspectIndexedCatalogStatus({
       source: "sqlite-v3",
+      requireReadableManifest,
       fallbackSnapshotId: "sqlite-v3",
       cacheKey: versionKey,
       executor: observeManifestSourceSha256(createSqliteExecutor(db), versionKey),
@@ -1765,16 +1781,16 @@ async function inspectV3SqliteStatus(
   }
 }
 
-function buildTursoSchemaCacheKey(endpoint: string, slot: CatalogSlot): string | undefined {
+function buildTursoSchemaCacheKey(endpoint: string, slot: CatalogSlot, requireReadableManifest = false): string | undefined {
   // Only cache schemas for TLS remote Turso slots pinned by an explicit snapshot or host-level caching env.
   if (!endpoint.startsWith("https://")) return undefined;
-  return `turso:${endpoint}:${slot.namespace ?? "default"}:${slot.snapshot ?? "latest"}`;
+  return `turso:${endpoint}:${slot.namespace ?? "default"}:${slot.snapshot ?? "latest"}:${requireReadableManifest ? "readable" : "legacy"}`;
 }
 
 async function queryTursoV3Indexed(
   slot: CatalogSlot,
   request: CatalogQueryRequest,
-  options: { reserveBudget: boolean },
+  options: { reserveBudget: boolean; requireReadableManifest: boolean },
 ): Promise<CatalogIndexResponse> {
   if (!slot.origin || typeof slot.token !== "string" || !slot.token.trim()) {
     return { available: false, reason: "not-configured" };
@@ -1792,12 +1808,13 @@ async function queryTursoV3Indexed(
     }
   }
 
-  const cacheKey = buildTursoSchemaCacheKey(endpoint, slot);
+  const cacheKey = buildTursoSchemaCacheKey(endpoint, slot, options.requireReadableManifest);
   let observedSha: { seen: boolean; value?: string } = { seen: false };
   try {
     const response = await executeIndexedCatalogQuery(
       {
         source: "turso-v3",
+        requireReadableManifest: options.requireReadableManifest,
         fallbackSnapshotId: slot.snapshot || "turso-v3",
         expectedSnapshotId: slot.snapshot,
         cacheKey,
@@ -1826,7 +1843,7 @@ async function queryTursoV3Indexed(
 
 async function inspectTursoV3Status(
   slot: CatalogSlot,
-  options: { reserveBudget: boolean },
+  options: { reserveBudget: boolean; requireReadableManifest: boolean },
 ): Promise<
   | { available: true; source: "turso-v3"; snapshotId: string }
   | { available: false; reason: CatalogUnavailableReason }
@@ -1847,10 +1864,11 @@ async function inspectTursoV3Status(
     }
   }
 
-  const cacheKey = buildTursoSchemaCacheKey(endpoint, slot);
+  const cacheKey = buildTursoSchemaCacheKey(endpoint, slot, options.requireReadableManifest);
   try {
     const status = await inspectIndexedCatalogStatus({
       source: "turso-v3",
+      requireReadableManifest: options.requireReadableManifest,
       fallbackSnapshotId: slot.snapshot || "turso-v3",
       expectedSnapshotId: slot.snapshot,
       cacheKey,
@@ -1909,6 +1927,7 @@ export class CatalogIndex {
           : TURSO_DEFAULT_MAX_SCAN_WORKS;
       return loadTursoV3Snapshot(this.options.tursoSlot, tursoMaxScan, queryHint, {
         reserveBudget: false,
+        requireReadableManifest: isUnifiedCatalogActive(),
       });
     }
 
@@ -1927,6 +1946,7 @@ export class CatalogIndex {
             : TURSO_DEFAULT_MAX_SCAN_WORKS;
         return loadTursoV3Snapshot(configuredSlot, tursoMaxScan, queryHint, {
           reserveBudget: true,
+          requireReadableManifest: isUnifiedCatalogActive(),
         });
       }
     }
@@ -1940,7 +1960,7 @@ export class CatalogIndex {
         ? Math.floor(this.options.maxScanWorks)
         : DEFAULT_MAX_SCAN_WORKS;
 
-    return readV3SqliteSnapshot(configuredPath.trim(), maxScanWorks, queryHint);
+    return readV3SqliteSnapshot(configuredPath.trim(), maxScanWorks, queryHint, isUnifiedCatalogActive());
   }
 
   async loadAsync(queryHint?: CatalogQueryRequest): Promise<CatalogIndexLoadResult> {
@@ -1967,7 +1987,7 @@ export class CatalogIndex {
     }
 
     if (this.options.tursoSlot) {
-      const status = await inspectTursoV3Status(this.options.tursoSlot, { reserveBudget: false });
+      const status = await inspectTursoV3Status(this.options.tursoSlot, { reserveBudget: false, requireReadableManifest: isUnifiedCatalogActive() });
       return status.available
         ? { available: true, reason: "ok", source: status.source, snapshotId: status.snapshotId }
         : { available: false, reason: status.reason };
@@ -1982,7 +2002,7 @@ export class CatalogIndex {
     if (shouldUseConfiguredTurso) {
       const configuredSlot = await currentTursoCatalog();
       if (configuredSlot) {
-        const status = await inspectTursoV3Status(configuredSlot, { reserveBudget: true });
+        const status = await inspectTursoV3Status(configuredSlot, { reserveBudget: true, requireReadableManifest: isUnifiedCatalogActive() });
         return status.available
           ? { available: true, reason: "ok", source: status.source, snapshotId: status.snapshotId }
           : { available: false, reason: status.reason };
@@ -1993,7 +2013,7 @@ export class CatalogIndex {
       return { available: false, reason: "not-configured" };
     }
 
-    const status = await inspectV3SqliteStatus(configuredPath.trim());
+    const status = await inspectV3SqliteStatus(configuredPath.trim(), isUnifiedCatalogActive());
     return status.available
       ? { available: true, reason: "ok", source: status.source, snapshotId: status.snapshotId }
       : { available: false, reason: status.reason };
@@ -2016,7 +2036,7 @@ export class CatalogIndex {
     }
 
     if (this.options.tursoSlot) {
-      return queryTursoV3Indexed(this.options.tursoSlot, request, { reserveBudget: false });
+      return queryTursoV3Indexed(this.options.tursoSlot, request, { reserveBudget: false, requireReadableManifest: isUnifiedCatalogActive() });
     }
 
     const configuredPath = this.options.dbPath ?? process.env.YOMIRRA_CATALOG_V3_PATH;
@@ -2028,7 +2048,7 @@ export class CatalogIndex {
     if (shouldUseConfiguredTurso) {
       const configuredSlot = await currentTursoCatalog();
       if (configuredSlot) {
-        return queryTursoV3Indexed(configuredSlot, request, { reserveBudget: true });
+        return queryTursoV3Indexed(configuredSlot, request, { reserveBudget: true, requireReadableManifest: isUnifiedCatalogActive() });
       }
     }
 
@@ -2036,7 +2056,7 @@ export class CatalogIndex {
       return { available: false, reason: "not-configured" };
     }
 
-    return queryV3SqliteIndexed(configuredPath.trim(), request);
+    return queryV3SqliteIndexed(configuredPath.trim(), request, isUnifiedCatalogActive());
   }
 
   async queryAsync(request: CatalogQueryRequest = {}): Promise<CatalogIndexResponse> {

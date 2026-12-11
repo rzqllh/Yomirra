@@ -382,11 +382,13 @@ export function getAllSourceMetadata(): SourceMetadata[] {
 }
 
 /**
- * Pending sources scheduled for Phase 2 implementation.
+ * Pending candidates not cleared for public use.
  * Kept isolated from active `sourceRegistry` so they are not exposed to users
- * before their backend adapters are implemented and verified.
+ * merely because an adapter is implemented.
  */
-export const pendingSourceRegistry: SourceMetadata[] = KEIYOUSHI_CANDIDATES.map(candidate => ({
+export const pendingSourceRegistry: SourceMetadata[] = KEIYOUSHI_CANDIDATES
+  .filter(candidate => !sourceRegistry.some(source => source.id === candidate.id))
+  .map(candidate => ({
   id: candidate.id,
   name: candidate.name,
   description: "Adapter dalam pengujian. Belum tersedia untuk publik.",

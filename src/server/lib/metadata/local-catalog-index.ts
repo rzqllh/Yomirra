@@ -7,6 +7,7 @@ import { inheritCanonicalRating, matchCanonicalMetadata } from "@/shared/lib/met
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
 import type { MangaItem,ExternalWorkIds } from "@/shared/sources/source-types";
+import { isUnifiedCatalogActive } from "@/server/lib/catalog/shadow-comparator";
 
 interface ReadOnlyIndex{
   prepare(sql:string):{all(...params:string[]):unknown[];get(...params:string[]):unknown};
@@ -35,6 +36,7 @@ function readLocalFreshness(path:string,snapshot:string|undefined,createdAt:stri
   }catch{return null;}
 }
 function dbForLookup():ReadOnlyIndex|null{
+  if(isUnifiedCatalogActive())return null;
   if(process.env.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
   const configured=process.env.YOMIRRA_MANGABAKA_INDEX_PATH;
   if(!configured)return null;

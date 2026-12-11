@@ -11,6 +11,7 @@ import { loadSourceUpstream } from "./source-upstream";
 import { applyLocalCanonicalMetadata } from "@/server/lib/metadata/local-catalog-index";
 import { isTursoCatalogEnabled, lookupTursoCatalog } from "@/server/lib/metadata/turso-catalog";
 import { comicFormat, inheritCanonicalRating, matchCanonicalMetadata } from "@/shared/lib/metadata-catalog";
+import { assertMangaDexReadingAllowed, getMangaDexRemovalRegistry, isMangaDexReadingRemoved, mangaDexReadingScope } from "./adapters/mangadex/reading-policy";
 
 /** Public request options are always safe. Do not treat a browser cookie as age proof. */
 export function getRequestReadOptions(request: NextRequest): SourceReadOptions {
@@ -99,9 +100,14 @@ export async function loadSourceDetail(source: MangaSource, mangaId: string, opt
 
 export async function loadSourceChapters(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {
   assertSourceAccess(source, options);
-  const key = contentCacheKey(source, "chapters", mangaId, options);
-  return withCache(key,
+  const isMangaDex = source.id === "mangadex";
+  const key = contentCacheKey(source, isMangaDex ? "chapters-attributed-v1" : "chapters", mangaId, options);
+  const chapters = await withCache(key,
     () => loadSourceUpstream(source.id, "chapters", key, () => source.getChapters(mangaId, options), source.cacheFingerprint), CACHE_TTL.CHAPTERS);
+  if (!isMangaDex) return chapters;
+  const policy = await getMangaDexRemovalRegistry();
+  return chapters.filter(chapter => !isMangaDexReadingRemoved(policy,
+    mangaDexReadingScope(mangaId, chapter.id, chapter.scanlationGroupIds)));
 }
 
 export function findMangaChapter(sourceId: string, chapterId: string, chapters: Chapter[]): Chapter {
@@ -135,11 +141,17 @@ export async function loadSourcePages(source: MangaSource, mangaId: string, chap
   assertSourceAccess(source, options);
   // Ephemeral chapter page URLs expire; never revive them from stale-on-error cache.
   const { ephemeralPageUrls } = getSourceCapabilities(source);
-  const key = contentCacheKey(source, "pages", JSON.stringify([mangaId, chapterId]), options);
-  return withCache(key,
+  const isMangaDex = source.id === "mangadex";
+  const key = contentCacheKey(source, isMangaDex ? "pages-attributed-v1" : "pages", JSON.stringify([mangaId, chapterId]), options);
+  const result = await withCache(key,
     () => loadSourceUpstream(source.id, "pages", key, () => source.getPages(chapterId, { ...options, mangaId }), source.cacheFingerprint),
     ephemeralPageUrls ? 300 : CACHE_TTL.PAGES,
     { allowStaleOnError: !ephemeralPageUrls });
+  if (isMangaDex) {
+    await assertMangaDexReadingAllowed(mangaDexReadingScope(mangaId, chapterId,
+      result.attribution?.scanlationGroups.map(group => group.id)));
+  }
+  return result;
 }
 
 export function sourceErrorResponse(error: unknown, sourceId: string, stage: "search" | "detail" | "chapters" | "pages" = "detail") {

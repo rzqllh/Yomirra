@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { MangaCover } from "../manga-cover";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { useCoverCacheStore } from "@/shared/store/cover-cache-store";
+import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
 
 afterEach(() => {
   useCoverCacheStore.setState({ resolutions: {} });
@@ -78,7 +79,7 @@ describe("MangaCover", () => {
   it("tries the MangaDex original before asking for the signed fallback", async () => {
     const original = "https://uploads.mangadex.org/covers/manga-id/cover-id.png";
     const thumbnail = `${original}.512.jpg`;
-    const proxy = `/api/proxy/image?v=2&url=${encodeURIComponent(original)}&sig=${"a".repeat(64)}`;
+    const proxy = `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&url=${encodeURIComponent(original)}&sig=${"a".repeat(64)}`;
     const request = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       Response.json({ data: { coverUrl: thumbnail, coverProxyUrl: proxy } })
     );

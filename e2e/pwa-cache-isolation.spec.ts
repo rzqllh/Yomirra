@@ -33,10 +33,11 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
     return (await cache.match("/settings"))?.headers.get(header);
   }, { name: PAGES_CACHE_NAME, header: SAFE_OFFLINE_PAGE_HEADER })).toBe(SAFE_OFFLINE_PAGE_SCOPE);
 
-  const chapter = { sourceId: "mangadex", mangaId: "offline-manga", chapterId: "1", mangaTitle: "Offline Fixture", chapterTitle: "Chapter 1" };
+  const chapter = { sourceId: "shinigami", mangaId: "offline-manga", chapterId: "1", mangaTitle: "Offline Fixture", chapterTitle: "Chapter 1" };
   const downloadId = getDownloadChapterId(chapter.sourceId, chapter.mangaId, chapter.chapterId);
   const legacyId = getDownloadChapterId(chapter.sourceId, chapter.mangaId, "2");
   const offlineImage = getOfflineImageUrl({ ...chapter, pageIndex: 0 });
+  const removedImage = getOfflineImageUrl({ ...chapter, sourceId: "mangadex", pageIndex: 0 });
   const unsafeImage = "/offline-images/regression/legacy.svg";
   await page.evaluate(async ({ unsafeImage, downloads }) => {
     const cache = await caches.open(downloads);
@@ -97,15 +98,17 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
   }, { chapter, downloadId, legacyId, offlineImage });
 
   // Seed the pre-upgrade caches from the controlled document that starts the upgrade.
-  await page.evaluate(async ({ offlineImage, downloads }) => {
+  await page.evaluate(async ({ offlineImage, removedImage, downloads }) => {
     const cache = await caches.open(downloads);
     const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"), (char) => char.charCodeAt(0));
-    await cache.put(new URL(offlineImage, location.origin).href, new Response(png, {
-      headers: { "content-type": "image/png" },
-    }));
+    for (const path of [offlineImage, removedImage]) {
+      await cache.put(new URL(path, location.origin).href, new Response(png.slice(), {
+        headers: { "content-type": "image/png" },
+      }));
+    }
     const legacy = await caches.open("pages-rsc");
     await legacy.put("/settings", new Response("legacy-cookie-dependent-payload"));
-  }, { offlineImage, downloads: EXPLICIT_DOWNLOADS_CACHE_NAME });
+  }, { offlineImage, removedImage, downloads: EXPLICIT_DOWNLOADS_CACHE_NAME });
   const retainedImageType = () => page.evaluate(async ({ url, cacheName }) => {
     const cached = await caches.match(new URL(url, location.origin).href, { cacheName });
     return cached?.headers.get("content-type");
@@ -169,6 +172,7 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
   await expect(reader.getByText("Unduhan ini memerlukan verifikasi konten", { exact: false })).toBeVisible();
   await expect(reader.getByRole("img", { name: /^Halaman / })).toHaveCount(0);
   expect(await page.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), unsafeImage)).toBe(false);
+  expect(await page.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), removedImage)).toBe(false);
   expect(await page.evaluate(async () => fetch("/api/health/live").then(() => false, () => true))).toBe(true);
   const offlineSettings = await context.newPage();
   const cached = await offlineSettings.goto("/settings");

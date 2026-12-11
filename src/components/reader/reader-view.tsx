@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { ReaderPageSkeleton } from "@/components/skeletons/reader-page-skeleton";
@@ -16,10 +16,14 @@ import { useDownloadStore } from "@/shared/store/download-store";
 import { EmptyState } from "@/components/states/empty-state";
 import { WarningCircle, LockKey } from "@phosphor-icons/react";
 import Link from "next/link";
-import { getMangaDetailHref } from "@/shared/lib/routes";
+import { useRouter } from "next/navigation";
+import { consumeChapterFallbackConsent } from "@/shared/lib/chapter-fallback-consent";
+import { beginNavigationIntent, NAVIGATION_INTENT_EVENT } from "@/shared/lib/navigation-intent";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { Button } from "@/components/ui/button";
-import { getDownloadChapterId } from "@/shared/utils/download-helpers";
-import type { MangaDetail, Chapter, PageItem } from "@/shared/types/source";
+import { getDownloadChapterId, supportsChapterDownloads } from "@/shared/utils/download-helpers";
+import type { MangaDetail, Chapter, PageItem, ChapterAttribution } from "@/shared/types/source";
 import { useAlternateSource } from "@/shared/hooks/use-alternate-source";
 import { AlternateSourceModal } from "@/components/komik/alternate-source-modal";
 import { parseChapterNumber } from "@/shared/lib/chapter-parser";
@@ -36,7 +40,13 @@ interface ReaderViewProps {
   initialChapters: Chapter[];
   initialPages: PageItem[] | null; // null if error on server
   initialPagesScope?: string;
+  initialAttribution?: ChapterAttribution;
   returnTo?: string;
+  verifiedFallback?: {
+    workId: string;
+    language: string;
+    alternatives: ReadonlyArray<{ sourceId: string; mangaId: string; chapterId: string }>;
+  };
 }
 
 export function ReaderView(props: ReaderViewProps) {
@@ -51,8 +61,11 @@ function ReaderContent({
   initialChapters,
   initialPages: serverPages,
   initialPagesScope,
+  initialAttribution,
+  verifiedFallback,
   returnTo,
 }: ReaderViewProps) {
+  const router = useRouter();
   const detailHref = getMangaDetailHref(sourceId, mangaId, returnTo);
   const upsertHistory = useHistoryStore(state => state.upsertHistory);
   const getLibraryItem = useLibraryStore(state => state.getLibraryItem);
@@ -65,17 +78,16 @@ function ReaderContent({
   const readingMode = perTitleReadingMode ?? globalReadingMode;
 
   const downloadId = getDownloadChapterId(sourceId, mangaId, chapterId);
-  const downloadStatus = useDownloadStore(state => state.downloads[downloadId]?.status);
+  const isDownloaded = useDownloadStore(state => state.isDownloaded(sourceId, mangaId, chapterId));
   const offlineSafe = useDownloadStore(state => state.downloads[downloadId]?.offlineSafe);
 
   const [offlineResult, setOfflineResult] = useState<{ id: string; pages: PageItem[] | null } | null>(null);
-  const isDownloaded = downloadStatus === "downloaded";
   const currentOfflineResult = isDownloaded && offlineResult?.id === downloadId ? offlineResult : null;
   const offlinePages = currentOfflineResult?.pages;
   const isCheckingOffline = isDownloaded && !currentOfflineResult;
 
   const readScope = useSettingsStore(sourceReadScope);
-  const initialPages = !initialPagesScope || initialPagesScope === readScope ? serverPages : null;
+  const initialPages = serverPages?.length && (!initialPagesScope || initialPagesScope === readScope) ? serverPages : null;
 
   let decodedChapterId = chapterId;
   try {
@@ -96,16 +108,17 @@ function ReaderContent({
   }, [currentChapter, downloadId, initialDetail, initialPages, initialPagesScope, isDownloaded, isLockedChapter, offlineSafe, readScope]);
 
   // Fallback fetching if SSR did not supply pages for the active scope.
-  const { data: chapterPages, isLoading: isQueryLoading, refetch } = useQuery({
+  const { data: chapterPages, isLoading: isQueryLoading, isFetching, refetch } = useQuery({
     ...apiClient.pagesQuery(sourceId, mangaId, chapterId),
     enabled: !initialPages && !isLockedChapter && !isCheckingOffline && !offlinePages,
-    initialData: initialPages ? { chapterId, pages: initialPages } : undefined,
+    initialData: initialPages ? { chapterId, pages: initialPages, attribution: initialAttribution } : undefined,
     // Never amplify a weak mobile connection with automatic chapter metadata retries.
     retry: false,
     refetchOnReconnect: false,
   });
 
   const chapterTitle = currentChapter?.title || "Chapter";
+  const attribution = chapterPages?.attribution;
 
   const alternateSource = useAlternateSource({
     sourceId,
@@ -114,6 +127,63 @@ function ReaderContent({
     knownTitle: initialDetail?.title,
     currentChapterTitle: chapterNavigationLabel(currentChapter),
   });
+
+  const fallbackLaunch = useRef<{ href: string; binding: string; allowed: boolean; request?: AbortController } | null>(null);
+  const fallbackWorkId = verifiedFallback?.workId;
+  useEffect(() => {
+    if (!fallbackWorkId || typeof window === "undefined") return;
+    const href = window.location.href;
+    const binding = JSON.stringify([fallbackWorkId, sourceId, mangaId, chapterId]);
+    if (fallbackLaunch.current?.href !== href || fallbackLaunch.current.binding !== binding) {
+      fallbackLaunch.current = { href, binding, allowed: consumeChapterFallbackConsent(fallbackWorkId, { sourceId, mangaId, chapterId }) };
+    }
+    const launch = fallbackLaunch.current;
+    const abandon = () => {
+      launch.allowed = false;
+      launch.request?.abort();
+    };
+    window.addEventListener(NAVIGATION_INTENT_EVENT, abandon);
+    window.addEventListener("popstate", abandon);
+    window.addEventListener("pagehide", abandon);
+    return () => {
+      launch.request?.abort();
+      window.removeEventListener(NAVIGATION_INTENT_EVENT, abandon);
+      window.removeEventListener("popstate", abandon);
+      window.removeEventListener("pagehide", abandon);
+    };
+  }, [fallbackWorkId, sourceId, mangaId, chapterId]);
+
+  const tryCanonicalFallback = useCallback(async () => {
+    const launch = fallbackLaunch.current;
+    if (!verifiedFallback || isDownloaded || isLockedChapter || !launch?.allowed || typeof window === "undefined") return;
+    const request = new AbortController();
+    const isCurrent = () => !request.signal.aborted && window.location.href === launch.href && window.navigator.onLine
+      && sourceReadScope(useSettingsStore.getState()) === readScope;
+    if (!isCurrent()) return;
+    launch.allowed = false;
+    launch.request = request;
+    for (const alternative of verifiedFallback.alternatives) {
+      if (!isCurrent()) return;
+      if (useSourcePreferencesStore.getState().disabledSources.includes(alternative.sourceId)) continue;
+      try {
+        const candidates = await apiClient.getChapters(alternative.sourceId, alternative.mangaId, {
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
+        });
+        const exact = candidates.find(chapter => chapter.id === alternative.chapterId && chapter.mangaId === alternative.mangaId);
+        if (!exact || exact.isLocked || (exact.language && exact.language.toLowerCase() !== verifiedFallback.language)) continue;
+        if (!isCurrent()) return;
+        const pages = await apiClient.pagesQuery(alternative.sourceId, alternative.mangaId, alternative.chapterId).queryFn();
+        if (pages.chapterId !== alternative.chapterId || !pages.pages.length) continue;
+        if (!isCurrent()) return;
+        if (useSourcePreferencesStore.getState().disabledSources.includes(alternative.sourceId)) continue;
+        const href = getReaderHref(alternative.sourceId, alternative.mangaId, alternative.chapterId, returnTo);
+        if (beginNavigationIntent(href, "replace")) router.replace(href);
+        return;
+      } catch {
+        // Try only the remaining reviewed bindings for this exact chapter and language.
+      }
+    }
+  }, [verifiedFallback, isDownloaded, isLockedChapter, readScope, returnTo, router]);
 
   const refreshChapter = useCallback(async (): Promise<PageItem[] | null> => {
     try {
@@ -209,6 +279,12 @@ function ReaderContent({
 
   const isLoading = isCheckingOffline || (!offlinePages && !initialPages && isQueryLoading);
   const pagesToRender = offlinePages || initialPages || chapterPages?.pages;
+
+  useEffect(() => {
+    if (isLoading || isFetching || isDeviceOffline || pagesToRender?.length) return;
+    const timer = setTimeout(() => void tryCanonicalFallback(), 0);
+    return () => clearTimeout(timer);
+  }, [isLoading, isFetching, isDeviceOffline, pagesToRender, tryCanonicalFallback]);
 
   useEffect(() => {
     if (!initialDetail) return;
@@ -326,13 +402,15 @@ function ReaderContent({
             icon={<WarningCircle size={48} weight="duotone" className="text-text-muted" />}
             title={isDeviceOffline ? "Koneksi internet terputus" : "Halaman belum bisa dimuat"}
             description={isDeviceOffline
-              ? "Periksa sinyal atau Wi-Fi. Gambar yang sudah diunduh tetap tersedia offline."
+              ? supportsChapterDownloads(sourceId)
+                ? "Periksa sinyal atau Wi-Fi. Gambar yang sudah diunduh tetap tersedia offline."
+                : "Chapter MangaDex hanya bisa dibaca saat perangkat terhubung ke internet."
               : isDownloaded
                 ? "Halaman unduhan belum tersedia. Periksa koneksi lalu coba lagi."
                 : "Daftar halaman chapter belum dapat diambil. Periksa koneksi lalu coba lagi."}
             action={
               <div className="flex flex-col sm:flex-row items-center gap-2 mt-2">
-                <Button onClick={() => void refetch()} disabled={isDeviceOffline} variant="outline" className="min-h-11 rounded-sm shadow-sm font-bold w-full sm:w-auto">
+                <Button onClick={() => { fallbackLaunch.current?.request?.abort(); void refetch(); }} disabled={isDeviceOffline || isFetching} variant="outline" className="min-h-11 rounded-sm shadow-sm font-bold w-full sm:w-auto">
                   Coba lagi
                 </Button>
               </div>
@@ -379,6 +457,17 @@ function ReaderContent({
       chapters={initialChapters}
       format={initialDetail?.format}
     >
+      {sourceId === "mangadex" && (
+        <p className="px-4 py-2 text-center text-sm text-text-muted">
+          Sumber{" "}
+          <a className="underline" href={attribution?.sourceUrl ?? "https://mangadex.org"}>{attribution?.sourceName ?? "MangaDex"}</a>
+          {attribution?.scanlationGroups.length ? (
+            <> · Penerjemah{" "}{attribution.scanlationGroups.map((group, index) => (
+              <span key={group.id}>{index > 0 && ", "}<a className="underline" href={group.url}>{group.name}</a></span>
+            ))}</>
+          ) : currentChapter?.scanlator ? <> · Penerjemah {currentChapter.scanlator}</> : null}
+        </p>
+      )}
       {readingMode === "paged" ? (
         <PagedReader
           managedChrome
@@ -394,6 +483,7 @@ function ReaderContent({
           nextChapterId={nextChapterId}
           onOpenAlternateSource={alternateSource.openAndSearch}
           onRefreshChapter={refreshChapter}
+          onCurrentChapterImageFailure={tryCanonicalFallback}
         />
       ) : (
         <ContinuousVerticalReader
@@ -409,6 +499,7 @@ function ReaderContent({
           nextChapterId={nextChapterId}
           onOpenAlternateSource={alternateSource.openAndSearch}
           onRefreshChapter={refreshChapter}
+          onCurrentChapterImageFailure={tryCanonicalFallback}
           returnTo={returnTo}
         />
       )}

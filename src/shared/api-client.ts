@@ -96,6 +96,7 @@ export interface SourceHealthSummary {
   p95Latency?: string;
   hasSufficientData?: boolean;
   coverage?: import("@/shared/sources/source-types").SourceProbeCoverage;
+  evidence?: import("@/shared/sources/health-evidence").SourceHealthEvidence;
 }
 
 export interface ApiClientObserver {

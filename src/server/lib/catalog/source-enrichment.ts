@@ -1153,8 +1153,8 @@ export function buildMultiSourceCandidate(
         sourceChapterId: record.verifiedChapter.sourceChapterId,
         chapterNumber: record.verifiedChapter.chapterNumber ?? undefined,
         chapterLabel: record.verifiedChapter.chapterLabel ?? undefined,
-        language: record.verifiedChapter.language ?? (sid === "shinigami" || sid === "komiku-ii" || sid === "komiku" ? "id" : "en"),
-        publishedAt: timestamp(record.verifiedChapter.publishedAt) ?? record.observedAt,
+        language: record.verifiedChapter.language ?? "unknown",
+        publishedAt: timestamp(record.verifiedChapter.publishedAt) ?? null,
         updatedAt: timestamp(record.verifiedChapter.updatedAt) ?? record.observedAt,
       }
     : null;

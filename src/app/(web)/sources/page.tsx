@@ -23,8 +23,6 @@ import { cn } from "@/shared/utils/cn";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { isSourceActiveForDisplay, sortSourcesForDisplay } from "@/shared/sources/source-sort";
 
-const HEALTH_MAX_AGE_MS = 12 * 60 * 60 * 1000;
-
 export default function SourcesPage() {
   const isMounted = useMounted();
   const { user } = useAuth();
@@ -86,9 +84,8 @@ export default function SourcesPage() {
       if (source.status === "in-fix" || source.status === "in-dev") return source;
       if (health) {
         const observedAt = Date.parse(health.checkedAt || "");
-        const isFresh = Number.isFinite(observedAt)
-          && observedAt <= Date.now()
-          && Date.now() - observedAt <= HEALTH_MAX_AGE_MS;
+        const evidence = health.evidence;
+        const isFresh = evidence?.listingFresh ?? false;
         return {
           ...source,
           status: isFresh ? health.status : "unknown" as const,
@@ -98,6 +95,7 @@ export default function SourcesPage() {
             lastChecked: Number.isFinite(observedAt) ? new Date(observedAt).toLocaleString("id-ID") : "Belum diperiksa",
             message: isFresh ? health.message : "Belum ada pemeriksaan terbaru. Status sumber belum dapat dipastikan.",
             coverage: isFresh && health.status === "online" ? health.coverage : undefined,
+            evidence,
           }
         };
       }

@@ -24,6 +24,7 @@ import {
 import { getMangaDexFilters } from "./tag-cache";
 import { acquireToken, type AcquireTokenOptions } from "./throttle";
 import { createMangaDexTransport } from "./transport";
+import { assertMangaDexReadingAllowed, mangaDexReadingScope } from "./reading-policy";
 
 import { isContentVisible } from "@/shared/sources/content-policy";
 import { SourceError } from "@/server/lib/sources/error";
@@ -386,7 +387,10 @@ export class MangaDexSource implements MangaSource {
         }
         // The official public feed describes an internal, nonempty release.
         // Page availability is checked again by getPages before reading.
-        allChapters.push({ ...normalizeChapter(chapter, mangaId), isLocked: false });
+        allChapters.push({
+          ...normalizeChapter(chapter, mangaId), isLocked: false,
+          scanlationGroupIds: chapter.relationships.filter(rel => rel.type === "scanlation_group").map(rel => rel.id),
+        });
       }
       offset += res.data.length;
       if (offset >= res.total) break;
@@ -425,12 +429,12 @@ export class MangaDexSource implements MangaSource {
       if (a.volume && b.volume && Number.isFinite(volumeA) && Number.isFinite(volumeB) && volumeA !== volumeB) {
         return volumeB - volumeA;
       }
-      return b.number - a.number || b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
+      return (b.number ?? 0) - (a.number ?? 0) || b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
     });
   }
 
   async getPages(chapterId: string, options: SourceReadOptions = {}): Promise<ChapterPages> {
-    const chapter = await this.request<MangaDexChapterResponse>(`/chapter/${chapterId}`);
+    const chapter = await this.request<MangaDexChapterResponse>(`/chapter/${chapterId}`, { "includes[]": ["scanlation_group"] });
     const parentId = chapter.data.relationships.find((item) => item.type === "manga")?.id;
     if (!parentId || (options.mangaId && parentId !== options.mangaId)) {
       throw new SourceError("Chapter tidak cocok dengan komik yang dipilih", {
@@ -443,6 +447,18 @@ export class MangaDexSource implements MangaSource {
         code: "CHAPTER_UNAVAILABLE", sourceId: this.id, stage: "pages", statusCode: 404,
       });
     }
+    const groups = chapter.data.relationships.filter(item => item.type === "scanlation_group");
+    const readingScope = mangaDexReadingScope(parentId, chapterId, groups.map(group => group.id));
+    await assertMangaDexReadingAllowed(readingScope);
+    const scanlationGroups = groups.map(group => {
+      const name = group.attributes?.name;
+      if (typeof name !== "string" || !name.trim() || name.length > 256) {
+        throw new SourceError("Kredit penerjemah MangaDex belum tersedia", {
+          code: "CHAPTER_UNAVAILABLE", sourceId: this.id, stage: "pages", statusCode: 503,
+        });
+      }
+      return { id: group.id, name: name.trim(), url: `https://mangadex.org/group/${group.id}` };
+    });
     const res = await this.request<MangaDexAtHomeResponse>(`/at-home/server/${chapterId}`, {});
     const saver = options.dataSaver === true && res.chapter?.dataSaver?.length > 0;
     const filenames = saver ? res.chapter.dataSaver : res.chapter?.data;
@@ -453,6 +469,7 @@ export class MangaDexSource implements MangaSource {
     }
     return {
       chapterId,
+      attribution: { sourceName: "MangaDex", sourceUrl: `https://mangadex.org/chapter/${chapterId}`, scanlationGroups },
       pages: filenames.map((filename, index) => ({
         index,
         url: `${res.baseUrl.replace(/\/$/, "")}/${saver ? "data-saver" : "data"}/${res.chapter.hash}/${filename}`,

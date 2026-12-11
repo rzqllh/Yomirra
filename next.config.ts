@@ -92,11 +92,7 @@ const nextConfig: NextConfig = {
         hostname: "proxy.cdnesia.my.id",
       },
     ],
-    localPatterns: [
-      {
-        pathname: "/api/proxy/image",
-      },
-    ],
+    localPatterns: [],
   },
   async headers() {
     return [

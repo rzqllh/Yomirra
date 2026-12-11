@@ -8,9 +8,10 @@ vi.mock("@/server/lib/sources/custom-source-service", () => ({
   getCustomSources: vi.fn(),
 }));
 
-import { getRuntimeSources, isSourceEnabledServer } from "../runtime-sources";
+import { getRuntimeSource, getRuntimeSources, isSourceEnabledServer } from "../runtime-sources";
 import { getCoreSourceOverrides } from "../admin-source-service";
 import { getCustomSources } from "../custom-source-service";
+import { CustomSourceSchema } from "@/shared/sources/custom-source-schema";
 import { sourceRegistry } from "@/shared/sources/source-registry";
 
 describe("runtime-sources", () => {
@@ -122,8 +123,18 @@ describe("runtime-sources", () => {
     expect(validCustom?.name).toBe("Valid Custom");
   });
 
+  it("does not expose staged Kiryuu through an enabled override or custom record", async () => {
+    vi.mocked(getCoreSourceOverrides).mockResolvedValue({ kiryuu: { id: "kiryuu", isEnabled: true } });
+    vi.mocked(getCustomSources).mockResolvedValue(
+      ["kiryuu", "kir-yuu"].map(id => CustomSourceSchema.parse({ id, name: "Custom fixture", baseUrl: "https://custom.example" })),
+    );
+
+    expect(await getRuntimeSource("kiryuu")).toBeNull();
+    expect(await getRuntimeSource("kir-yuu")).toBeNull();
+    expect(await isSourceEnabledServer("kiryuu")).toBe(false);
+  });
+
   it("returns null for unknown or invalid source lookups", async () => {
-    const { getRuntimeSource } = await import("../runtime-sources");
     vi.mocked(getCoreSourceOverrides).mockResolvedValue({});
     vi.mocked(getCustomSources).mockResolvedValue([]);
 

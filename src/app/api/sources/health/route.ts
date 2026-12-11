@@ -109,7 +109,20 @@ async function loadHealthPayload(): Promise<CachedHealthPayload> {
 }
 
 function healthJsonResponse(payload: CachedHealthPayload): NextResponse {
-  const response = NextResponse.json(payload);
+  const data = Object.fromEntries(Object.entries(payload.data).map(([id, item]) => {
+    const evidence = item.evidence;
+    if (!evidence) return [id, item];
+    const cacheOnly = evidence.origin !== "none" && payload.meta.cached && payload.meta.stale;
+    return [id, {
+      ...item,
+      evidence: {
+        ...evidence,
+        ...(cacheOnly ? { status: "Cache-only", listingFresh: false } : {}),
+        delivery: payload.meta.cached ? "response-cache" : "stored-observation",
+      },
+    }];
+  }));
+  const response = NextResponse.json({ ...payload, data });
   const isEmptyUncachedMiss =
     Boolean(payload.meta.stale) &&
     payload.meta.cached === false &&

@@ -207,6 +207,8 @@ export async function renewCatalogFreshness(
   }
 ){
   const slots=renewalPlan(env,options);
+  if(verifyUpstream===verifyOfficialUpstreamSha1||verifyRemote===verifyRemoteActiveManifest)
+    throw Error("Publication clearance missing for the legacy metadata projection");
   const active=slots.pointer
     ? selectCatalogSlot(slots,await redis.get(CATALOG_POINTER_KEY))
     : slots.primary;

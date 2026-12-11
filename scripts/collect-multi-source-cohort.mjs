@@ -522,8 +522,8 @@ async function collectShinigami({ helpers, canonicalCtx }) {
                 : undefined,
             chapterLabel: firstCh.chapter_title ? String(firstCh.chapter_title) : undefined,
             language: "id",
-            publishedAt: firstCh.release_date ?? raw.latest_chapter_time ?? observedAt,
-            updatedAt: firstCh.release_date ?? raw.latest_chapter_time ?? observedAt,
+            publishedAt: firstCh.release_date ?? raw.latest_chapter_time,
+            updatedAt: firstCh.release_date ?? raw.latest_chapter_time,
             pageCount: pages.length,
           };
           outcome = "readable";
@@ -701,8 +701,8 @@ async function collectAsuraScans({ helpers, canonicalCtx }) {
               firstCh.number != null && Number.isFinite(Number(firstCh.number)) ? Number(firstCh.number) : undefined,
             chapterLabel: firstCh.number != null ? `Chapter ${firstCh.number}` : chParam,
             language: "en",
-            publishedAt: firstCh.published_at ?? firstCh.created_at ?? observedAt,
-            updatedAt: firstCh.published_at ?? firstCh.created_at ?? observedAt,
+            publishedAt: firstCh.published_at ?? firstCh.created_at,
+            updatedAt: firstCh.published_at ?? firstCh.created_at,
             pageCount: pages.length,
           };
           outcome = "readable";
@@ -855,8 +855,8 @@ async function collectKomikuII({ helpers, canonicalCtx }) {
               firstCh.n != null && Number.isFinite(Number(firstCh.n)) ? Number(firstCh.n) : undefined,
             chapterLabel: firstCh.title ? String(firstCh.title) : `Chapter ${firstCh.n}`,
             language: "id",
-            publishedAt: firstCh.releasedAt ? new Date(firstCh.releasedAt).toISOString() : observedAt,
-            updatedAt: firstCh.releasedAt ? new Date(firstCh.releasedAt).toISOString() : observedAt,
+            publishedAt: firstCh.releasedAt,
+            updatedAt: firstCh.releasedAt,
             pageCount: pages.length,
           };
           outcome = "readable";
@@ -992,9 +992,9 @@ function parseKomikuMangaList(html, baseUrl = "https://komiku.org") {
   return mangas;
 }
 
-function safeKomikuDate(raw, fallbackIso) {
+function safeKomikuDate(raw) {
   const text = String(raw ?? "").trim();
-  if (!text) return fallbackIso;
+  if (!text) return undefined;
   const ddmmyyyy = text.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
   if (ddmmyyyy) {
     const iso = `${ddmmyyyy[3]}-${ddmmyyyy[2].padStart(2, "0")}-${ddmmyyyy[1].padStart(2, "0")}T00:00:00.000Z`;
@@ -1003,7 +1003,7 @@ function safeKomikuDate(raw, fallbackIso) {
   }
   const ms = Date.parse(text);
   if (Number.isFinite(ms) && ms <= Date.now()) return new Date(ms).toISOString();
-  return fallbackIso;
+  return undefined;
 }
 
 async function collectKomiku({ helpers, canonicalCtx }) {
@@ -1155,7 +1155,7 @@ async function collectKomiku({ helpers, canonicalCtx }) {
           pageUrls.add(src);
         });
         if (pageUrls.size > 0) {
-          const chDate = safeKomikuDate(firstCh.date, observedAt);
+          const chDate = safeKomikuDate(firstCh.date);
           verifiedChapter = {
             sourceChapterId: firstCh.id,
             chapterNumber: firstCh.number,
@@ -1418,6 +1418,7 @@ async function run() {
       "preview-cache": { type: "string", default: DEFAULT_PREVIEW_CACHE },
       "refresh-preview": { type: "boolean", default: false },
       "allow-missing-canonical": { type: "boolean", default: false },
+      "offline-resolver-only": { type: "boolean", default: false },
       "skip-preview-if-missing": { type: "boolean", default: false },
       canonical: { type: "string", default: DEFAULT_CANONICAL_DB },
       "turso-namespace": { type: "string", default: "" },
@@ -1433,7 +1434,7 @@ async function run() {
   const canonicalDb = canonicalExists ? new DatabaseSync(canonicalPath, { readOnly: true }) : null;
   let tursoFallback = null;
   const requestedTursoNs = values["turso-namespace"].trim() || process.env.YOMIRRA_TURSO_NAMESPACE?.trim() || "";
-  if (!canonicalDb && requestedTursoNs) {
+  if (!canonicalDb && requestedTursoNs && !values["offline-resolver-only"]) {
     try {
       tursoFallback = createReadOnlyTursoTransportFromEnv({ namespace: requestedTursoNs });
     } catch {

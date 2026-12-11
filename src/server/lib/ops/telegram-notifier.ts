@@ -34,7 +34,7 @@ const FAST_ESCALATION_EVENTS = new Set([
   "DOMAIN_CHANGED",
 ]);
 
-import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
+import { hasReaderImageEvidence, hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
 
 export function formatHealthDigest(
   snapshots: Record<string, SourceHealthSnapshot>,
@@ -112,6 +112,8 @@ export function formatHealthDigest(
 
   const readerEvidenceCount = healthy.filter(([, snapshot]) => hasReaderPageEvidence(snapshot)).length;
   text += `${formatProbeCoverageSummary(entries, healthy, readerEvidenceCount, entries.length + missingCount, metadataById)}\n`;
+  const decoded = healthy.filter(([, snapshot]) => hasReaderImageEvidence(snapshot)).length;
+  if (decoded) text += `Gambar reader terdekode di server: ${decoded} sumber (satu sampel per sumber).\n`;
 
   if (unhealthy.length) {
     text += "\n*Perlu perhatian*\n";
@@ -174,7 +176,9 @@ export function formatRecoveryAlert(
   downtime?: string
 ): string {
   let text = `🟢 *${sourceDisplayName(snapshot.sourceId)} pulih*\n\n`;
-  text += hasReaderPageEvidence(snapshot) ? "Probe referensi halaman kembali berhasil.\n" : "Probe terbaru kembali berhasil; reader belum terverifikasi penuh.\n";
+  text += hasReaderImageEvidence(snapshot)
+    ? "Satu gambar reader berhasil didekode di server.\n"
+    : "Probe katalog kembali berhasil.\n";
   if (downtime) text += `Gangguan berlangsung ${downtime}.\n`;
   text += `Latency sekarang ${formatLatency(snapshot.latencyMs)}.\n\n`;
   text += "Tidak ada tindakan lanjutan.";

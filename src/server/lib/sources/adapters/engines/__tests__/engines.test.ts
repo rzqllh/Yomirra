@@ -17,11 +17,11 @@ describe("Keiyoushi Ported Engines & Adapters", () => {
       expect(portedKeiyoushiSources).toHaveLength(27);
     });
 
-    it("keeps nine public built-ins and exposes no ported adapter by default", () => {
+    it("keeps diagnostic adapters out of the public registry", () => {
       expect(builtInSources).toHaveLength(9);
       expect(sources).toHaveLength(9);
       expect(sourceMap.size).toBe(9);
-      const verifiedPreviously = ["manhwa-list", "izanamiscans", "kiryuu", "astral-scans"];
+      const verifiedPreviously = ["manhwa-list", "izanamiscans", "astral-scans", "kiryuu"];
       for (const id of verifiedPreviously) {
         expect(sourceMap.has(id)).toBe(false);
         expect(getStagedKeiyoushiSource(id)).toBeDefined();

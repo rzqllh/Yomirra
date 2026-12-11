@@ -18,7 +18,7 @@ describe("Keiyoushi porting staging and source-safety contract", () => {
     }
   });
 
-  it("keeps all candidates disabled, including the four previously probed sources", () => {
+  it("keeps all 31 candidates disabled and out of public metadata", () => {
     expect(KEIYOUSHI_CANDIDATES.filter(item => item.category === "SFW")).toHaveLength(7);
     expect(KEIYOUSHI_CANDIDATES.filter(item => item.category === "MIXED")).toHaveLength(6);
     expect(KEIYOUSHI_CANDIDATES.filter(item => item.category === "NSFW")).toHaveLength(18);

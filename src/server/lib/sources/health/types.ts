@@ -16,12 +16,16 @@ export interface SourceHealthSnapshot {
   lastFailureCode?: SourceErrorCode;
   lastFailureHttpStatus?: number;
   errorMessage?: string;
+  lastReaderImageDecodedAt?: string;
+  lastReaderProbeAt?: string;
+  revision?: string;
   metadata?: {
     totalParsed?: number;
     sampleMangaId?: string;
     sampleChapterId?: string;
     probeType?: "lightweight" | "deep";
-    pagesSkipped?: "locked" | "no-chapters" | "access-unknown";
+    pagesSkipped?: "locked" | "no-chapters" | "access-unknown" | "restricted";
+    imageDecoded?: boolean;
   };
 }
 
@@ -42,6 +46,8 @@ export interface SourceHealthTransition {
 
 export interface HealthProbeOptions {
   deep?: boolean;
+  decodeImage?: boolean;
+  onTransition?: (transition: SourceHealthTransition) => void | Promise<void>;
   timeoutMs?: number;
   /** Internal batch watchdog; timed-out probes must not publish late observations. */
   signal?: AbortSignal;

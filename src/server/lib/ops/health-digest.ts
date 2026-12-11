@@ -1,5 +1,4 @@
 import { probeAllSourcesHealth } from "@/server/lib/sources/health/probe";
-import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import type { SourceHealthSnapshot, SourceHealthTransition } from "@/server/lib/sources/health/types";
 import {
@@ -52,7 +51,7 @@ export async function notifySourceHealthTransition(
   transition: SourceHealthTransition
 ): Promise<boolean> {
   const fingerprint = `health:source:${transition.sourceId}`;
-  if (transition.event === "SOURCE_BROKEN") {
+  if (transition.event === "SOURCE_BROKEN" || transition.currentStatus === "DOMAIN_CHANGED") {
     return await sendTelegramMessage(formatCriticalAlert(transition.snapshot), {
       severity: AlertSeverity.CRITICAL,
       sourceId: transition.sourceId,
@@ -77,17 +76,13 @@ export async function notifySourceHealthTransition(
  * dispatches transition alerts for confirmed outages/recoveries, then sends
  * a digest that includes incomplete-probe coverage.
  */
-export async function sendHealthDigest(): Promise<boolean> {
-  const transitions: SourceHealthTransition[] = [];
-  const unsubscribe = sourceHealthStore.onTransition((transition) => {
-    transitions.push(transition);
-  });
+export async function sendHealthDigest(decodeImage = true): Promise<boolean> {
   try {
-    const probedSnapshots = await probeAllSourcesHealth({ deep: false });
-    unsubscribe();
-    for (const transition of transitions) {
-      await notifySourceHealthTransition(transition).catch(() => false);
-    }
+    const probedSnapshots = await probeAllSourcesHealth({
+      deep: decodeImage,
+      decodeImage,
+      onTransition: async transition => { await notifySourceHealthTransition(transition).catch(() => false); },
+    });
     const runtimeSources = await getRuntimeSources();
     const eligibleSources = runtimeSources.filter(isDiscoverySourceSystemEligible);
     const activeIds = eligibleSources.map((source) => source.id);
@@ -105,7 +100,5 @@ export async function sendHealthDigest(): Promise<boolean> {
       error: error instanceof Error ? error.message : String(error),
     });
     return false;
-  } finally {
-    unsubscribe();
   }
 }

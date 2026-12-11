@@ -8,6 +8,7 @@ import type {
   MangaSource,
   FilterList,
 } from "@/shared/sources/source-types";
+import { readChapterNumberEvidence } from "@/shared/lib/alternate-chapter-mapping";
 import { HttpClient } from "../base/http-client";
 import { validateScopedBaseUrl } from "../base/scoped-base-url";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
@@ -126,14 +127,48 @@ export class KomikindoSource implements MangaSource {
     };
   }
 
+  private async parseClassifiedListing(html: string): Promise<MangaPageResult> {
+    const result = this.parseMangaList(html);
+    const slugs = [...new Set(result.mangas.filter(item => !item.genres?.length).map(item => item.id))].slice(0, 40);
+    if (!slugs.length) return result;
+
+    // Public list cards omit genres. Keep safe-mode filtering fail-closed
+    // while resolving available taxonomy in one bounded request per page.
+    let rows: { slug?: unknown; class_list?: unknown }[];
+    try {
+      rows = await this.client.get("/wp-json/wp/v2/manga", {
+        "slug[]": slugs,
+        per_page: slugs.length,
+        _fields: "slug,class_list",
+      });
+    } catch {
+      return result;
+    }
+
+    if (!Array.isArray(rows)) return result;
+    const genresBySlug = new Map<string, string[]>();
+    for (const row of rows) {
+      if (!row || typeof row.slug !== "string" || !slugs.includes(row.slug) || !Array.isArray(row.class_list)) continue;
+      const genres = row.class_list.flatMap(tag =>
+        typeof tag === "string" && /^genres-[a-z0-9-]+$/.test(tag)
+          ? [tag.slice("genres-".length).replaceAll("-", " ")]
+          : []);
+      if (genres.length) genresBySlug.set(row.slug, genres);
+    }
+    return { ...result, mangas: result.mangas.map(item => {
+      const genres = genresBySlug.get(item.id);
+      return genres ? applyGenreNsfwClassification("komikindo", { ...item, genres }, genres) : item;
+    }) };
+  }
+
   async getPopular(page: number): Promise<MangaPageResult> {
     const html = await this.client.getHtml(`/komik-populer/page/${page}/`);
-    return this.parseMangaList(html);
+    return this.parseClassifiedListing(html);
   }
 
   async getLatest(page: number): Promise<MangaPageResult> {
     const html = await this.client.getHtml(`/komik-terbaru/page/${page}/`);
-    return this.parseMangaList(html);
+    return this.parseClassifiedListing(html);
   }
 
   async search(query: string, page: number, filters?: Record<string, string | string[]>): Promise<MangaPageResult> {
@@ -178,7 +213,7 @@ export class KomikindoSource implements MangaSource {
 
     // Advanced search endpoint
     const html = await this.client.getHtml(`/page/${page}/`, params);
-    return this.parseMangaList(html);
+    return this.parseClassifiedListing(html);
   }
 
   async getDetail(mangaId: string): Promise<MangaDetail> {
@@ -233,16 +268,19 @@ export class KomikindoSource implements MangaSource {
     const $ = cheerio.load(html);
 
     const chapters: Chapter[] = [];
+    const origin = new URL(this.baseUrl);
+    const aliasHost = origin.host.startsWith("www.") ? origin.host.slice(4) : `www.${origin.host}`;
+    const aliasOrigin = `${origin.protocol}//${aliasHost}`;
     $("#chapter_list li").each((i, el) => {
       const $a = $(el).find(".lchx a");
       const title = $a.text().trim();
-      const url = $a.attr("href") || "";
-      const chapterId = url.replace(this.baseUrl, "").replace(/\//g, "");
+      const href = $a.attr("href")?.trim();
+      const link = href && URL.parse(href, origin.href);
+      if (!link || (link.origin !== origin.origin && link.origin !== aliasOrigin)) return;
+      const chapterId = /^\/([^/]+)\/?$/.exec(link.pathname)?.[1];
       const date = $(el).find(".dtx").text().trim();
 
-      // Extract number from title, e.g. "Chapter 114" -> 114
-      const match = title.match(/Chapter\s*([\d\.]+)/i) || title.match(/Ch\.\s*([\d\.]+)/i);
-      const number = match ? parseFloat(match[1]) : chapters.length + 1;
+      const number = readChapterNumberEvidence(title)?.number ?? null;
 
       if (chapterId) {
         chapters.push({
@@ -260,20 +298,24 @@ export class KomikindoSource implements MangaSource {
   }
 
   async getPages(chapterId: string): Promise<ChapterPages> {
-    const html = await this.client.getHtml(`/${chapterId}/`);
+    const path = `/${chapterId}/`;
+    const html = await this.client.getHtml(path);
     const $ = cheerio.load(html);
+    const chapterUrl = new URL(path, this.baseUrl);
 
     const pages: any[] = [];
     $("#chimg-auh img, .chapter-image img, #img-container img").each((i, el) => {
       // Exclude ads: usually wrapped in <a> tags, or GIF tracking pixels
       if ($(el).parent().is("a")) return;
       
-      const url = $(el).attr("src") || $(el).attr("data-src");
+      const url = ($(el).attr("src") || $(el).attr("data-src"))?.trim();
       if (!url || url.includes(".gif")) return;
+      const image = URL.parse(url, chapterUrl.href);
+      if (!image || (image.protocol !== "https:" && image.protocol !== "http:")) return;
       
       pages.push({
         index: pages.length,
-        url: url.trim(),
+        url: /^https?:\/\//i.test(url) ? url : image.href,
         referer: this.baseUrl,
       });
     });

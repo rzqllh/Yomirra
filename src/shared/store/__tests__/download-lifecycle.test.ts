@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { useDownloadStore, isQueueProcessingTimerActive } from "../download-store";
 import { abortControllers } from "@/shared/lib/download-engine";
+import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
 import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
 
 describe("W1: Download Engine Lifecycle & URL Verification (F02 + F12)", () => {
@@ -172,7 +173,7 @@ describe("W1: Download Engine Lifecycle & URL Verification (F02 + F12)", () => {
 
     it("executes chapter download to completion and leaves zero idle timers", async () => {
       const id = "komiku::manga-1::ch-1";
-      const signedPageUrl = "/api/proxy/image?url=https%3A%2F%2Fcdn.test%2F1.jpg&v=2&sig=valid-sig";
+      const signedPageUrl = `/api/proxy/image?url=https%3A%2F%2Fcdn.test%2F1.jpg&v=${IMAGE_PROXY_VERSION}&sig=valid-sig`;
 
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
         const urlStr = String(input);
@@ -244,7 +245,7 @@ describe("W1: Download Engine Lifecycle & URL Verification (F02 + F12)", () => {
             JSON.stringify({
               data: {
                 pages: [
-                  { index: 0, url: "/api/proxy/image?url=https%3A%2F%2Fcdn.test%2F1.jpg&v=2&sig=valid-sig" },
+                  { index: 0, url: `/api/proxy/image?url=https%3A%2F%2Fcdn.test%2F1.jpg&v=${IMAGE_PROXY_VERSION}&sig=valid-sig` },
                 ],
               },
             }),
@@ -338,7 +339,7 @@ describe("W1: Download Engine Lifecycle & URL Verification (F02 + F12)", () => {
             JSON.stringify({
               data: {
                 pages: [
-                  { index: 0, url: "/api/proxy/image?url=https%3A%2F%2Fcdn.test%2F1.jpg&v=2&sig=valid-sig" },
+                  { index: 0, url: `/api/proxy/image?url=https%3A%2F%2Fcdn.test%2F1.jpg&v=${IMAGE_PROXY_VERSION}&sig=valid-sig` },
                 ],
               },
             }),
@@ -436,7 +437,7 @@ describe("W1: Download Engine Lifecycle & URL Verification (F02 + F12)", () => {
     it("upgrades legacy unsigned pages by re-fetching fresh signed URLs from API before download", async () => {
       const id = "komiku::manga-1::ch-1";
       const legacySignedUrl = "/api/proxy/image?url=https%3A%2F%2Fcdn.example.com%2Flegacy%2Fpage0.jpg&sig=legacy";
-      const freshSignedUrl = "/api/proxy/image?url=https%3A%2F%2Fcdn.example.com%2Flegacy%2Fpage0.jpg&v=2&sig=signed-fresh-token";
+      const freshSignedUrl = `/api/proxy/image?url=https%3A%2F%2Fcdn.example.com%2Flegacy%2Fpage0.jpg&v=${IMAGE_PROXY_VERSION}&sig=signed-fresh-token`;
 
       let pagesEndpointCalled = false;
       let imageFetchUrl: string | null = null;

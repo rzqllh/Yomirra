@@ -175,6 +175,17 @@ const safeHttpsAgent = new https.Agent({ lookup: safeLookup as any, keepAlive: f
 export interface SafeFetchOptions extends Omit<RequestInit, "window"> {
   maxRedirects?: number;
   maxSize?: number;
+  allowedOrigins?: readonly string[];
+  allowedHosts?: readonly string[];
+}
+
+export function assertAllowedHost(hostname: string, allowedHosts?: readonly string[]): void {
+  if (allowedHosts?.length && !allowedHosts.some((allowed) => {
+    const lowerAllowed = allowed.toLowerCase();
+    return hostname === lowerAllowed || hostname.endsWith(`.${lowerAllowed}`);
+  })) {
+    throw new Error(`SECURITY_REJECTED: Host "${hostname}" is not in allowedHosts list`);
+  }
 }
 
 const CROSS_ORIGIN_STRIPPED_HEADERS = [
@@ -225,6 +236,11 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
     }
 
     const isHttps = parsedUrl.protocol === "https:";
+    if (options.allowedOrigins && (!isHttps || !options.allowedOrigins.includes(parsedUrl.origin))) {
+      throw new Error("SECURITY_REJECTED: Origin is not in allowedOrigins list");
+    }
+    assertAllowedHost(parsedUrl.hostname, options.allowedHosts);
+
     const agent = isHttps ? safeHttpsAgent : safeHttpAgent;
     const requestFn = isHttps ? https.request : http.request;
 

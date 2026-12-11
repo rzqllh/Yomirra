@@ -15,6 +15,7 @@ import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry"
 import { mergeFilters, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
 import { canonicalizeFilterValue, parseSearchExpression, type SearchTagCategory } from "@/shared/lib/search-intelligence";
 import type { CatalogFacets } from "@/shared/catalog/catalog-query-engine";
+import { CATALOG_LANGUAGE_LABELS, type CatalogLanguage } from "@/shared/catalog/languages";
 import type { GenreFilterMode } from "@/shared/utils/genre-filter";
 import type { FilterList, SourceMetadata } from "@/shared/sources/source-types";
 import { isDiscoverySourceSystemEligible, isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
@@ -92,12 +93,14 @@ export function UnifiedFilterDrawer({
   const [selectedStatus, setSelectedStatus] = React.useState<string[]>([]);
   const [selectedSort, setSelectedSort] = React.useState<string>("popular");
   const [selectedFormats, setSelectedFormats] = React.useState<string[]>([]);
+  const [selectedLanguages, setSelectedLanguages] = React.useState<CatalogLanguage[]>([]);
   const [selectedCollections, setSelectedCollections] = React.useState<string[]>([]);
   const [selectedReadingStatuses, setSelectedReadingStatuses] = React.useState<string[]>([]);
   const [localSources, setLocalSources] = React.useState<SourceMetadata[]>([]);
 
   const shouldLoadLegacyFilters = allowLegacyFilterFallback;
   const activeFacets = !shouldLoadLegacyFilters && catalogSnapshotId ? catalogFacets : null;
+  const languageStore = context === "search" ? searchStore : libraryStore;
 
   // Dynamic sources and filters for search context
   React.useEffect(() => {
@@ -316,6 +319,7 @@ export function UnifiedFilterDrawer({
 
   // Sync state when drawer opens
   const syncFromStore = () => {
+    setSelectedLanguages(languageStore.selectedLanguages);
     if (context === "search") {
       setSelectedGenres(
         Array.from(new Set([...searchStore.genres.filter(id => !id.startsWith("-")), ...searchTagIntent.genres])).filter(id => !searchTagIntent.excludedGenres.includes(id))
@@ -408,6 +412,7 @@ export function UnifiedFilterDrawer({
         genreIncludeMode,
         genreExcludeMode,
         formats: persistedFormats,
+        ...(activeFacets ? { selectedLanguages } : {}),
         status: persistedStatuses[0] ?? "",
         statuses: persistedStatuses,
         sort: selectedSort,
@@ -419,6 +424,7 @@ export function UnifiedFilterDrawer({
         genreIncludeMode,
         genreExcludeMode,
         selectedFormats,
+        ...(activeFacets ? { selectedLanguages } : {}),
         selectedStatuses: selectedStatus,
         selectedCollections,
         selectedReadingStatuses,
@@ -433,6 +439,7 @@ export function UnifiedFilterDrawer({
     setGenreIncludeMode("AND");
     setGenreExcludeMode("OR");
     setSelectedFormats([]);
+    setSelectedLanguages([]);
     setSelectedStatus([]);
     setSelectedCollections([]);
     setSelectedReadingStatuses([]);
@@ -447,6 +454,7 @@ export function UnifiedFilterDrawer({
         genreIncludeMode: "AND",
         genreExcludeMode: "OR",
         selectedFormats: [],
+        selectedLanguages: [],
         selectedStatuses: [],
         selectedCollections: [],
         selectedReadingStatuses: [],
@@ -473,7 +481,7 @@ export function UnifiedFilterDrawer({
       : []),
   ]).size;
 
-  const activeCount =
+  const activeCount = (shouldLoadLegacyFilters ? 0 : languageStore.selectedLanguages.length) + (
     context === "search"
       ? searchActiveCount
       : (libraryStore.selectedGenres?.length || 0) +
@@ -482,7 +490,7 @@ export function UnifiedFilterDrawer({
         (libraryStore.selectedStatuses?.length || 0) +
         (libraryStore.selectedCollections?.length || 0) +
         (libraryStore.selectedReadingStatuses?.length || 0) +
-        (libraryStore.sort !== "popular" && libraryStore.sort ? 1 : 0);
+        (libraryStore.sort !== "popular" && libraryStore.sort ? 1 : 0));
 
   function withSelected(options: MergedFilter[], category: SearchTagCategory, ids: string[]): MergedFilter[] {
     if (!activeFacets) return options;
@@ -510,7 +518,7 @@ export function UnifiedFilterDrawer({
   const hasLocalLibraryFilter =
     context === "library" &&
     (collections.length > 0 || LOCAL_READING_STATUSES.length > 0);
-  const hasAnyFilter = hasProviderFilter || hasLocalLibraryFilter;
+  const hasAnyFilter = hasProviderFilter || hasLocalLibraryFilter || Boolean(activeFacets);
 
   return (
     <FilterDrawerShell
@@ -548,6 +556,27 @@ export function UnifiedFilterDrawer({
       )}
       {hasAnyFilter && (
         <>
+          {activeFacets && (
+            <FilterSection title="Bahasa komik">
+              {(Object.keys(CATALOG_LANGUAGE_LABELS) as CatalogLanguage[]).map((id) => {
+                const selected = selectedLanguages.includes(id);
+                return (
+                  <FilterChip
+                    key={id}
+                    type="button"
+                    label={CATALOG_LANGUAGE_LABELS[id]}
+                    aria-label={CATALOG_LANGUAGE_LABELS[id]}
+                    selected={selected}
+                    variant={selected ? "accent-solid" : "default"}
+                    showCheck={selected}
+                    onClick={() => setSelectedLanguages((previous) =>
+                      previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id].sort()
+                    )}
+                  />
+                );
+              })}
+            </FilterSection>
+          )}
           {/* Urutkan — active state uses accent-solid red per 07-component-buttons.md */}
           {dynamicFilters.sorts.length > 0 && (
             <FilterSection title="Urutkan">

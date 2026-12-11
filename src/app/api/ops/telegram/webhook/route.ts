@@ -11,10 +11,12 @@ import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-sour
 import { getRuntimeSource, getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { probeSourceHealth } from "@/server/lib/sources/health/probe";
-import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
+import { hasReaderImageEvidence, hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
+import { describeHealthEvidence } from "@/server/lib/sources/health/health-evidence";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
-import { sendHealthDigest } from "@/server/lib/ops/health-digest";
-import { collectOpsStackState, formatOpsStackReport } from "@/server/lib/ops/ops-stack-state";
+import { notifySourceHealthTransition, sendHealthDigest } from "@/server/lib/ops/health-digest";
+import { collectOpsStackState, formatOpsStackReport, formatStackQuotaSection } from "@/server/lib/ops/ops-stack-state";
+import { formatOperationsOverview } from "@/server/lib/ops/operations-overview";
 import { getUnifiedCatalogMode } from "@/server/lib/catalog/shadow-comparator";
 import {
   failureGuidance,
@@ -31,15 +33,11 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const MAX_OPS_SNAPSHOT_AGE_MS = 12 * 60 * 60 * 1000;
-
 function isFreshOpsSnapshot(
   snapshot: SourceHealthSnapshot | null | undefined,
   nowMs = Date.now()
 ): snapshot is SourceHealthSnapshot {
-  if (!snapshot?.lastCheckedAt) return false;
-  const checkedMs = Date.parse(snapshot.lastCheckedAt);
-  return Number.isFinite(checkedMs) && checkedMs <= nowMs && nowMs - checkedMs <= MAX_OPS_SNAPSHOT_AGE_MS;
+  return Boolean(snapshot && describeHealthEvidence(snapshot, nowMs).listingFresh);
 }
 
 export async function POST(req: Request) {
@@ -98,11 +96,14 @@ export async function POST(req: Request) {
       case "/start":
       case "/help": {
         let message = "🤖 *Yomirra Ops Bot — Perintah Operasional*\n\n";
-        message += "• `/status` (`/health`) — Ringkasan kesehatan semua source & stack\n";
-        message += "• `/ops` (`/stack`) — Mode Unified Catalog, Turso slot A/B, & kuota AI\n";
+        message += "• `/status` — Ringkasan sumber, infrastruktur, dan cakupan probe\n";
+        message += "• `/health` — Jalankan probe katalog\n";
+        message += "• `/infra` (`/ops`, `/stack`) — Status infrastruktur\n";
+        message += "• `/catalog` — Mode katalog dan snapshot aktif\n";
+        message += "• `/quota` — Metrik lokal dan ketersediaan data penggunaan akun\n";
         message += "• `/sources` — Daftar semua source aktif (SFW & NSFW) & status terkini\n";
         message += "• `/source <id>` — Detail kesehatan, rolling stats 24j, & latency\n";
-        message += "• `/errors` — Daftar kendala atau issue aktif saat ini\n";
+        message += "• `/issues` (`/errors`) — Daftar kendala aktif\n";
         message += "• `/recheck <id>` — Trigger deep probe langsung ke source tertentu\n";
         message += "• `/version` — Info lingkungan runtime, commit SHA, Unified Catalog, & Redis\n";
         message += "• `/help` — Panduan daftar perintah ini";
@@ -111,10 +112,24 @@ export async function POST(req: Request) {
       }
 
       case "/health":
-      case "/status":
-        await sendHealthDigest();
+        await sendHealthDigest(false);
         break;
 
+      case "/status":
+        await sendTelegramMessage(await formatOperationsOverview(), { severity: AlertSeverity.INFO });
+        break;
+
+      case "/catalog":
+      case "/quota": {
+        const stack = await collectOpsStackState();
+        const report = command === "/catalog"
+          ? `*KATALOG*\nMode: \`${stack.catalog.mode}\` · Pointer: \`${stack.catalog.activePointerState}\`\nSnapshot: \`${stack.catalog.pinnedSnapshotShort ?? stack.catalog.primarySnapshotShort ?? "belum terverifikasi"}\``
+          : formatStackQuotaSection(stack);
+        await sendTelegramMessage(report, { severity: AlertSeverity.INFO });
+        break;
+      }
+
+      case "/infra":
       case "/ops":
       case "/stack": {
         const stack = await collectOpsStackState();
@@ -142,9 +157,11 @@ export async function POST(req: Request) {
             const snapshot = isFreshOpsSnapshot(rawSnapshot, nowMs) ? rawSnapshot : undefined;
             const notConfigured = isNotConfiguredSnapshot(snapshot);
             const status = notConfigured ? "UNKNOWN · NOT_CONFIGURED" : snapshot?.status || "UNKNOWN";
+            const evidence = describeHealthEvidence(rawSnapshot, nowMs);
             const rolling = await sourceHealthStore.getRollingStats(source.id);
 
             section += `${statusIcon(snapshot?.status || "UNKNOWN")} *${source.name}* (\`${source.id}\`) · ${status}`;
+            section += ` · ${evidence.status}`;
             if (!notConfigured && snapshot?.latencyMs && Number.isFinite(snapshot.latencyMs) && snapshot.latencyMs > 0) {
               section += ` · ${formatLatency(snapshot.latencyMs)}`;
             }
@@ -189,13 +206,16 @@ export async function POST(req: Request) {
         const rolling = await sourceHealthStore.getRollingStats(sourceId);
         const status = snapshot?.status || "UNKNOWN";
         const notConfigured = isNotConfiguredSnapshot(snapshot);
+        const evidence = describeHealthEvidence(rawSnapshot);
         const nsfwTag = meta.isNsfw ? " [NSFW]" : "";
 
         let message = `🔎 *${meta.name}${nsfwTag}* (\`${meta.id}\`)\n\n`;
         message += `Status: ${statusIcon(status)} ${notConfigured ? "UNKNOWN · NOT_CONFIGURED" : status}\n`;
+        message += `Operasional: ${evidence.status}${evidence.diagnostic?.httpStatus ? ` · HTTP ${evidence.diagnostic.httpStatus}` : ""}\n`;
+        if (evidence.readerAt) message += `Decode reader: ${formatWibTime(evidence.readerAt)}${evidence.readerFresh ? "" : " (kedaluwarsa)"}\n`;
         message += `Latency terkini: ${notConfigured ? "belum dikonfigurasi" : snapshot && snapshot.latencyMs ? formatLatency(snapshot.latencyMs) : "belum terukur"}\n`;
         if (rawSnapshot?.lastCheckedAt) {
-          message += `Terakhir dicek: ${formatWibTime(rawSnapshot.lastCheckedAt)}${snapshot ? "" : " (kedaluwarsa >12j)"}\n`;
+          message += `Terakhir dicek: ${formatWibTime(rawSnapshot.lastCheckedAt)}${snapshot ? "" : " (kedaluwarsa)"}\n`;
         }
 
         message += "\n*Statistik 24 Jam*\n";
@@ -214,7 +234,7 @@ export async function POST(req: Request) {
           if (snapshot.stage) message += ` · stage \`${snapshot.stage}\``;
           message += `\n${guidance.cause}\n\n*Tindakan*\n${guidance.action}\n`;
         } else if (status === "UNKNOWN") {
-          message += "\n_Source ini belum memiliki probe segar dalam 12 jam terakhir._\n";
+          message += "\n_Source ini belum memiliki probe katalog segar._\n";
         }
 
         message += `\nPerintah recheck: \`/recheck ${meta.id}\``;
@@ -222,6 +242,7 @@ export async function POST(req: Request) {
         break;
       }
 
+      case "/issues":
       case "/errors": {
         const runtimeSources = await getRuntimeSources();
         const eligibleSources = runtimeSources.filter(isDiscoverySourceSystemEligible);
@@ -316,17 +337,23 @@ export async function POST(req: Request) {
         });
 
         try {
-          const snapshot = await probeSourceHealth(sourceId, { deep: true });
+          const snapshot = await probeSourceHealth(sourceId, {
+            deep: true,
+            decodeImage: true,
+            signal: AbortSignal.timeout(25000),
+            onTransition: async transition => { await notifySourceHealthTransition(transition).catch(() => false); },
+          });
 
           if (snapshot.status === "HEALTHY") {
-            const stageSummary = hasReaderPageEvidence(snapshot)
-              ? "deep probe (listing + detail + chapter + referensi halaman)"
+            const stageSummary = hasReaderImageEvidence(snapshot)
+              ? "listing + detail + chapter + satu gambar reader terdekode di server"
+              : hasReaderPageEvidence(snapshot)
+              ? "listing + detail + chapter + referensi halaman"
               : snapshot.metadata?.pagesSkipped
                 ? `deep probe hingga stage \`${snapshot.stage || "chapters"}\` (halaman dilewati: \`${snapshot.metadata.pagesSkipped}\`)`
                 : `deep probe hingga stage \`${snapshot.stage || "search"}\``;
             let reply = `🟢 *${meta.name} normal*\n\n`;
             reply += `• Stage diuji: ${stageSummary}\n`;
-            reply += "• Cakupan: referensi halaman terverifikasi; decode gambar di perangkat pengguna tidak diuji server\n";
             reply += `• Latency: ${formatLatency(snapshot.latencyMs)}\n`;
             if (snapshot.resolvedHost) reply += `• Host: \`${snapshot.resolvedHost}\`\n`;
             reply += "\nTidak ada tindakan lanjutan yang diperlukan.";
@@ -348,9 +375,9 @@ export async function POST(req: Request) {
             reply += `\n*Penyebab*\n${guidance.cause}\n\n*Tindakan*\n${guidance.action}`;
             await sendTelegramMessage(reply, { severity: AlertSeverity.WARNING });
           }
-        } catch (error: any) {
+        } catch {
           await sendTelegramMessage(
-            `🔴 *Recheck ${meta.name} gagal dieksekusi*\n\n${error.message || "Probe tidak bisa dijalankan."}`,
+            `🔴 *Recheck ${meta.name} gagal dieksekusi*\n\nProbe dibatalkan atau tidak selesai dalam batas waktu.`,
             { severity: AlertSeverity.CRITICAL }
           );
         }

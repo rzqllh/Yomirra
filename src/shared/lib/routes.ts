@@ -38,6 +38,10 @@ export function getCanonicalSavedDetailHref(savedTitleId: string): string {
   return `/catalog/saved/${encodeURIComponent(savedTitleId)}`;
 }
 
+export function getCatalogWorkHref(workId?: string): string | undefined {
+  return workId ? `/catalog/work/${encodeURIComponent(workId)}` : undefined;
+}
+
 export function getMangaDetailHref(sourceId: string, mangaId: string, returnTo?: string): string {
   const base = `/manga/${encodeURIComponent(sourceId)}/${encodeURIComponent(mangaId)}`;
   if (returnTo) {

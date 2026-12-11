@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { LibraryFilterDrawer } from "../library-filter-drawer";
+import { SearchFilterDrawer } from "@/components/search/search-filter-drawer";
+import { useSearchFilterStore } from "@/shared/store/search-filter-store";
 import { useLibraryFilterStore } from "@/shared/store/library-filter-store";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -48,6 +50,8 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
   beforeEach(() => {
     queryClient.clear();
     vi.clearAllMocks();
+    useSearchFilterStore.getState().resetFilters();
+    useLibraryFilterStore.getState().resetFilters();
     vi.mocked(apiClient.getSources).mockResolvedValue([
       {
         id: "testSrc",
@@ -101,11 +105,41 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
     });
   });
 
+  it.each(["search", "library"] as const)("buffers accessible active catalog language choices in the %s drawer", async (context) => {
+    const props = {
+      catalogFacets: { genres: [], formats: [], statuses: [] },
+      catalogSnapshotId: "active-snapshot",
+      allowLegacyFilterFallback: false,
+    };
+    const store = context === "search" ? useSearchFilterStore : useLibraryFilterStore;
+    const drawer = context === "search" ? <SearchFilterDrawer {...props} /> : <LibraryFilterDrawer activeSourceId="all" {...props} />;
+    const { unmount } = render(drawer, { wrapper });
+
+    const trigger = screen.getByRole("button", { name: "Filter" });
+    fireEvent.click(trigger);
+    const english = await screen.findByRole("button", { name: "English", pressed: false });
+    fireEvent.click(english);
+    expect(screen.getByRole("button", { name: "English", pressed: true })).toBe(english);
+    fireEvent.click(screen.getByRole("button", { name: "Bahasa Indonesia", pressed: false }));
+    expect(store.getState().selectedLanguages).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    expect(store.getState().selectedLanguages).toEqual(["en", "id"]);
+    expect(trigger.getAttribute("aria-label")).toBe("Filter (2 aktif)");
+
+    unmount();
+    render(drawer, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Filter.*2/ }));
+    expect(await screen.findByRole("button", { name: "English", pressed: true })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /^Reset/i }));
+    expect(store.getState().selectedLanguages).toEqual([]);
+  });
+
   it("updates store when local collection filter is applied", async () => {
     render(<LibraryFilterDrawer activeSourceId="testSrc" />, { wrapper });
     
     // Open drawer
     fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    expect(screen.queryByRole("button", { name: "English" })).toBeNull();
     
     // Select Collection
     await waitFor(() => {

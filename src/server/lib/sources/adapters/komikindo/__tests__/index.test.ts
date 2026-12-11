@@ -3,6 +3,7 @@ import { KomikindoSource } from "../index";
 
 const mockHttpClient = {
   getHtml: vi.fn(),
+  get: vi.fn(),
   getConfig: vi.fn().mockReturnValue({ baseUrl: "https://komikindo.ch" })
 };
 
@@ -32,6 +33,80 @@ describe("KomikindoSource", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     source = new KomikindoSource();
+  });
+
+  it("uses one REST taxonomy request and leaves unlabeled works unknown", async () => {
+    mockHttpClient.getHtml.mockResolvedValueOnce(["clean", "restricted", "unknown"].map(id =>
+      `<div class="animepost"><h3><a itemprop="url" href="/komik/${id}/">${id}</a></h3></div>`
+    ).join(""));
+    mockHttpClient.get.mockResolvedValueOnce([
+      { slug: "clean", class_list: ["genres-action"] },
+      { slug: "restricted", class_list: ["genres-ecchi"] },
+    ]);
+    const { mangas } = await source.getPopular(1);
+    expect(mockHttpClient.get).toHaveBeenCalledWith("/wp-json/wp/v2/manga", {
+      "slug[]": ["clean", "restricted", "unknown"], per_page: 3, _fields: "slug,class_list",
+    });
+    expect(mangas[0]).toMatchObject({ id: "clean", genres: ["action"] });
+    expect(mangas[1]).toMatchObject({ id: "restricted", isNsfw: true });
+    expect(mangas[2].genres).toBeUndefined();
+  });
+
+  it("recognizes source chapter permalinks and preserves chapter ordering", async () => {
+    mockHttpClient.getHtml.mockResolvedValueOnce(`
+      <ul id="chapter_list">
+        <li><span class="lchx"><a href="/fixture-chapter-2/">Chapter 2</a></span><span class="dtx">Today</span></li>
+        <li><span class="lchx"><a href="https://www.komikindo.ch/fixture-chapter-1/?view=reader">Chapter 1</a></span></li>
+        <li><span class="lchx"><a href="https://example.test/unrelated/">Chapter 3</a></span></li>
+      </ul>
+    `);
+
+    const chapters = await source.getChapters("fixture");
+    expect(mockHttpClient.getHtml).toHaveBeenCalledWith("/komik/fixture/");
+    expect(chapters).toEqual([
+      { id: "fixture-chapter-2", mangaId: "fixture", number: 2, title: "Chapter 2", date: "Today", isLocked: false },
+      { id: "fixture-chapter-1", mangaId: "fixture", number: 1, title: "Chapter 1", date: "", isLocked: false },
+    ]);
+  });
+
+  it("resolves reader images against the effective chapter URL", async () => {
+    source = new KomikindoSource("https://mirror.example.test");
+    mockHttpClient.getHtml.mockResolvedValueOnce(`
+      <div id="chimg-auh">
+        <img src="/images/001.jpg">
+        <img data-src="002.jpg">
+        <img src="https://CDN.example.test:443/003.jpg?sig=example%2Fsignature">
+        <img src="/tracker.gif">
+        <a href="/ad/"><img src="/ad.jpg"></a>
+      </div>
+    `);
+
+    const result = await source.getPages("fixture-chapter-1");
+    expect(mockHttpClient.getHtml).toHaveBeenCalledWith("/fixture-chapter-1/");
+    expect(result).toEqual({
+      chapterId: "fixture-chapter-1",
+      pages: [
+        { index: 0, url: "https://mirror.example.test/images/001.jpg", referer: "https://mirror.example.test" },
+        { index: 1, url: "https://mirror.example.test/fixture-chapter-1/002.jpg", referer: "https://mirror.example.test" },
+        { index: 2, url: "https://CDN.example.test:443/003.jpg?sig=example%2Fsignature", referer: "https://mirror.example.test" },
+      ],
+    });
+  });
+
+  it("limits the configured www origin and its bare alias to the configured scheme and port", async () => {
+    source = new KomikindoSource("https://www.mirror.example.test");
+    mockHttpClient.getHtml.mockResolvedValueOnce(`
+      <ul id="chapter_list">
+        <li><span class="lchx"><a href="https://www.mirror.example.test/fixture-chapter-1/">Chapter 1</a></span></li>
+        <li><span class="lchx"><a href="https://mirror.example.test/fixture-chapter-2/">Chapter 2</a></span></li>
+        <li><span class="lchx"><a href="https://www.www.mirror.example.test/unrelated/">Chapter 3</a></span></li>
+        <li><span class="lchx"><a href="http://mirror.example.test/unrelated/">Chapter 4</a></span></li>
+        <li><span class="lchx"><a href="https://mirror.example.test:8443/unrelated/">Chapter 5</a></span></li>
+      </ul>
+    `);
+
+    const chapters = await source.getChapters("fixture");
+    expect(chapters.map((chapter) => chapter.id)).toEqual(["fixture-chapter-1", "fixture-chapter-2"]);
   });
 
   describe("search", () => {

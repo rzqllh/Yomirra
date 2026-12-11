@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { saveAs } from "file-saver";
+import { apiClient } from "@/shared/api-client";
 import { downloadChapterAsZip } from "../zip-downloader";
 
 vi.mock("file-saver", () => ({ saveAs: vi.fn() }));
@@ -14,6 +15,23 @@ vi.mock("@/shared/api-client", () => ({
 }));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("blocks MangaDex ZIP export before looking up or fetching pages", async () => {
+  const fetchImage = vi.fn();
+  const pagesQuery = vi.spyOn(apiClient, "pagesQuery");
+  vi.stubGlobal("fetch", fetchImage);
+  try {
+    await expect(downloadChapterAsZip({
+      sourceId: "mangadex", mangaId: "manga", chapterId: "chapter",
+      chapterTitle: "Chapter", mangaTitle: "Manga",
+    })).rejects.toThrow("Chapter MangaDex tidak bisa diunduh.");
+    expect(pagesQuery).not.toHaveBeenCalled();
+    expect(fetchImage).not.toHaveBeenCalled();
+    expect(saveAs).not.toHaveBeenCalled();
+  } finally {
+    pagesQuery.mockRestore();
+  }
+});
 
 it("cancels sibling fetches and leaves queued pages untouched on failure", async () => {
   const aborted: string[] = [];

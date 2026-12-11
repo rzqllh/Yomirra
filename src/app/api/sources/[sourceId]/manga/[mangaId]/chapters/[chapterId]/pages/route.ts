@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
+import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
+import { signChapterImages } from "@/server/lib/sign-proxy-url";
 import { loadReadableSourcePages } from "@/server/lib/sources/content-access";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
 import { chapterParamsSchema } from "@/server/lib/validation/api";
@@ -10,7 +12,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ sourceId: string; mangaId: string; chapterId: string }> }
 ) {
-  return executeSourceRoute({
+  const response = await executeSourceRoute({
     request,
     params,
     paramsSchema: chapterParamsSchema,
@@ -26,15 +28,13 @@ export async function GET(
         readOptions
       );
 
-      // Sign URLs for the proxy
-      const { signImageUrl } = await import("@/server/lib/sign-proxy-url");
-      return {
-        ...data,
-        pages: data.pages.map((p) => ({
-          ...p,
-          url: signImageUrl(p.url, p.referer || source.baseUrl),
-        })),
-      };
+      return signChapterImages(data, source.id, routeParams.mangaId, source.baseUrl,
+        readOptions, request.cookies?.get(ADULT_SESSION_COOKIE)?.value);
     },
   });
+  if ((await params).sourceId.toLowerCase() === "mangadex") {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.delete("CDN-Cache-Control");
+  }
+  return response;
 }

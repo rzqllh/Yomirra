@@ -2,6 +2,7 @@ import { getFriendlyErrorMessage, type SourceErrorCode } from "../error";
 import type { SourceHealthSnapshot, SourceRollingStats } from "./types";
 import { hasReaderPageEvidence } from "./probe-coverage";
 import type { SourceProbeCoverage } from "@/shared/sources/source-types";
+import { describeHealthEvidence } from "./health-evidence";
 
 export interface PublicSourceHealth {
   id: string;
@@ -15,6 +16,7 @@ export interface PublicSourceHealth {
   p95Latency?: string;
   hasSufficientData?: boolean;
   coverage?: SourceProbeCoverage;
+  evidence?: ReturnType<typeof describeHealthEvidence>;
 }
 
 export interface LivenessSourceHealth {
@@ -32,10 +34,12 @@ export function toPublicSourceHealth(
   snapshot: SourceHealthSnapshot,
   rollingStats?: SourceRollingStats | null
 ): PublicSourceHealth {
+  const evidence = describeHealthEvidence(snapshot);
   if (snapshot.status === "HEALTHY") {
     return {
       id: snapshot.sourceId,
       status: "online",
+      evidence,
       latency: rollingStats?.hasSufficientData
         ? rollingStats.p95Latency
         : snapshot.latencyMs > 0
@@ -58,6 +62,7 @@ export function toPublicSourceHealth(
     return {
       id: snapshot.sourceId,
       status: "degraded",
+      evidence,
       latency: rollingStats?.hasSufficientData
         ? rollingStats.p95Latency
         : snapshot.latencyMs > 0
@@ -81,6 +86,7 @@ export function toPublicSourceHealth(
     return {
       id: snapshot.sourceId,
       status: "unknown",
+      evidence,
       latency: "-",
       uptime: "-",
       message:
@@ -99,6 +105,7 @@ export function toPublicSourceHealth(
   return {
     id: snapshot.sourceId,
     status: "unavailable",
+    evidence,
     latency: "-",
     uptime: rollingStats?.hasSufficientData ? rollingStats.successRate : "-",
     message: `Pemeriksaan gagal berulang: ${failureMessage(snapshot)}. Reader mungkin tetap berfungsi.`,
@@ -113,6 +120,7 @@ export function createUnknownPublicSourceHealth(sourceId: string): PublicSourceH
   return {
     id: sourceId,
     status: "unknown",
+    evidence: describeHealthEvidence(),
     latency: "-",
     uptime: "-",
     message: "Sumber belum diperiksa.",

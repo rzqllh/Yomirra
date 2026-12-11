@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { apiClient } from "@/shared/api-client";
+import { MANGADEX_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads } from "./download-helpers";
 
 interface DownloadChapterArgs {
   sourceId: string;
@@ -19,6 +20,7 @@ export async function downloadChapterAsZip({
   mangaTitle,
   onProgress
 }: DownloadChapterArgs): Promise<void> {
+  if (!supportsChapterDownloads(sourceId)) throw new Error(MANGADEX_DOWNLOAD_UNAVAILABLE);
   const zip = new JSZip();
   const folderName = `${mangaTitle} - ${chapterTitle}`.replace(/[<>:"/\\|?*]+/g, ''); // sanitize filename
   const folder = zip.folder(folderName);

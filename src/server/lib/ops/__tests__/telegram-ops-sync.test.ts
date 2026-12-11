@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fixtureTursoJwt } from "../../../../../scripts/__tests__/turso-jwt-fixture.mjs";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 
 const mockWebhookEnv = vi.hoisted(() => ({
@@ -133,10 +134,10 @@ describe("Telegram ops stack synchronization", () => {
     process.env.YOMIRRA_TURSO_FREE_CONFIRMED = "yes";
     process.env.YOMIRRA_TURSO_POINTER_ENABLED = "yes";
     process.env.YOMIRRA_TURSO_URL = "libsql://test-a.turso.io";
-    process.env.YOMIRRA_TURSO_READ_TOKEN = "SECRET_RO_TOKEN_A";
+    process.env.YOMIRRA_TURSO_READ_TOKEN = fixtureTursoJwt({ a: "ro", id: "primary" });
     process.env.YOMIRRA_TURSO_SNAPSHOT = "a".repeat(64);
     process.env.YOMIRRA_TURSO_STANDBY_URL = "libsql://test-b.turso.io";
-    process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = "SECRET_RO_TOKEN_B";
+    process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = fixtureTursoJwt({ a: "ro", id: "standby" });
     process.env.YOMIRRA_TURSO_STANDBY_SNAPSHOT = "b".repeat(64);
     process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "yes";
     process.env.YOMIRRA_SEMANTIC_PROVIDER = "workers-ai";
@@ -145,6 +146,25 @@ describe("Telegram ops stack synchronization", () => {
 
   afterEach(() => {
     process.env = { ...savedEnv };
+  });
+
+  it("renders the owner operations commands from shared evidence without exposing read tokens", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami", {
+      lastReaderImageDecodedAt: new Date().toISOString(),
+    }));
+    for (const command of ["/status", "/catalog", "/infra", "/quota", "/issues"]) {
+      expect((await POST(makeWebhookRequest(command))).status).toBe(200);
+    }
+    expect(sentMessages.map(({ message }) => message).join("\n")).not.toContain(fixtureTursoJwt().split(".")[0]);
+    const [status, catalog, infra, quota, issues] = sentMessages;
+    expect(status.message).toContain("YOMIRRA — OPERATIONS");
+    expect(status.message).toContain("MANDATORY SOURCES");
+    expect(status.message).toContain("Shinigami · Operational");
+    expect(status.message).toContain("ADDITIONAL SOURCES");
+    expect(catalog.message).toContain("Mode: `shadow`");
+    expect(infra.message).toContain("Yomirra · Stack & Kuota");
+    expect(quota.message).toContain("Meter billing");
+    expect(issues.message).toContain("Tidak ada error aktif");
   });
 
   it("formats health digest separating SFW vs NSFW, isolating NOT_CONFIGURED, and replacing 0/9 reader text on shallow probes", () => {
@@ -206,7 +226,7 @@ describe("Telegram ops stack synchronization", () => {
     expect(sentMessages).toHaveLength(1);
     expect(sentMessages[0]?.message).toContain("*Stack:* Catalog `shadow`");
     expect(sentMessages[0]?.message).toContain("*AI:* nonaktif");
-    expect(sentMessages[0]?.message).not.toContain("SECRET_RO_TOKEN");
+    expect(sentMessages[0]?.message).not.toContain(fixtureTursoJwt().split(".")[0]);
 
     sentMessages.length = 0;
     await sendDailyDigest();
@@ -281,8 +301,13 @@ describe("Telegram ops stack synchronization", () => {
     await POST(makeWebhookRequest("/sources"));
     const sourcesMsg = sentMessages.at(-1)!.message;
     expect(sourcesMsg).toContain("*SFW (8)*");
+    expect(sourcesMsg).not.toContain("*Kiryuu*");
     expect(sourcesMsg).toContain("*NSFW (1)*");
     expect(sourcesMsg).toContain("UNKNOWN · NOT_CONFIGURED");
+
+    await POST(makeWebhookRequest("/status"));
+    expect(sentMessages.at(-1)?.message).toContain("*MANDATORY SOURCES*");
+    expect(sentMessages.at(-1)?.message).toContain("Kiryuu · Not configured");
 
     await POST(makeWebhookRequest("/errors"));
     const errorsMsg = sentMessages.at(-1)!.message;

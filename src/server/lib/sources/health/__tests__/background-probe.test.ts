@@ -102,7 +102,7 @@ describe("background source health probe locking", () => {
       1, "yomirra:lock:sources:health:probe", mocks.set.mock.calls[0][1],
     );
     expect(mocks.setex).toHaveBeenCalledExactlyOnceWith(
-      "yomirra:sources:health:v7", 900, expect.any(String),
+      "yomirra:sources:health:v8", 900, expect.any(String),
     );
     expect(getInMemoryCachedPayload()).toMatchObject({ data: {}, meta: { cached: true, stale: false } });
   });

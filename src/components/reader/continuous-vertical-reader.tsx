@@ -47,6 +47,7 @@ interface ContinuousVerticalReaderProps {
   nextChapterId?: string;
   onOpenAlternateSource?: () => void;
   onRefreshChapter?: () => Promise<PageItem[] | null>;
+  onCurrentChapterImageFailure?: () => void;
   returnTo?: string;
 }
 
@@ -100,6 +101,7 @@ export function ContinuousVerticalReader({
   nextChapterId,
   onOpenAlternateSource,
   onRefreshChapter,
+  onCurrentChapterImageFailure,
   returnTo,
 }: ContinuousVerticalReaderProps) {
   const toggleOverlay = useReaderStore(state => state.toggleOverlay);
@@ -669,7 +671,10 @@ export function ContinuousVerticalReader({
                 isAllowedToReveal={loadState.shouldReveal}
                 onLoadComplete={() => handleImageLoad(item.pageIndex, virtualRow.index)}
                 onError={handleImageError}
-                onPermanentFailure={() => handlePermanentFailure(item.pageIndex, virtualRow.index)}
+                onPermanentFailure={() => {
+                  handlePermanentFailure(item.pageIndex, virtualRow.index);
+                  if (item.chapterId === chapterId) onCurrentChapterImageFailure?.();
+                }}
                 onReport={(idx) => handleReport(idx)}
                 onSwitchSource={onOpenAlternateSource}
                 onRefreshUrl={async () => {

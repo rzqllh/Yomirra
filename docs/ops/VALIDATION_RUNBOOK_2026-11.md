@@ -1,5 +1,7 @@
 # Stabilization validation runbook — 2026-11
 
+For the catalog-first branch, follow the [current release authorization](#current-authorization-for-featcatalog-first-public-release). Earlier rehearsal limits and authorization decisions are historical.
+
 Use the exact deployed commit and record timestamps, build ID, browser/version, device model, network, account mode, expected result, observed result, and sanitized evidence. Never place tokens, cookies, email addresses, or personal reading data in the report.
 
 ## Rp0 native Node replacement rehearsal
@@ -117,3 +119,125 @@ Run five cold and five warm samples each on representative desktop Chromium and 
   - UI routes (`/sources`, `/library?source=komiku`, `/library?source=westmanga`, `/`, `/search?q=solo`, `/account`) rendered with `0` `pageErrors`; `/library?source=komiku|westmanga` showed `"Sumber belum tersedia"` / `"Sumber ini tidak ditampilkan"` with `"Atur sumber"` action, `/` showed `"3 Sumber Aktif"`, `/search?q=solo` returned `42` cross-source results, `/account` showed Google sign-in + local IndexedDB state.
 - **Firebase verification:**
   - `gh workflow run firebase-emulator-evidence.yml --ref main` -> run `46544956785` (`conclusion: "success"`, `headSha: 4d51760d`, `https://github.com/rzqllh/Yomirra/actions/runs/46544956785`) running `src/shared/lib/__tests__/canonical-preference-emulator.test.ts` against `demo-yomirra-release` Auth & Firestore emulators.
+
+## 2026-12-11 catalog-first scope gate
+
+### Current authorization for `feat/catalog-first-public-release`
+
+The owner authorized Q1–Q26 and R01–R08 through verified public release. This supersedes the historical audit-only, parser-only, replacement-host, separate approval for reversible activation, and fixed 7–14 day requirements for this branch. Use historical telemetry plus current scoped evidence. The 48-work cohort is representative and two eligible sources is the staging minimum. All six mandatory sources still require functional acceptance. The decisions below record the earlier checkpoint.
+
+Yukari and Yuzuki cleared the expanded execution scope. The release still requires an exact candidate, local checks, independent Rinne, Reika and Sae verdicts, CI, isolated A→B→A with a synthetic account write and read, and applicable security, licensing and Rp0 evidence. Bulk deletion, irreversible migration, secret rotation, paid tiers and infrastructure retirement require separate authorization.
+
+The baseline check found `origin/main` and production deployment `dpl_BftzHcK5yB64HxwPccv1p62NDZGP` at `55d118241eb254c1fa26daa3f64d23c998c3487e`. Vercel reported `READY` in `iad1`. Authenticated environment metadata listed zero `*WRITE_TOKEN*` keys and zero hidden production variables. The billing endpoint returned `404 costs_not_found`. The custom-environment endpoint reported zero custom slots. The local worktree has no configured hosted staging credentials. Three public baseline API requests returned HTTP 429 from this client, so application health and catalog mode need other authorized evidence.
+
+
+- Baseline: `55d118241eb254c1fa26daa3f64d23c998c3487e` in the isolated `feat/catalog-first-public-release` worktree and on remote `main`. Vercel reported the same SHA as `READY` on production deployment `dpl_BftzHcK5yB64HxwPccv1p62NDZGP` at `2026-12-11T08:15:03+07:00`. This is not a release candidate.
+- **Authorization when the scope was submitted: read-only audit.** Yukari reaffirmed the release veto (`01a262aa-2e92-7031-bdb0-61947d176736`). Yuzuki requires an evidence and scope lock before synthetic implementation (`01a262aa-4f37-7980-bf01-de06c347630a`). This entry submits the scope for review; it grants no production or implementation permission.
+- Parser receipt `01a262ad-7ded-7d83-99aa-a08b16afb5be` contains the PowerShell stdin harness (`node --input-type=commonjs -`, Node `v24.22.1`), exact HTML fixtures, actual adapter calls and expected values. It reported `Reproduced 4/4 baseline mismatches; 4 mocked GETs.` (exit `0` verifies reproduction, not correctness). Each `www` chapter anchor should produce `fixture-chapter-1`; Komiku.org returned `https:www.komiku.orgchfixture-chapter-1`, Komikindo.ch returned `https:www.komikindo.chfixture-chapter-1`. Both returned `/images/001.jpg` instead of an absolute image URL under their configured origin. No live source outage or reader acceptance follows from these results.
+- Proposed local scope: additive v3 publication/attestation validation keyed to the exact source, title and chapter; no catalog or manifest mutation or freshness renewal on identical observed input; only the two adapters' reproduced chapter ID and image URL cases; synthetic functional probe, image decode and alert-transition tests. Deny missing, stale or mismatched evidence; preserve compare-and-set, adult-session and outbound safety boundaries. No user ID, language, binding-specific progress, schema or deep-link migration is included. Review the scope lock with Yuzuki and each implementation artifact with independent Rinne QA.
+- Excluded: live ingestion, real provider content in tests, new provider activation (including Kiryuu), remote writes, live notifications, pushes, pointer changes and deployment. Exact-candidate mandatory source E2E, at least 48 readable works across two eligible sources, declared cold/warm/split p95 at most 2 seconds, 7-14 days of actual provider telemetry, and an isolated CAS A-to-B-to-A rehearsal with a user-write roundtrip are still release requirements. Do not merge while exact-main verification cannot be held ahead of auto-promotion.
+
+
+### Phase 00 parity inventory
+
+Static baseline on `55d11824`. The paths below identify existing behavior to exercise against a frozen candidate and in shadow. End-to-end parity is pending.
+
+| Surface | Repository baseline | Candidate and shadow acceptance |
+| --- | --- | --- |
+| Library, bookmarks and Smart Collections | `src/app/(web)/bookmark/page.tsx`, `src/shared/store/library-store.ts`, `src/shared/lib/smart-collections.ts` | Open and update legacy saved items and collections. Confirm SavedTitleId, membership, and history survive source selection and rollback. |
+| Reader settings, progress and gestures | `src/shared/store/reader-store.ts`, `src/shared/store/history-store.ts`, `src/shared/hooks/use-reader-gesture.ts`, `src/components/reader/reader-settings-drawer.tsx` | Resume legacy chapters with the correct binding, language and position. Exercise gestures, navigation and preference persistence. |
+| Search intelligence | `src/app/(web)/search/page.tsx`, `src/app/api/search/intelligence/route.ts`, `src/shared/lib/search-intelligence.ts` | Exercise existing search interactions and verify unified results, filters and pagination against a single snapshot. |
+| Download queue and offline chapters | `src/shared/store/download-store.ts`, `src/shared/lib/download-engine.ts`, `src/shared/lib/download-cache.ts` | Resume, retry and retain existing downloads. Decode previously stored pages offline after cutover and rollback. |
+| Firebase sign-in and sync | `src/shared/lib/firebase.ts`, `src/shared/lib/canonical-preference-cloud.ts`, `src/shared/lib/__tests__/canonical-preference-emulator.test.ts` | Exercise signed-out and signed-in continuity, including a staging write and read across the pointer rollback. |
+| SEO, PWA and legacy deep links | `src/app/sitemap.ts`, `src/app/manifest.ts`, `src/app/sw.ts`, `src/app/(web)/manga/[sourceId]/[mangaId]/read/[chapterId]/page.tsx` | Verify public metadata, the manifest and service worker, then open existing detail and reader URLs. |
+| Restricted sources and adult sessions | `src/app/api/auth/adult-session/route.ts`, `src/app/api/private-beta/reader/route.ts` | Verify fail-closed content access across direct routes, caches and expired or missing sessions. |
+
+### Phase 01 R03 metadata audit
+
+- Fuyuka's official-document checks received Rinne's factual `PASS_WITH_LIMITATIONS`. Sae withheld provenance clearance for publication. The legal evidence covers the public provider documents and static repository review.
+- MangaBaka's CC BY-NC-SA 4.0 grant covers its original data. Third-party and ambiguous fields require independently established rights before use, including in the offline resolver. The v2 beta SQLite schema documents `series_relationships` and `is_manual`. Local dump contents and edge coverage are unverified. [Data license](https://mangabaka.org/about/data-license) · [Dump schema](https://mangabaka.org/developers/dumps#series_relationships)
+- AniList documents a temporary allowance of 30 requests per minute and restrictions on mass collection, storage and competing services. The architecture proposal excludes ingestion pending purpose-specific permission. Live rate headers were outside this audit. [Rate limit](https://docs.anilist.co/guide/rate-limiting) · [Terms](https://docs.anilist.co/guide/terms-of-use)
+- MangaDex API publication requires MangaDex attribution, scanlation credit and honoring group removal requests where reading is offered. Delivery and takedown behavior across cached chapter bindings and rights to redistribute artwork are still open. The current enrichment path can carry existing values forward, so provenance validation must cover retained values as well as new observations. [MangaDex AUP](https://gitlab.com/mangadex-pub/mangadex-api-docs/-/raw/main/index.md) · [Enrichment](../../scripts/enrich-catalog-v3.mjs)
+
+### Local adapter repair checkpoint
+
+- Yukari admitted the Komiku.org and Komikindo.ch parser repairs and synthetic fixtures. Yuzuki cleared this scope against the current ADRs. Yukari's release veto remains active, and the broader attestation, source activation and operations changes have separate gates.
+- Tsumugi repaired chapter permalink parsing and reader image URL resolution in those two adapters. Rinne independently verified matching file hashes and approved adapter patch `1189706ecb6d39492c0bba0405187127aa910a26` on base `55d11824`. Both ran the adapter suites under Node 24 with `--no-experimental-webstorage`. Rinne recorded exit `0`, two test files and 17 tests passed. Functional live acceptance is open for both sources.
+- Local publication, freshness and incremental-sync script suites passed 18 tests. The Phase 00 parity sample passed 89 tests in 10 files. Typecheck and the design-token ratchet exited `0`. Lint exited `0` with 559 warnings and zero errors. No candidate SHA, staging acceptance, or production change is associated with this checkpoint.
+
+### Phase 01 R02 and R07 reuse assessment
+
+Fuyuka's evidence received Rinne's factual `PASS_WITH_LIMITATIONS`. Keiyoushi's pinned Apache-2.0 source distinguishes `komikindoid` (.ch) from `komikindo` (.click), and `komiku` (.org) from `komikucom` (.asia). The revision contains modules for the six mandatory sources and KomikNesia. Declared origins and parsers leave source access, permissions and image decode unverified. [Keiyoushi revision](https://github.com/keiyoushi/extensions-source/tree/63529618ed3ade0065a03adca950abb17e1c51f6)
+
+| Option | Reliability, maintenance and complexity | Continuity and SEO/PWA | Rp0 and licensing |
+| --- | --- | --- | --- |
+| Retain | Lowest change. Existing query and catalog modes give a baseline, with catalog-first requirements still open. | Preserves current routes and persisted IDs. | Current headroom unverified. |
+| Refactor | Reuse query API, shadow comparator and fallback. Change one slice at a time. | Reuse public URLs, reader and stores, with parity a gate. | Existing runtime surface, with actual headroom and field rights pending. |
+| Selective port | Evaluate upstream parser techniques against observed defects. Verify each adopted component. | Existing routes and data contracts can be retained. | Review code license, attribution and source permissions per component. |
+| Fork | Suwayomi introduces a Java server and executable extensions, which conflict with the product constraint. | WebUI and Mihon compatibility leave Yomirra URL, data, SEO and PWA continuity open. | MPL-2.0 upstream obligations and hosting cost unverified. |
+| Controlled rebuild | Highest implementation, verification and ongoing migration burden. | All continuity contracts would need to be proved again. | Replacement capacity and component rights unverified. |
+
+Proposal: refactor incrementally, with selective porting where the evidence and license support it. Use Mihon and Tachimanga as UX references. Architecture lock remains pending live source, provenance, capacity and migration evidence. [Current mode switch](../../src/server/lib/catalog/shadow-comparator.ts) · [Suwayomi Server](https://github.com/Suwayomi/Suwayomi-Server) · [Suwayomi WebUI](https://github.com/Suwayomi/Suwayomi-WebUI) · [Mihon](https://github.com/mihonapp/mihon) · [Tachimanga](https://tachimanga.app/)
+
+### Phase 01 R08 migration evidence
+
+- Separate existing checks cover compare-and-set, A→B→A application reads, and production pointer preservation, plus two-client Firebase preference sync and account isolation. The runbook's earlier receipts refer to other revisions or local simulations. [Staging verifier](../../scripts/verify-staging-host.mjs) · [Local rehearsals](../../scripts/rehearse-turso-v3-staging.mjs) · [Firebase emulator suite](../../src/shared/lib/__tests__/canonical-preference-emulator.test.ts)
+- Candidate gate: provision isolated staging Redis and two validated readable slots on authorized hosted origins. Confirm A and legacy continuity, prove an incorrect expected value cannot move the pointer, switch A→B and check both discovery and reader. Write test-account state with B active. Roll back B→A, reload on a second client and confirm the write and legacy data are retained. Capture exact SHA, both snapshot IDs, staging CAS and read receipts, and production pointer equality before and after. This combined rehearsal is pending.
+
+### Phase 01 R06 operational evidence
+
+- Current deep probe proves detail, an eligible chapter and HTTPS page references. It does not fetch and decode a reader image or establish search and filter support. Existing fixture suites covered probe, health store, digest and Telegram command behavior in five Vitest files, with 54 tests passing locally. [Probe](../../src/server/lib/sources/health/probe.ts) · [Probe coverage](../../src/server/lib/sources/health/probe-coverage.ts)
+- UI and Telegram derive status and age independently. A shallow success can clear a failure streak and emit recovery before a functional reader check. Observed gaps include the common status vocabulary, per-evidence freshness and shared transition rules. Direct `/catalog`, `/infra`, `/quota` and `/issues` commands are absent from the audited command handler. [Health store](../../src/server/lib/sources/health/health-store.ts) · [Telegram webhook](../../src/app/api/ops/telegram/webhook/route.ts)
+- R06 recovery remains open. A Telegram-only guard would discard the existing recovery transition after a shallow success. A later functional success needs a path that can still identify the confirmed incident. Current evidence has no decoded-image success and the fixture evidence contains no real Telegram sends.
+
+### Phase 01 R01 incremental write evidence
+
+Kanade reproduced the same synthetic work, binding and chapter through the actual sync sink with an in-memory SQLite transport. On first sync, 4 rows changed. A later observation timestamp alone changed 3 rows (work, binding and manifest) and advanced the snapshot ID. Replay at the identical timestamp changed 0 rows. These counters measure local SQLite changes. Turso usage and billed writes remain unverified.
+
+The current work timestamp also rejects out-of-order input, while binding freshness participates in ranking and chapter-date fallback. A fix must preserve those consumers and cache behavior. In the T1 → identical T3 → changed T2 fixture, persisting T3 rejected T2. Skipping T3 let T2 overwrite the work. The audited checkpoint has no durable per-work observation watermark, so the optimization remains pending. [Source enrichment](../../src/server/lib/catalog/source-enrichment.ts) · [Sync sink](../../scripts/sync-turso-catalog.mjs) · [Indexed queries](../../src/server/lib/catalog/indexed-query.ts)
+
+### Application-path development sample
+
+The application ran on loopback from the evolving release worktree. This sample measures public listing and search, advertised filters, the matching title record, chapters and two chapter page responses through the application. The local image proxy returned raster bytes that decoded with Sharp. The second chapter used its own route and binding. The sample did not exercise browser controls, an immutable candidate, or production.
+
+| Source | Listing and search | Filters | Detail and chapters | Pages and raster decode |
+| --- | --- | --- | --- | --- |
+| Shinigami | 24 listed, sample found | Genre request HTTP 200 | HTTP 200 | Two decoded |
+| Kiryuu | 24 listed, sample found after transport fix | Unsupported | Large title exceeded the 2 MiB HTML response limit | Pending |
+| AsuraScans | 20 listed, sample found | Genre request HTTP 200 | HTTP 200 | Two decoded |
+| WestManga | 20 listed, sample found | Unsupported | HTTP 200 | Two decoded |
+| Komiku.org | 10 listed, sample found | Unsupported | HTTP 200 | Two decoded |
+| Komikindo.ch | HTTP 200 with zero works | Pending | Pending | Pending |
+| MangaDex | HTTP 503, SOURCE_DOWN | Pending | Pending | Pending |
+| Komiku II | Eight listed, exact sample search returned zero | Genre request HTTP 200 with zero matches | HTTP 200 | Two decoded |
+| KomikNesia | HTTP 525, SOURCE_DOWN | Pending | Pending | Pending |
+| Doujindesu | HTTP 403, CONTENT_RESTRICTED | Restricted | Restricted | Restricted |
+
+Kiryuu follow-up succeeded for a smaller title. Listing and search returned HTTP 200, the detail and chapter routes returned HTTP 200, and two images from one chapter decoded through the signed proxy. The large-title chapter endpoint still exceeds the configured response budget. Komikindo.ch follow-up returned 30 records in the sampled listing and five results for the search. The title resolved to 183 chapters and two images decoded from one chapter. Both receipts are development samples. Browser chapter navigation, filtered Komikindo results, and candidate acceptance still need evidence.
+
+The local Firebase Auth and Firestore emulator ran the four existing canonical preference continuity tests against the disposable demo project. All four passed. The hosted audit found no dedicated staging URL, read token, or write token in the worktree environment. The legacy A→B→A rehearsal attempted to open its untracked canonical fixture and exited with ENOENT. This release uses a bounded readable-only cohort and requires a new combined pointer and account rehearsal.
+
+The December 10 scheduled Turso sync applied 64 works. It recorded 317 logical changes and reported 888 rows read and 1,266 rows written at the database engine. The run was not interrupted by its write budget. Account billing counters are unavailable in that receipt. [Catalog sync run 48469824393](https://github.com/rzqllh/Yomirra/actions/runs/48469824393)
+
+### Isolated catalog rollback and metadata policy
+
+The local continuity drill built two readable-only SQLite snapshots and used the real Firebase Auth and Firestore demo emulators. It rejected a wrong expected pointer, served B after A→B, wrote an authenticated per-work preference with B active, restored A, and read the preference in a second authenticated client. All five emulator tests passed. The pointer used a simulated Redis transport on Windows. The CI workflow configures a disposable Redis service for the same drill. Hosted A→B→A still requires proven isolated credentials and a verified exact candidate.
+
+The three-work live-input build tried exact chapters already decoded in the local application. All three source detail records had an unknown content rating, so the operator build wrote no snapshot. Keep those readings as functional evidence and leave their publication eligibility pending. The conservative builder does not convert an unknown rating into safe.
+
+MangaDex removal requests belong in the scoped Redis registry `mangadex:reader-removals:v1`. Record verified requests using UUIDs in the `works`, `chapters`, or `groups` list, up to 4,096 IDs per list. Use work or chapter IDs if the upstream record lacks a group. The server rereads the registry within 30 seconds per process. An unavailable or invalid registry denies affected online reader delivery. Previously signed MangaDex reader images without the new scope require a fresh reader request. The registry cannot retract files already downloaded to a device. No live policy write or hosted enforcement has been verified.
+
+### Resumed verification after T3 restart
+
+- `origin/main` and Vercel production deployment `dpl_BftzHcK5yB64HxwPccv1p62NDZGP` still matched `55d118241eb254c1fa26daa3f64d23c998c3487e` (`READY`). This baseline is not the release candidate. The local checkpoint passed typecheck and the design-token ratchet; ESLint reported 559 warnings and no errors. These commands did not run against a frozen SHA.
+- Reika (`01a263ef-4693-7be3-8820-5eeda3e0f809`) did not clear the static security gate: reader media must recheck adult access, private and revocable media must stay out of automatic caches, and source destination policy must apply before signing and on redirects. Hosted Turso database identity and read-only permissions need provider evidence independent of variable names and unverified JWT claims.
+- Sae (`01a263ef-1de9-7c93-8281-1198446f4fc1`) did not clear publication. Existing MangaDex credit and online removal checks are partial: media redistribution, removal of cached material and production registry initialization need separate proof. No verified Kiryuu permission receipt was found. Exclude AniList ingestion, keep the allowed MangaBaka resolver offline, and require field-specific evidence for public catalog metadata. Successful development image decodes are not rights evidence.
+- Rinne (`01a263f1-c1bb-7660-9d17-ec2280531d31`) passed 23 tests in four scoped fixture files, then flagged stale fallback consent, empty-page recovery, canonical navigation context, explicit language filters and clearing inherited preferences. Full candidate QA and Playwright acceptance remain open.
+
+### Local candidate preparation (December 11, 2026)
+
+- Rinne (`01a2640d-de81-74d1-890d-4e9119070d43`) independently passed 41 scoped tests, seven active-SQLite language/filter cases and nine alternate-verification fixtures. Verdict: `PASS_WITH_LIMITATIONS`. Primary source failure during server detail or chapter lookup was not covered by that pass. There is no exact-candidate certificate.
+- The full Vitest rerun on the evolving worktree exited 1: 2,790 passed, 10 failed, eight skipped. After the fixes, all eight targeted files covering those failures passed (49 tests). Do not treat the targeted rerun as a full-suite pass.
+- A local production build exited 0. Chromium and WebKit each passed catalog/detail/reader return navigation and PWA update/offline-cache isolation (four browser tests with local fixtures). The redis-backed detail fixture now exercises the attributed chapter contract and a disposable removal registry. The PWA verifies retained explicit downloads for a non-revocable source and denies old MangaDex cached reader images.
+- Ayumi (`01a26410-e533-7062-a08d-3f70e6ae56a5`) blocked MangaDex offline downloads and ZIP export without deleting existing files; 61 focused tests passed. Normal reader delivery bypasses optimization and the optimizer no longer allows the local image proxy path. This is local enforcement, not authorization to redistribute or proof of hosted takedown.
+- Kanade (`01a26417-3174-7070-9274-32c603220898`) added exact source/projection clearance before real attestation, publication and renewal. The empty registry intentionally permits no public snapshot; 16 focused Node tests passed, including zero hosted requests and zero CAS mutations on denial. Passing a read probe or holding upstream code under a license does not grant publication rights.

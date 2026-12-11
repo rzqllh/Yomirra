@@ -2,6 +2,21 @@
 
 ## 0. Current State and Execution Contract
 
+### Catalog-first release tracker
+
+| Workstream | Evidence to record at handoff |
+| --- | --- |
+| Sources | Exact adapter revision and application-path results for listing, search, filters, detail, chapters, navigation and decoded images for the six mandatory and four additional sources. |
+| Catalog | Readable-only candidate manifest, attestation coverage, offline resolver boundary, and timestamp-only sync receipt. |
+| Metadata | Published provider and field rights, attribution and removal evidence, and Sae’s verdict. |
+| Product | Discovery and shared-snapshot facets, canonical detail and chapter selection, language and binding progress, continuity and Playwright receipts. |
+| Operations | Shared transition and image evidence tests, command coverage, and sanitized staging and production Telegram delivery. |
+| Infrastructure | Provider evidence, Vercel write-token inventory, isolated staging A→B→A receipt and exact-SHA deployment. |
+
+
+For `feat/catalog-first-public-release`, use the [current release authorization](ops/VALIDATION_RUNBOOK_2026-11.md#current-authorization-for-featcatalog-first-public-release). The owner authorized reversible cutover after the release gates and permitted retaining the existing Rp0 providers. The plan below preserves the prior replacement-host track and its evidence.
+
+
 The last reported verified production deployment is `3e0c6a2c`, with Unified Catalog disabled. Mobile source recovery and source notices were reported completed in `393a6818` and `b4b1f621`.
 
 Verify the current repository HEAD, branch ownership, upstream main, deployment revision, and working tree before execution. Do not assume historical SHAs remain current.

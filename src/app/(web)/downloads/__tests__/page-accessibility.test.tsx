@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import DownloadsPage from "../page"
 import { useDownloadStore, type DownloadChapter } from "@/shared/store/download-store"
+import { OfflineProvider } from "@/components/providers/offline-provider"
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/downloads",
@@ -44,6 +45,27 @@ describe("Downloads task-row accessibility", () => {
 
     expect(readLink.contains(removeButton)).toBe(false)
     expect(readLink.parentElement).toBe(removeButton.parentElement)
+  })
+
+  it("preserves legacy MangaDex downloads without revealing offline pages", () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+    const mangaDex = {
+      ...baseDownload, id: "mangadex::manga-a::chapter-12", sourceId: "mangadex", offlineSafe: true,
+      pages: [{ index: 0, originalUrl: "/old.jpg", offlineUrl: "/offline/0", status: "cached" as const }],
+    }
+    try {
+      useDownloadStore.setState({ downloads: { [mangaDex.id]: mangaDex } })
+      render(<OfflineProvider><DownloadsPage /></OfflineProvider>)
+
+      fireEvent.click(screen.getByRole("button", { name: "Baca Manga A - Chapter 12" }))
+      const dialog = screen.getByRole("dialog")
+      expect(within(dialog).queryByRole("img")).toBeNull()
+      expect(within(dialog).getByRole("status").textContent).toContain("terhubung ke internet")
+      expect(useDownloadStore.getState().isDownloaded(mangaDex.sourceId, mangaDex.mangaId, mangaDex.chapterId)).toBe(false)
+      expect(useDownloadStore.getState().downloads[mangaDex.id]).toBe(mangaDex)
+    } finally {
+      online.mockRestore()
+    }
   })
 
   it("keeps the clear action in the lane and confirms before deleting", () => {

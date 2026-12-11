@@ -61,8 +61,15 @@ async function createE2EV3Database(dir: string, schemaVersion = 3): Promise<stri
   const dbPath = join(dir, `catalog-v${schemaVersion}.sqlite`);
   const db = new mod.DatabaseSync(dbPath);
   db.exec(`
-    CREATE TABLE manifest (schema_version INTEGER NOT NULL, snapshot_id TEXT NOT NULL);
-    INSERT INTO manifest VALUES (${schemaVersion}, 'snap-e2e-v${schemaVersion}');
+    CREATE TABLE manifest (
+      schema_version INTEGER NOT NULL, snapshot_id TEXT NOT NULL, source_sha256 TEXT NOT NULL,
+      created_at TEXT NOT NULL, provider TEXT NOT NULL, notes TEXT NOT NULL,
+      works_count INTEGER NOT NULL, bindings_count INTEGER NOT NULL, chapters_count INTEGER NOT NULL
+    );
+    INSERT INTO manifest VALUES (
+      ${schemaVersion}, '${"a".repeat(64)}', '${"b".repeat(64)}', '${new Date().toISOString()}',
+      'yomirra', 'readable-only-v1', 5, 5, 5
+    );
     CREATE TABLE works (
       work_id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -747,7 +754,7 @@ describe("Unified Catalog off / shadow / active E2E & Q1-Q15 contracts", () => {
     expect(shiniFeed.mangas).toEqual([]);
   });
 
-  it("rejects non-v3 schema_version and falls back cleanly (503 on API + legacyLoader on Beranda/Populer) when index is unavailable (Q5)", async () => {
+  it("rejects an unsupported snapshot without exposing live legacy listings in active mode", async () => {
     tempDir = await mkdtemp(join(tmpdir(), "yomirra-e2e-fallback-"));
     const v2Path = await createE2EV3Database(tempDir, 2);
     vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
@@ -761,33 +768,22 @@ describe("Unified Catalog off / shadow / active E2E & Q1-Q15 contracts", () => {
     expect(json.available).toBe(false);
     expect(json.reason).toBe("unsupported-schema-version");
 
-    // Beranda & Populer fall back cleanly to legacyLoader
-    const fallbackHome: HomeFeedManga[] = [
-      { id: "fb-1", sourceId: "komiku-ii", sourceName: "Komiku", title: "Fallback Work", coverUrl: "/fb.jpg" },
-    ];
-    const homeFallback = await resolveHomeUnifiedFeed({
+    const legacyLoader = vi.fn();
+    const home = await resolveHomeUnifiedFeed({
       activeSources: TEST_SOURCES,
       options: { hideNsfw: true },
-      legacyLoader: async () => ({ unifiedPopular: fallbackHome, unifiedLatest: fallbackHome }),
+      legacyLoader,
     });
-    expect(homeFallback.mode).toBe("active");
-    expect(homeFallback.fallbackUsed).toBe(true);
-    expect(homeFallback.unifiedPopular).toBe(fallbackHome);
+    expect(home).toMatchObject({ mode: "active", catalogState: "unavailable", unifiedPopular: [], unifiedLatest: [] });
 
-    const fallbackPopFeeds: PopularSourceFeed[] = [
-      { sourceId: "komiku-ii", sourceName: "Komiku", mangas: fallbackPopFeedsPlaceholder() },
-    ];
-    const popFallback = await resolvePopularUnifiedFeeds({
+    const popular = await resolvePopularUnifiedFeeds({
       activeSources: TEST_SOURCES,
       options: { hideNsfw: true },
-      legacyLoader: async () => fallbackPopFeeds,
+      legacyLoader,
     });
-    expect(popFallback.mode).toBe("active");
-    expect(popFallback.fallbackUsed).toBe(true);
-    expect(popFallback.feeds).toBe(fallbackPopFeeds);
+    expect(popular.mode).toBe("active");
+    expect(popular.feeds).toHaveLength(TEST_SOURCES.length);
+    expect(popular.feeds.every(feed => feed.loadFailed && feed.mangas.length === 0)).toBe(true);
+    expect(legacyLoader).not.toHaveBeenCalled();
   });
 });
-
-function fallbackPopFeedsPlaceholder() {
-  return [{ id: "fb-p1", title: "Fallback Popular", coverUrl: "/fbp.jpg" }];
-}

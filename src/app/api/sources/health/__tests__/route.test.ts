@@ -44,6 +44,7 @@ vi.mock("@/server/lib/sources/health/probe", () => ({
 import { GET } from "../route";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { sourceRegistry } from "@/shared/sources/source-registry";
+import { setInMemoryCachedPayload } from "@/server/lib/sources/health/background-probe";
 
 describe("GET /api/sources/health", () => {
   let clock = Date.now();
@@ -60,6 +61,7 @@ describe("GET /api/sources/health", () => {
     mockRedis.eval.mockReset();
     mockProbeAllSourcesHealth.mockReset();
     await sourceHealthStore.clear();
+    setInMemoryCachedPayload(null);
   });
 
   it("serves cached payload immediately on Redis cache hit (<50ms)", async () => {
@@ -96,6 +98,7 @@ describe("GET /api/sources/health", () => {
 
   it("serves non-blocking snapshot response on cache miss and triggers background probe", async () => {
     mockRedis.get.mockResolvedValue(null);
+    mockRedis.eval.mockResolvedValue(1);
     mockRedis.set.mockResolvedValue("OK");
     mockRedis.setex.mockResolvedValue("OK");
     mockRedis.eval.mockResolvedValue(1);
@@ -126,6 +129,7 @@ describe("GET /api/sources/health", () => {
     // Sources without snapshot return honest unknown status
     expect(json.data.komikindo).toMatchObject({
       status: "unknown",
+      evidence: { status: "Unknown", origin: "none", delivery: "stored-observation" },
       message: "Sumber belum diperiksa.",
       uptime: "-",
       latency: "-",
@@ -134,6 +138,7 @@ describe("GET /api/sources/health", () => {
 
   it("sanitizes broken source failure messages into safe user-facing text", async () => {
     mockRedis.get.mockResolvedValue(null);
+    mockRedis.eval.mockResolvedValue(1);
 
     await sourceHealthStore.recordSnapshot({
       sourceId: "komikindo",
@@ -162,10 +167,28 @@ describe("GET /api/sources/health", () => {
     mockRedis.set.mockResolvedValue(null);
     const responses = await Promise.all(Array.from({ length: 12 }, () => GET()));
     expect(responses.every((response) => response.status === 200)).toBe(true);
-    expect(mockRedis.get.mock.calls.filter(([key]) => key === "yomirra:sources:health:v7")).toHaveLength(1);
+    expect(mockRedis.get.mock.calls.filter(([key]) => key === "yomirra:sources:health:v8")).toHaveLength(1);
     expect(mockRedis.set).toHaveBeenCalledTimes(1);
     await GET();
-    expect(mockRedis.get.mock.calls.filter(([key]) => key === "yomirra:sources:health:v7")).toHaveLength(1);
+    expect(mockRedis.get.mock.calls.filter(([key]) => key === "yomirra:sources:health:v8")).toHaveLength(1);
+  });
+
+  it("marks actual stale cache delivery as cache-only without inventing a source outage", async () => {
+    mockRedis.get.mockResolvedValue(null);
+    mockRedis.set.mockResolvedValue(null);
+    setInMemoryCachedPayload({
+      data: { fixture: {
+        id: "fixture", status: "online", latency: "50ms", uptime: "-", message: "Terukur",
+        checkedAt: new Date(clock).toISOString(),
+        evidence: { status: "Operational", origin: "upstream-probe", listingFresh: true, readerFresh: true },
+      } },
+      meta: { cached: true, checkedAt: new Date(clock).toISOString(), probeType: "functional" },
+    });
+    vi.setSystemTime(clock + 16 * 60_000);
+    const json = await (await GET()).json();
+    expect(json.data.fixture.evidence).toMatchObject({
+      status: "Cache-only", origin: "upstream-probe", delivery: "response-cache", listingFresh: false,
+    });
   });
 
   it("includes healthCheckUrl for MangaDex in registry", () => {

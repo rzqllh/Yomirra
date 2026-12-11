@@ -3,7 +3,8 @@ import { HttpClient } from "../http-client";
 import { safeFetch } from "../../../../security/outbound-policy";
 import { pendingSourceRegistry, getPendingSourceMetadata, sourceRegistry } from "@/shared/sources/source-registry";
 
-vi.mock("../../../../security/outbound-policy", () => ({
+vi.mock("../../../../security/outbound-policy", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../../security/outbound-policy")>(),
   safeFetch: vi.fn(),
 }));
 
@@ -101,7 +102,7 @@ describe("HttpClient Infrastructure", () => {
       expect(res).toEqual({ ok: true });
       expect(safeFetch).toHaveBeenCalledWith(
         "https://api.example.com/v1/test",
-        expect.any(Object)
+        expect.objectContaining({ allowedHosts: ["api.example.com"] })
       );
     });
 
@@ -245,7 +246,7 @@ describe("Source Registry Phase 1, 2A, 2B, 2C State", () => {
     expect(manhwaList).toBeDefined(); // Staged only; never exposed publicly
 
     expect(getPendingSourceMetadata("izanamiscans")).toBeDefined();
-    expect(getPendingSourceMetadata("kiryuu")).toBeDefined();
+    expect(getPendingSourceMetadata("kiryuu")).toMatchObject({ isEnabled: false, status: "in-dev" });
     expect(getPendingSourceMetadata("astral-scans")).toBeDefined();
   });
 

@@ -1,16 +1,19 @@
-import {cache} from "react";
+import {cache, Suspense} from "react";
 import type {Metadata} from "next";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {getReviewedCatalogWork} from "@/shared/lib/reviewed-catalog";
+import { loadReviewedChapterGroups } from "@/server/lib/catalog/reviewed-chapter-evidence";
 import {queryCatalogIndex} from "@/server/lib/catalog/catalog-index";
 import {getRuntimeSources} from "@/server/lib/sources/runtime-sources";
 import {sourceManager} from "@/server/lib/sources/source-manager";
 import {getServerReadOptions, loadSourceDetail} from "@/server/lib/sources/content-access";
 import {isDiscoverySourceSystemEligible} from "@/shared/sources/discovery-source-policy";
 import {classifyContent, isSourceContentVisible} from "@/shared/sources/content-policy";
-import {getMangaDetailHref} from "@/shared/lib/routes";
+import {getCatalogWorkHref, getMangaDetailHref} from "@/shared/lib/routes";
 import {ReviewedWorkBookmark} from "@/components/komik/reviewed-work-bookmark";
+import { CanonicalChapterList } from "@/components/komik/canonical-chapter-list";
+import { BookmarkButton } from "@/components/komik/bookmark-button";
 import { CatalogBackButton } from "@/components/komik/catalog-back-button";
 import type {MangaDetail} from "@/shared/sources/source-types";
 
@@ -54,7 +57,7 @@ const loadDynamicCatalogWork=cache(async (workId: string)=>{
     return Boolean(source&&!source.isDynamic&&isDiscoverySourceSystemEligible(source)&&isSourceContentVisible(source,hideNsfw));
   }).slice(0,8);
 
-  return {item,sourceById,verifiedBindings};
+  return {item,sourceById,verifiedBindings,snapshotId:catalogRes.snapshotId};
 });
 
 function buildCatalogWorkDescription(item:{
@@ -146,15 +149,33 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
   const loaded=await loadDynamicCatalogWork(workId);
   if(!loaded)notFound();
 
-  const {item,sourceById,verifiedBindings}=loaded;
+  const {item,sourceById,verifiedBindings,snapshotId}=loaded;
 
   const metaParts=[item.format,item.status,item.authors.slice(0,3).join(", ")].filter(Boolean);
   const returnTo="/catalog/work/"+encodeURIComponent(workId);
+  const confirmed = verifiedBindings.filter(binding => binding.confidence === "CONFIRMED");
+  const chapterSources = confirmed.map(binding => ({
+    sourceId: binding.sourceId,
+    mangaId: binding.sourceMangaId,
+    name: sourceById.get(binding.sourceId.toLowerCase())?.name ?? binding.sourceId,
+    language: binding.language,
+  }));
+  const primary = confirmed[0];
 
   return <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24">
     <CatalogBackButton fallback="/search" />
     <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-5">
-      <h1 className="text-2xl font-bold text-text-primary">{item.title}</h1>
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="text-2xl font-bold text-text-primary">{item.title}</h1>
+        {primary && <BookmarkButton sourceId={primary.sourceId} manga={{
+          id: primary.sourceMangaId,
+          title: item.title,
+          coverUrl: primary.coverUrl ?? "",
+          contentRating: item.contentRating,
+          isNsfw: item.isNsfw,
+          verifiedCatalogIdentity: { workId, refs: chapterSources },
+        }} />}
+      </div>
       {metaParts.length>0&&<p className="text-sm text-text-secondary">{metaParts.join(" · ")}</p>}
       {item.synopsisVerified
         ?<p className="whitespace-pre-wrap text-sm text-text-secondary">{item.synopsisVerified}</p>
@@ -166,6 +187,8 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
         <p className="text-xs text-text-secondary">Data diadaptasi dari <a className="underline" href="https://mangabaka.org/">MangaBaka</a> · <a className="underline" href="https://mangabaka.org/about/data-license">Lisensi</a>.</p>
       )}
     </section>
+    <CanonicalChapterList workId={workId} sources={chapterSources} returnTo={returnTo}
+      reviewed={loadReviewedChapterGroups().filter(group => group.workId === workId)} />
     <section className="space-y-3" aria-label="Sumber karya">
       <h2 className="text-lg font-semibold">Sumber bacaan</h2>
       {verifiedBindings.length>0
@@ -184,5 +207,44 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
         </div>}
       <p className="text-xs text-text-secondary">Posisi membaca tetap terpisah untuk setiap sumber.</p>
     </section>
+    <Suspense fallback={null}>
+      <CatalogRelatedWorks workId={workId} genres={item.genres} snapshotId={snapshotId} />
+    </Suspense>
   </main>;
+}
+
+async function CatalogRelatedWorks({ workId, genres, snapshotId }: {
+  workId: string;
+  genres?: string[];
+  snapshotId: string;
+}) {
+  if (!genres?.length) return null;
+  const query = await queryCatalogIndex({
+    genres: genres.slice(0, 12),
+    genreMode: "or",
+    hideNsfw: true,
+    onlyAvailable: true,
+    page: 1,
+    pageSize: 7,
+    surface: "jelajah",
+    sort: "popular",
+  }).catch(() => null);
+  if (!query?.available || query.snapshotId !== snapshotId) return null;
+  const related = query.result.items.filter(item => item.workId !== workId).slice(0, 6);
+  if (!related.length) return null;
+  return (
+    <section aria-label="Komik dengan genre serupa" className="space-y-2">
+      <h2 className="text-lg font-semibold">Komik dengan genre serupa</h2>
+      <ul className="space-y-1">
+        {related.map(item => (
+          <li key={item.workId}>
+            <Link className="block min-h-11 rounded-lg px-3 py-2 text-text-primary hover:bg-surface-hover"
+              prefetch={false} href={getCatalogWorkHref(item.workId)!}>
+              {item.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }

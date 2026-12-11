@@ -13,5 +13,6 @@ export function isSavedReaderReturnTo(href: string | undefined): href is string 
 
 export function getReaderChapterHref(sourceId: string, mangaId: string, chapterId: string) {
   const returnTo = getReaderReturnTo();
-  return getReaderHref(sourceId, mangaId, chapterId, isSavedReaderReturnTo(returnTo) ? returnTo : undefined);
+  const keepReturn = isSavedReaderReturnTo(returnTo) || /^\/catalog\/work\/[^/?#]+$/.test(returnTo ?? "");
+  return getReaderHref(sourceId, mangaId, chapterId, keepReturn ? returnTo : undefined);
 }
