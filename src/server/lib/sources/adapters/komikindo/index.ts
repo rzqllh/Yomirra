@@ -12,6 +12,8 @@ import { readChapterNumberEvidence } from "@/shared/lib/alternate-chapter-mappin
 import { HttpClient } from "../base/http-client";
 import { validateScopedBaseUrl } from "../base/scoped-base-url";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
+import { normalizeTitle } from "@/shared/lib/normalize-title.mjs";
+import { matchesGenreFilter } from "@/shared/utils/genre-filter";
 import { getKomikindoFilters } from "./filter-cache";
 import { SourceError } from "@/server/lib/sources/error";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
@@ -213,7 +215,15 @@ export class KomikindoSource implements MangaSource {
 
     // Advanced search endpoint
     const html = await this.client.getHtml(`/page/${page}/`, params);
-    return this.parseClassifiedListing(html);
+    const result = await this.parseClassifiedListing(html);
+    if (genres.length === 0) return result;
+
+    const requiredGenres = genres.map(normalizeTitle);
+    const mangas = result.mangas.filter((item) =>
+      matchesGenreFilter(item.genres?.map(normalizeTitle), requiredGenres, []),
+    );
+    // A provider page with unverified or mismatched rows cannot establish complete coverage.
+    return mangas.length === result.mangas.length ? result : { ...result, mangas, partial: true };
   }
 
   async getDetail(mangaId: string): Promise<MangaDetail> {

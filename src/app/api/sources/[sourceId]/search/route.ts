@@ -56,9 +56,10 @@ export async function GET(
             stage: "search",
           });
         }
+        const facetVersion = source.id === "komikindo" ? "facets-v5" : "facets-v4";
         const filterKey =
           Object.keys(filters).length > 0
-            ? `:facets-v4:${createHash("md5").update(JSON.stringify(filters)).digest("hex").slice(0, 8)}`
+            ? `:${facetVersion}:${createHash("md5").update(JSON.stringify(filters)).digest("hex").slice(0, 8)}`
             : "";
         return `v5:${query.q}:${query.page}${filterKey}`;
       },

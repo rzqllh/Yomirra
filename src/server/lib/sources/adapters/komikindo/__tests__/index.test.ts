@@ -135,6 +135,27 @@ describe("KomikindoSource", () => {
       expect(results.mangas[0].coverUrl).toBe("https://komikindo.ch/wp-content/uploads/2020/12/solo.jpg");
     });
 
+    it("keeps verified genre matches and marks an inconsistent provider page as partial", async () => {
+      const listing = ["card-match", "rest-match", "mismatch", "unknown"].map((id) => `
+        <div class="animepost">
+          <h3><a itemprop="url" href="/komik/${id}/">${id}</a></h3>
+          ${id === "card-match" ? '<div class="genre"><a>Action</a><a>Slice of Life</a></div>' : ""}
+        </div>`).join("");
+      mockHttpClient.getHtml.mockResolvedValueOnce(`${listing}<div class="pagination"><a class="next"></a></div>`);
+      mockHttpClient.get.mockResolvedValueOnce([
+        { slug: "rest-match", class_list: ["genres-action", "genres-slice-of-life"] },
+        { slug: "mismatch", class_list: ["genres-slice-of-life"] },
+      ]);
+
+      const result = await source.search("", 1, { "genre[]": ["action", "slice-of-life"] });
+
+      expect(mockHttpClient.getHtml).toHaveBeenCalledWith("/page/1/", {
+        s: "", "genre[]": ["action", "slice-of-life"],
+      });
+      expect(result.mangas.map(({ id }) => id)).toEqual(["card-match", "rest-match"]);
+      expect(result).toMatchObject({ hasNextPage: true, partial: true });
+    });
+
     it.each([
       ["format", { "format[]": ["Manga"], sort: "popular" }, { s: "", type: "Manga", order: "popular" }],
       ["status", { status: "ongoing", sort: "latest" }, { s: "", status: "ongoing", order: "update" }],
