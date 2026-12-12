@@ -26,6 +26,12 @@ import {
   type SemanticIndexEntry,
 } from "../semantic-retrieval";
 
+// This suite resets process-local guards between cases. Redis admission is covered in semantic-guards.test.ts.
+vi.mock("@/server/lib/cache/redis", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/server/lib/cache/redis")>(),
+  isRedisConfigured: false,
+}));
+
 const BGE_DIMS = 1024;
 
 function basisVector1024(dimsMap: Record<number, number>): Float32Array {
