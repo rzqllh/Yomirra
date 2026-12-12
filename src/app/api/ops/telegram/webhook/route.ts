@@ -6,7 +6,7 @@ import { logger } from "@/shared/logger";
 import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
 import { redis, isRedisConfigured } from "@/server/lib/cache/redis";
-import { getSourceMetadata } from "@/shared/sources/source-registry";
+import { getPendingSourceMetadata, getSourceMetadata } from "@/shared/sources/source-registry";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { getRuntimeSource, getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
@@ -14,7 +14,7 @@ import { probeSourceHealth } from "@/server/lib/sources/health/probe";
 import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 import { sendHealthDigest } from "@/server/lib/ops/health-digest";
-import { collectOpsStackState, formatOpsStackReport } from "@/server/lib/ops/ops-stack-state";
+import { collectOpsStackState, formatCompactStackLine, formatOpsStackReport, formatStackQuotaSection } from "@/server/lib/ops/ops-stack-state";
 import { getUnifiedCatalogMode } from "@/server/lib/catalog/shadow-comparator";
 import {
   failureGuidance,
@@ -40,6 +40,47 @@ function isFreshOpsSnapshot(
   if (!snapshot?.lastCheckedAt) return false;
   const checkedMs = Date.parse(snapshot.lastCheckedAt);
   return Number.isFinite(checkedMs) && checkedMs <= nowMs && nowMs - checkedMs <= MAX_OPS_SNAPSHOT_AGE_MS;
+}
+
+async function collectSourceEvidence() {
+  const runtimeSources = await getRuntimeSources();
+  const stagedKiryuu = getPendingSourceMetadata("kiryuu");
+  const sources = stagedKiryuu && !runtimeSources.some(source => source.id === stagedKiryuu.id)
+    ? [...runtimeSources, stagedKiryuu]
+    : runtimeSources;
+  const eligibleSources = sources.filter(isDiscoverySourceSystemEligible);
+  const metadata: SourceMetadataMap = new Map(
+    sources.map(source => [source.id, { isNsfw: source.isNsfw }]),
+  );
+  const snapshots = await sourceHealthStore.getAllSnapshots(eligibleSources.map(source => source.id));
+  const now = Date.now();
+  const issues: Array<[string, SourceHealthSnapshot]> = [];
+  const coverage = new Map<string, string[]>();
+
+  for (const source of sources) {
+    const snapshot = snapshots[source.id];
+    let label: string;
+    if (!isDiscoverySourceSystemEligible(source)) label = "Dinonaktifkan";
+    else if (!snapshot) label = "Belum diperiksa";
+    else if (!isFreshOpsSnapshot(snapshot, now)) label = "Bukti probe kedaluwarsa";
+    else if (isNotConfiguredSnapshot(snapshot)) label = "Belum dikonfigurasi";
+    else if (snapshot.status === "UNKNOWN" || !snapshot.status) label = "Bukti probe belum cukup";
+    else if (snapshot.status === "HEALTHY") {
+      label = hasReaderPageEvidence(snapshot) ? "Referensi halaman tersedia" : "Probe normal pada tahap yang diperiksa";
+    } else {
+      issues.push([source.id, snapshot]);
+      continue;
+    }
+    const names = coverage.get(label) ?? [];
+    names.push(`${source.name}${source.isNsfw ? " [NSFW]" : ""}`);
+    coverage.set(label, names);
+  }
+
+  return {
+    issues: sortEntriesSfwFirst(issues, metadata),
+    metadata,
+    coverage: [...coverage].map(([label, names]) => `_${label} (${names.length}): ${names.join(", ")}_`).join("\n"),
+  };
 }
 
 export async function POST(req: Request) {
@@ -98,11 +139,14 @@ export async function POST(req: Request) {
       case "/start":
       case "/help": {
         let message = "🤖 *Yomirra Ops Bot — Perintah Operasional*\n\n";
-        message += "• `/status` (`/health`) — Ringkasan kesehatan semua source & stack\n";
-        message += "• `/ops` (`/stack`) — Mode Unified Catalog, Turso slot A/B, & kuota AI\n";
+        message += "• `/status` — Ringkasan bukti probe tersimpan dan status stack\n";
+        message += "• `/health` — Jalankan probe sumber yang tersedia\n";
+        message += "• `/infra` (`/ops`, `/stack`) — Status stack dan kuota lokal\n";
+        message += "• `/catalog` — Mode dan pointer katalog\n";
+        message += "• `/quota` — Penghitung kuota lokal\n";
         message += "• `/sources` — Daftar semua source aktif (SFW & NSFW) & status terkini\n";
         message += "• `/source <id>` — Detail kesehatan, rolling stats 24j, & latency\n";
-        message += "• `/errors` — Daftar kendala atau issue aktif saat ini\n";
+        message += "• `/issues` (`/errors`) — Kendala aktif dan cakupan probe\n";
         message += "• `/recheck <id>` — Trigger deep probe langsung ke source tertentu\n";
         message += "• `/version` — Info lingkungan runtime, commit SHA, Unified Catalog, & Redis\n";
         message += "• `/help` — Panduan daftar perintah ini";
@@ -111,10 +155,44 @@ export async function POST(req: Request) {
       }
 
       case "/health":
-      case "/status":
         await sendHealthDigest();
         break;
 
+      case "/status": {
+        const [evidence, stack] = await Promise.all([collectSourceEvidence(), collectOpsStackState()]);
+        const problems = evidence.issues.map(([id, snapshot]) =>
+          `• ${sourceDisplayLabel(id, evidence.metadata)} · ${snapshot.lastFailureCode || snapshot.status}`,
+        );
+        await sendTelegramMessage([
+          "*Yomirra · Status*",
+          `Masalah aktif pada bukti probe segar: ${problems.length}`,
+          problems.join("\n"),
+          evidence.coverage,
+          "_Decode gambar reader belum diukur._",
+          formatCompactStackLine(stack),
+        ].filter(Boolean).join("\n\n"), { severity: AlertSeverity.INFO });
+        break;
+      }
+
+      case "/catalog": {
+        const { catalog } = await collectOpsStackState();
+        const snapshot = catalog.activePointerState === "slot-b" ? catalog.standbySnapshotShort
+          : catalog.activePointerState === "slot-a" || catalog.activePointerState === "null-default-a"
+            ? catalog.primarySnapshotShort : null;
+        await sendTelegramMessage(
+          `*Yomirra · Katalog*\nMode: \`${catalog.mode}\`\nPointer: \`${catalog.activePointerState}\`\nSnapshot terpilih: ${snapshot ? `\`${snapshot}\`` : "belum terverifikasi"}`,
+          { severity: AlertSeverity.INFO },
+        );
+        break;
+      }
+
+      case "/quota": {
+        const stack = await collectOpsStackState();
+        await sendTelegramMessage(formatStackQuotaSection(stack), { severity: AlertSeverity.INFO });
+        break;
+      }
+
+      case "/infra":
       case "/ops":
       case "/stack": {
         const stack = await collectOpsStackState();
@@ -222,59 +300,28 @@ export async function POST(req: Request) {
         break;
       }
 
+      case "/issues":
       case "/errors": {
-        const runtimeSources = await getRuntimeSources();
-        const eligibleSources = runtimeSources.filter(isDiscoverySourceSystemEligible);
-        const sourceIds = eligibleSources.map((source) => source.id);
-        const metadataMap: SourceMetadataMap = new Map(
-          eligibleSources.map((source) => [source.id.toLowerCase().trim(), { isNsfw: source.isNsfw }]),
-        );
-        const snapshots = await sourceHealthStore.getAllSnapshots(sourceIds);
-        const nowMs = Date.now();
-        const activeErrors: Array<[string, SourceHealthSnapshot]> = [];
-        const notConfigured: string[] = [];
-        const unmeasured: string[] = [];
-        for (const sourceId of sourceIds) {
-          const snap = snapshots[sourceId];
-          if (!isFreshOpsSnapshot(snap, nowMs)) {
-            unmeasured.push(sourceId);
-          } else if (isNotConfiguredSnapshot(snap)) {
-            notConfigured.push(sourceId);
-          } else if (snap.status === "UNKNOWN" || !snap.status) {
-            unmeasured.push(sourceId);
-          } else if (snap.status !== "HEALTHY") {
-            activeErrors.push([sourceId, snap]);
-          }
-        }
-
-        const notConfiguredNote =
-          notConfigured.length > 0
-            ? `\n\n_Belum dikonfigurasi (${notConfigured.length}): ${notConfigured.map((id) => sourceDisplayLabel(id, metadataMap)).join(", ")}_`
-            : "";
-
-        if (activeErrors.length === 0) {
-          let text = "🟢 *Tidak ada error aktif*\n\nSemua source terkonfigurasi yang terukur berjalan normal.";
-          if (unmeasured.length > 0) {
-            text += `\n\n_${unmeasured.length} source belum diperiksa. Ketik /status atau /recheck <id> untuk menguji._`;
-          }
-          text += notConfiguredNote;
-          await sendTelegramMessage(text, { severity: AlertSeverity.INFO });
-          break;
-        }
-
-        const sortedErrors = sortEntriesSfwFirst(activeErrors, metadataMap);
-        let message = `⚠️ *Error aktif · ${sortedErrors.length}*\n\n`;
-        for (const [sourceId, snapshot] of sortedErrors) {
+        const { issues, coverage, metadata } = await collectSourceEvidence();
+        let message = issues.length
+          ? `⚠️ *Error aktif · ${issues.length}*\n\n`
+          : "*Tidak ada error aktif pada bukti probe yang masih berlaku*";
+        for (const [sourceId, snapshot] of issues) {
           const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
-          const tag = isSourceNsfw(sourceId, metadataMap) ? " [NSFW]" : "";
+          const tag = isSourceNsfw(sourceId, metadata) ? " [NSFW]" : "";
           message += `${statusIcon(snapshot.status)} *${sourceDisplayName(sourceId)}${tag}* (\`${sourceId}\`)\n`;
-          message += `${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`\n`;
+          const httpStatus = snapshot.lastFailureHttpStatus ? ` · HTTP ${snapshot.lastFailureHttpStatus}` : "";
+          message += `${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`${httpStatus}\n`;
           message += `→ ${guidance.action}\n`;
           message += `Langkah: \`/recheck ${sourceId}\`\n\n`;
         }
 
-        await sendTelegramMessage((message.trim() + notConfiguredNote).trim(), {
-          severity: AlertSeverity.WARNING,
+        await sendTelegramMessage([
+          message.trim(),
+          coverage,
+          "_Decode gambar reader belum diukur._",
+        ].filter(Boolean).join("\n\n"), {
+          severity: issues.length ? AlertSeverity.WARNING : AlertSeverity.INFO,
         });
         break;
       }
@@ -326,7 +373,7 @@ export async function POST(req: Request) {
                 : `deep probe hingga stage \`${snapshot.stage || "search"}\``;
             let reply = `🟢 *${meta.name} normal*\n\n`;
             reply += `• Stage diuji: ${stageSummary}\n`;
-            reply += "• Cakupan: referensi halaman terverifikasi; decode gambar di perangkat pengguna tidak diuji server\n";
+            reply += "• Decode gambar reader belum diukur.\n";
             reply += `• Latency: ${formatLatency(snapshot.latencyMs)}\n`;
             if (snapshot.resolvedHost) reply += `• Host: \`${snapshot.resolvedHost}\`\n`;
             reply += "\nTidak ada tindakan lanjutan yang diperlukan.";
