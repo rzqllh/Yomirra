@@ -17,7 +17,9 @@
 For `feat/catalog-first-public-release`, use the [current release authorization](ops/VALIDATION_RUNBOOK_2026-11.md#current-authorization-for-featcatalog-first-public-release). The owner authorized reversible cutover after the release gates and permitted retaining the existing Rp0 providers. The plan below preserves the prior replacement-host track and its evidence.
 
 
-The last reported verified production deployment is `3e0c6a2c`, with Unified Catalog disabled. Mobile source recovery and source notices were reported completed in `393a6818` and `b4b1f621`.
+On December 12, 2026, remote `main` and the `READY` production deployment both reported baseline `55d118241eb254c1fa26daa3f64d23c998c3487e`. Local checkpoint `d7f59fe8` has no frozen candidate. Zero bundled v1 sources cleared publication review, and Sae's `HARD_VETO` remains open. Full suite and browser verification, provider billing evidence, isolated staging cutover and rollback, and exact-SHA CI remain open. [Resumed release evidence](ops/VALIDATION_RUNBOOK_2026-11.md#resumed-release-evidence-december-12-2026)
+
+An earlier deployment at `3e0c6a2c` reported Unified Catalog disabled. Mobile source recovery and source notices were reported completed in `393a6818` and `b4b1f621`.
 
 Verify the current repository HEAD, branch ownership, upstream main, deployment revision, and working tree before execution. Do not assume historical SHAs remain current.
 
