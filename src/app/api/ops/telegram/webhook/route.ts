@@ -253,33 +253,36 @@ export async function POST(req: Request) {
         const snapshots = await sourceHealthStore.getAllSnapshots(sourceIds);
         const nowMs = Date.now();
         const activeErrors: Array<[string, SourceHealthSnapshot]> = [];
-        const notConfigured: string[] = [];
-        const unmeasured: string[] = [];
+        const coverage = new Map<string, string[]>();
+        const dispositions = {
+          "Not configured": "Belum dikonfigurasi",
+          Disabled: "Dinonaktifkan",
+          "Cache-only": "Hanya tersedia dari cache",
+          Stale: "Bukti probe kedaluwarsa",
+          Unknown: "Bukti operasional belum lengkap",
+          Operational: "Operasional terverifikasi",
+        };
         for (const sourceId of sourceIds) {
           const snap = snapshots[sourceId];
-          if (!isFreshOpsSnapshot(snap, nowMs)) {
-            unmeasured.push(sourceId);
-          } else if (isNotConfiguredSnapshot(snap)) {
-            notConfigured.push(sourceId);
-          } else if (snap.status === "UNKNOWN" || !snap.status) {
-            unmeasured.push(sourceId);
-          } else if (snap.status !== "HEALTHY") {
-            activeErrors.push([sourceId, snap]);
+          const { status } = describeHealthEvidence(snap, nowMs);
+          if (status === "Degraded" || status === "Unavailable") {
+            if (snap) activeErrors.push([sourceId, snap]);
+            continue;
           }
+          const label = dispositions[status];
+          const sources = coverage.get(label) ?? [];
+          sources.push(sourceDisplayLabel(sourceId, metadataMap));
+          coverage.set(label, sources);
         }
 
-        const notConfiguredNote =
-          notConfigured.length > 0
-            ? `\n\n_Belum dikonfigurasi (${notConfigured.length}): ${notConfigured.map((id) => sourceDisplayLabel(id, metadataMap)).join(", ")}_`
-            : "";
+        const coverageNote = [...coverage]
+          .map(([label, sources]) => `_${label} (${sources.length}): ${sources.join(", ")}_`)
+          .join("\n");
 
         if (activeErrors.length === 0) {
-          let text = "🟢 *Tidak ada error aktif*\n\nSemua source terkonfigurasi yang terukur berjalan normal.";
-          if (unmeasured.length > 0) {
-            text += `\n\n_${unmeasured.length} source belum diperiksa. Ketik /status atau /recheck <id> untuk menguji._`;
-          }
-          text += notConfiguredNote;
-          await sendTelegramMessage(text, { severity: AlertSeverity.INFO });
+          const message = ["*Tidak ada error aktif pada bukti probe yang masih berlaku*", coverageNote]
+            .filter(Boolean).join("\n\n");
+          await sendTelegramMessage(message, { severity: AlertSeverity.INFO });
           break;
         }
 
@@ -294,7 +297,7 @@ export async function POST(req: Request) {
           message += `Langkah: \`/recheck ${sourceId}\`\n\n`;
         }
 
-        await sendTelegramMessage((message.trim() + notConfiguredNote).trim(), {
+        await sendTelegramMessage([message.trim(), coverageNote].filter(Boolean).join("\n\n"), {
           severity: AlertSeverity.WARNING,
         });
         break;

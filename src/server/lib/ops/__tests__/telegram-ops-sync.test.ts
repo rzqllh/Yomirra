@@ -167,6 +167,35 @@ describe("Telegram ops stack synchronization", () => {
     expect(issues.message).toContain("Tidak ada error aktif");
   });
 
+  it("reports incomplete and stale reader coverage in /issues and /errors", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami"));
+    mockSnapshots.set("komiku", makeSnapshot("komiku", {
+      lastCheckedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    }));
+
+    for (const command of ["/status", "/issues", "/errors"]) {
+      expect((await POST(makeWebhookRequest(command))).status).toBe(200);
+    }
+
+    const [status, issues, errors] = sentMessages;
+    expect(status.message).toContain("Shinigami · Unknown");
+    expect(issues.message).toContain("Tidak ada error aktif pada bukti probe yang masih berlaku");
+    expect(issues.message).toMatch(/Bukti operasional belum lengkap [^\n]*Shinigami/);
+    expect(issues.message).toMatch(/Bukti probe kedaluwarsa [^\n]*Komiku/);
+    expect(issues.message).not.toContain("berjalan normal");
+    expect(errors).toEqual(issues);
+
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami", {
+      status: "BROKEN",
+      stage: "chapters",
+      lastFailureCode: "UPSTREAM_TIMEOUT",
+    }));
+    expect((await POST(makeWebhookRequest("/issues"))).status).toBe(200);
+    expect(sentMessages[3].message).toContain("Error aktif · 1");
+    expect(sentMessages[3].message).toContain("/recheck shinigami");
+    expect(sentMessages[3].message).toContain("Bukti probe kedaluwarsa");
+  });
+
   it("formats health digest separating SFW vs NSFW, isolating NOT_CONFIGURED, and replacing 0/9 reader text on shallow probes", () => {
     const metadataById = new Map([
       ["custom-nsfw", { isNsfw: true }],
