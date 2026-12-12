@@ -86,6 +86,8 @@ vi.mock("@/server/lib/ops/telegram-notifier", async (importOriginal) => {
 import { formatHealthDigest } from "../telegram-notifier";
 import { sendHealthDigest } from "../health-digest";
 import { formatDailyDigest, sendDailyDigest } from "../daily-digest";
+import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
+import { probeAllSourcesHealth, probeSourceHealth } from "@/server/lib/sources/health/probe";
 import { POST } from "@/app/api/ops/telegram/webhook/route";
 
 function makeSnapshot(
@@ -242,6 +244,55 @@ describe("Telegram ops stack synchronization", () => {
     expect(out).toContain("1 dari 2 source terkonfigurasi normal (1 belum dikonfigurasi)");
     expect(out).toContain("1 belum terukur atau belum diperbarui");
     expect(out).toContain("Belum dikonfigurasi (non-alert): Doujindesu [NSFW]");
+  });
+
+  it("reports fresh page references, stale observations, and absent image decode without triggering a probe", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami", {
+      stage: "pages",
+      metadata: { probeType: "deep", sampleChapterId: "chapter-1" },
+    }));
+    mockSnapshots.set("komikindo", makeSnapshot("komikindo", {
+      status: "BROKEN",
+      lastCheckedAt: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString(),
+      lastFailureCode: "UPSTREAM_TIMEOUT",
+    }));
+    mockSnapshots.set("westmanga", makeSnapshot("westmanga", { stage: "search" }));
+    vi.mocked(sourceHealthStore.getAllSnapshots).mockClear();
+    vi.mocked(probeAllSourcesHealth).mockClear();
+    vi.mocked(probeSourceHealth).mockClear();
+
+    await POST(makeWebhookRequest("/status"));
+    expect(sentMessages.at(-1)?.message).toContain("Masalah aktif pada bukti probe segar: 0");
+    expect(sentMessages.at(-1)?.message).toContain("Referensi halaman tersedia (1): Shinigami");
+    expect(sentMessages.at(-1)?.message).toContain("Probe normal pada tahap yang diperiksa (1): WestManga");
+    expect(sentMessages.at(-1)?.message).toContain("Bukti probe kedaluwarsa (1): Komikindo");
+    expect(sentMessages.at(-1)?.message).toMatch(/Dinonaktifkan[^\n]*Kiryuu/i);
+    expect(sentMessages.at(-1)?.message).toContain("Decode gambar reader belum diukur.");
+
+    await POST(makeWebhookRequest("/issues"));
+    const issues = sentMessages.at(-1);
+    expect(issues?.message).toContain("Tidak ada error aktif pada bukti probe yang masih berlaku");
+    expect(issues?.message).not.toContain("UPSTREAM_TIMEOUT");
+    expect(issues?.message).toMatch(/Dinonaktifkan[^\n]*Kiryuu/i);
+    await POST(makeWebhookRequest("/errors"));
+    expect(sentMessages.at(-1)).toEqual(issues);
+    expect(vi.mocked(sourceHealthStore.getAllSnapshots).mock.calls.flat(2)).not.toContain("kiryuu");
+    expect(probeAllSourcesHealth).not.toHaveBeenCalled();
+    expect(probeSourceHealth).not.toHaveBeenCalled();
+  });
+
+  it("exposes catalog, infrastructure and local quota reports through existing stack formatters", async () => {
+    await POST(makeWebhookRequest("/catalog"));
+    expect(sentMessages.at(-1)?.message).toContain("Mode: `shadow`");
+    expect(sentMessages.at(-1)?.message).toContain("Pointer: ");
+    expect(sentMessages.at(-1)?.message).not.toContain("SECRET_RO_TOKEN");
+
+    await POST(makeWebhookRequest("/infra"));
+    expect(sentMessages.at(-1)?.message).toContain("Yomirra · Stack & Kuota");
+
+    await POST(makeWebhookRequest("/quota"));
+    expect(sentMessages.at(-1)?.message).toContain("Kuota Workers AI:");
+    expect(sentMessages.at(-1)?.message).toContain("Meter billing");
   });
 
   it("handles /health, /ops, /stack, /sources, /errors, /recheck NOT_CONFIGURED, and /version in webhook", async () => {
