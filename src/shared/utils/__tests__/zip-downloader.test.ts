@@ -123,10 +123,13 @@ it.each(["private", "no-store"])("does not export a ZIP with a %s response", asy
 });
 
 it("exports public images after all ZIP pages finish", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("image", { headers: {
-    "content-type": "image/jpeg",
-    "cache-control": "public, max-age=60",
-  } })));
+  vi.stubGlobal("fetch", vi.fn(async () => {
+    const response = new Response(null, {
+      headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=60" },
+    });
+    vi.spyOn(response, "blob").mockResolvedValue(new Blob(["image"], { type: "image/jpeg" }));
+    return response;
+  }));
   const onProgress = vi.fn();
   await downloadChapterAsZip({ ...chapter, onProgress });
   expect(onProgress).toHaveBeenLastCalledWith(5, 5);

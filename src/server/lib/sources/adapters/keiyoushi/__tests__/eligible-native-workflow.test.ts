@@ -8,7 +8,7 @@ import type {MangaItem} from "@/shared/sources/source-types";
 const sourceIds=["manhwa-list","izanamiscans","soul-scans","ainzscansid"];
 const work=(title:string):MetadataWork=>({provider:"mangabaka",externalId:title==="Fixture Two"?2:1,title,aliases:[title],format:"manhwa",authors:["Writer"],contentRating:"safe"});
 vi.mock("@/env",()=>({env:{IMAGE_PROXY_SECRET:"fixture-private-beta-key-not-for-production"}}));
-vi.mock("@/server/lib/metadata/local-catalog-index",()=>({findLocalMetadataWorks:()=>null,applyLocalCanonicalMetadata:(row:MangaItem)=>row}));
+vi.mock("@/server/lib/metadata/local-catalog-index",()=>({findLocalMetadataWorks:()=>null,applyInternalCanonicalMetadata:(row:MangaItem)=>row}));
 vi.mock("@/server/lib/metadata/mangabaka",()=>({matchMangaBakaWorks:async(title:string)=>[work(title)]}));
 vi.mock("@/server/lib/metadata/turso-catalog",()=>({isTursoCatalogEnabled:()=>true,lookupTursoCatalogBatch:async(rows:MangaItem[])=>rows.map(row=>[work(row.title)])}));
 beforeEach(()=>{vi.stubEnv("YOMIRRA_PRIVATE_BETA_SOURCE_IDS",sourceIds.join(","));vi.stubGlobal("fetch",vi.fn(()=>{throw Error("Unexpected real network")}));});
