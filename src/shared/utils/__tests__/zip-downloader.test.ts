@@ -54,3 +54,54 @@ it("cancels sibling fetches and leaves queued pages untouched on failure", async
   expect(aborted).toEqual(["/image/1", "/image/2"]);
   expect(saveAs).not.toHaveBeenCalled();
 });
+
+const chapter = {
+  sourceId: "source", mangaId: "manga", chapterId: "chapter",
+  chapterTitle: "Chapter", mangaTitle: "Manga",
+};
+
+it.each(["ticket=restricted", "sig=signed&scope=restricted"])(
+  "rejects %s before fetching any ZIP image",
+  async query => {
+    const fetchImage = vi.fn();
+    vi.stubGlobal("fetch", fetchImage);
+    const pagesQuery = vi.spyOn(apiClient, "pagesQuery").mockReturnValue({
+      queryKey: ["pages", "/fixture"],
+      queryFn: async () => ({
+        chapterId: chapter.chapterId,
+        pages: [
+          { index: 0, url: "/image/0" },
+          { index: 1, url: `/api/proxy/image?v=3&${query}` },
+        ],
+      }),
+    });
+    try {
+      await expect(downloadChapterAsZip(chapter)).rejects.toThrow("tidak tersedia untuk unduhan offline");
+      expect(fetchImage).not.toHaveBeenCalled();
+      expect(saveAs).not.toHaveBeenCalled();
+    } finally {
+      pagesQuery.mockRestore();
+    }
+  },
+);
+
+it.each(["private", "no-store"])("does not export a ZIP with a %s response", async cacheControl => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("image", { headers: {
+    "content-type": "image/jpeg",
+    "cache-control": cacheControl,
+  } })));
+  await expect(downloadChapterAsZip(chapter)).rejects.toThrow("Gagal mengunduh halaman 1");
+  expect(saveAs).not.toHaveBeenCalled();
+});
+
+it("exports public images after all ZIP pages finish", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("image", { headers: {
+    "content-type": "image/jpeg",
+    "cache-control": "public, max-age=60",
+  } })));
+  const onProgress = vi.fn();
+  await downloadChapterAsZip({ ...chapter, onProgress });
+  expect(onProgress).toHaveBeenLastCalledWith(5, 5);
+  expect(saveAs).toHaveBeenCalledOnce();
+  expect(saveAs).toHaveBeenCalledWith(expect.any(Blob), "Manga - Chapter.zip");
+});

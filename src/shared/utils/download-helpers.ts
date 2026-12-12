@@ -1,5 +1,19 @@
 export const MANGADEX_DOWNLOAD_UNAVAILABLE = "Chapter MangaDex tidak bisa diunduh.";
 
+export const OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE = "Halaman ini tidak tersedia untuk unduhan offline";
+
+export function isLiveOnlyImageProxyUrl(url: string): boolean {
+  if (typeof window === "undefined") return false;
+  const origin = window.location.origin;
+  const endpoint = new URL(url, origin);
+  return endpoint.origin === origin && endpoint.pathname === "/api/proxy/image" &&
+    (endpoint.searchParams.has("ticket") || endpoint.searchParams.has("scope"));
+}
+
+export function isPrivateDownloadResponse(response: Response): boolean {
+  return /\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") ?? "");
+}
+
 export function supportsChapterDownloads(sourceId: string): boolean {
   return sourceId.trim().toLowerCase() !== "mangadex";
 }

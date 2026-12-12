@@ -37,6 +37,73 @@ describe("download cache integrity", () => {
     expect(onProcessComplete).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { query: "ticket=restricted", cacheControl: "public", fetchesRestrictedPage: false },
+    { query: "sig=signed&scope=restricted", cacheControl: "public", fetchesRestrictedPage: false },
+    { query: "sig=signed", cacheControl: 'max-age=60, PRIVATE="x-reader"', fetchesRestrictedPage: true },
+    { query: "sig=signed", cacheControl: "public, No-Store", fetchesRestrictedPage: true },
+  ])("rejects a restricted page while caching a public sibling ($query, $cacheControl)", async ({
+    query, cacheControl, fetchesRestrictedPage,
+  }) => {
+    const entries = new Map<string, Response>();
+    vi.stubGlobal("caches", { open: async () => ({
+      match: async (key: string) => entries.get(key),
+      put: async (key: string, response: Response) => { entries.set(key, response); },
+    }) });
+    const restrictedUrl = `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&${query}`;
+    const publicUrl = `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&sig=public`;
+    const fetch = vi.fn(async (url: string) => new Response("image", { headers: {
+      "content-type": "image/jpeg",
+      "cache-control": url === restrictedUrl ? cacheControl : "public, max-age=60",
+    } }));
+    vi.stubGlobal("fetch", fetch);
+    const item: DownloadChapter = {
+      id: "download", sourceId: "s", mangaId: "m", mangaTitle: "M", chapterId: "c", chapterTitle: "Chapter",
+      status: "queued", progress: 0, downloadedPages: 0, totalPages: 2, createdAt: 1, updatedAt: 1,
+      pages: [
+        { index: 0, status: "pending", originalUrl: restrictedUrl, offlineUrl: "/offline/0" },
+        { index: 1, status: "pending", originalUrl: publicUrl, offlineUrl: "/offline/1" },
+      ],
+    };
+    const onProcessComplete = vi.fn();
+    await processItem(item, onProcessComplete);
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(fetchesRestrictedPage ? [restrictedUrl, publicUrl] : [publicUrl]);
+    expect([...entries.keys()]).toEqual([new URL("/offline/1", window.location.origin).toString()]);
+    expect(item.pages.map(page => page.status)).toEqual(["failed", "cached"]);
+    expect(item).toMatchObject({ status: "failed", downloadedPages: 1, progress: 50 });
+    expect(onProcessComplete).toHaveBeenCalledOnce();
+  });
+
+  it("does not count a private legacy cache entry as downloaded", async () => {
+    const cache = {
+      match: vi.fn(async () => new Response("image", { headers: {
+        "content-type": "image/jpeg",
+        "cache-control": "private, no-store",
+      } })),
+      put: vi.fn(),
+      delete: vi.fn(),
+    };
+    vi.stubGlobal("caches", { open: async () => cache });
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const item: DownloadChapter = {
+      id: "download", sourceId: "s", mangaId: "m", mangaTitle: "M", chapterId: "c", chapterTitle: "Chapter",
+      status: "queued", progress: 100, downloadedPages: 1, totalPages: 1, createdAt: 1, updatedAt: 1,
+      pages: [{
+        index: 0, status: "cached", originalUrl: `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&ticket=restricted`,
+        offlineUrl: "/offline/0",
+      }],
+    };
+    await processItem(item);
+
+    expect(item).toMatchObject({ status: "failed", downloadedPages: 0, progress: 0, pages: [{ status: "failed" }] });
+    expect(cache.match).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cache.put).not.toHaveBeenCalled();
+    expect(cache.delete).not.toHaveBeenCalled();
+  });
+
   it("refetches an evicted cached page before marking a resumed chapter downloaded", async () => {
     const entries = new Map<string, Response>();
     vi.stubGlobal("caches", { open: async () => ({
