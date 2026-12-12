@@ -4,6 +4,7 @@ import {mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
+import {fixtureTursoJwt} from "./turso-jwt-fixture.mjs";
 import {buildCatalogIndex} from "../build-mangabaka-index.mjs";
 import {
   discoverOfficialChecksumUrl,
@@ -29,7 +30,7 @@ const baseEnv={
   YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED:"yes",
   YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED:"yes",
   YOMIRRA_TURSO_URL:"https://primary-fixture.turso.io",
-  YOMIRRA_TURSO_READ_TOKEN:"primary-secret",
+  YOMIRRA_TURSO_READ_TOKEN:fixtureTursoJwt({a:"ro",id:"primary"}),
   YOMIRRA_TURSO_SNAPSHOT:primary,
 };
 
@@ -112,7 +113,7 @@ test("verifies real SQLite snapshot and renews single-slot and A/B pointer attes
     assert.equal(renewed.reimported,false);
     assert.equal(renewed.databaseRotated,false);
     assert.equal(renewed.deploymentTriggered,false);
-    assert.ok(!JSON.stringify(renewed).includes("secret"));
+    assert.ok(!JSON.stringify(renewed).includes(baseEnv.YOMIRRA_TURSO_READ_TOKEN));
 
     const storedRaw=redis.store.get(catalogFreshnessKey(snapSha));
     const parsed=parseCatalogFreshnessAttestation(storedRaw,{snapshot:snapSha,createdAt:built.createdAt,now:t1+1000});
@@ -165,7 +166,7 @@ test("refuses renewal on upstream checksum change, pointer mismatch, CI, or remo
     ...baseEnv,
     YOMIRRA_TURSO_POINTER_ENABLED:"yes",
     YOMIRRA_TURSO_STANDBY_URL:"https://standby-fixture.turso.io",
-    YOMIRRA_TURSO_STANDBY_READ_TOKEN:"standby-secret",
+    YOMIRRA_TURSO_STANDBY_READ_TOKEN:fixtureTursoJwt({a:"ro",id:"standby"}),
     YOMIRRA_TURSO_STANDBY_SNAPSHOT:standby,
   };
   const redis=createFakeRedis(primary);

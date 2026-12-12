@@ -704,7 +704,7 @@ export function applyIncrementalSyncBatch(
           binding.sourceMangaId,
           binding.confidence,
           binding.titleMatchScore ?? 0,
-          binding.lastSyncedAt ?? workUpdatedAt,
+          binding.lastSyncedAt === undefined ? workUpdatedAt : binding.lastSyncedAt,
           binding.isAvailable === false ? 0 : 1
         );
         bindingsChanges += Number(bindRes.changes);

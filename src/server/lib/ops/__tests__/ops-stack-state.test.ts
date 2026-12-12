@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fixtureTursoJwt } from "../../../../../scripts/__tests__/turso-jwt-fixture.mjs";
 
 const SNAPSHOT_A = "a".repeat(64);
 const SNAPSHOT_B = "b".repeat(64);
@@ -88,11 +89,11 @@ describe("ops-stack-state", () => {
     process.env.YOMIRRA_TURSO_FREE_CONFIRMED = "yes";
     process.env.YOMIRRA_TURSO_POINTER_ENABLED = "yes";
     process.env.YOMIRRA_TURSO_URL = "libsql://secret-primary.turso.io";
-    process.env.YOMIRRA_TURSO_READ_TOKEN = "SECRET_TURSO_RO_TOKEN_ABC";
+    process.env.YOMIRRA_TURSO_READ_TOKEN = fixtureTursoJwt({ a: "ro", id: "primary" });
     process.env.YOMIRRA_TURSO_WRITE_TOKEN = "SECRET_TURSO_RW_TOKEN_XYZ";
     process.env.YOMIRRA_TURSO_SNAPSHOT = SNAPSHOT_A;
     process.env.YOMIRRA_TURSO_STANDBY_URL = "libsql://secret-standby.turso.io";
-    process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = "SECRET_STANDBY_RO_TOKEN_DEF";
+    process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = fixtureTursoJwt({ a: "ro", id: "standby" });
     process.env.YOMIRRA_TURSO_STANDBY_SNAPSHOT = SNAPSHOT_B;
     process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "yes";
     process.env.YOMIRRA_SEMANTIC_PROVIDER = "workers-ai";
@@ -167,6 +168,8 @@ describe("ops-stack-state", () => {
 
     for (const rendered of [compact, section, full, JSON.stringify(state)]) {
       expect(rendered).not.toContain("SECRET_");
+      expect(rendered).not.toContain(process.env.YOMIRRA_TURSO_READ_TOKEN);
+      expect(rendered).not.toContain(process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN);
       expect(rendered).not.toContain("turso.io");
       expect(rendered).not.toContain(SNAPSHOT_A);
       expect(rendered).not.toContain(SNAPSHOT_B);

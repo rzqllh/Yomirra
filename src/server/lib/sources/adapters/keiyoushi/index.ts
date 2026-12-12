@@ -3,6 +3,7 @@ import type { MangaSource } from "@/shared/sources/source-types";
 import { KeiyoushiHtmlAdapter } from "./html-adapter";
 import { KeiyoushiApiAdapter } from "./api-adapter";
 import { portedKeiyoushiSources } from "../engines";
+import { KiryuuSource } from "../kiryuu";
 
 /**
  * All 31 owner-ZIP candidates are staged for diagnostic access only.
@@ -12,6 +13,7 @@ import { portedKeiyoushiSources } from "../engines";
  * None is registered in public discovery, live sourceRegistry or public sourceMap.
  */
 const engineSourceMap = new Map(portedKeiyoushiSources.map(engine => [engine.id, engine]));
+engineSourceMap.set("kiryuu", new KiryuuSource());
 
 const stagedSources = new Map<string, MangaSource>(
   KEIYOUSHI_CANDIDATES.map((candidate) => {

@@ -36,6 +36,19 @@ describe("read request policy boundaries", () => {
   it("filters restricted catalog entries before returning them", async () => {
     expect((await loadSourceCatalog(source(), "popular", 1)).mangas.map((item) => item.id)).toEqual(["safe", "unknown", "unclassified"]);
   });
+  it("keeps unclassified Kiryuu titles out of safe-mode discovery and reading", async () => {
+    const item = source({
+      id: "kiryuu",
+      getDetail: vi.fn(async () => ({ id: "work", title: "Unknown", coverUrl: "" }) as Awaited<ReturnType<MangaSource["getDetail"]>>),
+      getChapters: vi.fn(async () => [{ id: "c", mangaId: "work", number: 1, title: "One", date: "" }]),
+    });
+
+    expect((await loadSourceCatalog(item, "popular", 1)).mangas.map(({ id }) => id)).toEqual(["safe"]);
+    await expect(loadReadableSourcePages(item, "work", "c")).rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });
+    expect(item.getPages).not.toHaveBeenCalled();
+    await expect(loadReadableSourcePages(item, "work", "c", { hideNsfw: false })).resolves.toMatchObject({ chapterId: "c" });
+  });
+
   it("separates opt-in, language and quality cache variants", () => {
     const item = source();
     const safe = contentCacheKey(item, "pages", "work:c");

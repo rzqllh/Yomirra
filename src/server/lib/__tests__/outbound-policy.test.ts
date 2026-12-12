@@ -1,4 +1,5 @@
 import http from "node:http";
+import https from "node:https";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, it, expect, vi } from 'vitest';
@@ -80,15 +81,71 @@ describe('Outbound Policy Security Regression Suite', () => {
   });
 
   describe('safeFetch', () => {
-    function mockUpstream() {
-      const upstream = Object.assign(new PassThrough(), { statusCode: 200, headers: {} });
-      const request = Object.assign(new EventEmitter(), { end: vi.fn() });
-      vi.spyOn(http, "request").mockImplementationOnce((_options, callback) => {
-        queueMicrotask(() => (callback as (response: http.IncomingMessage) => void)(upstream as unknown as http.IncomingMessage));
-        return request as unknown as http.ClientRequest;
+    function mockUpstream(transport: typeof http | typeof https = http, location?: string) {
+      const upstream = Object.assign(new PassThrough(), {
+        statusCode: location ? 302 : 200,
+        headers: location ? { location } : {},
       });
+      const request = Object.assign(new EventEmitter(), { end: vi.fn() });
+      vi.spyOn(transport, "request").mockImplementation(() => {
+        throw new Error("Unexpected outbound request in test");
+      }).mockImplementationOnce(((_options: http.RequestOptions, callback: (response: http.IncomingMessage) => void) => {
+        queueMicrotask(() => callback(upstream as unknown as http.IncomingMessage));
+        return request as unknown as http.ClientRequest;
+      }) as typeof http.request);
       return upstream;
     }
+
+    it("allows only configured HTTPS origins through a redirect chain", async () => {
+      mockUpstream(https, "/next");
+      mockUpstream(https, "https://cdn.example.test/asset");
+      const upstream = mockUpstream(https);
+      try {
+        const response = await safeFetch("https://api.example.test/start", {
+          allowedOrigins: ["https://api.example.test", "https://cdn.example.test"],
+        });
+        upstream.end("image");
+        expect(await response.text()).toBe("image");
+        expect(https.request).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it.each([
+      "https://cdn.example.test/asset",
+      "https://api.example.test:8443/asset",
+      "http://api.example.test/asset",
+    ])("blocks an unlisted exact HTTPS origin before opening a connection: %s", async (destination) => {
+      const upstream = mockUpstream(https, destination);
+      const httpRequest = vi.spyOn(http, "request").mockImplementation(() => {
+        throw new Error("Unexpected HTTP request in test");
+      });
+      const policy = { allowedOrigins: ["https://api.example.test"] };
+      try {
+        await expect(safeFetch(destination, policy)).rejects.toThrow("SECURITY_REJECTED: Origin");
+        expect(https.request).not.toHaveBeenCalled();
+        await expect(safeFetch("https://api.example.test/start", policy)).rejects.toThrow("SECURITY_REJECTED: Origin");
+        expect(upstream.destroyed).toBe(true);
+        expect(https.request).toHaveBeenCalledTimes(1);
+        expect(httpRequest).not.toHaveBeenCalled();
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("applies the host allowlist to every hop, including after an allowed subdomain", async () => {
+      mockUpstream(https, "https://cdn.example.test/next");
+      mockUpstream(https, "https://unlisted.test/asset");
+      try {
+        await expect(safeFetch("https://api.example.test/start", { allowedHosts: ["EXAMPLE.TEST"] }))
+          .rejects.toThrow('SECURITY_REJECTED: Host "unlisted.test" is not in allowedHosts list');
+        expect(https.request).toHaveBeenCalledTimes(2);
+        expect(https.request).toHaveBeenNthCalledWith(2, expect.objectContaining({ hostname: "cdn.example.test" }), expect.any(Function));
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
 
     it("cancels the upstream when the client stops reading", async () => {
       const upstream = mockUpstream();

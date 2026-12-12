@@ -37,6 +37,7 @@ export interface SourceMetadata {
     lastChecked: string;
     message?: string;
     coverage?: SourceProbeCoverage;
+    evidence?: import("./health-evidence").SourceHealthEvidence;
   };
   isNsfw: boolean;
   manifestUrl?: string;
@@ -56,6 +57,7 @@ export interface MangaPageResult {
 export type ExternalWorkIds = Partial<Record<"anilist" | "my_anime_list" | "manga_updates", string>>;
 
 export interface MangaItem {
+  catalogWorkId?: string;
   verifiedCatalogIdentity?: {
     workId: string;
     refs: readonly { sourceId: string; mangaId: string }[];
@@ -91,10 +93,11 @@ export interface MangaDetail extends MangaItem {
 export interface Chapter {
   id: string;
   mangaId: string;
-  number: number;
+  number: number | null; // Null when the source has no explicit chapter number.
   title: string;
   date: string;
   scanlator?: string;
+  scanlationGroupIds?: string[];
   isLocked?: boolean; // V1: paywall/early-access boundary indicator
   url?: string; // V1: upstream URL if available
   language?: string;
@@ -114,6 +117,13 @@ export interface SourceReadOptions {
 export interface ChapterPages {
   chapterId: string;
   pages: PageItem[];
+  attribution?: ChapterAttribution;
+}
+
+export interface ChapterAttribution {
+  sourceName: string;
+  sourceUrl: string;
+  scanlationGroups: { id: string; name: string; url: string }[];
 }
 
 export interface PageItem {

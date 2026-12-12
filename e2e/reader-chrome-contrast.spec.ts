@@ -10,7 +10,7 @@ test.describe.configure({retries:0});
 // Solid 80x120 PNG, matching declared chapter metadata. A 1x1 image
 // changes the measured virtual page height on decode and moves the scroll anchor.
 const fixtureImage=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAFAAAAB4AQAAAABNlUhbAAAAGklEQVR42mP8zwADTAyjzFHmKHOUOcrEYAIAkioB78sU6ikAAAAASUVORK5CYII=","base64");
-// Exercise the actual ReaderView/ReaderShell with disposable CI Redis
+// Exercise the actual ReaderView/ReaderShell with disposable Redis
 // fixtures. No upstream requests, public user data or production cache writes.
 for(const [background,appTheme,width,mode,paletteTransition] of [
   ["mist","dark",320,"paged",false],
@@ -22,9 +22,10 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
   test("reader chrome contrast: "+background+" / "+width+" / "+mode+(paletteTransition?" / palette transition":""),async({page,baseURL})=>{
     const redisUrl=process.env.REDIS_URL;
     const host=redisUrl?new URL(redisUrl).hostname:"";
-    test.skip(process.env.CI!=="true"||process.env.E2E_PRODUCTION_BUILD!=="1"||
-      !baseURL||new URL(baseURL).hostname!=="localhost"||!["redis","localhost","127.0.0.1"].includes(host),
-      "Requires isolated production-build CI Redis fixture");
+    test.skip(!(process.env.CI==="true"||process.env.E2E_ISOLATED_REDIS==="1")||
+      process.env.E2E_PRODUCTION_BUILD!=="1"||!baseURL||
+      !["localhost","127.0.0.1"].includes(new URL(baseURL).hostname)||!["redis","localhost","127.0.0.1"].includes(host),
+      "Requires a local production build with disposable Redis for reader fixtures");
     test.setTimeout(60000);
     if(paletteTransition) await page.emulateMedia({reducedMotion:"no-preference"});
     const redis=new Redis(redisUrl!,{
@@ -34,16 +35,25 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
     });
     const id=randomUUID(),chapter=randomUUID(),before=randomUUID(),after=randomUUID();
     const title="Reader contrast fixture";
-    const entries=[{id:after,mangaId:id,title:"Chapter 3",number:3,date:"2026-01-01",isLocked:false},{id:chapter,mangaId:id,title:"Chapter 2",number:2,date:"2026-01-01",isLocked:false},{id:before,mangaId:id,title:"Chapter 1",number:1,date:"2026-01-01",isLocked:false}];
+    const entries=[{id:after,mangaId:id,title:"Chapter 3",number:3,date:"2026-01-01",isLocked:false,scanlationGroupIds:[]},{id:chapter,mangaId:id,title:"Chapter 2",number:2,date:"2026-01-01",isLocked:false,scanlationGroupIds:[]},{id:before,mangaId:id,title:"Chapter 1",number:1,date:"2026-01-01",isLocked:false,scanlationGroupIds:[]}];
     const detail={id,title,format:"manga",contentRating:"safe",isNsfw:false,coverUrl:"",description:"Fixture",genres:[],status:"ONGOING"};
-    const pages={chapterId:chapter,pages:Array.from({length:mode==="vertical"?8:2},(_,index)=>({index:index+1,url:"https://example.test/fixture-"+index+".png",width:80,height:120}))};
-    const nextPages={...pages,chapterId:after};
+    const pages={chapterId:chapter,attribution:{sourceName:"MangaDex",sourceUrl:"https://mangadex.org/chapter/"+chapter,scanlationGroups:[]},pages:Array.from({length:mode==="vertical"?8:2},(_,index)=>({index:index+1,url:"https://example.test/fixture-"+index+".png",width:80,height:120}))};
+    const nextPages={...pages,chapterId:after,attribution:{...pages.attribution,sourceUrl:"https://mangadex.org/chapter/"+after}};
     const scope=sourceReadScope();
     const key=(op:string,params:string)=>"source:mangadex:"+op+":content-v2:"+scope+":"+params;
+    const fixtures=[
+      [key("manga",id),detail],
+      [key("chapters-attributed-v1",id),entries],
+      [key("pages-attributed-v1",JSON.stringify([id,chapter])),pages],
+      [key("pages-attributed-v1",JSON.stringify([id,after])),nextPages],
+    ] as const;
+    const removalsKey="mangadex:reader-removals:v1";
+    let seededRemovals=false;
     try{
-      for(const [k,data] of [[key("manga",id),detail],[key("chapters",id),entries],[key("pages",JSON.stringify([id,chapter])),pages],[key("pages",JSON.stringify([id,after])),nextPages]] as const)
-        await redis.setex(k,300,JSON.stringify({data,expiresAt:Date.now()+300000}));
-    }finally{await redis.quit();}
+      seededRemovals=await redis.set(removalsKey,JSON.stringify({works:[],chapters:[],groups:[]}),"EX",300,"NX")==="OK";
+      expect(seededRemovals,"requires a disposable Redis removal registry").toBe(true);
+      const expiresAt=Date.now()+300000;
+      for(const [k,data] of fixtures) await redis.setex(k,300,JSON.stringify({data,expiresAt}));
     await page.setViewportSize({width,height:width>=768?900:720});
     await page.context().addCookies([{name:"yomirra-source-languages",value:"id,en",url:baseURL!},{name:"yomirra-data-saver",value:"false",url:baseURL!}]);
     await page.addInitScript(({bg,theme,readingMode})=>{
@@ -184,6 +194,13 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
       await expect(header).toBeVisible();await expect(dock).toBeVisible();
       await page.mouse.click(width/2,Math.floor((await page.viewportSize())!.height/2));
       await expect(header).toHaveCount(0);await expect(dock).toHaveCount(0);
+    }
+  }finally{
+    try{
+      if(seededRemovals) await redis.del(removalsKey,...fixtures.map(([k])=>k));
+    }finally{
+        await redis.quit();
+      }
     }
   });
 }

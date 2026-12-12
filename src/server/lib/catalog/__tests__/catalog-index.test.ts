@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fixtureTursoJwt } from "../../../../../scripts/__tests__/turso-jwt-fixture.mjs";
 import * as catalogBudget from "@/server/lib/metadata/catalog-budget";
 import { resetCatalogPointerForTests } from "@/server/lib/metadata/catalog-pointer";
 import { CatalogIndex, queryCatalogIndex } from "../catalog-index";
@@ -137,6 +138,34 @@ describe("CatalogIndex (v3 SQLite + snapshot provider)", () => {
       const v2Res = await queryCatalogIndex({}, { dbPath: v2Path });
       expect(v2Res).toEqual({ available: false, reason: "unsupported-schema-version" });
     } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("retains legacy shadow reads and rejects unchecked or expired active manifests", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "yomirra-readable-gate-"));
+    const path = join(dir, "catalog.sqlite");
+    const db = openCatalogV3Database(path);
+    try {
+      const plan = planIncrementalSync([{
+        work: { workId: "mangabaka:1", title: "Offline metadata", format: "manga", contentRating: "safe" },
+      }], { maxWorks: 1, maxRowWrites: 1, maxChapters: 0 });
+      applyIncrementalSyncBatch(db, plan, { snapshotId: "c".repeat(64) });
+      const index = new CatalogIndex({ dbPath: path });
+
+      vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "shadow");
+      expect((await index.loadSnapshot()).available).toBe(true);
+      vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
+      const blocked = { available: false, reason: "unverified-snapshot" };
+      expect(await index.query()).toEqual(blocked);
+      expect(await index.getStatus()).toEqual(blocked);
+      expect(await index.loadSnapshot()).toEqual(blocked);
+
+      db.prepare(`UPDATE coverage_manifest SET provider = 'yomirra', notes = 'readable-only-v1',
+        source_sha256 = ?, created_at = '2020-01-01T00:00:00.000Z', bindings_count = 1, chapters_count = 1`).run("d".repeat(64));
+      expect(await index.query()).toEqual(blocked);
+    } finally {
+      db.close();
       await rm(dir, { recursive: true, force: true });
     }
   });
@@ -799,7 +828,7 @@ describe("CatalogIndex (turso-v3 HTTP /v2/pipeline provider)", () => {
       vi.stubEnv("YOMIRRA_TURSO_FREE_CONFIRMED", "yes");
       vi.stubEnv("YOMIRRA_TURSO_POINTER_ENABLED", "");
       vi.stubEnv("YOMIRRA_TURSO_URL", "libsql://configured-v3.turso.io");
-      vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", "configured-ro-token");
+      vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", fixtureTursoJwt());
       vi.stubEnv("YOMIRRA_TURSO_SNAPSHOT", "b".repeat(64));
       delete process.env.YOMIRRA_CATALOG_V3_PATH;
 

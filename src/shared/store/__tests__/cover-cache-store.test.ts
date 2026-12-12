@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useCoverCacheStore, resolveMangaCover } from "../cover-cache-store";
 import { useLibraryStore } from "../library-store";
 import { useHistoryStore } from "../history-store";
+import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
 
 describe("coverCacheStore and resolveMangaCover", () => {
   beforeEach(() => {
@@ -17,10 +18,10 @@ describe("coverCacheStore and resolveMangaCover", () => {
     expect(store.getResolvedCover("shinigami", "manga-1")).toBe("https://cdn.example.com/cover1.jpg");
   });
 
-  it("keeps signed fallback URLs out of persistent cover storage", () => {
+  it.each(["2", IMAGE_PROXY_VERSION])("keeps v%s signed fallback URLs out of persistent cover storage", (version) => {
     const store = useCoverCacheStore.getState();
     const original = "https://uploads.mangadex.org/covers/manga-id/cover-id.png";
-    const proxy = `/api/proxy/image?v=2&url=${encodeURIComponent(original)}&sig=${"a".repeat(64)}`;
+    const proxy = `/api/proxy/image?v=${version}&url=${encodeURIComponent(original)}&sig=${"a".repeat(64)}`;
     store.setResolvedCover("mangadex", "manga-id", proxy);
     store.setResolvedCover("mangadex", "other-manga", original);
 

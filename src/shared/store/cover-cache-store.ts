@@ -108,7 +108,7 @@ export const useCoverCacheStore = create<CoverCacheState>()(
       name: "yomirra-cover-cache",
       partialize: (state) => ({
         resolutions: Object.fromEntries(Object.entries(state.resolutions).filter(
-          ([, entry]) => !isCurrentImageProxyUrl(entry.coverUrl)
+          ([, entry]) => !entry.coverUrl.startsWith("/api/proxy/image?")
         )),
       }),
       onRehydrateStorage: () => (state) => {

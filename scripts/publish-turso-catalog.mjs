@@ -6,6 +6,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
+import {createDefaultHranaTransport} from "./sync-turso-catalog.mjs";
+import {verifyReadableSnapshot} from "./readable-catalog-v3.mjs";
 
 export function publicationPlan(env,options){
   if(env.YOMIRRA_CATALOG_PUBLICATION_CONFIRMED!=="yes"||
@@ -24,6 +26,10 @@ export function publicationPlan(env,options){
 }
 
 export async function verifyTarget(slot,options){
+  if(slot.namespace){
+    const transport=createDefaultHranaTransport({originUrl:slot.origin,readToken:slot.token});
+    return verifyReadableSnapshot(slot,options,transport);
+  }
   const root=await mkdtemp(join(tmpdir(),"yomirra-publication-"));
   try{
     const output=join(root,"verified.json");
@@ -44,11 +50,15 @@ export async function verifyTarget(slot,options){
 
 export async function publishCatalog(env,options,{redis,verify=verifyTarget}){
   const {slots,target}=publicationPlan(env,options);
+  if(verify===verifyTarget&&!target.namespace)
+    throw Error("Publication clearance missing for the legacy metadata projection");
   const before=selectCatalogSlot(slots,await redis.get(CATALOG_POINTER_KEY));
   if(before?.snapshot!==options.expected)throw Error("Active snapshot differs; inspect before retrying");
   const evidence=await verify(target,options);
   const checked=Date.parse(evidence?.verifiedAt??"");
-  if(evidence?.status!=="REMOTE_CANDIDATE_VERIFIED"||evidence.snapshot!==target.snapshot||
+  const expectedStatus=target.namespace?"REMOTE_READABLE_CANDIDATE_VERIFIED":"REMOTE_CANDIDATE_VERIFIED";
+  if(evidence?.status!==expectedStatus||evidence.snapshot!==target.snapshot||
+     (target.namespace&&evidence.namespace!==target.namespace)||
      evidence.activation?.YOMIRRA_TURSO_URL!==target.origin||
      evidence.activation?.YOMIRRA_TURSO_SNAPSHOT!==target.snapshot||
      evidence.productionActivated!==false||evidence.readOnlyTokenVerifiedByOperator!==true||

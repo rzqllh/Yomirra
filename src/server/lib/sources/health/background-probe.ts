@@ -4,10 +4,11 @@ import { sourceHealthStore } from "./health-store";
 import { toPublicSourceHealth, type PublicSourceHealth } from "./public-health";
 import type { SourceRollingStats } from "./types";
 import { logger } from "@/shared/logger";
+import { LISTING_FRESHNESS_MS } from "./health-evidence";
 
-export const SOURCE_HEALTH_CACHE_KEY = "yomirra:sources:health:v7";
+export const SOURCE_HEALTH_CACHE_KEY = "yomirra:sources:health:v8";
 const PROBE_RETRY_DELAY_MS = 120_000;
-const TTL_SECONDS = 900;
+const TTL_SECONDS = LISTING_FRESHNESS_MS / 1000;
 const PROBE_LOCK_KEY = "yomirra:lock:sources:health:probe";
 const PROBE_LOCK_TTL_SECONDS = 120; // 2 minutes max
 const RELEASE_LOCK_LUA = `

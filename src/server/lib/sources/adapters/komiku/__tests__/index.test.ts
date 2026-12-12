@@ -86,9 +86,11 @@ describe("KomikuSource", () => {
 
   it("rejects untrusted absolute links", async () => {
     vi.spyOn(source["catalogClient"], "getHtml").mockResolvedValue(
-      '<div class="bge"><a href="https://untrusted.example/manga/invalid/"><h3>Invalid</h3></a></div>'
+      '<div class="bge"><h4><a href="https://untrusted.example/manga/invalid/">Invalid primary</a></h4></div>' +
+      '<h4><a href="https://untrusted.example/manga/also-invalid/">Invalid fallback</a></h4>' +
+      '<h4><a href="https://www.komiku.org/manga/valid/">Valid fallback</a></h4>'
     );
-    expect((await source.getPopular(1)).mangas).toEqual([]);
+    expect((await source.getPopular(1)).mangas.map(manga => manga.id)).toEqual(["valid"]);
   });
 
   it("searches through maintained API catalog with pagination", async () => {
@@ -150,13 +152,26 @@ describe("KomikuSource", () => {
           <td class="judulseries"><a href="/ch/solo-leveling-chapter-178/">Chapter 178</a></td>
           <td class="tgl">1 hari lalu</td>
         </tr>
+        <tr>
+          <td class="judulseries"><a href="https://www.komiku.org/ch/fixture-chapter-1/?view=reader">Chapter 1</a></td>
+        </tr>
+        <tr>
+          <td class="judulseries"><a href="https://example.test/ch/unrelated/">Chapter 2</a></td>
+        </tr>
+        <tr>
+          <td class="judulseries"><a href="http://komiku.org/ch/fixture-legacy-chapter/">Chapter 3</a></td>
+        </tr>
+        <tr>
+          <td class="judulseries"><a href="/fixture-prologue/">Prologue</a></td>
+        </tr>
       </table>
     `;
 
     vi.spyOn(source["client"], "getHtml").mockResolvedValue(mockHtml);
 
     const chapters = await source.getChapters("solo-leveling");
-    expect(chapters).toHaveLength(2);
+    expect(source["client"].getHtml).toHaveBeenCalledExactlyOnceWith("/manga/solo-leveling/");
+    expect(chapters).toHaveLength(5);
     expect(chapters[0]).toEqual({
       id: "solo-leveling-chapter-179",
       mangaId: "solo-leveling",
@@ -173,6 +188,9 @@ describe("KomikuSource", () => {
       date: "1 hari lalu",
       isLocked: false,
     });
+    expect(chapters[2]).toMatchObject({ id: "fixture-chapter-1", number: 1 });
+    expect(chapters[3]).toMatchObject({ id: "fixture-legacy-chapter", number: 3 });
+    expect(chapters[4]).toMatchObject({ id: "fixture-prologue", number: null, title: "Prologue" });
   });
 
   it("should parse reader pages HTML with lazy attributes and deduplication", async () => {
@@ -181,6 +199,9 @@ describe("KomikuSource", () => {
         <img src="https://img.komiku.org/p1.jpg" />
         <img data-src="https://img.komiku.org/p2.jpg" />
         <img src="https://img.komiku.org/p2.jpg" /> <!-- Duplicate -->
+        <img src="/images/001.jpg" />
+        <img src="002.jpg" />
+        <img src="//img.komiku.org/legacy-cdn.jpg" />
         <img src="https://img.komiku.org/ad.gif" /> <!-- Excluded gif -->
       </div>
     `;
@@ -192,6 +213,9 @@ describe("KomikuSource", () => {
     expect(pages.pages).toEqual([
       { index: 0, url: "https://img.komiku.org/p1.jpg", referer: "https://komiku.org" },
       { index: 1, url: "https://img.komiku.org/p2.jpg", referer: "https://komiku.org" },
+      { index: 2, url: "https://komiku.org/images/001.jpg", referer: "https://komiku.org" },
+      { index: 3, url: "https://komiku.org/ch/solo-leveling-chapter-179/002.jpg", referer: "https://komiku.org" },
+      { index: 4, url: "https://img.komiku.org/legacy-cdn.jpg", referer: "https://komiku.org" },
     ]);
   });
 });

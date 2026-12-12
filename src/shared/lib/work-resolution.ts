@@ -35,6 +35,7 @@ import { getObservedCatalogHref } from "./observed-catalog";
 import { getReviewedWorkHref } from "./reviewed-catalog";
 import {
   getCanonicalSavedDetailHref,
+  getCatalogWorkHref,
   getMangaDetailHref,
   getReaderHref,
 } from "./routes";
@@ -618,6 +619,7 @@ export function resolveMangaCardWork({
     : null;
 
   const workHref = explicitSearchSourceIds && noEligibleSource ? undefined : (
+    getCatalogWorkHref(manga.catalogWorkId) ??
     canonicalDetailHref ??
     getReviewedWorkHref(sourceId, manga.id) ??
     getObservedCatalogHref(availableBindings, fullPath));

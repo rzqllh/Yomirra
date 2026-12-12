@@ -7,6 +7,9 @@ on:
       - 'firestore.rules'
       - 'src/shared/lib/canonical-preference-cloud.ts'
       - 'src/shared/lib/__tests__/canonical-preference-emulator.test.ts'
+      - 'scripts/readable-catalog-v3.mjs'
+      - 'src/server/lib/catalog/indexed-query.ts'
+      - 'src/server/lib/metadata/catalog-slots.mjs'
       - '.github/workflows/firebase-emulator-evidence.yml'
   workflow_dispatch:
 permissions:
@@ -16,6 +19,16 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,5 +51,6 @@ jobs:
           YOMIRRA_FIREBASE_EMULATOR_TEST: '1'
           FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080'
           FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099'
+          YOMIRRA_DRILL_LOOPBACK_REDIS: '1'
           CI: 'true'
         run: npx --yes firebase-tools@15.36.0 emulators:exec --non-interactive --config firebase.emulator.json --project demo-yomirra-release --only auth,firestore "pnpm exec vitest run src/shared/lib/__tests__/canonical-preference-emulator.test.ts"

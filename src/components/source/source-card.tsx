@@ -58,7 +58,20 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   const effectiveStatus = !source.isEnabled
     ? "disabled"
     : source.maintenance ? "in-fix" : source.status || "unknown"
-  const readerHealth = getReaderHealth(effectiveStatus)
+  const evidence = source.healthStats?.evidence
+  const evidenceLabels = {
+    Operational: { label: "Reader teruji", variant: "success" },
+    Degraded: { label: "Pemeriksaan tidak stabil", variant: "warning" },
+    Unavailable: { label: "Pemeriksaan belum berhasil", variant: "warning" },
+    "Cache-only": { label: "Data pemeriksaan dari cache", variant: "muted" },
+    Stale: { label: "Pemeriksaan kedaluwarsa", variant: "muted" },
+    Unknown: { label: "Reader belum terverifikasi", variant: "muted" },
+    "Not configured": { label: "Belum dikonfigurasi", variant: "muted" },
+    Disabled: { label: "Nonaktif oleh pengelola", variant: "warning" },
+  } as const
+  const readerHealth = effectiveStatus === "disabled" || effectiveStatus === "in-fix" || effectiveStatus === "in-dev" || !evidence
+    ? getReaderHealth(effectiveStatus)
+    : evidenceLabels[evidence.status]
   const isUnavailable = !isDiscoverySourceSystemEligible(source)
   const hasHealthAlert = !isUnavailable && ["slow", "degraded", "offline", "unavailable"].includes(effectiveStatus)
   const initials = source.name.trim().split(/\s+/).slice(0, 2).map((word) => word.charAt(0)).join("").toUpperCase() || "?"

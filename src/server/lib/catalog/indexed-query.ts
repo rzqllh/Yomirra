@@ -19,6 +19,8 @@ import {
 } from "@/shared/catalog/catalog-query-engine";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
+import { isSnapshot, MAX_CATALOG_FRESHNESS_MS } from "@/server/lib/metadata/catalog-slots.mjs";
+import { resolveReadableCatalogVerifiedAt } from "@/server/lib/metadata/catalog-freshness";
 
 export type SqlScalar = string | number | null;
 
@@ -35,6 +37,7 @@ export interface CatalogSqlExecutor {
 
 export type IndexedCatalogUnavailableReason =
   | "unsupported-schema-version"
+  | "unverified-snapshot"
   | "corrupt-database"
   | "provider-error";
 
@@ -42,6 +45,7 @@ export interface IndexedCatalogQueryContext {
   source: "sqlite-v3" | "turso-v3";
   fallbackSnapshotId: string;
   expectedSnapshotId?: string;
+  requireReadableManifest?: boolean;
   cacheKey?: string;
   executor: CatalogSqlExecutor;
 }
@@ -145,6 +149,7 @@ interface SqlFragment {
 
 interface DiscoveredSchema {
   snapshotId: string;
+  readableExpiresAt: number;
   verifiedExpectedSnapshotIds: Set<string>;
   worksTable: string;
   workCols: Set<string>;
@@ -197,6 +202,7 @@ interface DiscoveredSchema {
   bConfCol: string | null;
   bAvailCol: string | null;
   bLangCol: string | null;
+  hasAttestedChapterLanguage: boolean;
   bUpdatedCol: string | null;
   bIsNsfwCol: string | null;
   bContentRatingCol: string | null;
@@ -522,6 +528,29 @@ function setCachedDiscoveredSchema(cacheKey: string | undefined, schema: Discove
   });
 }
 
+export async function readableCatalogExpiry(
+  manifest: Record<string, unknown>,
+  expectedSnapshotId?: string,
+): Promise<number> {
+  if (manifest.notes !== "readable-only-v1" || manifest.provider !== "yomirra" ||
+      !isSnapshot(manifest.snapshot_id) || !isSnapshot(manifest.source_sha256) ||
+      (expectedSnapshotId && manifest.snapshot_id !== expectedSnapshotId) ||
+      !Number.isSafeInteger(manifest.works_count) || Number(manifest.works_count) < 1 ||
+      !Number.isSafeInteger(manifest.bindings_count) ||
+      Number(manifest.bindings_count) < Number(manifest.works_count) ||
+      manifest.chapters_count !== manifest.bindings_count ||
+      typeof manifest.created_at !== "string") return 0;
+  const created = Date.parse(manifest.created_at);
+  const now = Date.now();
+  if (!Number.isFinite(created) || created > now) return 0;
+  const expiry = created + MAX_CATALOG_FRESHNESS_MS;
+  if (expiry > now) return expiry;
+  const verifiedAt = await resolveReadableCatalogVerifiedAt({
+    snapshot: manifest.snapshot_id, digest: manifest.source_sha256, createdAt: manifest.created_at, now,
+  });
+  return verifiedAt ? verifiedAt + MAX_CATALOG_FRESHNESS_MS : 0;
+}
+
 async function discoverSchema(
   ctx: IndexedCatalogQueryContext,
 ): Promise<SchemaDiscoveryOutcome> {
@@ -532,6 +561,8 @@ async function discoverSchema(
       cached.snapshotId !== ctx.expectedSnapshotId &&
       !cached.verifiedExpectedSnapshotIds.has(ctx.expectedSnapshotId)
     ) {
+      discoveredSchemaCache.delete(ctx.cacheKey!);
+    } else if (ctx.requireReadableManifest && cached.readableExpiresAt <= Date.now()) {
       discoveredSchemaCache.delete(ctx.cacheKey!);
     } else {
       return { ok: true, schema: cached };
@@ -633,6 +664,10 @@ async function discoverSchemaUncached(
       },
     );
   }
+  const chapterColsIdx = tables.has("chapters") && ctx.requireReadableManifest ? metaSpecs.length : -1;
+  if (chapterColsIdx >= 0) {
+    metaSpecs.push({ sql: `PRAGMA table_info("chapters")`, maxRows: 64 });
+  }
 
   const statusRowsIdx = statusTable ? metaSpecs.length : -1;
   if (statusTable) {
@@ -658,6 +693,10 @@ async function discoverSchemaUncached(
 
   if (!manifest || Number(manifest.schema_version) !== 3) {
     return { ok: false, reason: "unsupported-schema-version" };
+  }
+  const readableExpiresAt = ctx.requireReadableManifest ? await readableCatalogExpiry(manifest, ctx.expectedSnapshotId) : 0;
+  if (ctx.requireReadableManifest && readableExpiresAt <= Date.now()) {
+    return { ok: false, reason: "unverified-snapshot" };
   }
   const latestSourceSha256 =
     typeof manifest.source_sha256 === "string" && manifest.source_sha256.trim()
@@ -898,6 +937,7 @@ async function discoverSchemaUncached(
 
   const schema: DiscoveredSchema = {
       snapshotId,
+      readableExpiresAt,
       verifiedExpectedSnapshotIds,
       worksTable,
       workCols,
@@ -952,6 +992,9 @@ async function discoverSchemaUncached(
       bConfCol: pickCol(bCols, ["confidence", "binding_confidence"]),
       bAvailCol: pickCol(bCols, ["is_available", "isAvailable"]),
       bLangCol: pickCol(bCols, ["language"]),
+      hasAttestedChapterLanguage: chapterColsIdx >= 0 && ["work_id", "source_id", "language"].every(
+        (column) => extractColumnSet(metaResults[chapterColsIdx]).has(column),
+      ),
       bUpdatedCol: pickCol(bCols, ["updated_at", "updatedAt", "last_synced_at"]),
       bIsNsfwCol: pickCol(bCols, ["is_nsfw", "isNsfw"]),
       bContentRatingCol: pickCol(bCols, ["content_rating", "contentRating"]),
@@ -1037,6 +1080,19 @@ function buildWorkSafeFragment(schema: DiscoveredSchema): SqlFragment {
   return { sql: parts.join(" AND "), args: [] };
 }
 
+function bindingLanguageExpr(schema: DiscoveredSchema, alias: string): string | null {
+  if (!schema.hasAttestedChapterLanguage) {
+    return schema.bLangCol ? `${alias}.${quoteIdent(schema.bLangCol)}` : null;
+  }
+  if (!schema.bindingsTable || !schema.bWorkCol || !schema.bSourceCol) return null;
+  const work = `${alias}.${quoteIdent(schema.bWorkCol)}`;
+  const source = `${alias}.${quoteIdent(schema.bSourceCol)}`;
+  return `(SELECT CASE WHEN COUNT(*) = 1 THEN MIN(c.language) END FROM "chapters" c
+    WHERE c.work_id = ${work} AND c.source_id = ${source} AND
+      (SELECT COUNT(*) FROM ${quoteIdent(schema.bindingsTable)} peers
+        WHERE peers.${quoteIdent(schema.bWorkCol)} = ${work} AND peers.${quoteIdent(schema.bSourceCol)} = ${source}) = 1)`;
+}
+
 function buildBindingLanguageMatch(
   schema: DiscoveredSchema,
   alias: string,
@@ -1045,10 +1101,10 @@ function buildBindingLanguageMatch(
   if (requestedLanguages.length === 0) {
     return { sql: "1 = 1", args: [] };
   }
-  if (!schema.bLangCol) {
+  const colExpr = bindingLanguageExpr(schema, alias);
+  if (!colExpr) {
     return { sql: "0 = 1", args: [] };
   }
-  const colExpr = `${alias}.${quoteIdent(schema.bLangCol)}`;
   const normExpr = `LOWER(TRIM(COALESCE(${colExpr}, '')))`;
   const baseExpr = `CASE WHEN INSTR(${normExpr}, '-') > 0 THEN SUBSTR(${normExpr}, 1, INSTR(${normExpr}, '-') - 1) ELSE ${normExpr} END`;
   const exactAndBaseTargets = Array.from(
@@ -1860,10 +1916,10 @@ function buildLangPreferenceExpr(
   alias: string,
   preferredLanguages: readonly string[],
 ): SqlFragment | null {
-  if (preferredLanguages.length === 0 || !schema.bLangCol) {
+  const colExpr = bindingLanguageExpr(schema, alias);
+  if (preferredLanguages.length === 0 || !colExpr) {
     return null;
   }
-  const colExpr = `${alias}.${quoteIdent(schema.bLangCol)}`;
   const normExpr = `LOWER(TRIM(COALESCE(${colExpr}, '')))`;
   const baseExpr = `CASE WHEN INSTR(${normExpr}, '-') > 0 THEN SUBSTR(${normExpr}, 1, INSTR(${normExpr}, '-') - 1) ELSE ${normExpr} END`;
   const cases: string[] = [];
@@ -3280,12 +3336,15 @@ async function executeIndexedCatalogQueryUncaught(
         "is_nsfw", "isNsfw",
         "content_rating", "contentRating",
       ].filter((col) => schema.bCols.has(col));
-      const bSelectSql = bindingSelectCols.length > 0 ? bindingSelectCols.map(quoteIdent).join(", ") : "*";
+      const selectBinding = bindingSelectCols.filter((col) => col !== "language" || !schema.hasAttestedChapterLanguage).map((col) => `b.${quoteIdent(col)}`);
+      const attestedLanguage = schema.hasAttestedChapterLanguage ? bindingLanguageExpr(schema, "b") : null;
+      if (attestedLanguage) selectBinding.push(`${attestedLanguage} AS language`);
+      const bSelectSql = selectBinding.length > 0 ? selectBinding.join(", ") : "b.*";
       hydrateSpecs.push({
-        sql: `SELECT ${bSelectSql} FROM ${quoteIdent(schema.bindingsTable)} WHERE ${quoteIdent(schema.bWorkCol)} IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
+        sql: `SELECT ${bSelectSql} FROM ${quoteIdent(schema.bindingsTable)} b WHERE b.${quoteIdent(schema.bWorkCol)} IN (${placeholders(pageWorkIds.length)}) LIMIT ?`,
         args: [...pageWorkIds, bindLimit],
         maxRows: bindLimit,
-        ...(bindingSelectCols.length > 0 ? { expectedCols: bindingSelectCols } : {}),
+        ...(bindingSelectCols.length > 0 ? { expectedCols: [...new Set([...bindingSelectCols, ...(attestedLanguage ? ["language"] : [])])] } : {}),
       });
     }
 

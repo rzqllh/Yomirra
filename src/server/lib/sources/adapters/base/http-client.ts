@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { safeFetch } from "../../../security/outbound-policy";
+import { assertAllowedHost, safeFetch } from "../../../security/outbound-policy";
 
 export class UpstreamHttpError extends Error {
   readonly retryAfterSeconds?: number;
@@ -81,16 +81,7 @@ export class HttpClient {
       throw new Error(`SECURITY_REJECTED: Invalid URL ${urlStr}`);
     }
 
-    if (this.allowedHosts && this.allowedHosts.length > 0) {
-      const hostname = parsed.hostname.toLowerCase();
-      const isAllowed = this.allowedHosts.some((allowed) => {
-        const lowerAllowed = allowed.toLowerCase();
-        return hostname === lowerAllowed || hostname.endsWith(`.${lowerAllowed}`);
-      });
-      if (!isAllowed) {
-        throw new Error(`SECURITY_REJECTED: Host "${parsed.hostname}" is not in allowedHosts list`);
-      }
-    }
+    if (this.allowedHosts?.length) assertAllowedHost(parsed.hostname, this.allowedHosts);
 
     return urlStr;
   }
@@ -122,8 +113,9 @@ export class HttpClient {
   }
 
   private async fetchWithRetry(url: string, fetchOptions: Parameters<typeof safeFetch>[1]): Promise<Response> {
+    const options = { ...fetchOptions, allowedHosts: this.allowedHosts };
     try {
-      return await safeFetch(url, fetchOptions);
+      return await safeFetch(url, options);
     } catch (err: any) {
       const msg = err?.message || "";
       const isTransient =
@@ -135,7 +127,7 @@ export class HttpClient {
       if (isTransient && (!fetchOptions?.method || fetchOptions.method === "GET") && !fetchOptions?.signal?.aborted) {
         await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 200));
         fetchOptions?.signal?.throwIfAborted();
-        return await safeFetch(url, fetchOptions);
+        return await safeFetch(url, options);
       }
       throw err;
     }

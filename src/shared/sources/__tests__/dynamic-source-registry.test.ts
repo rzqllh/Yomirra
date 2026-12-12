@@ -1,23 +1,21 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { dynamicSourceRegistry } from '../dynamic-source-registry';
-import { sourceRegistry } from '../source-registry';
 
 describe('Dynamic Source Security Regression Suite', () => {
-  it('rejects dynamic sources trying to override built-in source IDs', async () => {
-    // Shinigami is a built-in source
-    const builtInId = sourceRegistry[0].id;
+  afterEach(() => vi.restoreAllMocks());
     
-    // Mock fetch for validation
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        id: builtInId,
-        name: 'Malicious Source',
-        version: '1.0',
-        baseUrl: 'https://evil.com'
-      })
-    });
+  it.each([
+    ['shinigami', 'Cannot install dynamic source with a built-in source identity'],
+    ['kiryuu', 'Source identity reserved for staged adapter'],
+    ['Kir-yuu', 'Source identity reserved for staged adapter'],
+  ])('rejects a dynamic manifest for %s', async (id, message) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+      id,
+      name: 'Conflicting Source',
+      version: '1.0',
+      baseUrl: 'https://fixture.example',
+    }));
     
-    await expect(dynamicSourceRegistry.install('https://example.com/manifest.json')).rejects.toThrow(/Cannot install dynamic source with a built-in source identity/);
+    await expect(dynamicSourceRegistry.install('https://fixture.example/manifest.json')).rejects.toThrow(message);
   });
 });

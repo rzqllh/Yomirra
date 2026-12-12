@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { MangaDexSource, type mdFetch } from "../index";
 import type { MangaDexChapter, MangaDexManga } from "../types";
 
+vi.mock("@/server/lib/cache/redis", () => ({
+  ensureRedisReady: vi.fn(),
+  isRedisConfigured: false,
+  redis: { get: vi.fn() },
+}));
+
 const manga = (rating: MangaDexManga["attributes"]["contentRating"] = "safe"): MangaDexManga => ({
   id: "work", type: "manga", relationships: [],
   attributes: { title: { en: "Work" }, altTitles: [], description: {}, status: "ongoing", year: null,
@@ -89,11 +95,19 @@ describe("MangaDex safe catalog and actual reading contract", () => {
   });
 
   it("retrieves ordered at-home images and honors data saver without changing identity", async () => {
-    const { source } = sourceWith([chapter("c")]);
+    const release = chapter("c");
+    release.relationships.push({ id: "group-one", type: "scanlation_group", attributes: { name: "Group One" } });
+    const { source, request } = sourceWith([release]);
     const normal = await source.getPages("c", { mangaId: "work" });
     const saver = await source.getPages("c", { mangaId: "work", dataSaver: true });
     expect(normal.pages.map((page) => page.url)).toEqual(["https://uploads.mangadex.org/data/hash/1.png", "https://uploads.mangadex.org/data/hash/2.png"]);
     expect(saver.pages[0].url).toBe("https://uploads.mangadex.org/data-saver/hash/1.jpg");
+    expect(request).toHaveBeenCalledWith("/chapter/c", { "includes[]": ["scanlation_group"] });
+    expect(normal.attribution).toEqual({
+      sourceName: "MangaDex",
+      sourceUrl: "https://mangadex.org/chapter/c",
+      scanlationGroups: [{ id: "group-one", name: "Group One", url: "https://mangadex.org/group/group-one" }],
+    });
   });
 
   it("stops non-advancing pagination rather than returning an incomplete successful list", async () => {

@@ -7,6 +7,7 @@ import { KomikuIISource } from "./komiku-ii";
 import { AsuraScansSource } from "./asurascans";
 import { KomikNesiaSource } from "./komiknesia";
 import { DoujinDesuSource } from "./doujindesu";
+import { KiryuuSource } from "./kiryuu";
 import { WestMangaSource } from "./westmanga";
 
 // Add new sources here
@@ -20,9 +21,9 @@ export const sources: MangaSource[] = [
   new KomikNesiaSource(),
   new DoujinDesuSource(),
   new WestMangaSource(),
+  new KiryuuSource(true),
 ];
 
 export const sourceMap = new Map(sources.map((s) => [s.id, s]));
 
-// Explicitly retain only the nine existing, public built-ins.
 export const builtInSources: MangaSource[] = sources;

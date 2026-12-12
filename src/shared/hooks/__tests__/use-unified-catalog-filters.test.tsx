@@ -134,7 +134,7 @@ describe("Unified Catalog filter contract (useSearchCatalog & useLibraryCatalog)
     expect(apiClient.getFilters).not.toHaveBeenCalled();
   });
 
-  it("allows legacy getFilters in useLibraryCatalog when active Unified Catalog fails (Q5 fallback)", async () => {
+  it("keeps unverified legacy listings and facets out when active Unified Catalog fails", async () => {
     vi.mocked(apiClient.getSiteConfig).mockResolvedValue({
       unifiedCatalogMode: "active",
     } as any);
@@ -153,16 +153,48 @@ describe("Unified Catalog filter contract (useSearchCatalog & useLibraryCatalog)
     const { result } = renderHook(() => useLibraryCatalog(), { wrapper });
 
     await waitFor(() => {
-      expect(result.current.allowLegacyFilterFallback).toBe(true);
+      expect(result.current.catalogState).toBe("error");
     });
 
-    await waitFor(() => {
-      expect(apiClient.getFilters).toHaveBeenCalledWith("shinigami");
-    });
+    expect(result.current.allowLegacyFilterFallback).toBe(false);
+    expect(apiClient.getFilters).not.toHaveBeenCalled();
+    expect(result.current.data).toBeUndefined();
     expect(result.current.facets).toBeNull();
   });
 
+  it.each([
+    { surface: "cari", hook: useSearchCatalog, select: () => useSearchFilterStore.setState({ selectedLanguages: ["en", "id"] }) },
+    { surface: "jelajah", hook: useLibraryCatalog, select: () => useLibraryFilterStore.setState({ selectedLanguages: ["en", "id"] }) },
+  ])("sends only explicit languages and resets pagination on $surface", async ({ surface, hook, select }) => {
+    mockSearchParams = new URLSearchParams("page=3");
+    useSettingsStore.setState({ preferredLanguages: ["id"] });
+    vi.mocked(apiClient.getSiteConfig).mockResolvedValue({ unifiedCatalogMode: "active" } as any);
+    vi.mocked(apiClient.queryUnifiedCatalog).mockResolvedValue({
+      mode: "active", enabled: true, available: true, snapshotId: "snap", items: [],
+      facets: { genres: [], formats: [], statuses: [] }, totalMatched: 0, hasNextPage: true, emptyReason: null,
+    });
+
+    const { result } = renderHook((): ReturnType<typeof useSearchCatalog> | ReturnType<typeof useLibraryCatalog> => hook(), { wrapper });
+    const lastRequest = () => vi.mocked(apiClient.queryUnifiedCatalog).mock.lastCall?.[0];
+    await waitFor(() => expect(lastRequest()).toMatchObject({ surface, page: 3, preferredLanguages: ["id"] }));
+    expect(lastRequest()).not.toHaveProperty("languages");
+
+    act(select);
+    await waitFor(() => expect(lastRequest()).toMatchObject({ page: 1, languages: ["id", "en"] }));
+    expect(result.current.appliedFilters.map(({ key }) => key)).toEqual(["language:en", "language:id"]);
+    expect(result.current.hasLanguageFilter).toBe(true);
+
+    act(() => result.current.setPage(2));
+    await waitFor(() => expect(lastRequest()).toMatchObject({ page: 2, languages: ["id", "en"] }));
+    act(() => result.current.appliedFilters[1].remove());
+    await waitFor(() => expect(lastRequest()).toMatchObject({ page: 1, languages: ["en"] }));
+    act(() => result.current.appliedFilters[0].remove());
+    await waitFor(() => expect(lastRequest()).not.toHaveProperty("languages"));
+    expect(result.current.hasLanguageFilter).toBe(false);
+  });
+
   it("allows legacy getFilters when unifiedCatalogMode is off or shadow", async () => {
+    useLibraryFilterStore.setState({ selectedLanguages: ["en"] });
     vi.mocked(apiClient.getSiteConfig).mockResolvedValue({
       unifiedCatalogMode: "shadow",
     } as any);
@@ -186,6 +218,9 @@ describe("Unified Catalog filter contract (useSearchCatalog & useLibraryCatalog)
 
     await waitFor(() => {
       expect(apiClient.getFilters).toHaveBeenCalledWith("shinigami");
+      expect(apiClient.queryUnifiedCatalog).toHaveBeenCalled();
     });
+    expect(vi.mocked(apiClient.queryUnifiedCatalog).mock.lastCall?.[0]).not.toHaveProperty("languages");
+    expect(result.current.hasLanguageFilter).toBe(false);
   });
 });

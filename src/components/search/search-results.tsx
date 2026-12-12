@@ -161,12 +161,13 @@ export function SearchResults({
                   variant="primary"
                   onClick={() => {
                     if (activeSelectedSources.length === 1) {
-                      queryClient.invalidateQueries({
+                      void queryClient.invalidateQueries({
                         queryKey: ["searchSource", activeSelectedSources[0]],
                       });
                     } else {
-                      queryClient.invalidateQueries({ queryKey: ["searchSource"] });
+                      void queryClient.invalidateQueries({ queryKey: ["searchSource"] });
                     }
+                    void queryClient.invalidateQueries({ queryKey: ["unifiedCatalog", "cari"] });
                   }}
                 >
                   Coba lagi

@@ -16,7 +16,7 @@ import {
 const PRIMARY_ALLOWED_HOST_RE =
   /^yomirra-catalog-76aa8abcf1d9-557b061677e8(?:-[a-z0-9]+)?(?:\.[a-z0-9-]+)+\.turso\.io$/;
 const STANDBY_ALLOWED_HOST_RE = /^yomirra-rzqllh(?:\.[a-z0-9-]+)+\.turso\.io$/;
-const ALLOWED_NAMESPACE_RE = /^(?:yv3stage_[ab]_|yv3_[ab]_)$/;
+const ALLOWED_NAMESPACE_RE = /^(?:yv3read_[a-f0-9]{12}_[ab]_|yv3stage_[ab]_|yv3_[ab]_)$/;
 const TABLE_NAMES = [
   "works",
   "chapters",
@@ -235,7 +235,7 @@ async function run() {
     },
   });
 
-  assert(values.db && values.namespace, "Required: --db <local.sqlite> --namespace <yv3stage_a_|yv3stage_b_>");
+  assert(values.db && values.namespace, "Required: --db <local.sqlite> --namespace <valid catalog namespace>");
   const namespace = values.namespace.trim();
   assert(ALLOWED_NAMESPACE_RE.test(namespace), `Disallowed namespace: ${namespace}`);
   const slot = resolveSlot(namespace, values.slot);
@@ -302,6 +302,28 @@ async function run() {
       .prepare("SELECT * FROM coverage_manifest ORDER BY created_at DESC LIMIT 1")
       .get();
     assert(localManifest?.schema_version === 3, "Local DB must be schema_version 3");
+    const isReadable = localManifest.notes === "readable-only-v1";
+    if (namespace.startsWith("yv3read_") || isReadable) {
+      assert(isReadable && namespace.startsWith(`yv3read_${localManifest.snapshot_id.slice(0, 12)}_`),
+        "Readable artifacts must use their own snapshot-specific namespace");
+      assert(!values.reset && !values.calibrate && !values.limit, "Readable snapshots require a complete additive ingest");
+      const [existing] = await hrana.pipeline([{
+        sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+        args: [`${namespace}coverage_manifest`],
+        maxRows: 1,
+      }], { token: readToken, phase: "readable-namespace-check" });
+      if (existing.rows.length) {
+        const [existingManifest] = await hrana.pipeline([{
+          sql: `SELECT snapshot_id FROM "${namespace}coverage_manifest" LIMIT 1`,
+          maxRows: 1,
+        }], { token: readToken, phase: "readable-manifest-check" });
+        if (existingManifest.rows.length) {
+          assert.equal(existingManifest.rows[0].snapshot_id, localManifest.snapshot_id, "Readable snapshot namespace collision");
+          console.log(JSON.stringify({ status: "ALREADY_INGESTED", namespace, snapshot: localManifest.snapshot_id }));
+          return;
+        }
+      }
+    }
 
     // Capture legacy baseline counts if legacy `works` table exists (must stay untouched after ingest).
     const [legacyTableCheck] = await hrana.pipeline(

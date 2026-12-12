@@ -31,6 +31,7 @@ import {
   normalizeUnifiedCatalogMode,
   type AdaptedActiveItem,
 } from "@/shared/catalog/discovery-adapter";
+import { CATALOG_LANGUAGE_LABELS, orderCatalogLanguages } from "@/shared/catalog/languages";
 import {
   buildPayloadForSource,
   buildPayloadsForSources,
@@ -77,6 +78,7 @@ function projectCatalogItemToLegacyShape(item: CatalogQueryItem): AdaptedActiveI
   return {
     id: mangaId,
     workId: item.workId,
+    catalogWorkId: item.workId,
     sourceId,
     title: item.title,
     coverUrl: item.primaryBinding?.coverUrl ?? "",
@@ -168,6 +170,7 @@ export function useLibraryCatalog() {
     genreIncludeMode,
     genreExcludeMode,
     selectedFormats,
+    selectedLanguages,
     selectedStatuses,
     selectedCollections,
     selectedReadingStatuses,
@@ -278,6 +281,8 @@ export function useLibraryCatalog() {
       ? siteConfigQuery.data?.unifiedCatalogMode
       : "off",
   );
+  const hasLanguageFilter = unifiedCatalogMode === "active" && selectedLanguages.length > 0;
+  const languageKey = selectedLanguages.join(",");
 
   const deferredSearchInput = React.useDeferredValue(searchInput);
 
@@ -308,6 +313,7 @@ export function useLibraryCatalog() {
         selectedFormats,
         selectedStatuses,
         preferredLanguages,
+        ...(hasLanguageFilter ? { languages: orderCatalogLanguages(selectedLanguages, preferredLanguages) } : {}),
         hideNsfw: isNsfwFiltered,
         sort,
         page,
@@ -326,6 +332,8 @@ export function useLibraryCatalog() {
       selectedFormats,
       selectedStatuses,
       preferredLanguages,
+      hasLanguageFilter,
+      selectedLanguages,
       isNsfwFiltered,
       sort,
       page,
@@ -354,7 +362,7 @@ export function useLibraryCatalog() {
     (activeUnifiedQuery.isError ||
       (activeUnifiedQuery.isSuccess && activeUnifiedQuery.data?.available !== true));
   const shouldRunLegacyCatalog =
-    !siteConfigPending && (unifiedCatalogMode !== "active" || unifiedCatalogFailed);
+    !siteConfigPending && unifiedCatalogMode !== "active";
 
   const filtersQuery = useQuery({
     queryKey: ["sourceFilters", activeSourceId],
@@ -520,10 +528,10 @@ export function useLibraryCatalog() {
   }, [storeSort, sort, pathname, router, searchParams]);
 
   // Reset page to 1 when filters change from drawer
-  const previousFiltersRef = React.useRef({ selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort });
+  const previousFiltersRef = React.useRef({ selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, languageKey });
   const filtersMountedRef = React.useRef(false);
   React.useEffect(() => {
-    const current = { selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort };
+    const current = { selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, languageKey };
     // Persisted arrays replace the server snapshot during hydration. They are
     // the initial filter state, not an edit that should discard a deep link.
     if (!isMounted || !filtersMountedRef.current) {
@@ -548,9 +556,10 @@ export function useLibraryCatalog() {
       if (normalized) normalizedSortRef.current = null;
       if (skipSourceFilterPageReset.current) skipSourceFilterPageReset.current = false;
       else if (!normalized) setPage(1);
-      previousFiltersRef.current = current;
     }
-  }, [isMounted, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, setPage]);
+    if (prev.languageKey !== languageKey && unifiedCatalogMode === "active") setPage(1);
+    previousFiltersRef.current = current;
+  }, [isMounted, selectedGenres, excludedGenres, genreIncludeMode, genreExcludeMode, selectedFormats, selectedStatuses, selectedCollections, selectedReadingStatuses, storeSort, languageKey, unifiedCatalogMode, setPage]);
 
   const fetchCatalog = async (
     currentPage: number,
@@ -809,8 +818,8 @@ export function useLibraryCatalog() {
         degradedCatalogSources: activeUnifiedQuery.data.degradedSources ?? [],
       };
     }
-    return data;
-  }, [unifiedCatalogReady, activeUnifiedQuery.data, data]);
+    return unifiedCatalogMode === "active" ? undefined : data;
+  }, [unifiedCatalogMode, unifiedCatalogReady, activeUnifiedQuery.data, data]);
 
   const catalogFacets: CatalogFacets | null = unifiedCatalogReady
     ? activeUnifiedQuery.data?.facets ?? null
@@ -872,6 +881,7 @@ export function useLibraryCatalog() {
     excludedGenres.length +
     selectedFormats.length +
     selectedStatuses.length +
+    (hasLanguageFilter ? selectedLanguages.length : 0) +
     selectedCollections.length +
     selectedReadingStatuses.length +
     (!["popular", "all", "popularity", "followedCount"].includes(sort) ? 1 : 0);
@@ -990,6 +1000,8 @@ export function useLibraryCatalog() {
       )?.label ?? fallback;
   };
   const appliedFilters = [
+    ...(hasLanguageFilter ? selectedLanguages.map((id) => ({ key: `language:${id}`, label: CATALOG_LANGUAGE_LABELS[id],
+      remove: () => filterStore.setFilters({ selectedLanguages: selectedLanguages.filter((item) => item !== id) }) })) : []),
     ...selectedGenres.map((id) => ({ key: `genre:${id}`, label: labelForFilter("genres", id, "Genre dipilih"), remove: () => filterStore.setFilters({ selectedGenres: selectedGenres.filter((item) => item !== id) }) })),
     ...excludedGenres.map((id) => ({ key: `exclude:${id}`, label: `Bukan ${labelForFilter("genres", id, "genre terpilih")}`, remove: () => filterStore.setFilters({ excludedGenres: excludedGenres.filter((item) => item !== id) }) })),
     ...selectedFormats.map((id) => ({ key: `format:${id}`, label: labelForFilter("formats", id, "Filter dipilih"), remove: () => filterStore.setFilters({ selectedFormats: selectedFormats.filter((item) => item !== id) }) })),
@@ -1004,14 +1016,14 @@ export function useLibraryCatalog() {
     !isDisabled &&
     ((!isAllSources && supportsProviderFilters && isFiltersLoading) ||
       (isAllSources && hasCatalogFacets && allSourceFilterQueries.some((q) => q.isLoading || q.isFetching)));
-  const isUsingUnifiedActivePending = unifiedCatalogMode === "active" && !unifiedCatalogFailed;
+  const isUsingUnifiedActivePending = unifiedCatalogMode === "active";
   const effectiveIsLoading = siteConfigPending || (
     isUsingUnifiedActivePending
       ? activeUnifiedQuery.isLoading
       : isLoading || isWaitingForFilters
   );
-  const effectiveIsError = isUsingUnifiedActivePending ? false : isError;
-  const effectiveError = isUsingUnifiedActivePending ? null : error;
+  const effectiveIsError = isUsingUnifiedActivePending ? unifiedCatalogFailed && !unifiedCatalogReady : isError;
+  const effectiveError = effectiveIsError && isUsingUnifiedActivePending ? new Error("Katalog belum dapat dimuat.") : error;
   const effectiveIsFetching = isUsingUnifiedActivePending
     ? siteConfigQuery.isFetching || activeUnifiedQuery.isFetching
     : isFetching;
@@ -1148,6 +1160,7 @@ export function useLibraryCatalog() {
     },
     isMounted,
     appliedFilters,
+    hasLanguageFilter,
     activeSourceId,
     searchInput,
     setSearchInput,

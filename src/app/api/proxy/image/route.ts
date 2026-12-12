@@ -1,46 +1,52 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
-import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
-import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
+import { ADULT_SESSION_COOKIE, verifyVerifiedAdultSession } from "@/server/lib/auth/admin-auth";
+import { openRestrictedImage, verifyImageUrl } from "@/server/lib/sign-proxy-url";
 import { logger } from "@/shared/logger";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
 import { applyRateLimitHeaders, checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 
 import { rasterImageContentType } from "@/shared/lib/raster-image";
 import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
+import { assertMangaDexReadingAllowed, decodeMangaDexReadingScope } from "@/server/lib/sources/adapters/mangadex/reading-policy";
+import { SourceError } from "@/server/lib/sources/error";
+import { CONTENT_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
 
-const IMAGE_QUERY_KEYS = new Set(["v", "url", "sig", "ref", "retry"]);
+const PUBLIC_QUERY_KEYS = new Set(["v", "url", "sig", "ref", "retry", "scope", "chapter"]);
+const RESTRICTED_QUERY_KEYS = new Set(["v", "ticket", "retry"]);
+const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" };
 const MAX_IMAGE_SIZE = 15 * 1024 * 1024;
 const MAX_ACTIVE_IMAGES = 16;
 let activeImages = 0;
 
-const ALLOWED_DIRECT_CDN_HOSTS = new Set([
-  "content.komiku.me",
-  "cdnkomiku.xyz",
-  "pic.desu.xxx",
-  "amz-ch.desu.pics",
-]);
-
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const keys = [...searchParams.keys()];
+  const ticket = searchParams.get("ticket");
+  const queryKeys = ticket === null ? PUBLIC_QUERY_KEYS : RESTRICTED_QUERY_KEYS;
   const retry = searchParams.get("retry");
-  if (keys.some((key) => !IMAGE_QUERY_KEYS.has(key)) || new Set(keys).size !== keys.length ||
+  const chapter = searchParams.get("chapter");
+  if (keys.some((key) => !queryKeys.has(key)) || new Set(keys).size !== keys.length ||
+      (chapter !== null && chapter !== "1") ||
       (retry !== null && retry !== "1" && retry !== "2" && retry !== "3")) {
-    return new NextResponse("Invalid image proxy parameters", { status: 400 });
+    return new NextResponse("Invalid image proxy parameters", { status: 400, headers: PRIVATE_HEADERS });
   }
-  const url = searchParams.get("url");
-  const signature = searchParams.get("sig");
-  const referer = searchParams.get("ref") || undefined;
-
-  if (!url || !signature) {
-    return new NextResponse("Missing url or sig", { status: 400 });
+  if (searchParams.get("v") !== IMAGE_PROXY_VERSION) {
+    return new NextResponse("Forbidden: Invalid signature", { status: 403, headers: PRIVATE_HEADERS });
   }
-
-  // Verify HMAC signature to prevent SSRF before spending limiter capacity.
-  if (searchParams.get("v") !== IMAGE_PROXY_VERSION || !verifyImageUrl(url, signature, referer)) {
-    return new NextResponse("Forbidden: Invalid signature", { status: 403 });
+  const session = request.cookies.get(ADULT_SESSION_COOKIE)?.value;
+  const signed = ticket === null ? {
+    url: searchParams.get("url"),
+    referer: searchParams.get("ref") || undefined,
+    scope: searchParams.get("scope") ?? undefined,
+  } : openRestrictedImage(ticket, session);
+  if (ticket === null && (!signed?.url || !searchParams.get("sig"))) {
+    return new NextResponse("Missing url or sig", { status: 400, headers: PRIVATE_HEADERS });
   }
+  if (!signed?.url || (ticket === null && !verifyImageUrl(signed.url, searchParams.get("sig") ?? "", signed.referer, signed.scope, chapter === "1"))) {
+    return new NextResponse("Forbidden: Invalid signature", { status: 403, headers: PRIVATE_HEADERS });
+  }
+  const { url, referer, scope } = signed;
 
   const rateLimit = await checkRateLimitPolicy(request, "imageProxy");
   if (!rateLimit.success) {
@@ -50,6 +56,11 @@ export async function GET(request: NextRequest) {
   const limited = <T extends Response>(response: T) =>
     applyRateLimitHeaders(response, rateLimit);
 
+  if (ticket !== null && (shouldHideNsfw(request.cookies.get(CONTENT_PREFERENCE_COOKIE)?.value) ||
+      !await verifyVerifiedAdultSession(session))) {
+    return limited(new NextResponse("Forbidden: Verified adult session required", { status: 403, headers: PRIVATE_HEADERS }));
+  }
+
   let parsedImageUrl: URL | null = null;
   try {
     parsedImageUrl = new URL(url);
@@ -58,8 +69,25 @@ export async function GET(request: NextRequest) {
   }
   const hostname = parsedImageUrl?.hostname.toLowerCase() ?? "";
   const isEphemeralHost = hostname === "mangadex.network" || hostname.endsWith(".mangadex.network");
-  const hasAdultCookie = Boolean(request.cookies?.has(ADULT_SESSION_COOKIE));
-  const isPrivateResponse = isEphemeralHost || hasAdultCookie;
+  const isMangaDexReader = Boolean(scope) || referer === "https://mangadex.org" || isEphemeralHost ||
+    (hostname === "uploads.mangadex.org" && /^\/data(?:-saver)?\//.test(parsedImageUrl?.pathname ?? ""));
+  const isPrivateResponse = isMangaDexReader || ticket !== null;
+  // Older chapter URLs can still be identified by a ticket, reading scope or signed referer.
+  const restrictOrigin = chapter === "1" || isPrivateResponse || Boolean(referer);
+  if (restrictOrigin && parsedImageUrl?.protocol !== "https:") {
+    return limited(new NextResponse("Forbidden: Unsafe image URL", { status: 403, headers: PRIVATE_HEADERS }));
+  }
+
+  if (isMangaDexReader) {
+    const headers = { "Cache-Control": "private, no-store" };
+    if (!scope) return limited(new NextResponse("Missing MangaDex reading scope", { status: 403, headers }));
+    try {
+      await assertMangaDexReadingAllowed(decodeMangaDexReadingScope(scope));
+    } catch (error) {
+      const status = SourceError.isSourceError(error) ? error.statusCode ?? 503 : 403;
+      return limited(new NextResponse("MangaDex image unavailable", { status, headers }));
+    }
+  }
 
   if (activeImages >= MAX_ACTIVE_IMAGES) {
     return limited(new NextResponse("Image proxy busy", {
@@ -83,33 +111,15 @@ export async function GET(request: NextRequest) {
       headers.Origin = new URL(referer).origin;
     }
 
-    const response = await safeFetch(url, { 
+    const response = await safeFetch(url, {
       headers,
+      allowedOrigins: restrictOrigin && parsedImageUrl ? [parsedImageUrl.origin] : undefined,
       maxSize: MAX_IMAGE_SIZE,
       signal,
     });
 
     if (!response.ok) {
       await response.body?.cancel();
-      // If upstream anti-bot/Cloudflare blocks server-side fetch (403)
-      // for verified direct CDN image hosts, redirect the browser directly to the signed CDN URL.
-      if (response.status === 403) {
-        try {
-          const parsed = new URL(url);
-          if (parsed.protocol === "https:" && ALLOWED_DIRECT_CDN_HOSTS.has(parsed.hostname)) {
-            const redirect = NextResponse.redirect(url, 307);
-            if (isPrivateResponse) {
-              redirect.headers.set("Cache-Control", hasAdultCookie ? "private, no-store" : "private, max-age=300");
-              return limited(redirect);
-            }
-            redirect.headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800");
-            redirect.headers.set("CDN-Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
-            return redirect;
-          }
-        } catch {
-          // ignore parsing error and fall through
-        }
-      }
       return limited(new NextResponse("Failed to fetch image", {
         status: response.status,
         headers: { "Cache-Control": "private, no-store" },
@@ -130,7 +140,7 @@ export async function GET(request: NextRequest) {
       "Content-Security-Policy": "sandbox; default-src 'none'",
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": isPrivateResponse
-        ? (hasAdultCookie ? "private, no-store" : "private, max-age=300")
+        ? "private, no-store"
         : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
     });
     if (!isPrivateResponse) {

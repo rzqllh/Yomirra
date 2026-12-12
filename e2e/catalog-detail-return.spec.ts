@@ -33,14 +33,18 @@ test("catalog and saved title navigation restore their original entries", async 
   const preferredLanguages = ["id", "en", "zz-XD"];
   const scope = sourceReadScope({ preferredLanguages, dataSaver: true });
   const detailKey = `source:${source.id}:manga:content-v2:${scope}:${manga.id}`;
-  const chaptersKey = `source:${source.id}:chapters:content-v2:${scope}:${manga.id}`;
+  const chaptersKey = `source:${source.id}:chapters-attributed-v1:content-v2:${scope}:${manga.id}`;
   const chapterIds = ["chapter-two", "chapter-one"];
   const pagesKey = (chapterId: string) =>
-    `source:${source.id}:pages:content-v2:${scope}:${JSON.stringify([manga.id, chapterId])}`;
+    `source:${source.id}:pages-attributed-v1:content-v2:${scope}:${JSON.stringify([manga.id, chapterId])}`;
+  const removalsKey = "mangadex:reader-removals:v1";
   const redis = new Redis(redisUrl!, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1, connectTimeout: 2000 });
   let filteredRequests = 0;
+  let seededRemovals = false;
 
   try {
+    seededRemovals = await redis.set(removalsKey, JSON.stringify({ works: [], chapters: [], groups: [] }), "EX", 120, "NX") === "OK";
+    expect(seededRemovals, "requires a disposable Redis removal registry").toBe(true);
     const expiresAt = Date.now() + 120_000;
     await redis.setex(detailKey, 120, JSON.stringify({
       data: { ...manga, description: "Fixture detail", genres: [] },
@@ -48,12 +52,16 @@ test("catalog and saved title navigation restore their original entries", async 
     }));
     await redis.setex(chaptersKey, 120, JSON.stringify({
       data: chapterIds.map((id, index) => ({
-        id, mangaId: manga.id, title: `Chapter ${2 - index}`, number: 2 - index, date: "2026-11-23T12:00:00.000Z",
+        id, mangaId: manga.id, title: `Chapter ${2 - index}`, number: 2 - index, date: "2026-11-23T12:00:00.000Z", scanlationGroupIds: [],
       })),
       expiresAt,
     }));
     await Promise.all(chapterIds.map(chapterId => redis.setex(pagesKey(chapterId), 120, JSON.stringify({
-      data: { chapterId, pages: [{ index: 1, url: "https://example.test/reader.png", width: 80, height: 120 }] },
+      data: {
+        chapterId,
+        attribution: { sourceName: "MangaDex", sourceUrl: `https://mangadex.org/chapter/${chapterId}`, scanlationGroups: [] },
+        pages: [{ index: 1, url: "https://example.test/reader.png", width: 80, height: 120 }],
+      },
       expiresAt,
     }))));
     await page.addInitScript(({ preferredLanguages, manga }) => {
@@ -93,9 +101,8 @@ test("catalog and saved title navigation restore their original entries", async 
     ]);
     await page.route("**/api/sources", (route) => route.fulfill({ json: { data: [source] } }));
     await page.route("**/api/sources/nsfw-ids", (route) => route.fulfill({ json: { data: [] } }));
-    await page.route("**/_next/image?**", async (route) => {
-      const proxy = new URL(route.request().url()).searchParams.get("url");
-      if (!proxy || !proxy.includes(encodeURIComponent("https://example.test/reader.png"))) return route.fallback();
+    await page.route("**/api/proxy/image?**", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("url") !== "https://example.test/reader.png") return route.fallback();
       await route.fulfill({ contentType: "image/png", body: readerImage });
     });
     await page.route("**/api/sources/mangadex/**", (route) => {
@@ -201,7 +208,7 @@ test("catalog and saved title navigation restore their original entries", async 
     await expect(page).toHaveURL(savedPath);
   } finally {
     try {
-      await redis.del(detailKey, chaptersKey, ...chapterIds.map(pagesKey));
+      if (seededRemovals) await redis.del(removalsKey, detailKey, chaptersKey, ...chapterIds.map(pagesKey));
     } finally {
       await redis.quit();
     }

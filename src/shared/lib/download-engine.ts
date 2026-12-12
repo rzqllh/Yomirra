@@ -2,7 +2,10 @@ import { rasterImageContentType } from "./raster-image";
 import { isCurrentImageProxyUrl } from "./image-proxy-version";
 import type { DownloadChapter } from "../store/download-store";
 import { EXPLICIT_DOWNLOADS_CACHE_NAME } from "./pwa-cache-policy";
-import { getOfflineImageUrl } from "../utils/download-helpers";
+import {
+  getOfflineImageUrl, isLiveOnlyImageProxyUrl, isPrivateDownloadResponse, MANGADEX_DOWNLOAD_UNAVAILABLE,
+  OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads,
+} from "../utils/download-helpers";
 
 export const abortControllers: Record<string, AbortController> = {};
 export let processingLock = false;
@@ -70,6 +73,10 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
 
     didProcessItem = true;
     setQueue(queue.slice(1));
+    if (!supportsChapterDownloads(item.sourceId)) {
+      updateDownload(id, { status: "failed", error: MANGADEX_DOWNLOAD_UNAVAILABLE });
+      return;
+    }
     setActiveDownloads([...activeDownloads, id]);
     registerDownloadCompletion(id);
     
@@ -86,7 +93,7 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
         if (page.status !== "cached") return page;
         const cacheKey = new URL(page.offlineUrl, window.location.origin).toString();
         const cached = await cache.match(cacheKey);
-        if (rasterImageContentType(cached)) return page;
+        if (cached && !isPrivateDownloadResponse(cached) && rasterImageContentType(cached)) return page;
         return { ...page, status: "pending" as const, contentType: undefined, sizeBytes: undefined };
       }));
       updateDownload(id, {
@@ -98,7 +105,7 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
         pages.some(
           (p) =>
             p.status !== "cached" &&
-            !isCurrentImageProxyUrl(p.originalUrl)
+            (!isCurrentImageProxyUrl(p.originalUrl) || isLiveOnlyImageProxyUrl(p.originalUrl))
         );
       
       if (needsPageRefresh) {
@@ -117,7 +124,7 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
             status: 'pending'
           }));
         } else {
-          // Upgrade legacy/unsigned URLs while preserving existing cached status and offlineUrls
+          // Refresh pending URLs while preserving cached pages and offline URLs.
           pages = pages.map(p => {
             if (p.status === 'cached') return p;
             const fresh = fetchedPages.find(fp => fp.index === p.index);
@@ -145,9 +152,17 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
           const cacheKey = new URL(pageObj.offlineUrl, window.location.origin).toString();
           try {
             if (!isCurrentImageProxyUrl(pageObj.originalUrl)) throw new Error("URL halaman unduhan tidak valid");
+            if (isLiveOnlyImageProxyUrl(pageObj.originalUrl)) {
+              throw new Error(OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE);
+            }
             const imgRes = await fetch(pageObj.originalUrl, { signal });
             if (!imgRes.ok) throw new Error(`Image fetch failed: ${imgRes.status}`);
             
+            if (isPrivateDownloadResponse(imgRes)) {
+              await imgRes.body?.cancel();
+              throw new Error(OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE);
+            }
+
             const contentType = rasterImageContentType(imgRes);
             if (!contentType) throw new Error("Invalid content type");
 
@@ -198,7 +213,7 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
       const allCached = finalPages.length > 0 && (await Promise.all(finalPages.map(async (page) => {
         if (page.status !== "cached") return false;
         const response = await cache.match(new URL(page.offlineUrl, window.location.origin).toString());
-        return Boolean(rasterImageContentType(response));
+        return Boolean(response && !isPrivateDownloadResponse(response) && rasterImageContentType(response));
       }))).every(Boolean);
       
       if (allCached) {

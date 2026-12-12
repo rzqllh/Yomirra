@@ -10,7 +10,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ sourceId: string; mangaId: string }> }
 ) {
-  return executeSourceRoute({
+  const response = await executeSourceRoute({
     request,
     params,
     paramsSchema: mangaParamsSchema,
@@ -25,4 +25,9 @@ export async function GET(
       return chapters;
     },
   });
+  if ((await params).sourceId.toLowerCase() === "mangadex") {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.delete("CDN-Cache-Control");
+  }
+  return response;
 }

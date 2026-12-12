@@ -2,7 +2,7 @@
 
 import { DownloadSimple, CheckCircle, XCircle, CircleNotch, Pause } from "@phosphor-icons/react";
 import { useDownloadStore } from "@/shared/store/download-store";
-import { getDownloadChapterId } from "@/shared/utils/download-helpers";
+import { getDownloadChapterId, supportsChapterDownloads } from "@/shared/utils/download-helpers";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { IconButton } from "@/components/ui/icon-button";
 import { downloadChapterAsZip } from "@/shared/utils/zip-downloader";
@@ -48,6 +48,8 @@ export function ChapterDownloadButton({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsPWA(window.matchMedia('(display-mode: standalone)').matches);
   }, []);
+
+  if (!supportsChapterDownloads(sourceId)) return null;
 
   const handleDownload = async (e: React.MouseEvent) => {
     e.preventDefault();

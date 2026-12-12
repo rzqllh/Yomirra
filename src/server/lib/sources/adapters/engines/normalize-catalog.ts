@@ -65,7 +65,7 @@ export function normalizeStagedChapters(
   for (const row of chapters) {
     const url = sameProviderUrl(row.url ?? row.id, base);
     if (!url || url.search || row.mangaId !== mangaId || !row.title.trim() ||
-        !Number.isFinite(row.number) || row.number < 0) {
+        (row.number !== null && (!Number.isFinite(row.number) || row.number < 0))) {
       throw new SourceError("Invalid chapter identity", { sourceId, code: "SCHEMA_CHANGED", stage: "chapters" });
     }
     const id = url.pathname.replace(/^\/|\/$/g, "");

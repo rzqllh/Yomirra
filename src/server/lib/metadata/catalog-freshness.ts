@@ -4,6 +4,7 @@ import {
   isSnapshot,
   MAX_CATALOG_FRESHNESS_MS,
   parseCatalogFreshnessAttestation,
+  parseReadableCatalogFreshness,
 } from "./catalog-slots.mjs";
 
 type FreshnessObservation=
@@ -77,4 +78,16 @@ export async function resolveCatalogVerifiedAt(input:{
   }
   if(ageMs<=MAX_CATALOG_FRESHNESS_MS)return createdAtMs;
   throw Error(obs.state==="absent"?"Catalog snapshot expired":"Catalog freshness attestation unavailable");
+}
+
+export async function resolveReadableCatalogVerifiedAt(input:{
+  snapshot:string;digest:string;createdAt:string;now?:number;
+}):Promise<number>{
+  const observed=await observeCatalogFreshness(input.snapshot);
+  if(observed.state!=="present")return 0;
+  try{
+    return parseReadableCatalogFreshness(observed.raw,input);
+  }catch{
+    return 0;
+  }
 }

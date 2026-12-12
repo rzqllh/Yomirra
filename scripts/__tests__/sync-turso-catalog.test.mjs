@@ -179,6 +179,76 @@ test("covers Q12 ordering, canonical preservation, checkpoints, resume, replay, 
   db.close();
 });
 
+test("updates only the durable observation watermark for timestamp-only replay", async (t) => {
+  const ns = "yv3stage_b_";
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const transport = createNamespaceSqliteTransport(db, ns);
+  seedBase(db, ns);
+
+  const first = "2026-06-02T00:00:00.000Z";
+  const older = "2026-06-03T00:00:00.000Z";
+  const newest = "2026-06-04T00:00:00.000Z";
+  const sync = (observedAt, status = "ongoing") => runIncrementalTursoSync({
+    namespace: ns,
+    transport,
+    nowIso: observedAt,
+    candidates: [{
+      work: {
+        workId: "komiku:fixture",
+        provider: "komiku",
+        title: "Synthetic Fixture",
+        status,
+        contentRating: "safe",
+        updatedAt: observedAt,
+      },
+      bindings: [{
+        sourceId: "komiku",
+        sourceMangaId: "fixture",
+        confidence: "CONFIRMED",
+        lastSyncedAt: observedAt,
+      }],
+      chapters: [{
+        sourceId: "komiku",
+        sourceChapterId: "fixture-chapter",
+        chapterNumber: 1,
+        language: "id",
+        updatedAt: observedAt,
+      }],
+    }],
+  });
+  const initial = await sync(first);
+  assert.equal(initial.status, "SYNCED");
+  assert.equal(initial.totalChanges, 4);
+  assert.equal(initial.observationChanges, 0);
+
+  const unchanged = await sync(newest);
+  assert.equal(unchanged.status, "UNCHANGED");
+  assert.equal(unchanged.totalChanges, 1);
+  assert.equal(unchanged.totalRowsWritten, 1);
+  assert.equal(unchanged.observationChanges, 1);
+  assert.equal(unchanged.snapshotId, initial.snapshotId);
+  assert.equal(unchanged.checkpoint.sources.komiku.lastSuccessAt, newest);
+  assert.equal(db.prepare(`SELECT last_synced_at FROM "${ns}source_bindings"`).get().last_synced_at, first);
+  assert.equal(db.prepare(`SELECT updated_at FROM "${ns}chapters"`).get().updated_at, first);
+  assert.equal(db.prepare(`SELECT COUNT(*) AS count FROM "${ns}coverage_manifest"`).get().count, 2);
+
+  const stale = await sync(older, "completed");
+  assert.deepEqual(stale.staleRejected, ["komiku:fixture"]);
+  assert.equal(stale.totalRowsWritten, 0);
+  assert.equal(db.prepare(`SELECT status FROM "${ns}works" WHERE work_id = ?`).get("komiku:fixture").status, "ongoing");
+
+  const repeat = await sync(newest);
+  assert.equal(repeat.totalRowsWritten, 0);
+  assert.equal(repeat.snapshotId, initial.snapshotId);
+
+  const changed = await sync("2026-06-05T00:00:00.000Z", "completed");
+  assert.equal(changed.totalRowsWritten, 2);
+  assert.equal(changed.observationChanges, 0);
+  assert.notEqual(changed.snapshotId, initial.snapshotId);
+  assert.equal(db.prepare(`SELECT status FROM "${ns}works" WHERE work_id = ?`).get("komiku:fixture").status, "completed");
+});
+
 test("rejects unauthorized namespace", async () => {
   await assert.rejects(
     runIncrementalTursoSync({

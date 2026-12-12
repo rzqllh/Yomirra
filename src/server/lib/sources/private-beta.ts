@@ -8,7 +8,7 @@ import type { MangaItem } from "@/shared/sources/source-types";
 import { getStagedKeiyoushiSource } from "./adapters/keiyoushi";
 import { matchMangaBakaWorks } from "@/server/lib/metadata/mangabaka";
 import { inheritCanonicalRating, matchCanonicalMetadata } from "@/shared/lib/metadata-catalog";
-import { applyLocalCanonicalMetadata, findLocalMetadataWorks } from "@/server/lib/metadata/local-catalog-index";
+import { applyInternalCanonicalMetadata, findLocalMetadataWorks } from "@/server/lib/metadata/local-catalog-index";
 import { isTursoCatalogEnabled, lookupTursoCatalogBatch } from "@/server/lib/metadata/turso-catalog";
 
 /** Only non-restricted, implemented candidates may be considered for private
@@ -107,7 +107,7 @@ export async function readPrivateBetaDetail(id: string, mangaId: string) {
   const rawDetail = await adapter.getDetail(mangaId, options);
   if (!rawDetail || rawDetail.id !== mangaId || typeof rawDetail.title !== "string" ||
       !rawDetail.title.trim() || classifyContent(rawDetail) === "NSFW") throw new Error("PRIVATE_BETA_DETAIL_UNAVAILABLE");
-  const local=applyLocalCanonicalMetadata(rawDetail);
+  const local=applyInternalCanonicalMetadata(rawDetail);
   // A provider safe label must not override stronger restrictive canonical evidence.
   const works = await matchMangaBakaWorks(rawDetail.title,true,rawDetail.externalWorkIds);
   const detail = inheritCanonicalRating(local,matchCanonicalMetadata(local,works));

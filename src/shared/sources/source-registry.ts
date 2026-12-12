@@ -43,6 +43,25 @@ export const sourceRegistry: SourceMetadata[] = [
     isDynamic: false
   },
   {
+    id: "kiryuu",
+    name: "Kiryuu",
+    description: "Komik terjemahan bahasa Indonesia",
+    language: "id",
+    supportedLanguages: ["id"],
+    baseUrl: "https://v7.kiryuu.to",
+    icon: "https://s2.googleusercontent.com/s2/favicons?domain=v7.kiryuu.to&sz=64",
+    version: "1.0.0",
+    isEnabled: true,
+    isInstalled: true,
+    status: "unknown",
+    isNsfw: false,
+    capabilities: {
+      popular: true, latest: true, search: true, detail: true,
+      chapters: true, pages: true, filters: false, download: false,
+    },
+    isDynamic: false,
+  },
+  {
     id: "komikindo",
     name: "Komikindo",
     description: "Baca Komik Bahasa Indonesia",
@@ -382,11 +401,13 @@ export function getAllSourceMetadata(): SourceMetadata[] {
 }
 
 /**
- * Pending sources scheduled for Phase 2 implementation.
+ * Pending candidates not cleared for public use.
  * Kept isolated from active `sourceRegistry` so they are not exposed to users
- * before their backend adapters are implemented and verified.
+ * merely because an adapter is implemented.
  */
-export const pendingSourceRegistry: SourceMetadata[] = KEIYOUSHI_CANDIDATES.map(candidate => ({
+export const pendingSourceRegistry: SourceMetadata[] = KEIYOUSHI_CANDIDATES
+  .filter(candidate => !sourceRegistry.some(source => source.id === candidate.id))
+  .map(candidate => ({
   id: candidate.id,
   name: candidate.name,
   description: "Adapter dalam pengujian. Belum tersedia untuk publik.",

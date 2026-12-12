@@ -130,7 +130,8 @@ export async function GET(req: NextRequest) {
     }) => {
       let filterKey = "";
       if (Object.keys(filters).length > 0 || Object.keys(filtersBySource).length > 0) {
-        filterKey = `:facets-v4:${createHash("md5")
+        const facetVersion = sourceIds.includes("komikindo") ? "facets-v5" : "facets-v4";
+        filterKey = `:${facetVersion}:${createHash("md5")
           .update(JSON.stringify({ filters, filtersBySource }))
           .digest("hex")
           .slice(0, 8)}`;

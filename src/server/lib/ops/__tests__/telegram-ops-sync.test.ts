@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fixtureTursoJwt } from "../../../../../scripts/__tests__/turso-jwt-fixture.mjs";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 
 const mockWebhookEnv = vi.hoisted(() => ({
@@ -86,6 +87,8 @@ vi.mock("@/server/lib/ops/telegram-notifier", async (importOriginal) => {
 import { formatHealthDigest } from "../telegram-notifier";
 import { sendHealthDigest } from "../health-digest";
 import { formatDailyDigest, sendDailyDigest } from "../daily-digest";
+import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
+import { probeAllSourcesHealth, probeSourceHealth } from "@/server/lib/sources/health/probe";
 import { POST } from "@/app/api/ops/telegram/webhook/route";
 
 function makeSnapshot(
@@ -133,10 +136,10 @@ describe("Telegram ops stack synchronization", () => {
     process.env.YOMIRRA_TURSO_FREE_CONFIRMED = "yes";
     process.env.YOMIRRA_TURSO_POINTER_ENABLED = "yes";
     process.env.YOMIRRA_TURSO_URL = "libsql://test-a.turso.io";
-    process.env.YOMIRRA_TURSO_READ_TOKEN = "SECRET_RO_TOKEN_A";
+    process.env.YOMIRRA_TURSO_READ_TOKEN = fixtureTursoJwt({ a: "ro", id: "primary" });
     process.env.YOMIRRA_TURSO_SNAPSHOT = "a".repeat(64);
     process.env.YOMIRRA_TURSO_STANDBY_URL = "libsql://test-b.turso.io";
-    process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = "SECRET_RO_TOKEN_B";
+    process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN = fixtureTursoJwt({ a: "ro", id: "standby" });
     process.env.YOMIRRA_TURSO_STANDBY_SNAPSHOT = "b".repeat(64);
     process.env.YOMIRRA_SEMANTIC_MODEL_ENABLED = "yes";
     process.env.YOMIRRA_SEMANTIC_PROVIDER = "workers-ai";
@@ -145,6 +148,54 @@ describe("Telegram ops stack synchronization", () => {
 
   afterEach(() => {
     process.env = { ...savedEnv };
+  });
+
+  it("renders the owner operations commands from shared evidence without exposing read tokens", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami", {
+      lastReaderImageDecodedAt: new Date().toISOString(),
+    }));
+    for (const command of ["/status", "/catalog", "/infra", "/quota", "/issues"]) {
+      expect((await POST(makeWebhookRequest(command))).status).toBe(200);
+    }
+    expect(sentMessages.map(({ message }) => message).join("\n")).not.toContain(fixtureTursoJwt().split(".")[0]);
+    const [status, catalog, infra, quota, issues] = sentMessages;
+    expect(status.message).toContain("YOMIRRA — OPERATIONS");
+    expect(status.message).toContain("MANDATORY SOURCES");
+    expect(status.message).toContain("Shinigami · Operational");
+    expect(status.message).toContain("ADDITIONAL SOURCES");
+    expect(catalog.message).toContain("Mode: `shadow`");
+    expect(infra.message).toContain("Yomirra · Stack & Kuota");
+    expect(quota.message).toContain("Meter billing");
+    expect(issues.message).toContain("Tidak ada error aktif");
+  });
+
+  it("reports incomplete and stale reader coverage in /issues and /errors", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami"));
+    mockSnapshots.set("komiku", makeSnapshot("komiku", {
+      lastCheckedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    }));
+
+    for (const command of ["/status", "/issues", "/errors"]) {
+      expect((await POST(makeWebhookRequest(command))).status).toBe(200);
+    }
+
+    const [status, issues, errors] = sentMessages;
+    expect(status.message).toContain("Shinigami · Unknown");
+    expect(issues.message).toContain("Tidak ada error aktif pada bukti probe yang masih berlaku");
+    expect(issues.message).toMatch(/Bukti operasional belum lengkap [^\n]*Shinigami/);
+    expect(issues.message).toMatch(/Bukti probe kedaluwarsa [^\n]*Komiku/);
+    expect(issues.message).not.toContain("berjalan normal");
+    expect(errors).toEqual(issues);
+
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami", {
+      status: "BROKEN",
+      stage: "chapters",
+      lastFailureCode: "UPSTREAM_TIMEOUT",
+    }));
+    expect((await POST(makeWebhookRequest("/issues"))).status).toBe(200);
+    expect(sentMessages[3].message).toContain("Error aktif · 1");
+    expect(sentMessages[3].message).toContain("/recheck shinigami");
+    expect(sentMessages[3].message).toContain("Bukti probe kedaluwarsa");
   });
 
   it("formats health digest separating SFW vs NSFW, isolating NOT_CONFIGURED, and replacing 0/9 reader text on shallow probes", () => {
@@ -206,7 +257,7 @@ describe("Telegram ops stack synchronization", () => {
     expect(sentMessages).toHaveLength(1);
     expect(sentMessages[0]?.message).toContain("*Stack:* Catalog `shadow`");
     expect(sentMessages[0]?.message).toContain("*AI:* nonaktif");
-    expect(sentMessages[0]?.message).not.toContain("SECRET_RO_TOKEN");
+    expect(sentMessages[0]?.message).not.toContain(fixtureTursoJwt().split(".")[0]);
 
     sentMessages.length = 0;
     await sendDailyDigest();
@@ -242,6 +293,52 @@ describe("Telegram ops stack synchronization", () => {
     expect(out).toContain("1 dari 2 source terkonfigurasi normal (1 belum dikonfigurasi)");
     expect(out).toContain("1 belum terukur atau belum diperbarui");
     expect(out).toContain("Belum dikonfigurasi (non-alert): Doujindesu [NSFW]");
+  });
+
+  it("reports fresh page references, stale observations, and absent image decode without triggering a probe", async () => {
+    mockSnapshots.set("shinigami", makeSnapshot("shinigami", {
+      stage: "pages",
+      metadata: { probeType: "deep", sampleChapterId: "chapter-1" },
+    }));
+    mockSnapshots.set("komikindo", makeSnapshot("komikindo", {
+      status: "BROKEN",
+      lastCheckedAt: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString(),
+      lastFailureCode: "UPSTREAM_TIMEOUT",
+    }));
+    mockSnapshots.set("westmanga", makeSnapshot("westmanga", { stage: "search" }));
+    vi.mocked(sourceHealthStore.getAllSnapshots).mockClear();
+    vi.mocked(probeAllSourcesHealth).mockClear();
+    vi.mocked(probeSourceHealth).mockClear();
+
+    await POST(makeWebhookRequest("/status"));
+    expect(sentMessages.at(-1)?.message).toContain("Shinigami ·");
+    expect(sentMessages.at(-1)?.message).toContain("referensi halaman");
+    expect(sentMessages.at(-1)?.message).toContain("Komikindo · Stale");
+    expect(sentMessages.at(-1)?.message).toContain("0 sampel decode reader segar");
+
+    await POST(makeWebhookRequest("/issues"));
+    const issues = sentMessages.at(-1);
+    expect(issues?.message).toContain("Tidak ada error aktif pada bukti probe yang masih berlaku");
+    expect(issues?.message).not.toContain("UPSTREAM_TIMEOUT");
+    await POST(makeWebhookRequest("/errors"));
+    expect(sentMessages.at(-1)).toEqual(issues);
+    expect(vi.mocked(sourceHealthStore.getAllSnapshots).mock.calls.flat(2)).toContain("kiryuu");
+    expect(probeAllSourcesHealth).not.toHaveBeenCalled();
+    expect(probeSourceHealth).not.toHaveBeenCalled();
+  });
+
+  it("exposes catalog, infrastructure and local quota reports through existing stack formatters", async () => {
+    await POST(makeWebhookRequest("/catalog"));
+    expect(sentMessages.at(-1)?.message).toContain("Mode: `shadow`");
+    expect(sentMessages.at(-1)?.message).toContain("Pointer: ");
+    expect(sentMessages.at(-1)?.message).not.toContain("SECRET_RO_TOKEN");
+
+    await POST(makeWebhookRequest("/infra"));
+    expect(sentMessages.at(-1)?.message).toContain("Yomirra · Stack & Kuota");
+
+    await POST(makeWebhookRequest("/quota"));
+    expect(sentMessages.at(-1)?.message).toContain("Kuota Workers AI:");
+    expect(sentMessages.at(-1)?.message).toContain("Meter billing");
   });
 
   it("handles /health, /ops, /stack, /sources, /errors, /recheck NOT_CONFIGURED, and /version in webhook", async () => {
@@ -280,9 +377,14 @@ describe("Telegram ops stack synchronization", () => {
 
     await POST(makeWebhookRequest("/sources"));
     const sourcesMsg = sentMessages.at(-1)!.message;
-    expect(sourcesMsg).toContain("*SFW (8)*");
+    expect(sourcesMsg).toContain("*SFW (9)*");
+    expect(sourcesMsg).toContain("*Kiryuu*");
     expect(sourcesMsg).toContain("*NSFW (1)*");
     expect(sourcesMsg).toContain("UNKNOWN · NOT_CONFIGURED");
+
+    await POST(makeWebhookRequest("/status"));
+    expect(sentMessages.at(-1)?.message).toContain("*MANDATORY SOURCES*");
+    expect(sentMessages.at(-1)?.message).toContain("Kiryuu · Unknown");
 
     await POST(makeWebhookRequest("/errors"));
     const errorsMsg = sentMessages.at(-1)!.message;

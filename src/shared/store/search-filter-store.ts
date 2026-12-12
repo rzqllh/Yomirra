@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GenreFilterMode } from "@/shared/utils/genre-filter";
+import type { CatalogLanguage } from "@/shared/catalog/languages";
 
 export interface SearchFilterState {
   hasCustomizedSources: boolean;
@@ -13,6 +14,7 @@ export interface SearchFilterState {
   genreExcludeMode: GenreFilterMode;
   excludedGenres: string[];
   formats: string[];
+  selectedLanguages: CatalogLanguage[];
   status: string;
   statuses: string[];
   sort: string;
@@ -21,6 +23,7 @@ export interface SearchFilterState {
     genres: string[];
     excludedGenres?: string[];
     formats?: string[];
+    selectedLanguages?: CatalogLanguage[];
     status: string;
     statuses?: string[];
     sort: string;
@@ -67,6 +70,7 @@ export const useSearchFilterStore = create<SearchFilterState>()(
       genreExcludeMode: "OR",
       excludedGenres: [],
       formats: [],
+      selectedLanguages: [],
       status: "",
       statuses: [],
       sort: "popular",
@@ -81,6 +85,7 @@ export const useSearchFilterStore = create<SearchFilterState>()(
           genres: filters.genres,
           excludedGenres: filters.excludedGenres ?? [],
           formats: filters.formats || [],
+          ...(filters.selectedLanguages ? { selectedLanguages: filters.selectedLanguages } : {}),
           status: nextStatuses[0] ?? "",
           statuses: nextStatuses,
           sort: filters.sort,
@@ -124,6 +129,7 @@ export const useSearchFilterStore = create<SearchFilterState>()(
           genres: [],
           excludedGenres: [],
           formats: [],
+          selectedLanguages: [],
           status: "",
           statuses: [],
           sort: "popular",

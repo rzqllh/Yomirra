@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect,vi,afterEach,beforeEach} from "vitest";
+import {fixtureTursoJwt} from "../../../../../scripts/__tests__/turso-jwt-fixture.mjs";
 const redisMock=vi.hoisted(()=>({configured:false,allowed:false,get:vi.fn()}));
 const cacheStore=vi.hoisted(()=>new Map<string,unknown>());
 vi.mock("../catalog-budget",()=>({reserveCatalogRequest:vi.fn()}));
@@ -31,7 +32,7 @@ function configure(){
   vi.stubEnv("YOMIRRA_MANGABAKA_METADATA","permitted");
   vi.stubEnv("YOMIRRA_TURSO_FREE_CONFIRMED","yes");
   vi.stubEnv("YOMIRRA_TURSO_URL","libsql://fixture-test.turso.io");
-  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN","fixture-read-only");
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN",fixtureTursoJwt());
   vi.stubEnv("YOMIRRA_TURSO_SNAPSHOT",snapshot);
   vi.mocked(reserveCatalogRequest).mockResolvedValue(true);
 }

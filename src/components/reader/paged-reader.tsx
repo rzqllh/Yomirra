@@ -37,6 +37,7 @@ interface PagedReaderProps {
   nextChapterId?: string;
   onOpenAlternateSource?: () => void;
   onRefreshChapter?: () => Promise<PageItem[] | null>;
+  onCurrentChapterImageFailure?: () => void;
 }
 
 export function PagedReader({
@@ -52,6 +53,7 @@ export function PagedReader({
   nextChapterId,
   onOpenAlternateSource,
   onRefreshChapter,
+  onCurrentChapterImageFailure,
 }: PagedReaderProps) {
   const router = useRouter();
   const preferences = useEffectiveReaderPreferences(sourceId, mangaId);
@@ -401,7 +403,10 @@ export function PagedReader({
             onSwitchSource={onOpenAlternateSource}
             onLoadComplete={() => markPageLoaded(activePageIndex, currentSlot)}
             onError={() => {}}
-            onPermanentFailure={(idx) => markPageFailed(idx, currentSlot)}
+            onPermanentFailure={(idx) => {
+              markPageFailed(idx, currentSlot);
+              onCurrentChapterImageFailure?.();
+            }}
             pageWidth={currentPage.width}
             pageHeight={currentPage.height}
             onRefreshUrl={async () => {

@@ -175,6 +175,17 @@ const safeHttpsAgent = new https.Agent({ lookup: safeLookup as any, keepAlive: f
 export interface SafeFetchOptions extends Omit<RequestInit, "window"> {
   maxRedirects?: number;
   maxSize?: number;
+  allowedOrigins?: readonly string[];
+  allowedHosts?: readonly string[];
+}
+
+export function assertAllowedHost(hostname: string, allowedHosts?: readonly string[]): void {
+  if (allowedHosts?.length && !allowedHosts.some((allowed) => {
+    const lowerAllowed = allowed.toLowerCase();
+    return hostname === lowerAllowed || hostname.endsWith(`.${lowerAllowed}`);
+  })) {
+    throw new Error(`SECURITY_REJECTED: Host "${hostname}" is not in allowedHosts list`);
+  }
 }
 
 const CROSS_ORIGIN_STRIPPED_HEADERS = [
@@ -186,6 +197,45 @@ const CROSS_ORIGIN_STRIPPED_HEADERS = [
   "x-api-key",
 ] as const;
 
+function unbracketHostname(url: URL): string {
+  return url.hostname.replace(/^\[|\]$/g, "");
+}
+
+// Syntactic checks only. The request agent also validates DNS at connect time.
+export function parseSafeOutboundUrl(url: string): URL {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error("SECURITY_REJECTED: Invalid URL");
+  }
+
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new Error(`SECURITY_REJECTED: Unsupported protocol ${parsedUrl.protocol}`);
+  }
+
+  if (parsedUrl.username || parsedUrl.password) {
+    throw new Error(`SECURITY_REJECTED: URL credentials are not allowed`);
+  }
+
+  // If hostname is already an IP literal (or normalized numeric IP e.g. 2130706433 -> 127.0.0.1),
+  // validate it immediately because http.Agent lookup is skipped by net.connect for IP literals.
+  const literalHost = unbracketHostname(parsedUrl);
+  if (!isSafeHostname(literalHost)) {
+    throw new Error(`SECURITY_REJECTED: Unsafe hostname ${parsedUrl.hostname}`);
+  }
+  if (isIP(literalHost) && !isSafeIp(literalHost)) {
+    throw new Error(`SECURITY_REJECTED: Unsafe IP address ${parsedUrl.hostname}`);
+  }
+
+  // Block any non-standard numeric IP representations that were not normalized
+  if (/^(\d+|0x[0-9a-fA-F]+)(\.(\d+|0x[0-9a-fA-F]+))*$/.test(parsedUrl.hostname) && !isIP(parsedUrl.hostname)) {
+    throw new Error(`SECURITY_REJECTED: Non-standard numeric IP representation not allowed`);
+  }
+
+  return parsedUrl;
+}
+
 export async function safeFetch(url: string, options: SafeFetchOptions = {}): Promise<Response> {
   const maxRedirects = options.maxRedirects ?? 5;
   const maxSize = options.maxSize;
@@ -194,37 +244,13 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
   let redirects = 0;
 
   while (redirects <= maxRedirects) {
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(currentUrl);
-    } catch {
-      throw new Error(`SECURITY_REJECTED: Invalid URL ${currentUrl}`);
-    }
-
-    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-      throw new Error(`SECURITY_REJECTED: Unsupported protocol ${parsedUrl.protocol}`);
-    }
-    
-    if (parsedUrl.username || parsedUrl.password) {
-      throw new Error(`SECURITY_REJECTED: URL credentials are not allowed`);
-    }
-
-    // If hostname is already an IP literal (or normalized numeric IP e.g. 2130706433 -> 127.0.0.1),
-    // validate it immediately because http.Agent lookup is skipped by net.connect for IP literals.
-    const literalHost = parsedUrl.hostname.replace(/^\[|\]$/g, "");
-    if (!isSafeHostname(literalHost)) {
-      throw new Error(`SECURITY_REJECTED: Unsafe hostname ${parsedUrl.hostname}`);
-    }
-    if (isIP(literalHost) && !isSafeIp(literalHost)) {
-      throw new Error(`SECURITY_REJECTED: Unsafe IP address ${parsedUrl.hostname}`);
-    }
-
-    // Block any non-standard numeric IP representations that were not normalized
-    if (/^(\d+|0x[0-9a-fA-F]+)(\.(\d+|0x[0-9a-fA-F]+))*$/.test(parsedUrl.hostname) && !isIP(parsedUrl.hostname)) {
-      throw new Error(`SECURITY_REJECTED: Non-standard numeric IP representation not allowed`);
-    }
-
+    const parsedUrl = parseSafeOutboundUrl(currentUrl);
     const isHttps = parsedUrl.protocol === "https:";
+    if (options.allowedOrigins && (!isHttps || !options.allowedOrigins.includes(parsedUrl.origin))) {
+      throw new Error("SECURITY_REJECTED: Origin is not in allowedOrigins list");
+    }
+    assertAllowedHost(parsedUrl.hostname, options.allowedHosts);
+
     const agent = isHttps ? safeHttpsAgent : safeHttpAgent;
     const requestFn = isHttps ? https.request : http.request;
 
@@ -235,7 +261,7 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
 
     const requestOptions: http.RequestOptions = {
       protocol: parsedUrl.protocol,
-      hostname: literalHost,
+      hostname: unbracketHostname(parsedUrl),
       port: parsedUrl.port || (isHttps ? 443 : 80),
       path: parsedUrl.pathname + parsedUrl.search,
       method: options.method || "GET",

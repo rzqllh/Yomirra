@@ -29,6 +29,7 @@ export function isContentVisible(
 ): boolean {
   if (!hideNsfw) return true;
   const classification = classifyContent(item);
+  if (sourceId === "kiryuu") return classification === "SAFE";
   if (classification === "UNKNOWN" && (sourceId === "komikindo" || sourceId === "komiknesia")) {
     return item.genres?.some((genre) => genre.trim().length > 0) ?? false;
   }

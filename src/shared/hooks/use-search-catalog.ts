@@ -48,6 +48,7 @@ import {
   normalizeUnifiedCatalogMode,
   type AdaptedActiveItem,
 } from "@/shared/catalog/discovery-adapter";
+import { CATALOG_LANGUAGE_LABELS, orderCatalogLanguages } from "@/shared/catalog/languages";
 import type { FilterList, SourceMetadata } from "@/shared/sources/source-types";
 import { isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
@@ -77,6 +78,7 @@ function projectCatalogItemToLegacyShape(
   return {
     id: mangaId,
     workId: item.workId,
+    catalogWorkId: item.workId,
     sourceId,
     title: item.title,
     coverUrl: item.primaryBinding?.coverUrl ?? "",
@@ -280,9 +282,17 @@ export function useSearchCatalog() {
       ? siteConfigQuery.data?.unifiedCatalogMode
       : "off",
   );
-  const [unifiedFallbackActive, setUnifiedFallbackActive] = React.useState(false);
   const shouldRunLegacyCatalogEarly =
-    !siteConfigPending && (unifiedCatalogMode !== "active" || unifiedFallbackActive);
+    !siteConfigPending && unifiedCatalogMode !== "active";
+  const { selectedLanguages } = searchFilterStore;
+  const hasLanguageFilter = unifiedCatalogMode === "active" && selectedLanguages.length > 0;
+  const languageKey = selectedLanguages.join(",");
+  const previousLanguageKey = React.useRef(languageKey);
+  React.useEffect(() => {
+    if (previousLanguageKey.current === languageKey) return;
+    previousLanguageKey.current = languageKey;
+    if (unifiedCatalogMode === "active") setPage(1);
+  }, [languageKey, unifiedCatalogMode, setPage]);
 
   const filtersQueries = useQueries({
     queries: filterCapableSourceIds.map((sourceId) => ({
@@ -428,7 +438,7 @@ export function useSearchCatalog() {
     parsedQuery.tags.length > 0 ||
     hasIntentFilters;
   const hasDrawerFilters =
-    hasStructuredFilters ||
+    hasStructuredFilters || hasLanguageFilter ||
     (Boolean(activeFilters.sort) && activeFilters.sort !== "popular");
 
   // /search doubles as a discovery catalog. An empty text query is still
@@ -454,6 +464,7 @@ export function useSearchCatalog() {
         formats: activeFilters.formats,
         statuses: activeFilters.statuses,
         preferredLanguages,
+        ...(hasLanguageFilter ? { languages: orderCatalogLanguages(selectedLanguages, preferredLanguages) } : {}),
         hideNsfw,
         sort: activeFilters.sort,
         page,
@@ -467,6 +478,8 @@ export function useSearchCatalog() {
       activeSelectedSources,
       activeFilters,
       preferredLanguages,
+      hasLanguageFilter,
+      selectedLanguages,
       hideNsfw,
       page,
     ],
@@ -493,18 +506,12 @@ export function useSearchCatalog() {
     unifiedCatalogMode === "active" &&
     (activeUnifiedQuery.isError ||
       (activeUnifiedQuery.isSuccess && activeUnifiedQuery.data?.available !== true));
-  React.useEffect(() => {
-    if (!hasSiteConfigClient || !hasUnifiedCatalogClient) return;
-    const next = unifiedCatalogMode === "active" && unifiedCatalogFailed;
-    setUnifiedFallbackActive((prev) => (prev === next ? prev : next));
-  }, [hasSiteConfigClient, hasUnifiedCatalogClient, unifiedCatalogMode, unifiedCatalogFailed]);
-  const shouldRunLegacySearch =
-    !siteConfigPending && (unifiedCatalogMode !== "active" || unifiedCatalogFailed);
+  const shouldRunLegacySearch = shouldRunLegacyCatalogEarly;
 
   const dynamicFilters = React.useMemo(() => {
     const facets = unifiedCatalogReady ? activeUnifiedQuery.data?.facets : null;
     if (!facets) {
-      if (siteConfigPending || (unifiedCatalogMode === "active" && !unifiedCatalogFailed)) {
+      if (siteConfigPending || unifiedCatalogMode === "active") {
         return {
           genres: [],
           formats: [],
@@ -542,7 +549,6 @@ export function useSearchCatalog() {
     activeUnifiedQuery.data?.facets,
     siteConfigPending,
     unifiedCatalogMode,
-    unifiedCatalogFailed,
     legacyDynamicFilters,
     activeSelectedSources,
   ]);
@@ -1052,9 +1058,9 @@ export function useSearchCatalog() {
       .filter((row) => !hideNsfw || classifyContent(row.manga) !== "NSFW");
   }, [unifiedCatalogReady, activeUnifiedQuery.data, hideNsfw]);
 
-  const effectiveSearchMangas = unifiedSearchMangas ?? searchMangas;
+  const effectiveSearchMangas = unifiedCatalogMode === "active" ? unifiedSearchMangas ?? [] : searchMangas;
 
-  const hasNextPage = unifiedCatalogReady
+  const hasNextPage = unifiedCatalogMode === "active"
     ? Boolean(activeUnifiedQuery.data?.hasNextPage)
     : Object.values(resultsBySource).some((result) => result.hasNextPage);
 
@@ -1069,7 +1075,7 @@ export function useSearchCatalog() {
         )
         .filter(Boolean) as { sourceId: string; error: string }[]);
 
-  const isUsingUnifiedActivePending = unifiedCatalogMode === "active" && !unifiedCatalogFailed;
+  const isUsingUnifiedActivePending = unifiedCatalogMode === "active";
   const isInitialLoading = isUsingUnifiedActivePending
     ? !isMounted ||
       isSourcesLoading ||
@@ -1085,7 +1091,7 @@ export function useSearchCatalog() {
             sourceQuery.fetchStatus === "fetching" && !sourceQuery.data
         ));
   const allSourcesFailed = isUsingUnifiedActivePending
-    ? false
+    ? unifiedCatalogFailed && !unifiedCatalogReady
     : (eligibleSourceIds.length > 0 &&
         errorsToDisplay.length === eligibleSourceIds.length) ||
       (hasStructuredFilters &&
@@ -1214,6 +1220,7 @@ export function useSearchCatalog() {
   }, [parsedQuery.tags, query, router, searchParamsString, setPage]);
 
   return {
+    hasLanguageFilter,
     appliedFilters: [
       ...genres.map((id) => ({ key: `genre:${id}`, label: dynamicFilters.genres.find((item) => item.id === id)?.label ?? id,
         remove: () => searchFilterStore.applyFilters({ genres: genres.filter((item) => item !== id), excludedGenres, formats, statuses, status, sort }) })),
@@ -1221,6 +1228,8 @@ export function useSearchCatalog() {
         remove: () => searchFilterStore.applyFilters({ genres, excludedGenres: excludedGenres.filter((item) => item !== id), formats, statuses, status, sort }) })),
       ...formats.map((id) => ({ key: `format:${id}`, label: dynamicFilters.formats.find((item) => item.id === id)?.label ?? id,
         remove: () => searchFilterStore.applyFilters({ genres, excludedGenres, formats: formats.filter((item) => item !== id), statuses, status, sort }) })),
+      ...(hasLanguageFilter ? selectedLanguages.map((id) => ({ key: `language:${id}`, label: CATALOG_LANGUAGE_LABELS[id],
+        remove: () => searchFilterStore.applyFilters({ genres, excludedGenres, formats, statuses, status, sort, selectedLanguages: selectedLanguages.filter((item) => item !== id) }) })) : []),
       ...statuses.map((id) => ({ key: `status:${id}`, label: dynamicFilters.statuses.find((item) => item.id === id)?.label ?? id,
         remove: () => {
           const nextStatuses = statuses.filter((item) => item !== id);
@@ -1238,7 +1247,7 @@ export function useSearchCatalog() {
     explicitSearchSourceIds: hasCustomizedSources && selectedSources !== null ? activeSelectedSources : undefined,
     toggleSource,
     searchMangas: effectiveSearchMangas,
-    metadataOnly: unifiedCatalogReady
+    metadataOnly: unifiedCatalogMode === "active"
       ? []
       : page === 1 && !hasActiveFilters && Boolean(parsedQuery.textQuery)
         ? metadataOnlyWorks(combinedResults, [

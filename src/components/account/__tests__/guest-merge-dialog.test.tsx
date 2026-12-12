@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as React from "react";
 import { GuestMergeDialog } from "../guest-merge-dialog";
@@ -247,12 +247,20 @@ describe("GuestMergeDialog Production Regression Suite (Q64 & Q127)", () => {
     });
     render(<GuestMergeDialog />);
     const apply = screen.getByRole("button", { name: /Terapkan & Lanjutkan/i });
-    fireEvent.click(apply);
-    await waitFor(() => {
-      expect(screen.getByText(/Sebagian perubahan mungkin sudah masuk ke cloud/i)).toBeTruthy();
-      expect(screen.getByRole("button", { name: /Periksa Ulang Data Cloud/i })).toBeTruthy();
-      expect(apply.hasAttribute("disabled")).toBe(true);
-    });
+    // Drive Firestore backoff without spending the assertion timeout on real timers.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        fireEvent.click(apply);
+        await vi.dynamicImportSettled();
+        await vi.runAllTimersAsync();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByText(/Sebagian perubahan mungkin sudah masuk ke cloud/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Periksa Ulang Data Cloud/i })).toBeTruthy();
+    expect(apply.hasAttribute("disabled")).toBe(true);
     expect(mockBatchCommit).toHaveBeenCalledTimes(4); // 1 success + 3 failed retries
     expect(getLocalDataOwnerUid()).toBeNull();
     expect(toast.success).not.toHaveBeenCalled();
@@ -272,6 +280,8 @@ describe("GuestMergeDialog Production Regression Suite (Q64 & Q127)", () => {
     // Local data owner UID remains null (guest)
     expect(getLocalDataOwnerUid()).toBeNull();
 
+    expect(useLibraryStore.getState().items).toEqual(sampleGuestLib);
+
     // Click "Batalkan Masuk Akun"
     const cancelBtn = screen.getByRole("button", { name: /Batalkan Masuk Akun/i });
     fireEvent.click(cancelBtn);
@@ -283,7 +293,7 @@ describe("GuestMergeDialog Production Regression Suite (Q64 & Q127)", () => {
     });
 
     // Local data remains unchanged
-    expect(useLibraryStore.getState().items["local-manga-1"]).toBeDefined();
+    expect(useLibraryStore.getState().items).toEqual(sampleGuestLib);
     expect(getLocalDataOwnerUid()).toBeNull();
   });
 

@@ -8,7 +8,7 @@ export interface AppliedFilter {
   remove: () => void;
 }
 
-export function AppliedFilters({ items = [], onReset }: { items?: AppliedFilter[]; onReset: () => void }) {
+export function AppliedFilters({ items = [], onReset, hasLanguageFilter }: { items?: AppliedFilter[]; onReset: () => void; hasLanguageFilter?: boolean }) {
   if (!items.length) return null;
   return <div aria-label="Filter yang diterapkan" className="mb-4 flex flex-wrap items-center gap-2">
     {items.map((item) => <button type="button" key={item.key} onClick={item.remove}
@@ -16,5 +16,6 @@ export function AppliedFilters({ items = [], onReset }: { items?: AppliedFilter[
       <span className="break-words">{item.label}</span><X size={14} weight="regular" aria-hidden="true" />
     </button>)}
     <button type="button" onClick={onReset} className="min-h-11 px-2 text-xs font-semibold text-accent focus-visible:outline-2 focus-visible:outline-accent">Reset semua filter</button>
+    {hasLanguageFilter && <p role="status" className="basis-full text-xs text-text-muted">Hasil bisa tidak lengkap: komik yang bahasanya belum diketahui tidak ditampilkan.</p>}
   </div>;
 }

@@ -1,0 +1,374 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, link, rm, rmdir, stat } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { applyV3Schema } from "../src/server/lib/catalog/schema-v3.mjs";
+import { hasPublicationClearance, READABLE_BASE_PUBLICATION_PROJECTION } from "../src/server/lib/catalog/publication-clearance.mjs";
+import {
+  catalogFreshnessKey, catalogSlots, encodeReadableCatalogFreshness, isSnapshot,
+  RENEW_READABLE_CATALOG_LUA, resolveCatalogPointerKey, selectCatalogSlot, VALID_TURSO_NAMESPACE_RE,
+} from "../src/server/lib/metadata/catalog-slots.mjs";
+import { createDefaultHranaTransport } from "./sync-turso-catalog.mjs";
+
+const POLICY = "readable-only-v1";
+const MAX_COHORT_BYTES = 16 * 1024 * 1024;
+const EVIDENCE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const ROWS_PER_PAGE = 128;
+const MATERIAL_TABLES = [
+  ["works", ["work_id"], "work_id, provider, external_id, title, normalized_title, search_text_json, norm_aliases_flat, norm_authors_flat, ascii_char_mask, exact_1char_mask, aliases_json, authors_json, format, status, content_rating, is_nsfw, synopsis_verified, cover_url, popular_score, chapter_count, latest_chapter_num, latest_chapter_at, taxonomy_known"],
+  ["source_bindings", ["binding_id"], "binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available"],
+  ["chapters", ["chapter_pk"], "chapter_pk, work_id, source_id, source_chapter_id, chapter_number, chapter_label, language, published_at"],
+  ["taxonomy_terms", ["term_id"], "term_id, label, category, aliases_json"],
+  ["work_taxonomy", ["work_id", "term_id"], "work_id, term_id, source_provenance"],
+];
+const sha256 = (payload) => createHash("sha256").update(payload).digest("hex");
+const validId = (id) => typeof id === "string" && id.length > 0 && id.length <= 256 &&
+  !/[\\\x00-\x20\x7f]/.test(id) && id.split("/").every((part) => part && part !== "." && part !== "..");
+const normalizeDate = (value) => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+
+export async function collectReadableWorks(candidates, { attest, maxChecks }) {
+  if (!Number.isSafeInteger(maxChecks) || maxChecks < 1) throw new Error("Positive --max-checks is required");
+  const accepted = new Map();
+  const seenBindings = new Map();
+  let attempted = 0;
+  let failed = 0;
+
+  for (const candidate of candidates) {
+    const id = candidate.work?.workId;
+    if (!validId(id)) continue;
+    const bindings = candidate.bindings ?? [];
+    for (const binding of bindings) {
+      const { sourceId, sourceMangaId: mangaId } = binding;
+      if (!validId(sourceId) || !validId(mangaId) || binding.isAvailable !== true || binding.confidence !== "CONFIRMED") continue;
+      // V3 chapter rows have a source/work association. Two titles of one
+      // source on the same work do not prove which title owns a chapter.
+      if (bindings.filter((row) => row.sourceId === sourceId).length !== 1) continue;
+      const key = JSON.stringify([sourceId, mangaId]);
+      if (seenBindings.has(key)) {
+        if (seenBindings.get(key) !== id) throw new Error("A source title has conflicting work identities");
+        continue;
+      }
+      seenBindings.set(key, id);
+      if (accepted.get(id)?.bindings.some((row) => row.sourceId === sourceId)) {
+        throw new Error("Ambiguous source title relationship for a work");
+      }
+
+      for (const chapter of candidate.chapters ?? []) {
+        if (chapter.sourceId !== sourceId || !validId(chapter.sourceChapterId)) continue;
+        if (attempted >= maxChecks) throw new Error("Observation budget exhausted before all proposed bindings could be checked");
+        const target = { sourceId, mangaId, chapterId: chapter.sourceChapterId };
+        attempted++;
+        const result = await attest(target, AbortSignal.timeout(18_000)).catch(() => null);
+        const checkedAt = normalizeDate(result?.checkedAt);
+        const age = Date.now() - Date.parse(checkedAt);
+        if (result?.sourceId !== sourceId || result.mangaId !== mangaId || result.chapterId !== target.chapterId ||
+            !result.title?.trim() || !checkedAt || age < 0 || age > EVIDENCE_MAX_AGE_MS) {
+          failed++;
+          continue;
+        }
+
+        const readable = accepted.get(id) ?? {
+          work: {
+            workId: id,
+            provider: candidate.work.provider === "mangabaka" ? "mangabaka" : sourceId,
+            title: result.title.trim(),
+            format: "unknown",
+            contentRating: "safe",
+            updatedAt: checkedAt,
+          },
+          bindings: [],
+          chapters: [],
+          facetObservations: [],
+          displaySource: key,
+        };
+        if (key < readable.displaySource) {
+          readable.displaySource = key;
+          readable.work.title = result.title.trim();
+        }
+        const facets = result.facets?.sourceId === sourceId && result.facets.clearance ? result.facets : null;
+        readable.facetObservations.push(facets);
+        const publishedAt = normalizeDate(result.publishedAt);
+        const chapterNumber = Number.isFinite(result.chapterNumber) ? result.chapterNumber : null;
+        readable.bindings.push({
+          sourceId, sourceMangaId: mangaId, confidence: "CONFIRMED", lastSyncedAt: null, isAvailable: true,
+        });
+        readable.chapters.push({
+          sourceId, sourceChapterId: result.chapterId, language: result.language,
+          chapterNumber, chapterLabel: result.chapterLabel, publishedAt, updatedAt: checkedAt,
+        });
+        if (publishedAt && (!readable.work.latestChapterAt || publishedAt > readable.work.latestChapterAt)) {
+          readable.work.latestChapterAt = publishedAt;
+          readable.work.latestChapterNum = chapterNumber;
+        }
+        accepted.set(id, readable);
+        break;
+      }
+    }
+  }
+  const readable = [...accepted.values()].map(({ facetObservations, displaySource, ...record }) => {
+    const consensus = (field) => {
+      const observations = [...new Set(facetObservations.flatMap((entry) => entry?.[field] ? [entry[field]] : []))];
+      return observations.length === 1 ? observations[0] : "unknown";
+    };
+    const terms = new Map();
+    for (const observation of facetObservations) {
+      for (const term of observation?.taxonomy?.canonicalTerms ?? []) {
+        if (term.sourceProvenance === observation.sourceId && !terms.has(term.termId)) terms.set(term.termId, term);
+      }
+    }
+    return {
+      ...record,
+      work: {
+        ...record.work,
+        format: consensus("format"),
+        status: consensus("status"),
+        taxonomyKnown: facetObservations.every((entry) => entry?.taxonomy?.taxonomyKnown === true &&
+          entry.taxonomy.unmappedRawTags.length === 0),
+      },
+      taxonomyTerms: [...terms.values()],
+    };
+  });
+  return { readable, attempted, failed };
+}
+
+function sqliteTransport(db) {
+  return {
+    async execute(specs) {
+      return specs.map(({ sql, args = [] }) => ({ rows: db.prepare(sql).all(...args) }));
+    },
+  };
+}
+
+function assertPublicationRow(table, row, hasClearance) {
+  if (table === "source_bindings" || table === "chapters") {
+    if (!hasClearance(row.source_id, READABLE_BASE_PUBLICATION_PROJECTION)) {
+      throw new Error("Publication clearance missing for a retained readable source");
+    }
+  } else if (table !== "works" || row.format !== "unknown" || row.status !== "unknown" ||
+    row.taxonomy_known !== 0 || row.synopsis_verified !== null || row.cover_url !== null ||
+    row.popular_score !== 0 || row.external_id !== null || row.authors_json !== "[]" ||
+    row.aliases_json !== JSON.stringify([row.title])) {
+    throw new Error("Publication clearance missing for a non-base readable projection");
+  }
+}
+
+async function materialFingerprint(transport, namespace, headroom, checkPublicationRow) {
+  let rowsSeen = 0;
+  let providerRowsRead = 0;
+  const hash = createHash("sha256");
+  const counts = {};
+  for (const [table, keys, projection] of MATERIAL_TABLES) {
+    const keyColumns = keys.join(", ");
+    let cursor = null;
+    counts[table] = 0;
+    for (;;) {
+      const pageLimit = Math.min(ROWS_PER_PAGE, headroom - rowsSeen + 1);
+      if (pageLimit < 1) throw new Error("Readable candidate exceeds verification read headroom");
+      const keyset = cursor ? `WHERE (${keyColumns}) > (${keys.map(() => "?").join(", ")})` : "";
+      const [page] = await transport.execute([{
+        sql: `SELECT ${projection} FROM "${namespace}${table}" ${keyset} ORDER BY ${keyColumns} LIMIT ?`,
+        args: [...(cursor ?? []), pageLimit],
+      }], { write: false });
+      if (!Array.isArray(page.rows) || page.rows.length > pageLimit) throw new Error("Candidate query exceeded its row limit");
+      rowsSeen += page.rows.length;
+      providerRowsRead += page.rowsRead ?? 0;
+      if (rowsSeen > headroom || providerRowsRead > headroom) throw new Error("Readable candidate exceeds verification read headroom");
+      counts[table] += page.rows.length;
+      for (const row of page.rows) {
+        checkPublicationRow?.(table, row);
+        hash.update(JSON.stringify([table, ...projection.split(", ").map((column) => row[column])]) + "\n");
+      }
+      if (page.rows.length < pageLimit) break;
+      cursor = keys.map((key) => page.rows.at(-1)[key]);
+    }
+  }
+  return { digest: hash.digest("hex"), counts, rowsSeen, providerRowsRead };
+}
+
+export async function writeReadableSnapshot(db, readable, { apply, plan, createdAt = new Date().toISOString() }) {
+  if (readable.length === 0) throw new Error("No exact, decoded reader evidence was accepted");
+  applyV3Schema(db);
+  const bindings = readable.reduce((sum, work) => sum + work.bindings.length, 0);
+  const taxonomyWrites = readable.reduce((sum, work) => sum + (work.taxonomyTerms?.length ?? 0) * 2, 0);
+  const maxRows = readable.length + bindings * 2 + taxonomyWrites;
+  const selection = plan(readable, { maxWorks: readable.length, maxChapters: bindings, maxRowWrites: maxRows });
+  if (selection.skipped.length || selection.totals.truncatedChapters) throw new Error("Snapshot build would omit attested rows");
+  apply(db, selection, { updateManifest: false, syncedAt: createdAt, snapshotId: "pending" });
+  const { digest, counts } = await materialFingerprint(sqliteTransport(db), "", maxRows);
+  if (counts.works !== readable.length || counts.source_bindings !== bindings || counts.chapters !== bindings) {
+    throw new Error("Snapshot row counts do not match the exact reader observations");
+  }
+  const snapshot = sha256(JSON.stringify([POLICY, digest]));
+  db.prepare("UPDATE works SET snapshot_id = ?").run(snapshot);
+  db.prepare(`INSERT INTO coverage_manifest (
+    snapshot_id, schema_version, created_at, source_sha256, license, provider,
+    works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count, notes
+  ) VALUES (?, 3, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`).run(
+    snapshot, createdAt, digest, "source-factual-fields", "yomirra", counts.works,
+    counts.source_bindings, counts.chapters, readable.filter((item) => item.work.taxonomyKnown).length, POLICY,
+  );
+  return { snapshot, ...counts };
+}
+
+export async function verifyReadableSnapshot(slot, options, transport, {
+  allowExpiredOriginal = false, hasClearance = hasPublicationClearance,
+} = {}) {
+  if (!VALID_TURSO_NAMESPACE_RE.test(slot.namespace ?? "")) throw new Error("Invalid readable slot namespace");
+  const checkPublicationRow = (table, row) => assertPublicationRow(table, row, hasClearance);
+  const db = new DatabaseSync(options.stage, { readOnly: true });
+  try {
+    const where = "WHERE snapshot_id = ? AND schema_version = 3 AND provider = 'yomirra' AND notes = ?";
+    const local = db.prepare(`SELECT * FROM coverage_manifest ${where}`).get(slot.snapshot, POLICY);
+    const age = Date.now() - Date.parse(local?.created_at);
+    if (!local || !Number.isFinite(age) || age < 0 || (!allowExpiredOriginal && age > EVIDENCE_MAX_AGE_MS)) {
+      throw new Error("Missing or stale readable snapshot manifest");
+    }
+    const invalid = db.prepare(`SELECT 1 FROM works w WHERE w.content_rating <> 'safe' OR w.is_nsfw <> 0 OR NOT EXISTS (
+      SELECT 1 FROM source_bindings b JOIN chapters c ON c.work_id = b.work_id AND c.source_id = b.source_id
+      WHERE b.work_id = w.work_id AND b.is_available = 1 AND b.confidence = 'CONFIRMED'
+    ) LIMIT 1`).get();
+    if (invalid) throw new Error("Local snapshot contains unreadable works");
+    const sources = db.prepare("SELECT source_id FROM source_bindings UNION SELECT source_id FROM chapters");
+    for (const source of sources.iterate()) checkPublicationRow("source_bindings", source);
+    const [manifests] = await transport.execute([{
+      sql: `SELECT * FROM "${slot.namespace}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
+    }], { write: false });
+    const remote = manifests.rows[0];
+    if (!remote || Object.keys(local).some((key) => local[key] !== remote[key])) {
+      throw new Error("Hosted readable snapshot manifest differs");
+    }
+    const { digest, counts, providerRowsRead } = await materialFingerprint(
+      transport, slot.namespace, options.readHeadroom - 1, checkPublicationRow,
+    );
+    if (digest !== local.source_sha256 || counts.works !== local.works_count ||
+        counts.source_bindings !== local.bindings_count || counts.chapters !== local.chapters_count ||
+        sha256(JSON.stringify([POLICY, digest])) !== slot.snapshot || counts.works === 0) {
+      throw new Error("Hosted snapshot does not match the decoded reader evidence");
+    }
+    return {
+      status: "REMOTE_READABLE_CANDIDATE_VERIFIED",
+      snapshot: slot.snapshot,
+      namespace: slot.namespace,
+      activation: { YOMIRRA_TURSO_URL: slot.origin, YOMIRRA_TURSO_SNAPSHOT: slot.snapshot },
+      productionActivated: false,
+      readOnlyTokenVerifiedByOperator: true,
+      accepted: counts.works,
+      sampled: counts.chapters,
+      verifiedAt: new Date().toISOString(),
+      providerRowsRead,
+      digest,
+      createdAt: local.created_at,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export async function renewReadableCatalog(env, options, { redis, transport, attest, apply, plan }) {
+  if (env.YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED !== "yes" ||
+      env.YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED !== "yes" || !isSnapshot(options.expected) ||
+      !Number.isSafeInteger(options.readHeadroom) || options.readHeadroom < 1 ||
+      !Number.isSafeInteger(options.maxChecks) || options.maxChecks < 1) {
+    throw new Error("Explicit scoped operator confirmation and bounded verification are required");
+  }
+  const slots = catalogSlots(env);
+  const pointer = resolveCatalogPointerKey(env);
+  const slot = pointer ? selectCatalogSlot(slots, await redis.get(pointer)) : null;
+  if (!slots?.pointer || !slot?.namespace?.startsWith("yv3read_") || slot.snapshot !== options.expected) {
+    throw new Error("Expected readable snapshot is not active");
+  }
+  const upstream = transport ?? createDefaultHranaTransport({ originUrl: slot.origin, readToken: slot.token });
+  const current = await verifyReadableSnapshot(slot, options, upstream, { allowExpiredOriginal: true });
+  const db = new DatabaseSync(options.stage, { readOnly: true });
+  const candidates = new Map();
+  try {
+    const tuples = db.prepare(`SELECT w.work_id, w.provider, b.source_id, b.source_manga_id, c.source_chapter_id
+      FROM works w JOIN source_bindings b ON b.work_id = w.work_id
+      JOIN chapters c ON c.work_id = w.work_id AND c.source_id = b.source_id
+      ORDER BY w.work_id, b.binding_id LIMIT ?`).all(options.maxChecks + 1);
+    if (tuples.length !== current.sampled || tuples.length > options.maxChecks) {
+      throw new Error("All published chapter requests must fit the renewal bound");
+    }
+    for (const row of tuples) {
+      const candidate = candidates.get(row.work_id) ?? {
+        work: { workId: row.work_id, provider: row.provider }, bindings: [], chapters: [],
+      };
+      candidate.bindings.push({
+        sourceId: row.source_id, sourceMangaId: row.source_manga_id, confidence: "CONFIRMED", isAvailable: true,
+      });
+      candidate.chapters.push({ sourceId: row.source_id, sourceChapterId: row.source_chapter_id });
+      candidates.set(row.work_id, candidate);
+    }
+  } finally {
+    db.close();
+  }
+  const { readable, failed, attempted } = await collectReadableWorks(candidates.values(), {
+    attest, maxChecks: options.maxChecks,
+  });
+  if (failed > 0 || attempted !== current.sampled) throw new Error("Published reader evidence is incomplete");
+  const proposed = new DatabaseSync(":memory:");
+  try {
+    const reobserved = await writeReadableSnapshot(proposed, readable, { apply, plan });
+    if (reobserved.snapshot !== current.snapshot) throw new Error("Reader material changed; stage a new snapshot");
+  } finally {
+    proposed.close();
+  }
+  const verifiedAt = readable.reduce((oldest, entry) => entry.chapters.reduce(
+    (time, chapter) => Math.min(time, Date.parse(chapter.updatedAt)), oldest,
+  ), Date.now());
+  const { json, ttlMs } = encodeReadableCatalogFreshness({
+    snapshot: current.snapshot, digest: current.digest, createdAt: current.createdAt, verifiedAt,
+  });
+  const outcome = await redis.eval(RENEW_READABLE_CATALOG_LUA, 2, pointer, catalogFreshnessKey(current.snapshot),
+    current.snapshot, slots.primary.snapshot, current.digest, current.createdAt, String(verifiedAt), json, String(ttlMs));
+  if (Number(outcome) !== 1) throw new Error("Readable freshness renewal conflicted");
+  return { status: "READABLE_FRESHNESS_RENEWED", snapshot: current.snapshot, verifiedAt: new Date(verifiedAt).toISOString(), checked: attempted };
+}
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    cohort: { type: "string" }, out: { type: "string" }, "max-checks": { type: "string" },
+  }, allowPositionals: false });
+  if (!values.cohort || !values.out) throw new Error("Required: --cohort <json> --out <new.sqlite> --max-checks <number>");
+  if ((await stat(values.cohort)).size > MAX_COHORT_BYTES) throw new Error("Cohort exceeds the bounded input size");
+  const cohort = JSON.parse((await readFile(values.cohort, "utf8")).replace(/^\uFEFF/, ""));
+  if (!Array.isArray(cohort.syncCandidates)) throw new Error("Missing proposed source titles and chapters");
+  if (!["sqlite", "none"].includes(cohort.canonicalLookupMode)) {
+    throw new Error("Readable snapshots require offline SQLite identity resolution or source-native identities");
+  }
+  const output = resolve(values.out);
+  const temporary = await mkdtemp(join(dirname(output), ".readable-catalog-"));
+  const path = join(temporary, "catalog.sqlite");
+  const { createServer } = await import("vite");
+  const vite = await createServer({
+    configFile: false, appType: "custom",
+    server: { middlewareMode: true, ws: false },
+    optimizeDeps: { noDiscovery: true }, resolve: { alias: { "@": resolve("src") } },
+  });
+  try {
+    const { attestReadableChapter } = await vite.ssrLoadModule("/src/server/lib/catalog/attest-readable-chapter.ts");
+    const { applyIncrementalSyncBatch, planIncrementalSync } = await vite.ssrLoadModule("/src/server/lib/catalog/incremental-sync.ts");
+    const { readable, attempted, failed } = await collectReadableWorks(cohort.syncCandidates, {
+      attest: attestReadableChapter, maxChecks: Number(values["max-checks"]),
+    });
+    const db = new DatabaseSync(path);
+    let counts;
+    try {
+      counts = await writeReadableSnapshot(db, readable, { apply: applyIncrementalSyncBatch, plan: planIncrementalSync });
+    } finally {
+      db.close();
+    }
+    await link(path, output);
+    console.log(JSON.stringify({ ...counts, attempted, failed }));
+  } finally {
+    await vite.close();
+    await rm(path, { force: true });
+    await rmdir(temporary);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

@@ -1,6 +1,6 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { Serwist, CacheFirst, NetworkFirst, NetworkOnly, StaleWhileRevalidate, ExpirationPlugin } from "serwist";
+import { Serwist, NetworkFirst, NetworkOnly, StaleWhileRevalidate, ExpirationPlugin } from "serwist";
 import {
   EXPLICIT_DOWNLOADS_CACHE_NAME,
   MANGA_IMAGES_CACHE_NAME,
@@ -9,6 +9,7 @@ import {
   READING_BUFFER_CACHE_NAME,
   RETIRED_SERWIST_CACHES,
   cleanupOutdatedAppCaches,
+  forbidsOfflineMedia,
   isNetworkOnlyApiPath,
   isOfflineCacheableNavigationPath,
   isSafeOfflinePageResponse,
@@ -17,12 +18,21 @@ import {
 } from "@/shared/lib/pwa-cache-policy";
 
 import { rasterImageContentType } from "@/shared/lib/raster-image";
+import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
+
+const READER_PATH = /^\/manga\/[^/]+\/[^/]+\/read\//;
+const CHAPTER_PAGES_PATH = /^\/api\/sources\/[^/]+\/manga\/[^/]+\/chapters\/[^/]+\/pages\/?$/;
+const MANGADEX_API_PATH = /^\/api\/sources\/mangadex(?:\/|$)/i;
+const MANGADEX_DOWNLOAD_PATH = /^\/offline-images\/mangadex::/i;
+const liveOnly = new NetworkOnly({ fetchOptions: { cache: "no-store" } });
 
 function virtualImageCache(cacheName: string) {
   return async ({ request }: { request: Request }): Promise<Response> => {
     const cache = await caches.open(cacheName);
     const response = await cache.match(request.url);
-    return response && rasterImageContentType(response) ? response : new Response(null, { status: 404 });
+    return response && rasterImageContentType(response) &&
+      !forbidsOfflineMedia(response)
+      ? response : new Response(null, { status: 404 });
   };
 }
 
@@ -56,41 +66,25 @@ const serwist = new Serwist({
         sameOrigin && isSessionSensitivePath(url.pathname),
       handler: new NetworkOnly(),
     },
-    // Virtual images may be rendered as images or fetched for Blob decoding.
-    // A navigation must never turn an entry in user storage into an origin document.
     {
-      matcher: ({ request, sameOrigin, url }) => sameOrigin &&
-        (url.pathname.startsWith("/offline-images/") || url.pathname.startsWith("/reading-buffer/")) &&
-        (request.mode === "navigate" || request.destination === "document" ||
-          Boolean(request.headers.get("Accept")?.includes("text/html"))),
-      handler: new NetworkOnly(),
+      matcher: ({ sameOrigin, url }) => sameOrigin && (
+        READER_PATH.test(url.pathname) || CHAPTER_PAGES_PATH.test(url.pathname) ||
+        MANGADEX_API_PATH.test(url.pathname) || MANGADEX_DOWNLOAD_PATH.test(url.pathname) ||
+        url.pathname.startsWith("/reading-buffer/") ||
+        (url.pathname === "/api/proxy/image" && (url.searchParams.has("ticket") ||
+          url.searchParams.has("scope") || url.searchParams.get("v") !== IMAGE_PROXY_VERSION))
+      ),
+      handler: liveOnly,
     },
     {
-      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/offline-images/"),
+      matcher: ({ request, sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/offline-images/") &&
+        request.mode !== "navigate" && request.destination !== "document" &&
+        !request.headers.get("Accept")?.includes("text/html"),
       handler: virtualImageCache(EXPLICIT_DOWNLOADS_CACHE_NAME),
     },
     {
-      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/reading-buffer/"),
-      handler: virtualImageCache(READING_BUFFER_CACHE_NAME),
-    },
-    // We aggressively cache manga pages (via image proxy) for offline reading & bandwidth saving.
-    {
-      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname === "/api/proxy/image",
-      handler: new CacheFirst({
-        cacheName: MANGA_IMAGES_CACHE_NAME,
-        plugins: [
-          {
-            cacheWillUpdate: async ({ response }) =>
-              response.status === 200 && response.headers.get("Content-Security-Policy") === "sandbox; default-src 'none'"
-                ? response : null,
-          },
-          new ExpirationPlugin({
-            maxEntries: 400, // Roughly 10-15 chapters worth of images (balanced for mobile storage)
-            maxAgeSeconds: 14 * 24 * 60 * 60, // 14 Days
-            purgeOnQuotaError: true,
-          }),
-        ],
-      }),
+      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/offline-images/"),
+      handler: liveOnly,
     },
     // The server always filters this explicit scope, even with an adult-content cookie.
     {
@@ -141,7 +135,15 @@ const serwist = new Serwist({
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(cleanupOutdatedAppCaches(caches));
+  event.waitUntil(Promise.all([
+    cleanupOutdatedAppCaches(caches),
+    caches.delete(MANGA_IMAGES_CACHE_NAME),
+    caches.delete(READING_BUFFER_CACHE_NAME),
+    caches.open(PAGES_CACHE_NAME).then(async (cache) => {
+      const entries = await cache.keys();
+      await Promise.all(entries.filter(entry => READER_PATH.test(new URL(entry.url).pathname)).map(entry => cache.delete(entry)));
+    }),
+  ]));
 });
 
 serwist.addEventListeners();

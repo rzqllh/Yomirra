@@ -524,6 +524,7 @@ function projectCatalogItemToLegacyShape(item: CatalogQueryItem): AdaptedActiveI
   return {
     id: mangaId,
     workId: item.workId,
+    catalogWorkId: item.workId,
     sourceId,
     title: item.title,
     coverUrl: item.primaryBinding?.coverUrl ?? "",

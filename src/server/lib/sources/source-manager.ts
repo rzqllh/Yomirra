@@ -54,8 +54,8 @@ export class SourceManager {
     const normalizedId = id.toLowerCase().trim();
 
     // Reserved staged identities cannot be impersonated by external manifests
-    // or persisted custom adapters. Diagnostic access is explicit and isolated.
-    if (isReservedKeiyoushiId(normalizedId)) {
+    // or persisted custom adapters. Promoted exact IDs use the built-in path.
+    if (!sourceMap.has(normalizedId) && isReservedKeiyoushiId(normalizedId)) {
       if (manifestUrl || !options?.allowDisabled) {
         throw new Error(`SOURCE_DISABLED: Source '${id}' is staged and not available for public access.`);
       }

@@ -7,9 +7,11 @@ import type {
   SourceHealthSnapshot,
   SourceHealthStatus,
 } from "./types";
-import { getAllSourceMetadata } from "@/shared/sources/source-registry";
-import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
+import { getAllSourceMetadata, getSourceMetadata } from "@/shared/sources/source-registry";
+import { getRuntimeSource, getRuntimeSources } from "@/server/lib/sources/runtime-sources";
+import { isContentVisible } from "@/shared/sources/content-policy";
 import { logger } from "@/shared/logger";
+import { decodeProbeImage } from "./probe-image";
 
 /**
  * Functional health probe runner.
@@ -28,6 +30,18 @@ export async function probeSourceHealth(
 
   try {
     checkDeadline();
+    const readOptions = options.decodeImage ? { hideNsfw: true } as const : undefined;
+    if (readOptions) {
+      const source = await getRuntimeSource(normalizedId) ?? getSourceMetadata(normalizedId);
+      if (!source || source.isNsfw || !source.isEnabled || !source.isInstalled || source.maintenance) {
+        throw new SourceError("Reader probe is unavailable for this source", {
+          code: source?.isNsfw ? "CONTENT_RESTRICTED" : "SOURCE_DISABLED",
+          sourceId: normalizedId,
+          stage,
+        });
+      }
+      checkDeadline();
+    }
     resolvedHost = await domainResolver.resolveDomain(normalizedId, "api");
     checkDeadline();
     if (!resolvedHost) {
@@ -48,7 +62,7 @@ export async function probeSourceHealth(
     stage = "search";
     const popularResult = !options.deep && adapter.getHealthSample
       ? await adapter.getHealthSample()
-      : await adapter.getPopular(1);
+      : readOptions ? await adapter.getPopular(1, readOptions) : await adapter.getPopular(1);
     checkDeadline();
 
     // Schema / Parser validation: popular page 1 MUST return at least 1 item
@@ -63,15 +77,25 @@ export async function probeSourceHealth(
       );
     }
 
-    const sampleManga = popularResult.mangas.find(manga => typeof manga.id === "string" && manga.id.trim() && typeof manga.title === "string" && manga.title.trim());
-    if (!sampleManga) throw new SourceError("Listing contains no valid title identity", { code: "SCHEMA_CHANGED", sourceId: normalizedId, stage });
+    const validMangas = popularResult.mangas.filter(manga => typeof manga.id === "string" && manga.id.trim() && typeof manga.title === "string" && manga.title.trim());
+    const sampleManga = readOptions
+      ? validMangas.find(manga => isContentVisible(manga, true, normalizedId))
+      : validMangas[0];
+    if (!sampleManga) throw new SourceError("Listing contains no eligible title", {
+      code: validMangas.length ? "CONTENT_RESTRICTED" : "SCHEMA_CHANGED",
+      sourceId: normalizedId,
+      stage,
+    });
     let sampleChapterId: string | undefined;
-    let pagesSkipped: "locked" | "no-chapters" | "access-unknown" | undefined;
+    let pagesSkipped: NonNullable<SourceHealthSnapshot["metadata"]>["pagesSkipped"];
+    let imageDecoded = false;
 
     if (options.deep) {
       // Stage: DETAIL
       stage = "detail";
-      const detail = await adapter.getDetail(sampleManga.id);
+      const detail = readOptions
+        ? await adapter.getDetail(sampleManga.id, readOptions)
+        : await adapter.getDetail(sampleManga.id);
       checkDeadline();
       if (!detail || detail.id !== sampleManga.id || typeof detail.title !== "string" || !detail.title.trim()) {
         throw new SourceError(`Detail verification failed for manga '${sampleManga.id}'`, {
@@ -80,10 +104,15 @@ export async function probeSourceHealth(
           stage: "detail",
         });
       }
+      if (readOptions && !isContentVisible(detail, true, normalizedId)) {
+        throw new SourceError("Reader probe selected restricted content", { code: "CONTENT_RESTRICTED", sourceId: normalizedId, stage });
+      }
 
       // Stage: CHAPTERS
       stage = "chapters";
-      const chapters = await adapter.getChapters(sampleManga.id);
+      const chapters = readOptions
+        ? await adapter.getChapters(sampleManga.id, readOptions)
+        : await adapter.getChapters(sampleManga.id);
       checkDeadline();
       if (!Array.isArray(chapters)) {
         throw new SourceError("Invalid chapter listing schema", { code: "SCHEMA_CHANGED", sourceId: normalizedId, stage });
@@ -100,7 +129,7 @@ export async function probeSourceHealth(
       } else {
         stage = "pages";
         sampleChapterId = targetChapter.id;
-        const pagesResult = await adapter.getPages(targetChapter.id, { mangaId: sampleManga.id });
+        const pagesResult = await adapter.getPages(targetChapter.id, { ...readOptions, mangaId: sampleManga.id });
         checkDeadline();
         if (!pagesResult || pagesResult.chapterId !== targetChapter.id || !Array.isArray(pagesResult.pages) || pagesResult.pages.length === 0) {
           throw new SourceError("Unlocked chapter returned no page references", { code: "PARSER_BROKEN", sourceId: normalizedId, stage });
@@ -120,6 +149,11 @@ export async function probeSourceHealth(
             sourceId: normalizedId,
             stage,
           });
+        }
+        if (options.decodeImage) {
+          await decodeProbeImage(pagesResult.pages[0], normalizedId, options.signal);
+          checkDeadline();
+          imageDecoded = true;
         }
       }
     }
@@ -144,17 +178,18 @@ export async function probeSourceHealth(
       lastSuccessAt: new Date().toISOString(),
       lastFailureAt: null,
       consecutiveFailures: 0,
+      ...(options.decodeImage ? { lastReaderProbeAt: new Date().toISOString() } : {}),
       metadata: {
         totalParsed: popularResult.mangas.length,
         sampleMangaId: sampleManga.id,
         sampleChapterId,
         ...(pagesSkipped ? { pagesSkipped } : {}),
         probeType: options.deep ? "deep" : "lightweight",
+        ...(imageDecoded ? { imageDecoded } : {}),
       },
     };
 
-    await sourceHealthStore.recordSnapshot(snapshot);
-    return snapshot;
+    return await sourceHealthStore.recordProbe(snapshot, options.onTransition);
   } catch (err: unknown) {
     checkDeadline(); // Do not persist an observation abandoned by its caller.
     const latencyMs = Date.now() - startTime;
@@ -207,13 +242,13 @@ export async function probeSourceHealth(
       lastFailureCode: classified.code,
       lastFailureHttpStatus: httpStatus,
       errorMessage: classified.message,
+      ...(options.decodeImage ? { lastReaderProbeAt: new Date().toISOString() } : {}),
       metadata: {
         probeType: options.deep ? "deep" : "lightweight",
       },
     };
 
-    await sourceHealthStore.recordSnapshot(snapshot);
-    return snapshot;
+    return await sourceHealthStore.recordProbe(snapshot, options.onTransition);
   }
 }
 
@@ -241,7 +276,7 @@ export async function probeAllSourcesHealth(
   options: HealthProbeOptions = {}
 ): Promise<Record<string, SourceHealthSnapshot>> {
   const runtimeSources = await getRuntimeSources().catch(() => getAllSourceMetadata());
-  const activeSources = runtimeSources.filter((s) => s.isEnabled && s.isInstalled && !s.maintenance && s.status !== "in-dev" && s.status !== "in-fix");
+  const activeSources = runtimeSources.filter((s) => s.isEnabled && s.isInstalled && !s.maintenance && s.status !== "in-dev" && s.status !== "in-fix" && (!options.decodeImage || !s.isNsfw));
   const results: Record<string, SourceHealthSnapshot> = {};
   await mapConcurrent(activeSources, 3, async (meta) => {
     // Shinigami's adapter timeout is 15 seconds; do not cut its probe at 10s.

@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { renderToReadableStream } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({
   getReviewedCatalogWork: vi.fn(),
@@ -48,10 +49,21 @@ vi.mock("@/components/komik/catalog-back-button", () => ({
   CatalogBackButton: () => <button type="button">Kembali</button>,
 }));
 
+vi.mock("@/components/komik/canonical-chapter-list", () => ({
+  CanonicalChapterList: ({ sources }: { sources: { sourceId: string; mangaId: string }[] }) => (
+    <output data-testid="chapter-sources">{sources.map(source => source.sourceId + "/" + source.mangaId).join(",")}</output>
+  ),
+}));
+
+vi.mock("@/components/komik/bookmark-button", () => ({ BookmarkButton: () => null }));
+
 import ReviewedWorkPage, { generateMetadata } from "../page";
 
 describe("/catalog/work/[workId] page", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
     vi.clearAllMocks();
     mocks.getReviewedCatalogWork.mockReturnValue(undefined);
     mocks.getServerReadOptions.mockResolvedValue({ hideNsfw: true });
@@ -62,7 +74,21 @@ describe("/catalog/work/[workId] page", () => {
     ]);
   });
 
-  it("renders a verified dynamic catalog work safely with only confirmed/high-confidence safe bindings", async () => {
+  it.each(["off", "shadow"])("does not expose indexed details or SEO in %s mode", async mode => {
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", mode);
+    const params = Promise.resolve({ workId: "fixture-work" });
+    await expect(generateMetadata({ params })).resolves.toMatchObject({ robots: { index: false } });
+    await expect(ReviewedWorkPage({ params })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mocks.queryCatalogIndex).not.toHaveBeenCalled();
+  });
+
+  it.each(["snap-1", "snap-2"])("streams safe work details before related works from %s resolve", async (relatedSnapshotId) => {
+    const relatedResult = {
+      available: true,
+      snapshotId: relatedSnapshotId,
+      result: { items: [{ workId: "mangabaka:146", title: "Related work fixture" }] },
+    };
+    const related = Promise.withResolvers<typeof relatedResult>();
     mocks.queryCatalogIndex.mockResolvedValueOnce({
       available: true,
       source: "turso-v3",
@@ -114,12 +140,24 @@ describe("/catalog/work/[workId] page", () => {
           },
         ],
       },
-    });
+    }).mockReturnValueOnce(related.promise);
 
     const view = await ReviewedWorkPage({
       params: Promise.resolve({ workId: "mangabaka%3A145" }),
     });
-    render(view);
+    const stream = await renderToReadableStream(view);
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    const shell = decoder.decode((await reader.read()).value, { stream: true });
+    related.resolve(relatedResult);
+    let rest = "";
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      rest += decoder.decode(chunk.value, { stream: true });
+    }
+    rest += decoder.decode();
+    const container = document.createElement("div");
+    container.innerHTML = shell;
+    const detail = within(container);
 
     expect(mocks.queryCatalogIndex).toHaveBeenCalledWith({
       workIds: ["mangabaka:145"],
@@ -127,12 +165,14 @@ describe("/catalog/work/[workId] page", () => {
       page: 1,
       pageSize: 1,
     });
-    expect(screen.getByText("Nano Machine")).toBeTruthy();
-    expect(screen.getByText("Sinopsis belum tersedia dari sumber terverifikasi.")).toBeTruthy();
-    expect(screen.getByText("Genre: Action · Martial Arts")).toBeTruthy();
-    expect(screen.getByText("Shinigami")).toBeTruthy();
-    expect(screen.queryByText("Komiku II")).toBeNull();
-    expect(screen.queryByText("NSFW Source")).toBeNull();
+    expect(detail.getByRole("heading", { name: "Nano Machine" })).toBeTruthy();
+    expect(detail.getByText("Sinopsis belum tersedia dari sumber terverifikasi.")).toBeTruthy();
+    expect(detail.getByText("Genre: Action · Martial Arts")).toBeTruthy();
+    expect(detail.getByRole("link", { name: /Shinigami/ })).toBeTruthy();
+    expect(detail.queryByText("Komiku II")).toBeNull();
+    expect(detail.queryByText("NSFW Source")).toBeNull();
+    expect(shell).not.toContain("Related work fixture");
+    expect(rest.includes("Related work fixture")).toBe(relatedSnapshotId === "snap-1");
     expect(mocks.loadSourceDetail).not.toHaveBeenCalled();
   });
 

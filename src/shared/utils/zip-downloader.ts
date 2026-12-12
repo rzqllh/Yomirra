@@ -1,6 +1,10 @@
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { apiClient } from "@/shared/api-client";
+import {
+  isLiveOnlyImageProxyUrl, isPrivateDownloadResponse, MANGADEX_DOWNLOAD_UNAVAILABLE,
+  OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads,
+} from "./download-helpers";
 
 interface DownloadChapterArgs {
   sourceId: string;
@@ -19,6 +23,7 @@ export async function downloadChapterAsZip({
   mangaTitle,
   onProgress
 }: DownloadChapterArgs): Promise<void> {
+  if (!supportsChapterDownloads(sourceId)) throw new Error(MANGADEX_DOWNLOAD_UNAVAILABLE);
   const zip = new JSZip();
   const folderName = `${mangaTitle} - ${chapterTitle}`.replace(/[<>:"/\\|?*]+/g, ''); // sanitize filename
   const folder = zip.folder(folderName);
@@ -29,6 +34,9 @@ export async function downloadChapterAsZip({
     const { pages } = await apiClient.pagesQuery(sourceId, mangaId, chapterId).queryFn();
 
     if (pages.length === 0) throw new Error("Halaman tidak ditemukan");
+    if (pages.some(page => isLiveOnlyImageProxyUrl(page.url))) {
+      throw new Error(OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE);
+    }
 
     let downloadedCount = 0;
     if (onProgress) onProgress(0, pages.length);
@@ -45,6 +53,10 @@ export async function downloadChapterAsZip({
           const imgRes = await fetch(page.url, { signal: controller.signal });
           if (!imgRes.ok) throw new Error(`Fetch failed: ${imgRes.status}`);
           
+          if (isPrivateDownloadResponse(imgRes)) {
+            await imgRes.body?.cancel();
+            throw new Error(OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE);
+          }
           const blob = await imgRes.blob();
           
           // Determine extension from MIME type, fallback to jpg
@@ -58,6 +70,7 @@ export async function downloadChapterAsZip({
         } catch (error) {
           if (controller.signal.aborted) return;
           controller.abort();
+          if (error instanceof Error && error.message === OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE) throw error;
           throw new Error(`Gagal mengunduh halaman ${page.index + 1}`, { cause: error });
         }
       }

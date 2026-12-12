@@ -1,5 +1,13 @@
 # Architecture
 
+## Cabang rilis catalog-first
+
+Cabang ini mempertahankan Next.js, Turso dengan kredensial baca, Redis, dan Firebase. Proses operator membangun snapshot v3 dari bukti pada pasangan sumber, komik, dan chapter yang tepat. Aktivasi memeriksa manifest readable-only dan mencocokkan isi slot. MangaBaka berperan sebagai resolver identitas offline. Mode shadow masih menyediakan pembanding sebelum cutover.
+
+Hasil publik di mode aktif memakai snapshot yang sama untuk facet, pencarian, dan detail kanonik. Detail menawarkan chapter dari binding yang terverifikasi. Reader membuka referensi fisik sumber, komik, dan chapter yang sama dengan kunci progres. Fallback chapter memerlukan opt-in, bukti ekuivalensi, dan bahasa yang sama. Posisi halaman tetap pada binding asal.
+
+Status implementasi, hasil pengujian dan syarat aktivasi tercatat di [runbook rilis](ops/VALIDATION_RUNBOOK_2026-11.md#current-authorization-for-featcatalog-first-public-release).
+
 Yomirra adalah Next.js App Router application dengan source adapters di server, state membaca yang local-first di browser, Redis untuk cache/catalog, dan optional Firebase sync.
 
 ## 1. Runtime layers

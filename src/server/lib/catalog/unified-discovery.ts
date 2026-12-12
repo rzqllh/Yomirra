@@ -70,6 +70,7 @@ export function projectCatalogItemToLegacyShape(item: CatalogQueryItem): Adapted
   return {
     id: mangaId,
     workId: item.workId,
+    catalogWorkId: item.workId,
     sourceId,
     title: item.title,
     coverUrl: item.primaryBinding?.coverUrl ?? "",
@@ -196,9 +197,8 @@ export async function resolveHomeUnifiedFeed(
 
     if (
       popularRes.available &&
-      popularRes.result.items.length > 0 &&
       latestRes.available &&
-      latestRes.result.items.length > 0
+      popularRes.snapshotId === latestRes.snapshotId
     ) {
       const sourceNameById = new Map(
         activeSources.map((source) => [source.id.toLowerCase(), source.name]),
@@ -216,20 +216,16 @@ export async function resolveHomeUnifiedFeed(
         unifiedPopular,
         unifiedLatest,
         ...(hasDegraded ? { catalogState: "partial" as const } : {}),
+        ...(unifiedPopular.length === 0 && unifiedLatest.length === 0 ? { catalogState: "empty" as const } : {}),
         mode: "active",
         fallbackUsed: false,
       };
     }
   } catch {
-    // Fall back cleanly to legacy feed on index read failure (Q5)
+    // The index owns admissible last-known-good snapshots.
   }
 
-  const legacy = await legacyLoader();
-  return {
-    ...legacy,
-    mode: "active",
-    fallbackUsed: true,
-  };
+  return { unifiedPopular: [], unifiedLatest: [], catalogState: "unavailable", mode: "active", fallbackUsed: false };
 }
 
 export async function resolvePopularUnifiedFeeds(
@@ -299,7 +295,7 @@ export async function resolvePopularUnifiedFeeds(
 
   try {
     const indexRes = await queryCatalogIndex(request, catalogOptions);
-    if (indexRes.available && indexRes.result.items.length > 0) {
+    if (indexRes.available) {
       const mangasBySource = new Map<string, Array<MangaItem & { sourceId?: string }>>();
       const seenBySource = new Map<string, Set<string>>();
       for (const source of activeSources) {
@@ -344,22 +340,15 @@ export async function resolvePopularUnifiedFeeds(
         };
       });
 
-      if (feeds.some((feed) => feed.mangas.length > 0)) {
-        return {
-          feeds,
-          mode: "active",
-          fallbackUsed: false,
-        };
-      }
+      return { feeds, mode: "active", fallbackUsed: false };
     }
   } catch {
-    // Fall back cleanly to legacy popular feeds on index read failure (Q5)
+    // The index owns admissible last-known-good snapshots.
   }
 
-  const feeds = await legacyLoader();
   return {
-    feeds,
+    feeds: activeSources.map(source => ({ sourceId: source.id, sourceName: source.name, mangas: [], loadFailed: true })),
     mode: "active",
-    fallbackUsed: true,
+    fallbackUsed: false,
   };
 }

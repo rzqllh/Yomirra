@@ -11,7 +11,7 @@ import { useOffline } from "@/components/providers/offline-provider";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { getReaderHref } from "@/shared/lib/routes";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
-import { getOfflineImageUrl } from "@/shared/utils/download-helpers";
+import { getOfflineImageUrl, MANGADEX_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads } from "@/shared/utils/download-helpers";
 import { PageContainer, ContentLane } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { toast } from "sonner";
@@ -58,8 +58,9 @@ function CompletedDownloadLink({ item, children }: { item: DownloadChapter; chil
   }
 
   const source = getSourceMetadata(item.sourceId);
-  const canReadOffline = item.offlineSafe === true && source && !source.isNsfw;
-  const unavailableMessage = item.offlineSafe === undefined && source && !source.isNsfw
+  const supportsOffline = supportsChapterDownloads(item.sourceId);
+  const canReadOffline = supportsOffline && item.offlineSafe === true && source && !source.isNsfw;
+  const unavailableMessage = supportsOffline && item.offlineSafe === undefined && source && !source.isNsfw
     ? "Unduhan ini memerlukan verifikasi konten. Buka chapter saat perangkat terhubung ke internet."
     : "Judul ini hanya bisa dibaca melalui Reader saat perangkat terhubung ke internet.";
   const pages = canReadOffline ? item.pages
@@ -225,6 +226,7 @@ export default function DownloadsPage() {
                 queuedItems.map((item) => {
                   const clampedProgress = Math.max(0, Math.min(100, item.progress || 0));
 
+                  const supportsOffline = supportsChapterDownloads(item.sourceId);
                   return (
                     <div
                       key={item.id}
@@ -270,9 +272,9 @@ export default function DownloadsPage() {
                               style={{ "--download-progress": `${clampedProgress}%` } as React.CSSProperties}
                             />
                           </div>
-                          {item.error && (
+                          {(!supportsOffline || item.error) && (
                             <p className="text-2xs text-semantic-error mt-1 truncate">
-                              Unduhan gagal. Coba lagi.
+                              {supportsOffline ? "Unduhan gagal. Coba lagi." : MANGADEX_DOWNLOAD_UNAVAILABLE}
                             </p>
                           )}
                         </div>
@@ -293,7 +295,7 @@ export default function DownloadsPage() {
                           >
                             <Pause size={17} weight="regular" />
                           </IconButton>
-                        ) : item.status === "paused" ? (
+                        ) : item.status === "paused" && supportsOffline ? (
                           <IconButton
                             onClick={() => {
                               resumeDownload(item.id);
@@ -306,7 +308,7 @@ export default function DownloadsPage() {
                           >
                             <Play size={17} weight="fill" />
                           </IconButton>
-                        ) : item.status === "failed" ? (
+                        ) : item.status === "failed" && supportsOffline ? (
                           <IconButton
                             onClick={() => {
                               retryDownload(item.id);

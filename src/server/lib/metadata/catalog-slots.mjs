@@ -4,7 +4,7 @@ export const CATALOG_STAGING_POINTER_KEY="yomirra:staging:catalog:active-snapsho
 export const CATALOG_CF_STAGING_POINTER_KEY="yomirra:cf-staging:catalog:active-snapshot:v1";
 export const CATALOG_FRESHNESS_KEY_PREFIX="yomirra:catalog:freshness:v1:";
 export const MAX_CATALOG_FRESHNESS_MS=7*24*60*60*1000;
-export const VALID_TURSO_NAMESPACE_RE=/^(?:yv3pilot_[a-f0-9]{12}_[ab]_|yv3stage_[ab]_|yv3_[ab]_)$/;
+export const VALID_TURSO_NAMESPACE_RE=/^(?:yv3(?:pilot|read)_[a-f0-9]{12}_[ab]_|yv3stage_[ab]_|yv3_[ab]_)$/;
 const VALID_POINTER_KEY_RE=/^yomirra:(?:staging:|cf-staging:)?catalog:active-snapshot:v1$/;
 export const isSnapshot=value=>typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
 export const isOfficialSha1=value=>typeof value==="string"&&/^[a-f0-9]{40}$/.test(value);
@@ -14,17 +14,17 @@ export function resolveCatalogPointerKey(env){
   if(raw===undefined||raw==="")return CATALOG_POINTER_KEY;
   return VALID_POINTER_KEY_RE.test(raw)?raw:null;
 }
-export function looksLikeJwt(token){
-  if(typeof token!=="string")return false;
-  const parts=token.trim().split(".");
-  return parts.length===3&&parts.every(Boolean);
-}
 export function isReadOnlyTursoJwt(token){
-  if(typeof token!=="string"||!token.trim())return false;
-  const parts=token.trim().split(".");
-  if(parts.length!==3||!parts[1])return false;
+  if(typeof token!=="string")return false;
+  const parts=token.split(".");
+  if(parts.length!==3||!parts.every(Boolean))return false;
+  const [header,payload,signature]=parts.map(part=>Buffer.from(part,"base64url"));
+  if(signature.length!==64||![header,payload,signature].every((bytes,index)=>bytes.toString("base64url")===parts[index]))return false;
   try{
-    return JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8")).a==="ro";
+    const utf8=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+    const jose=JSON.parse(utf8.decode(header));
+    const claims=JSON.parse(utf8.decode(payload));
+    return jose?.alg==="EdDSA"&&(jose.typ===undefined||jose.typ==="JWT")&&jose.crit===undefined&&jose.b64===undefined&&claims?.a==="ro";
   }catch{return false;}
 }
 export function catalogFreshnessKey(snapshot){
@@ -37,8 +37,7 @@ export function configuredSlot(env,prefix){
   const nsRaw=env[prefix+"_NAMESPACE"];
   const namespace=typeof nsRaw==="string"&&nsRaw.trim()?nsRaw.trim():undefined;
   if(namespace&&!VALID_TURSO_NAMESPACE_RE.test(namespace))return null;
-  if((namespace||looksLikeJwt(token))&&!isReadOnlyTursoJwt(token))return null;
-  if(typeof token!=="string"||!token.trim()||!isSnapshot(snapshot))return null;
+  if(!isSnapshot(snapshot)||!isReadOnlyTursoJwt(token))return null;
   try{
     const u=new URL((env[prefix+"_URL"]??"").replace(/^(?:libsql|turso):\/\//,"https://"));
     if(u.protocol!=="https:"||u.username||u.password||u.port||u.search||u.hash||u.pathname!=="/"||
@@ -47,21 +46,22 @@ export function configuredSlot(env,prefix){
   }catch{return null;}
 }
 export function catalogSlots(env){
-  if(env.YOMIRRA_MANGABAKA_METADATA!=="permitted"||env.YOMIRRA_TURSO_FREE_CONFIRMED!=="yes")return null;
+  if(env.YOMIRRA_TURSO_FREE_CONFIRMED!=="yes")return null;
   if(!resolveCatalogPointerKey(env))return null;
   const primary=configuredSlot(env,"YOMIRRA_TURSO");
   if(!primary)return null;
   if(env.YOMIRRA_TURSO_PREVIEW_PILOT){
     const namespace=env.YOMIRRA_TURSO_PREVIEW_PILOT;
-    if(env.VERCEL_ENV!=="preview"||env.YOMIRRA_TURSO_POINTER_ENABLED==="yes"||
+    if(env.YOMIRRA_MANGABAKA_METADATA!=="permitted"||env.VERCEL_ENV!=="preview"||env.YOMIRRA_TURSO_POINTER_ENABLED==="yes"||
        !/^yv3pilot_[a-f0-9]{12}_b_$/.test(namespace)||
        !/^https:\/\/yomirra-catalog-76aa8abcf1d9-557b061677e8(?:-[a-z0-9]+)?(?:\.[a-z0-9-]+)?\.turso\.io$/.test(primary.origin))return null;
-    if(!isReadOnlyTursoJwt(primary.token))return null;
     return {primary:{...primary,namespace},standby:null,pointer:false};
   }
+  if(!primary.namespace&&env.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
   if(env.YOMIRRA_TURSO_POINTER_ENABLED!=="yes")return {primary,standby:null,pointer:false};
   const standby=configuredSlot(env,"YOMIRRA_TURSO_STANDBY");
   if(!standby||standby.snapshot===primary.snapshot)return null;
+  if(!standby.namespace&&env.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
   const distinctOrigins=standby.origin!==primary.origin;
   const distinctNamespaces=Boolean(primary.namespace&&standby.namespace&&primary.namespace!==standby.namespace);
   if(!distinctOrigins&&!distinctNamespaces)return null;
@@ -127,6 +127,29 @@ export function encodeCatalogFreshnessAttestation({sourceSha256,createdAt,lastVe
     throw Error("Invalid catalog freshness TTL");
   return {json:payload,record,ttlMs};
 }
+export function parseReadableCatalogFreshness(raw,{snapshot,digest,createdAt,now=Date.now()}){
+  if(!isSnapshot(snapshot)||!isSnapshot(digest)||typeof raw!=="string"||Buffer.byteLength(raw,"utf8")>1024)
+    throw Error("Malformed readable freshness receipt");
+  const parsed=JSON.parse(raw);
+  if(parsed?.schema_version!==2||parsed.provider!=="yomirra"||parsed.snapshot!==snapshot||
+     parsed.source_sha256!==digest||parsed.created_at!==createdAt||
+     typeof parsed.verified_at!=="string"||!ISO_UTC_RE.test(parsed.verified_at))
+    throw Error("Mismatched readable freshness receipt");
+  const verifiedAt=Date.parse(parsed.verified_at);
+  if(!Number.isSafeInteger(verifiedAt)||verifiedAt!==parsed.verified_epoch_ms||
+     !Number.isFinite(Date.parse(createdAt))||verifiedAt<Date.parse(createdAt)||verifiedAt>now||
+     now-verifiedAt>=MAX_CATALOG_FRESHNESS_MS)
+    throw Error("Invalid or expired readable freshness receipt");
+  return verifiedAt;
+}
+export function encodeReadableCatalogFreshness({snapshot,digest,createdAt,verifiedAt,now=Date.now()}){
+  const json=JSON.stringify({
+    schema_version:2,provider:"yomirra",snapshot,source_sha256:digest,created_at:createdAt,
+    verified_at:new Date(verifiedAt).toISOString(),verified_epoch_ms:verifiedAt,
+  });
+  parseReadableCatalogFreshness(json,{snapshot,digest,createdAt,now});
+  return {json,ttlMs:MAX_CATALOG_FRESHNESS_MS-(now-verifiedAt)};
+}
 export const SWITCH_CATALOG_LUA=`
 local current=redis.call('GET',KEYS[1])
 if not current then current=ARGV[3] end
@@ -157,4 +180,21 @@ local ttl=tonumber(ARGV[8])
 if not ttl or ttl<=0 or ttl>604800000 then return {0,'INVALID_TTL'} end
 redis.call('SET',KEYS[2],ARGV[7],'PX',ttl)
 return {1,'RENEWED'}
+`;
+export const RENEW_READABLE_CATALOG_LUA=`
+local current=redis.call('GET',KEYS[1])
+if not current then current=ARGV[2] end
+if current~=ARGV[1] then return 0 end
+local existing=redis.call('GET',KEYS[2])
+if existing then
+  local ok,prev=pcall(cjson.decode,existing)
+  if not ok or type(prev)~='table' or prev.schema_version~=2 or prev.provider~='yomirra' or
+    prev.snapshot~=ARGV[1] or prev.source_sha256~=ARGV[3] or prev.created_at~=ARGV[4] then return 0 end
+  local prev_ms=tonumber(prev.verified_epoch_ms)
+  if not prev_ms or prev_ms>=tonumber(ARGV[5]) then return 0 end
+end
+local ttl=tonumber(ARGV[7])
+if not ttl or ttl<=0 or ttl>604800000 then return 0 end
+redis.call('SET',KEYS[2],ARGV[6],'PX',ttl)
+return 1
 `;
