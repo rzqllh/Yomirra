@@ -16,8 +16,8 @@ for(const [width,theme] of [[320,"dark"],[1440,"light"]] as const){
     ];
     await page.route("**/api/sources",route=>route.fulfill({json:{data:sources}}));
     await page.route("**/api/sources/health",route=>route.fulfill({json:{data:{
-      mangadex:{status:"online",coverage:"catalog",latency:"100 ms",uptime:"100%",checkedAt:new Date().toISOString(),message:"Fixture"},
-      komiku:{status:"degraded",latency:"-",uptime:"-",checkedAt:new Date().toISOString(),message:"Fixture probe failed"},
+      mangadex:{status:"online",coverage:"catalog",latency:"100 ms",uptime:"100%",checkedAt:new Date().toISOString(),message:"Fixture",evidence:{status:"Unknown",checkedAt:new Date().toISOString(),listingFresh:true,readerFresh:false,origin:"upstream-probe"}},
+      komiku:{status:"degraded",latency:"-",uptime:"-",checkedAt:new Date().toISOString(),message:"Fixture probe failed",evidence:{status:"Degraded",checkedAt:new Date().toISOString(),listingFresh:true,readerFresh:false,origin:"upstream-probe"}},
       asurascans:{status:"online",coverage:"page-references",latency:"100 ms",uptime:"100%",checkedAt:new Date().toISOString(),message:"Fixture"}
     }}}));
     await page.route("https://example.test/fixture-icon.png",route=>route.fulfill({contentType:"image/png",body:png}));
@@ -60,11 +60,13 @@ for(const [width,theme] of [[320,"dark"],[1440,"light"]] as const){
         return Array.isArray(disabledSources) && !disabledSources.includes("komiku");
       }).toBe(true);
       await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("splash-screen")).toHaveCount(0, { timeout: 10_000 });
       await expect(toggle).toBeChecked();
       await toggle.tap();
       await expect(toggle).not.toBeChecked();
       await expect(bad.getByRole("button", { name: "Buka Jelajah" })).toHaveCount(0);
       await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("splash-screen")).toHaveCount(0, { timeout: 10_000 });
       await expect(toggle).toBeEnabled();
       await expect(toggle).not.toBeChecked();
     }

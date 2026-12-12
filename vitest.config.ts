@@ -11,6 +11,8 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx,js,jsx}'],
     // Keep jsdom forks below the machine's logical-core count to avoid import-time contention.
     maxWorkers: 8,
+    // Node 25+ ships a global localStorage that shadows jsdom's; CI runs Node 22 where this flag is a no-op.
+    execArgv: ['--no-experimental-webstorage'],
     alias: {
       '@': path.resolve(__dirname, './src'),
     },

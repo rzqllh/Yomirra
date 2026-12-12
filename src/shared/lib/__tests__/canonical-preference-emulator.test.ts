@@ -90,9 +90,9 @@ describe.skipIf(!enabled)("canonical preferences against isolated Firebase Auth 
     const dbA = new DatabaseSync(":memory:");
     const dbB = new DatabaseSync(":memory:");
     // The Redis service is runner-local and dedicated to this evidence job.
-    // Windows can exercise the same transition against a strict transport fixture.
+    // Use a different loopback port when a local instance already owns 6379.
     const redis = process.env.YOMIRRA_DRILL_LOOPBACK_REDIS === "1"
-      ? new Redis({ host: "127.0.0.1", port: 6379, lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 0 })
+      ? new Redis({ host: "127.0.0.1", port: Number(process.env.YOMIRRA_DRILL_LOOPBACK_REDIS_PORT ?? 6379), lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 0 })
       : null;
     let fixturePointer: string | null = null;
     const key = CATALOG_STAGING_POINTER_KEY;
