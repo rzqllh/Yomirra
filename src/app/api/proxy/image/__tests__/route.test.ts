@@ -16,7 +16,10 @@ vi.mock("@/server/lib/cache/redis", () => ({
   isRedisConfigured: false,
   redis: { get: vi.fn() },
 }));
-vi.mock("@/server/lib/security/outbound-policy", () => ({ safeFetch: vi.fn() }));
+vi.mock("@/server/lib/security/outbound-policy", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/server/lib/security/outbound-policy")>(),
+  safeFetch: vi.fn(),
+}));
 vi.mock("@/server/lib/security/rate-limit", () => ({
   checkRateLimitPolicy: async () => ({
     success: true,
@@ -91,10 +94,34 @@ it("rejects URLs from the retired signature format before fetching", async () =>
   expect(safeFetch).not.toHaveBeenCalled();
 });
 
+it("binds the signed public chapter to its initial HTTPS origin without changing the upstream URL", async () => {
+  const url = "https://EXAMPLE.test:443/page.jpg?signature=a%2Fb";
+  const chapter = signChapterImages(
+    { chapterId: "fixture", pages: [{ index: 0, url }] }, "fixture-source", "work", undefined,
+    { hideNsfw: true }, undefined,
+  );
+  const requestUrl = new URL(chapter.pages[0].url, fixtureOrigin);
+  expect(requestUrl.searchParams.get("chapter")).toBe("1");
+  const tampered = new URL(requestUrl);
+  tampered.searchParams.delete("chapter");
+  expect((await GET(requestFor(tampered))).status).toBe(403);
+  const cover = publicImage();
+  cover.searchParams.set("chapter", "1");
+  expect((await GET(requestFor(cover))).status).toBe(403);
+  expect(safeFetch).not.toHaveBeenCalled();
+
+  vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/jpeg" } }));
+  const response = await GET(requestFor(requestUrl));
+  expect(response.status).toBe(200);
+  expect(safeFetch).toHaveBeenCalledWith(url, expect.objectContaining({ allowedOrigins: ["https://example.test"] }));
+  await response.text();
+});
+
 it("preserves supported retry URLs", async () => {
   vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/jpeg" } }));
   const response = await GET(requestFor(`${publicImage()}&retry=3`));
   expect(response.status).toBe(200);
+  expect(vi.mocked(safeFetch).mock.calls[0][1]?.allowedOrigins).toBeUndefined();
   await response.text();
 });
 
@@ -157,6 +184,7 @@ it("redeems a restricted ticket only in its current verified session and never c
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(response.headers.get("CDN-Cache-Control")).toBeNull();
   expect(response.headers.get("X-RateLimit-Limit")).toBe("600");
+  expect(vi.mocked(safeFetch).mock.calls[0][1]?.allowedOrigins).toEqual(["https://content.komiku.me"]);
   await response.text();
 
   vi.mocked(safeFetch).mockResolvedValueOnce(new Response(null, { status: 403 }));

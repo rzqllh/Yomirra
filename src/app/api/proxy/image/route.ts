@@ -12,7 +12,7 @@ import { assertMangaDexReadingAllowed, decodeMangaDexReadingScope } from "@/serv
 import { SourceError } from "@/server/lib/sources/error";
 import { CONTENT_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
 
-const PUBLIC_QUERY_KEYS = new Set(["v", "url", "sig", "ref", "retry", "scope"]);
+const PUBLIC_QUERY_KEYS = new Set(["v", "url", "sig", "ref", "retry", "scope", "chapter"]);
 const RESTRICTED_QUERY_KEYS = new Set(["v", "ticket", "retry"]);
 const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" };
 const MAX_IMAGE_SIZE = 15 * 1024 * 1024;
@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
   const ticket = searchParams.get("ticket");
   const queryKeys = ticket === null ? PUBLIC_QUERY_KEYS : RESTRICTED_QUERY_KEYS;
   const retry = searchParams.get("retry");
+  const chapter = searchParams.get("chapter");
   if (keys.some((key) => !queryKeys.has(key)) || new Set(keys).size !== keys.length ||
+      (chapter !== null && chapter !== "1") ||
       (retry !== null && retry !== "1" && retry !== "2" && retry !== "3")) {
     return new NextResponse("Invalid image proxy parameters", { status: 400, headers: PRIVATE_HEADERS });
   }
@@ -41,7 +43,7 @@ export async function GET(request: NextRequest) {
   if (ticket === null && (!signed?.url || !searchParams.get("sig"))) {
     return new NextResponse("Missing url or sig", { status: 400, headers: PRIVATE_HEADERS });
   }
-  if (!signed?.url || (ticket === null && !verifyImageUrl(signed.url, searchParams.get("sig") ?? "", signed.referer, signed.scope))) {
+  if (!signed?.url || (ticket === null && !verifyImageUrl(signed.url, searchParams.get("sig") ?? "", signed.referer, signed.scope, chapter === "1"))) {
     return new NextResponse("Forbidden: Invalid signature", { status: 403, headers: PRIVATE_HEADERS });
   }
   const { url, referer, scope } = signed;
@@ -70,6 +72,11 @@ export async function GET(request: NextRequest) {
   const isMangaDexReader = Boolean(scope) || referer === "https://mangadex.org" || isEphemeralHost ||
     (hostname === "uploads.mangadex.org" && /^\/data(?:-saver)?\//.test(parsedImageUrl?.pathname ?? ""));
   const isPrivateResponse = isMangaDexReader || ticket !== null;
+  // Older chapter URLs can still be identified by a ticket, reading scope or signed referer.
+  const restrictOrigin = chapter === "1" || isPrivateResponse || Boolean(referer);
+  if (restrictOrigin && parsedImageUrl?.protocol !== "https:") {
+    return limited(new NextResponse("Forbidden: Unsafe image URL", { status: 403, headers: PRIVATE_HEADERS }));
+  }
 
   if (isMangaDexReader) {
     const headers = { "Cache-Control": "private, no-store" };
@@ -104,8 +111,9 @@ export async function GET(request: NextRequest) {
       headers.Origin = new URL(referer).origin;
     }
 
-    const response = await safeFetch(url, { 
+    const response = await safeFetch(url, {
       headers,
+      allowedOrigins: restrictOrigin && parsedImageUrl ? [parsedImageUrl.origin] : undefined,
       maxSize: MAX_IMAGE_SIZE,
       signal,
     });

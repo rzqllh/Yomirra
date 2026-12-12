@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { signImageUrl, verifyImageUrl } from "../sign-proxy-url";
+import { signChapterImages, signImageUrl, verifyImageUrl } from "../sign-proxy-url";
 
 describe("Utils: image signing", () => {
   afterEach(() => {
@@ -7,6 +7,21 @@ describe("Utils: image signing", () => {
     vi.resetModules();
     vi.doUnmock("@/env");
   });
+  it.each([
+    "http://cdn.example.test/page.jpg",
+    "https://reader:fixture@cdn.example.test/page.jpg",
+    "https://127.0.0.1/page.jpg",
+    "https://[::1]/page.jpg",
+    "https://cdn.localhost/page.jpg",
+    "/relative/page.jpg",
+  ])("rejects unsafe chapter destinations before signing: %s", (url) => {
+    const chapter = { chapterId: "fixture", pages: [{ index: 0, url }] };
+    for (const hideNsfw of [true, false]) {
+      expect(() => signChapterImages(chapter, "fixture", "work", undefined, { hideNsfw }, "fixture-session"))
+        .toThrow("URL gambar sumber tidak aman");
+    }
+  });
+
   it("should sign and verify URL correctly", () => {
     const url = "https://example.com/image.jpg";
     const signed = signImageUrl(url);
