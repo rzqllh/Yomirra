@@ -105,7 +105,7 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
         pages.some(
           (p) =>
             p.status !== "cached" &&
-            !isCurrentImageProxyUrl(p.originalUrl)
+            (!isCurrentImageProxyUrl(p.originalUrl) || isLiveOnlyImageProxyUrl(p.originalUrl))
         );
       
       if (needsPageRefresh) {
@@ -124,7 +124,7 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
             status: 'pending'
           }));
         } else {
-          // Upgrade legacy/unsigned URLs while preserving existing cached status and offlineUrls
+          // Refresh pending URLs while preserving cached pages and offline URLs.
           pages = pages.map(p => {
             if (p.status === 'cached') return p;
             const fresh = fetchedPages.find(fp => fp.index === p.index);

@@ -52,10 +52,13 @@ describe("download cache integrity", () => {
     }) });
     const restrictedUrl = `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&${query}`;
     const publicUrl = `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&sig=public`;
-    const fetch = vi.fn(async (url: string) => new Response("image", { headers: {
-      "content-type": "image/jpeg",
-      "cache-control": url === restrictedUrl ? cacheControl : "public, max-age=60",
-    } }));
+    const pagesUrl = "/api/sources/s/manga/m/chapters/c/pages";
+    const fetch = vi.fn(async (url: string) => url === pagesUrl
+      ? Response.json({ data: { pages: [{ index: 0, url: restrictedUrl }, { index: 1, url: publicUrl }] } })
+      : new Response("image", { headers: {
+        "content-type": "image/jpeg",
+        "cache-control": url === restrictedUrl ? cacheControl : "public, max-age=60",
+      } }));
     vi.stubGlobal("fetch", fetch);
     const item: DownloadChapter = {
       id: "download", sourceId: "s", mangaId: "m", mangaTitle: "M", chapterId: "c", chapterTitle: "Chapter",
@@ -68,7 +71,7 @@ describe("download cache integrity", () => {
     const onProcessComplete = vi.fn();
     await processItem(item, onProcessComplete);
 
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(fetchesRestrictedPage ? [restrictedUrl, publicUrl] : [publicUrl]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(fetchesRestrictedPage ? [restrictedUrl, publicUrl] : [pagesUrl, publicUrl]);
     expect([...entries.keys()]).toEqual([new URL("/offline/1", window.location.origin).toString()]);
     expect(item.pages.map(page => page.status)).toEqual(["failed", "cached"]);
     expect(item).toMatchObject({ status: "failed", downloadedPages: 1, progress: 50 });
@@ -85,13 +88,14 @@ describe("download cache integrity", () => {
       delete: vi.fn(),
     };
     vi.stubGlobal("caches", { open: async () => cache });
-    const fetch = vi.fn();
+    const restrictedUrl = `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&ticket=restricted`;
+    const fetch = vi.fn(async () => Response.json({ data: { pages: [{ index: 0, url: restrictedUrl }] } }));
     vi.stubGlobal("fetch", fetch);
     const item: DownloadChapter = {
       id: "download", sourceId: "s", mangaId: "m", mangaTitle: "M", chapterId: "c", chapterTitle: "Chapter",
       status: "queued", progress: 100, downloadedPages: 1, totalPages: 1, createdAt: 1, updatedAt: 1,
       pages: [{
-        index: 0, status: "cached", originalUrl: `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&ticket=restricted`,
+        index: 0, status: "cached", originalUrl: restrictedUrl,
         offlineUrl: "/offline/0",
       }],
     };
@@ -99,12 +103,12 @@ describe("download cache integrity", () => {
 
     expect(item).toMatchObject({ status: "failed", downloadedPages: 0, progress: 0, pages: [{ status: "failed" }] });
     expect(cache.match).toHaveBeenCalledOnce();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/sources/s/manga/m/chapters/c/pages", expect.anything());
     expect(cache.put).not.toHaveBeenCalled();
     expect(cache.delete).not.toHaveBeenCalled();
   });
 
-  it("refetches an evicted cached page before marking a resumed chapter downloaded", async () => {
+  it.each(["v=2&sig=a", `v=${IMAGE_PROXY_VERSION}&ticket=old`])("refreshes an evicted cached page with outdated authorization (%s)", async (previousQuery) => {
     const entries = new Map<string, Response>();
     vi.stubGlobal("caches", { open: async () => ({
       match: async (key: string) => entries.get(key),
@@ -119,8 +123,8 @@ describe("download cache integrity", () => {
       id: "download", sourceId: "s", mangaId: "m", mangaTitle: "M", chapterId: "c", chapterTitle: "Chapter",
       status: "queued", progress: 50, downloadedPages: 1, totalPages: 2, createdAt: 1, updatedAt: 1,
       pages: [
-        { index: 0, status: "cached", originalUrl: "/api/proxy/image?v=2&sig=a", offlineUrl: "/offline/0" },
-        { index: 1, status: "pending", originalUrl: "/api/proxy/image?v=2&sig=b", offlineUrl: "/offline/1" },
+        { index: 0, status: "cached", originalUrl: `/api/proxy/image?${previousQuery}`, offlineUrl: "/offline/0" },
+        { index: 1, status: "pending", originalUrl: `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&sig=page1`, offlineUrl: "/offline/1" },
       ],
     };
     await processItem(item);
