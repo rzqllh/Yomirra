@@ -11,7 +11,7 @@ export function filterCatalogContent<T extends SearchCatalogCandidate>(records: 
   // UNKNOWN is not SAFE: consumers must show a warning and mask unverified covers.
   // Source eligibility still excludes confirmed adult-only providers.
   return records
-    .filter((record) => eligible.has(record.sourceId) && isContentVisible(record, hideNsfw))
+    .filter((record) => eligible.has(record.sourceId) && isContentVisible(record, hideNsfw, record.sourceId))
     .map((record) => ({
       ...record,
       sourceBindings: record.sourceBindings?.filter((binding) => eligible.has(binding.sourceId)),

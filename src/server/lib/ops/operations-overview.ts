@@ -1,3 +1,4 @@
+import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
 import { describeHealthEvidence } from "@/server/lib/sources/health/health-evidence";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
@@ -23,7 +24,10 @@ export async function formatOperationsOverview(now = new Date()): Promise<string
     const status = !source ? "Not configured" : !isDiscoverySourceSystemEligible(source) ? "Disabled" : evidence.status;
     const failure = evidence.diagnostic;
     const reason = failure ? ` · ${failure.httpStatus ? `HTTP ${failure.httpStatus} · ` : ""}${failure.code}` : "";
-    return [id, { line: `• ${id === "kiryuu" ? "Kiryuu" : sourceDisplayName(id)} · ${status}${reason}`, status, evidence }] as const;
+    const pagesReferenced = status !== "Disabled" && evidence.listingFresh && snapshot &&
+      hasReaderPageEvidence(snapshot) && !evidence.readerFresh;
+    const readerEvidence = evidence.readerFresh ? " · gambar terdekode" : pagesReferenced ? " · referensi halaman" : "";
+    return [id, { line: `• ${sourceDisplayName(id)} · ${status}${reason}${readerEvidence}`, status, evidence }] as const;
   }));
   const groups = (group: string[]) => group.map(id => rows.get(id)?.line).join("\n");
   const rowValues = [...rows.values()];

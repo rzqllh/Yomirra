@@ -62,7 +62,7 @@ describe("KomikindoSource", () => {
     `);
 
     const chapters = await source.getChapters("fixture");
-    expect(mockHttpClient.getHtml).toHaveBeenCalledWith("/komik/fixture/");
+    expect(mockHttpClient.getHtml).toHaveBeenCalledExactlyOnceWith("/komik/fixture/");
     expect(chapters).toEqual([
       { id: "fixture-chapter-2", mangaId: "fixture", number: 2, title: "Chapter 2", date: "Today", isLocked: false },
       { id: "fixture-chapter-1", mangaId: "fixture", number: 1, title: "Chapter 1", date: "", isLocked: false },
@@ -75,6 +75,7 @@ describe("KomikindoSource", () => {
       <div id="chimg-auh">
         <img src="/images/001.jpg">
         <img data-src="002.jpg">
+        <img src="//new-cdn.example.test/cross-origin.jpg">
         <img src="https://CDN.example.test:443/003.jpg?sig=example%2Fsignature">
         <img src="/tracker.gif">
         <a href="/ad/"><img src="/ad.jpg"></a>
@@ -82,7 +83,7 @@ describe("KomikindoSource", () => {
     `);
 
     const result = await source.getPages("fixture-chapter-1");
-    expect(mockHttpClient.getHtml).toHaveBeenCalledWith("/fixture-chapter-1/");
+    expect(mockHttpClient.getHtml).toHaveBeenCalledExactlyOnceWith("/fixture-chapter-1/");
     expect(result).toEqual({
       chapterId: "fixture-chapter-1",
       pages: [

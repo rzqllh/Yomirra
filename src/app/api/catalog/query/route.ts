@@ -120,10 +120,11 @@ export async function GET(request: NextRequest) {
   }
 
   const mode = getUnifiedCatalogMode();
-  if (mode === "off") {
+  if (mode !== "active") {
     const response = NextResponse.json({
-      mode: "off",
-      enabled: false,
+      mode,
+      enabled: mode === "shadow",
+      ...(mode === "shadow" ? { available: false } : {}),
       items: [],
       facets: { genres: [], formats: [], statuses: [] },
       totalMatched: 0,
@@ -219,23 +220,6 @@ export async function GET(request: NextRequest) {
 
   const indexResult = await queryCatalogIndex(catalogRequest);
   if (!indexResult.available) {
-    if (mode === "shadow") {
-      const response = NextResponse.json({
-        mode: "shadow",
-        enabled: true,
-        available: false,
-        reason: indexResult.reason,
-        intent: intentDiagnostics,
-        items: [],
-        facets: { genres: [], formats: [], statuses: [] },
-        totalMatched: 0,
-        hasNextPage: false,
-        emptyReason: null,
-      });
-      response.headers.set("Cache-Control", "private, no-store");
-      return applyRateLimitHeaders(response, rateLimit);
-    }
-
     return applySourceCacheHeaders(
       NextResponse.json(
         {

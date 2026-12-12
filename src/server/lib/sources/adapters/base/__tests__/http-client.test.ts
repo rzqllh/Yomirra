@@ -230,7 +230,7 @@ describe("HttpClient Infrastructure", () => {
 
 describe("Source Registry Phase 1, 2A, 2B, 2C State", () => {
   it("has no legacy Phase 2 pending sources; unverified Keiyoushi candidates stay in-dev", () => {
-    expect(pendingSourceRegistry).toHaveLength(31);
+    expect(pendingSourceRegistry).toHaveLength(30);
     expect(pendingSourceRegistry.every(s => s.isEnabled === false && s.status === "in-dev")).toBe(true);
     expect(pendingSourceRegistry.some(s => ["komiku-ii", "asurascans", "komiknesia"].includes(s.id))).toBe(false);
   });
@@ -246,7 +246,7 @@ describe("Source Registry Phase 1, 2A, 2B, 2C State", () => {
     expect(manhwaList).toBeDefined(); // Staged only; never exposed publicly
 
     expect(getPendingSourceMetadata("izanamiscans")).toBeDefined();
-    expect(getPendingSourceMetadata("kiryuu")).toMatchObject({ isEnabled: false, status: "in-dev" });
+    expect(getPendingSourceMetadata("kiryuu")).toBeUndefined();
     expect(getPendingSourceMetadata("astral-scans")).toBeDefined();
   });
 

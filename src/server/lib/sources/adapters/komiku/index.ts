@@ -240,7 +240,7 @@ export class KomikuSource implements MangaSource {
       const title = $a.text().trim();
       const href = $a.attr("href")?.trim();
       const link = href && URL.parse(href, origin.href);
-      if (!link || ![origin.origin, wwwOrigin, "http://komiku.org"].includes(link.origin)) return;
+      if (!link || link.username || link.password || ![origin.origin, wwwOrigin, "http://komiku.org"].includes(link.origin)) return;
       const slugPath = link.pathname.startsWith("/ch/") ? link.pathname.slice(3) : link.pathname;
       const chapterId = /^\/([^/]+)\/?$/.exec(slugPath)?.[1];
       const date = $a.closest("tr").find(".tgl").text().trim() || "";
@@ -281,9 +281,12 @@ export class KomikuSource implements MangaSource {
         ""
       ).trim();
       if (!src || src.includes(".gif")) return;
-      const image = URL.parse(src, chapterUrl.href);
-      if (!image || (image.protocol !== "https:" && image.protocol !== "http:")) return;
-      const pageUrl = /^https?:\/\//i.test(src) ? src : image.href;
+      const upstreamUrl = /^\/\/[^/\\]/.test(src) ? `https:${src}` : src;
+      const absolute = /^https?:\/\/[^/\\]/i.test(upstreamUrl);
+      const image = URL.parse(upstreamUrl, chapterUrl.href);
+      if (!image || image.username || image.password || (image.protocol !== "https:" && image.protocol !== "http:")) return;
+      if (!absolute && image.origin !== chapterUrl.origin) return;
+      const pageUrl = absolute ? upstreamUrl : image.href;
 
       if (!seenUrls.has(pageUrl)) {
         seenUrls.add(pageUrl);

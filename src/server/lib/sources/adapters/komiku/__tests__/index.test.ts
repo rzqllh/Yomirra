@@ -170,6 +170,7 @@ describe("KomikuSource", () => {
     vi.spyOn(source["client"], "getHtml").mockResolvedValue(mockHtml);
 
     const chapters = await source.getChapters("solo-leveling");
+    expect(source["client"].getHtml).toHaveBeenCalledExactlyOnceWith("/manga/solo-leveling/");
     expect(chapters).toHaveLength(5);
     expect(chapters[0]).toEqual({
       id: "solo-leveling-chapter-179",
@@ -200,6 +201,7 @@ describe("KomikuSource", () => {
         <img src="https://img.komiku.org/p2.jpg" /> <!-- Duplicate -->
         <img src="/images/001.jpg" />
         <img src="002.jpg" />
+        <img src="//img.komiku.org/legacy-cdn.jpg" />
         <img src="https://img.komiku.org/ad.gif" /> <!-- Excluded gif -->
       </div>
     `;
@@ -213,6 +215,7 @@ describe("KomikuSource", () => {
       { index: 1, url: "https://img.komiku.org/p2.jpg", referer: "https://komiku.org" },
       { index: 2, url: "https://komiku.org/images/001.jpg", referer: "https://komiku.org" },
       { index: 3, url: "https://komiku.org/ch/solo-leveling-chapter-179/002.jpg", referer: "https://komiku.org" },
+      { index: 4, url: "https://img.komiku.org/legacy-cdn.jpg", referer: "https://komiku.org" },
     ]);
   });
 });

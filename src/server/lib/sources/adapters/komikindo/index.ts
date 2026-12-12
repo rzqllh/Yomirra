@@ -286,7 +286,7 @@ export class KomikindoSource implements MangaSource {
       const title = $a.text().trim();
       const href = $a.attr("href")?.trim();
       const link = href && URL.parse(href, origin.href);
-      if (!link || (link.origin !== origin.origin && link.origin !== aliasOrigin)) return;
+      if (!link || link.username || link.password || (link.origin !== origin.origin && link.origin !== aliasOrigin)) return;
       const chapterId = /^\/([^/]+)\/?$/.exec(link.pathname)?.[1];
       const date = $(el).find(".dtx").text().trim();
 
@@ -320,12 +320,14 @@ export class KomikindoSource implements MangaSource {
       
       const url = ($(el).attr("src") || $(el).attr("data-src"))?.trim();
       if (!url || url.includes(".gif")) return;
+      const absolute = /^https?:\/\/[^/\\]/i.test(url);
       const image = URL.parse(url, chapterUrl.href);
-      if (!image || (image.protocol !== "https:" && image.protocol !== "http:")) return;
+      if (!image || image.username || image.password || (image.protocol !== "https:" && image.protocol !== "http:")) return;
+      if (!absolute && image.origin !== chapterUrl.origin) return;
       
       pages.push({
         index: pages.length,
-        url: /^https?:\/\//i.test(url) ? url : image.href,
+        url: absolute ? url : image.href,
         referer: this.baseUrl,
       });
     });

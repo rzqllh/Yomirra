@@ -28,14 +28,12 @@ describe("SourceManager Kill-Switch", () => {
     vi.clearAllMocks();
   });
 
-  it("rejects staged Kiryuu before checking overrides or resolving any adapter", async () => {
+  it("uses the registered Kiryuu adapter and rejects manifest impersonation", async () => {
+    vi.mocked(getCoreSourceOverrides).mockResolvedValue({});
     const manifestUrl = "https://fixture.example/manifest.json";
-    await expect(sourceManager.getSource("kiryuu")).rejects.toThrow("SOURCE_DISABLED");
+    expect(await sourceManager.getSource("kiryuu")).toMatchObject({ id: "kiryuu", isEnabled: true });
+    await expect(sourceManager.getSource("kiryuu", manifestUrl)).rejects.toThrow("SECURITY_REJECTED");
     await expect(sourceManager.getSource(" KIR-YUU ", manifestUrl)).rejects.toThrow("SOURCE_DISABLED");
-    await expect(sourceManager.getSource("kiryuu", null, {
-      allowDisabled: true, baseUrlOverride: "https://fixture.example",
-    })).rejects.toThrow("SOURCE_DISABLED");
-    expect(getCoreSourceOverrides).not.toHaveBeenCalled();
     expect(getCustomSourceById).not.toHaveBeenCalled();
     expect(safeFetch).not.toHaveBeenCalled();
   });

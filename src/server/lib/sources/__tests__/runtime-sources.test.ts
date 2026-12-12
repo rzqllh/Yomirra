@@ -123,15 +123,15 @@ describe("runtime-sources", () => {
     expect(validCustom?.name).toBe("Valid Custom");
   });
 
-  it("does not expose staged Kiryuu through an enabled override or custom record", async () => {
+  it("uses built-in Kiryuu and excludes custom records that impersonate it", async () => {
     vi.mocked(getCoreSourceOverrides).mockResolvedValue({ kiryuu: { id: "kiryuu", isEnabled: true } });
     vi.mocked(getCustomSources).mockResolvedValue(
       ["kiryuu", "kir-yuu"].map(id => CustomSourceSchema.parse({ id, name: "Custom fixture", baseUrl: "https://custom.example" })),
     );
 
-    expect(await getRuntimeSource("kiryuu")).toBeNull();
+    expect(await getRuntimeSource("kiryuu")).toMatchObject({ baseUrl: "https://v7.kiryuu.to", isDynamic: false });
     expect(await getRuntimeSource("kir-yuu")).toBeNull();
-    expect(await isSourceEnabledServer("kiryuu")).toBe(false);
+    expect(await isSourceEnabledServer("kiryuu")).toBe(true);
   });
 
   it("returns null for unknown or invalid source lookups", async () => {

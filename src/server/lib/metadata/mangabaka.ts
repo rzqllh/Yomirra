@@ -2,7 +2,7 @@ import type { MetadataWork } from "@/shared/lib/metadata-catalog";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import type { ExternalWorkIds } from "@/shared/sources/source-types";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
-import { findLocalMetadataWorks, getLocalMetadataWork } from "./local-catalog-index";
+import { findLocalMetadataWorks } from "./local-catalog-index";
 
 const MAX_MATCHES = 3;
 
@@ -23,7 +23,7 @@ export async function matchMangaBakaWorks(query: string, allRatings = false, ext
   return works.map(sanitizeMetadataDescription);
 }
 
-export async function getPublicMetadataWork(id: number): Promise<MetadataWork | null> {
-  const work = getLocalMetadataWork(id);
-  return work ? sanitizeMetadataDescription(work) : null;
+export async function getPublicMetadataWork(_id: number): Promise<MetadataWork | null> {
+  // Raw metadata-only records are outside the readable projection.
+  return null;
 }

@@ -159,6 +159,7 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
             if (!imgRes.ok) throw new Error(`Image fetch failed: ${imgRes.status}`);
             
             if (isPrivateDownloadResponse(imgRes)) {
+              await imgRes.body?.cancel();
               throw new Error(OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE);
             }
 

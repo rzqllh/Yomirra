@@ -46,7 +46,7 @@ describe("MangaBaka offline metadata boundary", () => {
     vi.mocked(getLocalMetadataWork).mockReturnValueOnce(local);
     expect(await matchMangaBakaWorks(` ${title} `, false, ids)).toEqual([work]);
     expect(match).toHaveBeenCalledWith({ titles: [title], externalWorkIds: ids });
-    expect(await getPublicMetadataWork(work.externalId)).toEqual(work);
+    expect(await getPublicMetadataWork(work.externalId)).toBeNull();
 
     match.mockReturnValueOnce([]);
     expect(await matchMangaBakaWorks(title)).toEqual([]);

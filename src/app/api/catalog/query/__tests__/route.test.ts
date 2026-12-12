@@ -273,7 +273,7 @@ describe("GET /api/catalog/query", () => {
     vi.stubEnv("YOMIRRA_CATALOG_V3_PATH", dbPath);
     const shadowRes = await GET(new NextRequest("https://yomirra.local/api/catalog/query?q=Action"));
     expect(shadowRes.status).toBe(200);
-    expect((await shadowRes.json()).mode).toBe("shadow");
+    expect(await shadowRes.json()).toMatchObject({ mode: "shadow", items: [], totalMatched: 0 });
 
     // Missing v3 DB in shadow mode => non-blocking 200 private, no-store
     delete process.env.YOMIRRA_CATALOG_V3_PATH;
@@ -285,7 +285,6 @@ describe("GET /api/catalog/query", () => {
       mode: "shadow",
       enabled: true,
       available: false,
-      reason: "not-configured",
       items: [],
       facets: { genres: [], formats: [], statuses: [] },
       totalMatched: 0,

@@ -12,6 +12,11 @@ export const SAFE_OFFLINE_PAGE_SCOPE = "safe-v1";
 
 export const RETIRED_SERWIST_CACHES = new Set(["pages", "pages-rsc", "pages-rsc-prefetch", "others"]);
 
+export function forbidsOfflineMedia(response: Response): boolean {
+  const cacheControl = response.headers.get("Cache-Control") ?? "";
+  return /(?:^|,)\s*(?:private|no-store)\s*(?:[=,]|$)/i.test(cacheControl);
+}
+
 export function isSafeOfflinePageResponse(response: Response): boolean {
   return response.status === 200 && response.headers.get(SAFE_OFFLINE_PAGE_HEADER) === SAFE_OFFLINE_PAGE_SCOPE &&
     response.headers.get("Content-Type")?.split(";")[0].trim() === "text/html";

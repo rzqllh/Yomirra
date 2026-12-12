@@ -14,6 +14,15 @@ describe("shared catalog safety", () => {
       candidate("mangadex", { canonicalKey: "safe", contentRating: "safe" }), candidate("komikindo")];
     expect(filterCatalogContent(records, sources).map((record) => record.canonicalKey)).toEqual(["mangadex", "safe"]);
   });
+  it("requires affirmative safe evidence for Kiryuu suggestions", () => {
+    const records = [
+      candidate("kiryuu"),
+      candidate("kiryuu", { canonicalKey: "safe", contentRating: "safe" }),
+    ];
+    expect(filterCatalogContent(records, sourceRegistry).map(({ canonicalKey }) => canonicalKey)).toEqual(["safe"]);
+    expect(filterCatalogContent(records, sourceRegistry, false)).toEqual(records);
+  });
+
   it("removes ineligible bindings without inventing a replacement identity", () => {
     const record = candidate("mangadex", { contentRating: "safe", sourceBindings: [
       { sourceId: "mangadex", mangaId: "work", title: "Work" },

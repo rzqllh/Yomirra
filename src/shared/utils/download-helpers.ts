@@ -1,3 +1,5 @@
+import { forbidsOfflineMedia } from "@/shared/lib/pwa-cache-policy";
+
 export const MANGADEX_DOWNLOAD_UNAVAILABLE = "Chapter MangaDex tidak bisa diunduh.";
 
 export const OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE = "Halaman ini tidak tersedia untuk unduhan offline";
@@ -11,7 +13,7 @@ export function isLiveOnlyImageProxyUrl(url: string): boolean {
 }
 
 export function isPrivateDownloadResponse(response: Response): boolean {
-  return /\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") ?? "");
+  return forbidsOfflineMedia(response);
 }
 
 export function supportsChapterDownloads(sourceId: string): boolean {

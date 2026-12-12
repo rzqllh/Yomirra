@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { renderToReadableStream } from "react-dom/server";
 
@@ -60,7 +60,10 @@ vi.mock("@/components/komik/bookmark-button", () => ({ BookmarkButton: () => nul
 import ReviewedWorkPage, { generateMetadata } from "../page";
 
 describe("/catalog/work/[workId] page", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
     vi.clearAllMocks();
     mocks.getReviewedCatalogWork.mockReturnValue(undefined);
     mocks.getServerReadOptions.mockResolvedValue({ hideNsfw: true });
@@ -69,6 +72,14 @@ describe("/catalog/work/[workId] page", () => {
       { id: "komiku-ii", name: "Komiku II", isDynamic: false, isNsfw: false, isInstalled: true, status: "online" },
       { id: "nsfw-src", name: "NSFW Source", isDynamic: false, isNsfw: true, isInstalled: true, status: "online" },
     ]);
+  });
+
+  it.each(["off", "shadow"])("does not expose indexed details or SEO in %s mode", async mode => {
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", mode);
+    const params = Promise.resolve({ workId: "fixture-work" });
+    await expect(generateMetadata({ params })).resolves.toMatchObject({ robots: { index: false } });
+    await expect(ReviewedWorkPage({ params })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mocks.queryCatalogIndex).not.toHaveBeenCalled();
   });
 
   it.each(["snap-1", "snap-2"])("streams safe work details before related works from %s resolve", async (relatedSnapshotId) => {

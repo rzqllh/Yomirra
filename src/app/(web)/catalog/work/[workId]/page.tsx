@@ -4,6 +4,7 @@ import Link from "next/link";
 import {notFound} from "next/navigation";
 import {getReviewedCatalogWork} from "@/shared/lib/reviewed-catalog";
 import { loadReviewedChapterGroups } from "@/server/lib/catalog/reviewed-chapter-evidence";
+import { isUnifiedCatalogActive } from "@/server/lib/catalog/shadow-comparator";
 import {queryCatalogIndex} from "@/server/lib/catalog/catalog-index";
 import {getRuntimeSources} from "@/server/lib/sources/runtime-sources";
 import {sourceManager} from "@/server/lib/sources/source-manager";
@@ -40,6 +41,7 @@ function decodeWorkIdSegment(raw: string): string | null {
 }
 
 const loadDynamicCatalogWork=cache(async (workId: string)=>{
+  if (!isUnifiedCatalogActive()) return null;
   const readOptions=await getServerReadOptions();
   const hideNsfw=readOptions.hideNsfw!==false;
   const catalogRes=await queryCatalogIndex({workIds:[workId],hideNsfw,page:1,pageSize:1});

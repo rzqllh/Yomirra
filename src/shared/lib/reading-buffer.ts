@@ -9,6 +9,7 @@ import {
   EXPLICIT_DOWNLOADS_CACHE_NAME,
   READING_BUFFER_CACHE_NAME,
   clearAutomaticAppCaches,
+  forbidsOfflineMedia,
 } from "./pwa-cache-policy";
 
 import { rasterImageContentType } from "./raster-image";
@@ -134,6 +135,10 @@ export async function bufferChapterPages(params: {
       if (!rasterImageContentType(exists)) {
         try {
           const res = await fetch(page.url, { mode: "cors" });
+          if (forbidsOfflineMedia(res)) {
+            await res.body?.cancel();
+            continue;
+          }
           if (rasterImageContentType(res)) {
             await cache.put(requestKey, res.clone());
             cachedCount++;

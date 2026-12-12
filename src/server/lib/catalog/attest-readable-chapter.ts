@@ -3,11 +3,10 @@ import { classifyContent } from "@/shared/sources/content-policy";
 import { getRuntimeSource } from "@/server/lib/sources/runtime-sources";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { decodeProbeImage } from "@/server/lib/sources/health/probe-image";
-import { assertSourceAccess } from "@/server/lib/sources/content-access";
+import { assertSourceAccess, loadSourceDetail } from "@/server/lib/sources/content-access";
 import { loadSourceUpstream } from "@/server/lib/sources/source-upstream";
 import { resolveProviderTaxonomy } from "./taxonomy-contract";
 import { comicFormat } from "@/shared/lib/metadata-catalog";
-import { hasPublicationClearance, READABLE_BASE_PUBLICATION_PROJECTION } from "./publication-clearance.mjs";
 
 // Entries require a reviewed, field-specific publication evidence reference.
 // Provider discovery or an available adapter does not confer publication rights.
@@ -18,14 +17,13 @@ export async function attestReadableChapter(
   signal: AbortSignal,
 ) {
   const { sourceId, mangaId, chapterId } = target;
-  if (!hasPublicationClearance(sourceId, READABLE_BASE_PUBLICATION_PROJECTION)) return null;
   const source = await getRuntimeSource(sourceId);
   if (!source || source.isNsfw || source.isDynamic || !isDiscoverySourceSystemEligible(source)) return null;
   const adapter = await sourceManager.getSource(sourceId);
   const options = { hideNsfw: true };
   assertSourceAccess(adapter, options);
   signal.throwIfAborted();
-  const detail = await loadSourceUpstream(sourceId, "detail", null, () => adapter.getDetail(mangaId, options), adapter.cacheFingerprint);
+  const detail = await loadSourceDetail(adapter, mangaId, options);
   if (detail.id !== mangaId || classifyContent(detail) !== "SAFE" || !detail.title.trim()) return null;
   signal.throwIfAborted();
   const chapters = await loadSourceUpstream(sourceId, "chapters", null, () => adapter.getChapters(mangaId, options), adapter.cacheFingerprint);

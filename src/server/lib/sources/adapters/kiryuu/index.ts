@@ -21,7 +21,7 @@ interface KiryuuWork {
 }
 
 export class KiryuuSource extends BaseEngine {
-  constructor() {
+  constructor(enabled = false) {
     super({
       id: "kiryuu",
       name: "Kiryuu",
@@ -30,6 +30,8 @@ export class KiryuuSource extends BaseEngine {
       language: "id",
       category: "MIXED",
       isNsfw: false,
+      isEnabled: enabled,
+      status: enabled ? "unknown" : "in-dev",
     });
   }
 

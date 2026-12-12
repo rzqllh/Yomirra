@@ -52,8 +52,11 @@ export async function downloadChapterAsZip({
         try {
           const imgRes = await fetch(page.url, { signal: controller.signal });
           if (!imgRes.ok) throw new Error(`Fetch failed: ${imgRes.status}`);
-          if (isPrivateDownloadResponse(imgRes)) throw new Error(OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE);
           
+          if (isPrivateDownloadResponse(imgRes)) {
+            await imgRes.body?.cancel();
+            throw new Error(OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE);
+          }
           const blob = await imgRes.blob();
           
           // Determine extension from MIME type, fallback to jpg
@@ -67,6 +70,7 @@ export async function downloadChapterAsZip({
         } catch (error) {
           if (controller.signal.aborted) return;
           controller.abort();
+          if (error instanceof Error && error.message === OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE) throw error;
           throw new Error(`Gagal mengunduh halaman ${page.index + 1}`, { cause: error });
         }
       }

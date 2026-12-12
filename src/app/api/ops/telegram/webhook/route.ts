@@ -96,7 +96,7 @@ export async function POST(req: Request) {
       case "/start":
       case "/help": {
         let message = "🤖 *Yomirra Ops Bot — Perintah Operasional*\n\n";
-        message += "• `/status` — Ringkasan sumber, infrastruktur, dan cakupan probe\n";
+        message += "• `/status` — Ringkasan sumber, infrastruktur, dan bukti probe tersimpan\n";
         message += "• `/health` — Jalankan probe katalog\n";
         message += "• `/infra` (`/ops`, `/stack`) — Status infrastruktur\n";
         message += "• `/catalog` — Mode katalog dan snapshot aktif\n";
@@ -292,7 +292,8 @@ export async function POST(req: Request) {
           const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
           const tag = isSourceNsfw(sourceId, metadataMap) ? " [NSFW]" : "";
           message += `${statusIcon(snapshot.status)} *${sourceDisplayName(sourceId)}${tag}* (\`${sourceId}\`)\n`;
-          message += `${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`\n`;
+          const httpStatus = snapshot.lastFailureHttpStatus ? ` · HTTP ${snapshot.lastFailureHttpStatus}` : "";
+          message += `${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`${httpStatus}\n`;
           message += `→ ${guidance.action}\n`;
           message += `Langkah: \`/recheck ${sourceId}\`\n\n`;
         }

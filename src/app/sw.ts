@@ -9,6 +9,7 @@ import {
   READING_BUFFER_CACHE_NAME,
   RETIRED_SERWIST_CACHES,
   cleanupOutdatedAppCaches,
+  forbidsOfflineMedia,
   isNetworkOnlyApiPath,
   isOfflineCacheableNavigationPath,
   isSafeOfflinePageResponse,
@@ -30,7 +31,7 @@ function virtualImageCache(cacheName: string) {
     const cache = await caches.open(cacheName);
     const response = await cache.match(request.url);
     return response && rasterImageContentType(response) &&
-      !/\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") ?? "")
+      !forbidsOfflineMedia(response)
       ? response : new Response(null, { status: 404 });
   };
 }

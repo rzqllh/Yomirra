@@ -54,9 +54,9 @@ export class SourceManager {
     const normalizedId = id.toLowerCase().trim();
 
     // Reserved staged identities cannot be impersonated by external manifests
-    // or persisted custom adapters. Kiryuu is excluded even from admin probes pending upstream permission.
-    if (isReservedKeiyoushiId(normalizedId)) {
-      if (normalizedId.replace(/-/g, "") === "kiryuu" || manifestUrl || !options?.allowDisabled) {
+    // or persisted custom adapters. Promoted exact IDs use the built-in path.
+    if (!sourceMap.has(normalizedId) && isReservedKeiyoushiId(normalizedId)) {
+      if (manifestUrl || !options?.allowDisabled) {
         throw new Error(`SOURCE_DISABLED: Source '${id}' is staged and not available for public access.`);
       }
       const { getStagedKeiyoushiSource } = await import("./adapters/keiyoushi");

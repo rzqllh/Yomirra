@@ -101,6 +101,18 @@ describe("Phase 9: Reading Buffer and Cache Management", () => {
     expect(p0).toBeDefined();
   });
 
+  it.each(["private, max-age=300", "no-store"])("does not buffer raster images marked %s", async (cacheControl) => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("image", {
+      headers: { "Content-Type": "image/jpeg", "Cache-Control": cacheControl },
+    }));
+    const chapter = { sourceId: "source", mangaId: "manga", chapterId: "chapter" };
+
+    expect(await bufferChapterPages({ ...chapter, pages: [{ index: 0, url: "/page.jpg" }] })).toBe(0);
+    expect(await isChapterBuffered(chapter.sourceId, chapter.mangaId, chapter.chapterId)).toBe(false);
+    const cache = await mockCaches.open(READING_BUFFER_CACHE_NAME);
+    expect(cache.store.size).toBe(0);
+  });
+
   it("P9-03: strictly rejects buffering locked/premium chapters", async () => {
     const pages = [
       { index: 0, url: "https://example.com/locked0.jpg" },

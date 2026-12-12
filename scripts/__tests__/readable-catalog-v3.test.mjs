@@ -8,7 +8,7 @@ import { createServer } from "vite";
 import { collectReadableWorks, renewReadableCatalog, verifyReadableSnapshot, writeReadableSnapshot } from "../readable-catalog-v3.mjs";
 import { publishCatalog } from "../publish-turso-catalog.mjs";
 import { fixtureTursoJwt } from "./turso-jwt-fixture.mjs";
-import { READABLE_BASE_PUBLICATION_PROJECTION } from "../../src/server/lib/catalog/publication-clearance.mjs";
+
 
 const proposed = (workId, bindings, chapterId = "chapter-one") => ({
   work: { workId, provider: "mangabaka", title: "Offline dump title", synopsisVerified: "Third-party text" },
@@ -60,7 +60,7 @@ test("builds only exact readable works and verifies every material row before ho
     "runtime-sources": "getRuntimeSource",
     "source-manager": "sourceManager",
     "health/probe-image": "decodeProbeImage",
-    "content-access": "assertSourceAccess",
+    "content-access": "assertSourceAccess,loadSourceDetail",
     "source-upstream": "loadSourceUpstream",
   };
   const vite = await createServer({
@@ -75,8 +75,11 @@ test("builds only exact readable works and verifies every material row before ho
         if (Object.hasOwn(upstreamStubs, path)) return `\0${upstreamStubs[path]}`;
       },
       load(id) {
+        if (id === "\0getRuntimeSource") return "export const getRuntimeSource = async () => null;";
         if (id.startsWith("\0") && Object.values(upstreamStubs).includes(id.slice(1))) {
-          return `export const ${id.slice(1)} = () => { throw new Error('Unexpected upstream access') };`;
+          return id.slice(1).split(",").map(name =>
+            `export const ${name} = () => { throw new Error('Unexpected upstream access') };`
+          ).join("\n");
         }
       },
     }],
@@ -114,16 +117,13 @@ test("builds only exact readable works and verifies every material row before ho
     },
   };
   const slot = { snapshot, namespace: "yv3stage_a_", origin: "https://fixture.turso.io" };
-  const fixture = {
-    hasClearance: (sourceId, projection) => sourceId === "kiryuu" && projection === READABLE_BASE_PUBLICATION_PROJECTION,
-  };
-  const evidence = await verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport, fixture);
+  const evidence = await verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport);
   assert.equal(evidence.accepted, 1);
   assert.equal(evidence.sampled, 1);
   assert.equal(evidence.status, "REMOTE_READABLE_CANDIDATE_VERIFIED");
-  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 2 }, transport, fixture), /headroom/);
+  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 2 }, transport), /headroom/);
   db.exec("UPDATE works SET status = 'ongoing'");
-  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport, fixture), /non-base readable projection/);
+  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport), /non-base readable projection/);
   db.exec("UPDATE works SET status = 'unknown'");
 
   const active = "a".repeat(64);
@@ -147,6 +147,7 @@ test("builds only exact readable works and verifies every material row before ho
   let pointer = active;
   const redis = { get: async () => pointer, eval: t.mock.fn(async () => assert.fail("Unexpected CAS")) };
   const hostedFetch = t.mock.method(globalThis, "fetch", async () => assert.fail("Unexpected hosted request"));
+  db.exec("UPDATE source_bindings SET source_id = 'doujindesu'; UPDATE chapters SET source_id = 'doujindesu'");
   const denied = /Publication clearance missing for a retained readable source/;
   await assert.rejects(publishCatalog(env, { ...options, expected: active, target: snapshot }, { redis }), denied);
   pointer = snapshot;
@@ -157,10 +158,10 @@ test("builds only exact readable works and verifies every material row before ho
   assert.equal(redis.eval.mock.callCount(), 0);
   assert.equal(db.prepare("SELECT snapshot_id FROM coverage_manifest").get().snapshot_id, snapshot);
 
-  db.exec("UPDATE source_bindings SET source_manga_id = 'sibling-title'");
-  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport, fixture), /decoded reader evidence/);
+  db.exec("UPDATE chapters SET source_id = 'kiryuu'; UPDATE source_bindings SET source_id = 'kiryuu', source_manga_id = 'sibling-title'");
+  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport), /decoded reader evidence/);
   db.exec("DELETE FROM chapters");
-  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport, fixture), /unreadable works/);
+  await assert.rejects(verifyReadableSnapshot(slot, { stage, readHeadroom: 4 }, transport), /unreadable works/);
 });
 
 test("rejects conflicting canonical ownership of one source title even if the work IDs differ", async () => {

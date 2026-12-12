@@ -113,6 +113,11 @@ export function findLocalMetadataWorks(input:{titles?:readonly string[];external
 }
 export function applyLocalCanonicalMetadata<T extends MangaItem>(item:T):T{
   const works=findLocalMetadataWorks({titles:[item.title,item.originalTitle??"",...(item.alternativeTitles??[])],externalWorkIds:item.externalWorkIds});
+  return inheritCanonicalRating(item, works ? matchCanonicalMetadata(item, works) : undefined);
+}
+
+export function applyInternalCanonicalMetadata<T extends MangaItem>(item:T):T{
+  const works=findLocalMetadataWorks({titles:[item.title,item.originalTitle??"",...(item.alternativeTitles??[])],externalWorkIds:item.externalWorkIds});
   const work=works&&matchCanonicalMetadata(item,works);
   // Source IDs and chapter metadata stay source-local. Preserve canonical
   // aliases without implying that an external title has a readable edition.

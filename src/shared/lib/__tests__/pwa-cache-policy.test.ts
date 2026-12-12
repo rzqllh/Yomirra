@@ -6,6 +6,7 @@ import {
   PAGES_CACHE_NAME,
   READING_BUFFER_CACHE_NAME,
   cleanupOutdatedAppCaches,
+  forbidsOfflineMedia,
   isOfflineCacheableNavigationPath,
   isOutdatedAppCacheName,
   isSafeOfflinePageResponse,
@@ -49,6 +50,20 @@ describe("PWA cache policy", () => {
     expect(isOfflineCacheableNavigationPath("/account")).toBe(false);
     expect(isOfflineCacheableNavigationPath("/admin/overview")).toBe(false);
     expect(isOfflineCacheableNavigationPath("/unknown-private-route")).toBe(false);
+  });
+
+  it.each([
+    ["public, max-age=300", true],
+    ["PRIVATE, max-age=300", false],
+    ["max-age=300, no-store", false],
+    ['private="Content-Type", max-age=300', false],
+  ])("honors cache restrictions on image responses with %s", (cacheControl, expected) => {
+    const response = new Response("image", {
+      headers: {
+        "Cache-Control": cacheControl,
+      },
+    });
+    expect(forbidsOfflineMedia(response)).toBe(!expected);
   });
 
   it("only stores documents explicitly marked safe by the server", () => {

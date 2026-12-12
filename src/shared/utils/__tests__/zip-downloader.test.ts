@@ -14,7 +14,40 @@ vi.mock("@/shared/api-client", () => ({
   },
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+const chapter = {
+  sourceId: "source", mangaId: "manga", chapterId: "chapter",
+  chapterTitle: "Chapter", mangaTitle: "Manga",
+};
+
+it.each(["private, max-age=300", "no-store"])("rejects ZIP exports with images marked %s", async (cacheControl) => {
+  const response = new Response("image", {
+    headers: { "Content-Type": "image/jpeg", "Cache-Control": cacheControl },
+  });
+  const readImage = vi.spyOn(response, "blob");
+  vi.stubGlobal("fetch", vi.fn(async () => response));
+
+  await expect(downloadChapterAsZip(chapter)).rejects.toThrow("Halaman ini tidak tersedia untuk unduhan offline");
+  expect(readImage).not.toHaveBeenCalled();
+  expect(saveAs).not.toHaveBeenCalled();
+});
+
+it("exports a ZIP for publicly cacheable images", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => {
+    const response = new Response(null, {
+      headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=300" },
+    });
+    vi.spyOn(response, "blob").mockResolvedValue(new Blob(["image"], { type: "image/jpeg" }));
+    return response;
+  }));
+
+  await downloadChapterAsZip(chapter);
+  expect(saveAs).toHaveBeenCalledWith(expect.any(Blob), "Manga - Chapter.zip");
+});
 
 it("blocks MangaDex ZIP export before looking up or fetching pages", async () => {
   const fetchImage = vi.fn();
@@ -55,11 +88,6 @@ it("cancels sibling fetches and leaves queued pages untouched on failure", async
   expect(saveAs).not.toHaveBeenCalled();
 });
 
-const chapter = {
-  sourceId: "source", mangaId: "manga", chapterId: "chapter",
-  chapterTitle: "Chapter", mangaTitle: "Manga",
-};
-
 it.each(["ticket=restricted", "sig=signed&scope=restricted"])(
   "rejects %s before fetching any ZIP image",
   async query => {
@@ -90,7 +118,7 @@ it.each(["private", "no-store"])("does not export a ZIP with a %s response", asy
     "content-type": "image/jpeg",
     "cache-control": cacheControl,
   } })));
-  await expect(downloadChapterAsZip(chapter)).rejects.toThrow("Gagal mengunduh halaman 1");
+  await expect(downloadChapterAsZip(chapter)).rejects.toThrow("tidak tersedia untuk unduhan offline");
   expect(saveAs).not.toHaveBeenCalled();
 });
 

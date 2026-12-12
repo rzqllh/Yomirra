@@ -43,6 +43,25 @@ export const sourceRegistry: SourceMetadata[] = [
     isDynamic: false
   },
   {
+    id: "kiryuu",
+    name: "Kiryuu",
+    description: "Komik terjemahan bahasa Indonesia",
+    language: "id",
+    supportedLanguages: ["id"],
+    baseUrl: "https://v7.kiryuu.to",
+    icon: "https://s2.googleusercontent.com/s2/favicons?domain=v7.kiryuu.to&sz=64",
+    version: "1.0.0",
+    isEnabled: true,
+    isInstalled: true,
+    status: "unknown",
+    isNsfw: false,
+    capabilities: {
+      popular: true, latest: true, search: true, detail: true,
+      chapters: true, pages: true, filters: false, download: false,
+    },
+    isDynamic: false,
+  },
+  {
     id: "komikindo",
     name: "Komikindo",
     description: "Baca Komik Bahasa Indonesia",
