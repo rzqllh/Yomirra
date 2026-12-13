@@ -11,6 +11,7 @@ import {
   SOURCE_HEALTH_CACHE_KEY,
   getInMemoryCachedPayload,
   isInMemoryHealthPayloadFresh,
+  hasStaleListingEvidence,
   type CachedHealthPayload,
 } from "@/server/lib/sources/health/background-probe";
 import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
@@ -51,6 +52,11 @@ async function loadHealthPayload(): Promise<CachedHealthPayload> {
       const cached = await redis.get(SOURCE_HEALTH_CACHE_KEY);
       if (cached) {
         const payload = JSON.parse(cached) as CachedHealthPayload;
+        // A cached response can contain observations older than its own TTL.
+        // Reuse the existing mutex and retry cadence; never run an unlocked probe.
+        if (hasStaleListingEvidence(payload)) {
+          await triggerBackgroundProbe((task) => after(() => task));
+        }
         return withCacheState(payload, true, false);
       }
     } catch (error) {
