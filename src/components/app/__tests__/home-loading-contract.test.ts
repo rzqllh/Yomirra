@@ -42,7 +42,7 @@ describe("Home loading geometry contract", () => {
     const skeleton = read("src/components/home/source-feed-skeleton.tsx");
     const hero = read("src/components/home/home-hero.tsx");
 
-    expect(skeleton).toContain("<HomeHero candidates={[]} />");
+    expect(skeleton).toContain("<HomeHero candidates={[]} loadingFallback />");
     expect(hero).not.toContain("animate-pulse");
     expect(hero).toContain("Mau baca apa hari ini?");
   });

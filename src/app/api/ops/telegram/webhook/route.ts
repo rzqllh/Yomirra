@@ -3,7 +3,7 @@ import { env } from "@/env";
 import { secretsEqual } from "@/server/lib/auth/admin-auth";
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { logger } from "@/shared/logger";
-import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
+import { sendTelegramMessage, type TelegramMessageOptions } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
 import { redis, isRedisConfigured } from "@/server/lib/cache/redis";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
@@ -92,6 +92,10 @@ export async function POST(req: Request) {
     const args = text.split(/\s+/);
     const command = args[0].toLowerCase();
 
+    // This scope is reached only after webhook secret and chat authorization.
+    const sendCommandReply = (message: string, options: TelegramMessageOptions) =>
+      sendTelegramMessage(message, { ...options, isManualTest: true });
+
     switch (command) {
       case "/start":
       case "/help": {
@@ -107,16 +111,16 @@ export async function POST(req: Request) {
         message += "• `/recheck <id>` — Trigger deep probe langsung ke source tertentu\n";
         message += "• `/version` — Info lingkungan runtime, commit SHA, Unified Catalog, & Redis\n";
         message += "• `/help` — Panduan daftar perintah ini";
-        await sendTelegramMessage(message, { severity: AlertSeverity.INFO });
+        await sendCommandReply(message, { severity: AlertSeverity.INFO });
         break;
       }
 
       case "/health":
-        await sendHealthDigest(false);
+        await sendHealthDigest(false, true);
         break;
 
       case "/status":
-        await sendTelegramMessage(await formatOperationsOverview(), { severity: AlertSeverity.INFO });
+        await sendCommandReply(await formatOperationsOverview(), { severity: AlertSeverity.INFO });
         break;
 
       case "/catalog":
@@ -125,7 +129,7 @@ export async function POST(req: Request) {
         const report = command === "/catalog"
           ? `*KATALOG*\nMode: \`${stack.catalog.mode}\` · Pointer: \`${stack.catalog.activePointerState}\`\nSnapshot: \`${stack.catalog.pinnedSnapshotShort ?? stack.catalog.primarySnapshotShort ?? "belum terverifikasi"}\``
           : formatStackQuotaSection(stack);
-        await sendTelegramMessage(report, { severity: AlertSeverity.INFO });
+        await sendCommandReply(report, { severity: AlertSeverity.INFO });
         break;
       }
 
@@ -134,7 +138,7 @@ export async function POST(req: Request) {
       case "/stack": {
         const stack = await collectOpsStackState();
         const report = formatOpsStackReport(stack);
-        await sendTelegramMessage(report, { severity: AlertSeverity.INFO });
+        await sendCommandReply(report, { severity: AlertSeverity.INFO });
         break;
       }
 
@@ -180,14 +184,14 @@ export async function POST(req: Request) {
         if (nsfwSection) message += `${nsfwSection}\n`;
 
         message += "_Gunakan `/source <id>` untuk detail atau `/recheck <id>` untuk probe._";
-        await sendTelegramMessage(message.trim(), { severity: AlertSeverity.INFO });
+        await sendCommandReply(message.trim(), { severity: AlertSeverity.INFO });
         break;
       }
 
       case "/source": {
         const sourceId = args[1]?.toLowerCase();
         if (!sourceId) {
-          await sendTelegramMessage("Gunakan: `/source <id>`\nContoh: `/source shinigami`", {
+          await sendCommandReply("Gunakan: `/source <id>`\nContoh: `/source shinigami`", {
             severity: AlertSeverity.INFO,
           });
           break;
@@ -195,7 +199,7 @@ export async function POST(req: Request) {
 
         const meta = (await getRuntimeSource(sourceId)) ?? getSourceMetadata(sourceId);
         if (!meta) {
-          await sendTelegramMessage(`Source \`${sourceId}\` tidak ditemukan di registry.`, {
+          await sendCommandReply(`Source \`${sourceId}\` tidak ditemukan di registry.`, {
             severity: AlertSeverity.WARNING,
           });
           break;
@@ -238,7 +242,7 @@ export async function POST(req: Request) {
         }
 
         message += `\nPerintah recheck: \`/recheck ${meta.id}\``;
-        await sendTelegramMessage(message.trim(), { severity: AlertSeverity.INFO });
+        await sendCommandReply(message.trim(), { severity: AlertSeverity.INFO });
         break;
       }
 
@@ -282,7 +286,7 @@ export async function POST(req: Request) {
         if (activeErrors.length === 0) {
           const message = ["*Tidak ada error aktif pada bukti probe yang masih berlaku*", coverageNote]
             .filter(Boolean).join("\n\n");
-          await sendTelegramMessage(message, { severity: AlertSeverity.INFO });
+          await sendCommandReply(message, { severity: AlertSeverity.INFO });
           break;
         }
 
@@ -298,7 +302,7 @@ export async function POST(req: Request) {
           message += `Langkah: \`/recheck ${sourceId}\`\n\n`;
         }
 
-        await sendTelegramMessage([message.trim(), coverageNote].filter(Boolean).join("\n\n"), {
+        await sendCommandReply([message.trim(), coverageNote].filter(Boolean).join("\n\n"), {
           severity: AlertSeverity.WARNING,
         });
         break;
@@ -307,7 +311,7 @@ export async function POST(req: Request) {
       case "/recheck": {
         const sourceId = args[1]?.toLowerCase();
         if (!sourceId) {
-          await sendTelegramMessage("Gunakan: `/recheck <id>`\nContoh: `/recheck shinigami`", {
+          await sendCommandReply("Gunakan: `/recheck <id>`\nContoh: `/recheck shinigami`", {
             severity: AlertSeverity.INFO,
           });
           break;
@@ -315,7 +319,7 @@ export async function POST(req: Request) {
 
         const meta = (await getRuntimeSource(sourceId)) ?? getSourceMetadata(sourceId);
         if (!meta) {
-          await sendTelegramMessage(`Source \`${sourceId}\` tidak ditemukan di registry.`, {
+          await sendCommandReply(`Source \`${sourceId}\` tidak ditemukan di registry.`, {
             severity: AlertSeverity.WARNING,
           });
           break;
@@ -326,7 +330,7 @@ export async function POST(req: Request) {
           const count = await redis.incr(recheckLimitKey);
           if (count === 1) await redis.expire(recheckLimitKey, 60);
           if (count > 2) {
-            await sendTelegramMessage(
+            await sendCommandReply(
               `Recheck *${meta.name}* terlalu sering. Tunggu sekitar 1 menit sebelum mencoba lagi.`,
               { severity: AlertSeverity.WARNING }
             );
@@ -336,7 +340,7 @@ export async function POST(req: Request) {
           // A probe is still useful when Redis is unavailable.
         }
 
-        await sendTelegramMessage(`Mengecek ulang *${meta.name}*…`, {
+        await sendCommandReply(`Mengecek ulang *${meta.name}*…`, {
           severity: AlertSeverity.INFO,
         });
 
@@ -361,14 +365,14 @@ export async function POST(req: Request) {
             reply += `• Latency: ${formatLatency(snapshot.latencyMs)}\n`;
             if (snapshot.resolvedHost) reply += `• Host: \`${snapshot.resolvedHost}\`\n`;
             reply += "\nTidak ada tindakan lanjutan yang diperlukan.";
-            await sendTelegramMessage(reply, { severity: AlertSeverity.INFO });
+            await sendCommandReply(reply, { severity: AlertSeverity.INFO });
           } else if (isNotConfiguredSnapshot(snapshot)) {
             const guidance = failureGuidance("NOT_CONFIGURED", snapshot.stage);
             let reply = `⚪ *${meta.name} belum dikonfigurasi*\n\n`;
             reply += "• Status: `UNKNOWN` (`NOT_CONFIGURED`)\n";
             if (snapshot.stage) reply += `• Stage: \`${snapshot.stage}\`\n`;
             reply += `\n*Catatan*\n${guidance.cause}\n\n*Tindakan*\n${guidance.action}`;
-            await sendTelegramMessage(reply, { severity: AlertSeverity.INFO });
+            await sendCommandReply(reply, { severity: AlertSeverity.INFO });
           } else {
             const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
             let reply = `${statusIcon(snapshot.status)} *${meta.name} masih bermasalah*\n\n`;
@@ -377,10 +381,10 @@ export async function POST(req: Request) {
             if (snapshot.stage) reply += `• Stage: \`${snapshot.stage}\`\n`;
             reply += `• Latency: ${formatLatency(snapshot.latencyMs)}\n`;
             reply += `\n*Penyebab*\n${guidance.cause}\n\n*Tindakan*\n${guidance.action}`;
-            await sendTelegramMessage(reply, { severity: AlertSeverity.WARNING });
+            await sendCommandReply(reply, { severity: AlertSeverity.WARNING });
           }
         } catch {
-          await sendTelegramMessage(
+          await sendCommandReply(
             `🔴 *Recheck ${meta.name} gagal dieksekusi*\n\nProbe dibatalkan atau tidak selesai dalam batas waktu.`,
             { severity: AlertSeverity.CRITICAL }
           );
@@ -406,12 +410,12 @@ export async function POST(req: Request) {
         message += `• Cache/Redis: ${isRedisConfigured ? "✅ Terhubung (Upstash)" : "⚠️ In-Memory Fallback"}\n`;
         message += `• App URL: ${env.NEXT_PUBLIC_APP_URL || "https://www.yomirra.web.id"}`;
 
-        await sendTelegramMessage(message, { severity: AlertSeverity.INFO });
+        await sendCommandReply(message, { severity: AlertSeverity.INFO });
         break;
       }
 
       default:
-        await sendTelegramMessage(
+        await sendCommandReply(
           `Perintah \`${command}\` tidak dikenali.\nKetik \`/help\` untuk melihat daftar perintah.`,
           { severity: AlertSeverity.INFO }
         );
