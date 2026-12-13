@@ -40,6 +40,7 @@ export interface HomeFeedClientProps {
   unifiedPopular: HomeFeedManga[];
   unifiedLatest: HomeFeedManga[];
   catalogState?: "unavailable" | "partial" | "empty";
+  loadingFallback?: boolean;
 }
 
 export const SPOTLIGHT_AUTOPLAY_MS = 8_000;
@@ -49,6 +50,7 @@ export function HomeFeedClient({
   unifiedPopular,
   unifiedLatest,
   catalogState,
+  loadingFallback = false,
 }: HomeFeedClientProps) {
   const [isMounted, setIsMounted] = React.useState(false);
   React.useEffect(() => setIsMounted(true), []);
@@ -235,10 +237,10 @@ export function HomeFeedClient({
       )}
 
       <section
-        id="hero-section"
+        id={loadingFallback ? "hero-section-loading" : "hero-section"}
         aria-label="Pembuka Beranda"
       >
-        <HomeHero candidates={heroCandidates} />
+        <HomeHero candidates={heroCandidates} loadingFallback={loadingFallback} />
       </section>
 
       {/* Discovery & Peringkat (Immediate entry for Zero History, Secondary for Returning) */}

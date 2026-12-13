@@ -204,6 +204,24 @@ describe("Header Search Morphing & Sticky Interaction Contract", () => {
       expect(screen.getByRole("button", { name: /Cari komik/i })).toBeTruthy();
     });
 
+    it("rebinds from the loading anchor to the resolved Home anchor", async () => {
+      const fallback = document.createElement("div");
+      fallback.id = "home-hero-search-loading";
+      document.body.appendChild(fallback);
+      render(<TopNav />);
+      expect(observeIntersection).toHaveBeenCalledWith(fallback);
+      triggerIntersection(fallback, false, 10);
+      expect(screen.getByRole("button", { name: /Cari komik/i })).toBeTruthy();
+
+      const primary = document.createElement("div");
+      primary.id = "home-hero-search";
+      vi.spyOn(primary, "getClientRects").mockReturnValue([{ width: 300, height: 40 }] as unknown as DOMRectList);
+      await act(async () => { document.body.appendChild(primary); });
+      expect(observeIntersection).toHaveBeenCalledWith(primary);
+      triggerIntersection(primary, true, 100);
+      expect(screen.queryByRole("button", { name: /Cari komik/i })).toBeNull();
+    });
+
     it("remeasures the desktop boundary when an announcement shifts TopNav and when its top transition ends", async () => {
       let headerBottom = 68;
       const rootStyle = document.documentElement.style;

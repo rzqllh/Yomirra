@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("../home-feed-client", () => ({
-  HomeFeedClient: () => <div>Home snapshot</div>,
+  HomeFeedClient: ({ loadingFallback }: { loadingFallback?: boolean }) => <div data-loading-fallback={loadingFallback}>Home snapshot</div>,
 }));
 
 vi.mock("../source-feed-skeleton", () => ({
@@ -33,7 +33,7 @@ describe("HomeCatalogFallback route isolation", () => {
 
   it("uses the remembered Home catalog only on the Home route", () => {
     const { rerender } = render(<HomeCatalogFallback />);
-    expect(screen.getByText("Home snapshot")).toBeTruthy();
+    expect(screen.getByText("Home snapshot").getAttribute("data-loading-fallback")).toBe("true");
 
     navigation.pathname = "/search";
     rerender(<HomeCatalogFallback />);
