@@ -173,6 +173,21 @@ describe("GET /api/sources/health", () => {
     expect(mockRedis.get.mock.calls.filter(([key]) => key === "yomirra:sources:health:v8")).toHaveLength(1);
   });
 
+  it("does not treat a cached freshness boolean as a fresh observation", async () => {
+    mockRedis.get.mockResolvedValue(JSON.stringify({
+      data: { shinigami: {
+        id: "shinigami", status: "online", latency: "50ms", uptime: "-", message: "Terukur",
+        checkedAt: new Date(clock - 16 * 60_000).toISOString(),
+        evidence: { status: "Operational", origin: "upstream-probe", listingFresh: true, readerFresh: true },
+      } },
+      meta: { cached: true, stale: false, checkedAt: new Date(clock).toISOString(), probeType: "functional" },
+    }));
+    const response = await GET();
+    const json = await response.json();
+    expect(json.data.shinigami.evidence).toMatchObject({ status: "Cache-only", listingFresh: false });
+    expect(response.headers.get("Cache-Control")).not.toContain("stale-while-revalidate");
+  });
+
   it("marks actual stale cache delivery as cache-only without inventing a source outage", async () => {
     mockRedis.get.mockResolvedValue(null);
     mockRedis.set.mockResolvedValue(null);

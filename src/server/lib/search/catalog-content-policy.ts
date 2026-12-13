@@ -5,7 +5,7 @@ import type { SourceMetadata } from "@/shared/sources/source-types";
 
 export function filterCatalogContent<T extends SearchCatalogCandidate>(records: T[], sources: SourceMetadata[], hideNsfw = true): T[] {
   const eligible = new Map(sources
-    .filter((source) => isSearchSourceSystemEligible(source) && isSourceContentVisible(source, hideNsfw))
+    .filter((source) => isSearchSourceSystemEligible(source) && source.isNsfw !== true && isSourceContentVisible(source, hideNsfw))
     .map((source) => [source.id, source]));
 
   // UNKNOWN is not SAFE: consumers must show a warning and mask unverified covers.

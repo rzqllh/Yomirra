@@ -161,7 +161,7 @@ export function TopNav() {
                       </div>
 
                       <Link
-                        href="/account"
+                        href="/account" prefetch={true}
                         onClick={() => setIsProfileOpen(false)}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors text-left"
                       >

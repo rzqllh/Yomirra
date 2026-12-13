@@ -3,7 +3,7 @@ import { parseEnv } from "node:util";
 import Redis from "ioredis";
 import { test, expect, type Page } from "./fixtures";
 import { redisKeyNamespace } from "../src/server/lib/cache/redis-key-scope";
-import { sourceReadScope } from "../src/shared/sources/content-policy";
+import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
 import { sourceRegistry } from "../src/shared/sources/source-registry";
 import type { MangaItem } from "../src/shared/sources/source-types";
 import type { MalPopularFeed } from "../src/shared/types/mal";
@@ -103,8 +103,8 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
   const origin = new URL(baseURL!).origin;
   await preparePopularPage(page, origin, disabledSources);
 
-  const scope = sourceReadScope({ preferredLanguages, dataSaver: true });
-  const keyFor = (sourceId: string) => `source:${sourceId}:popular:content-v2:${scope}:1`;
+  const scope = sourceContentCacheScope({ preferredLanguages, dataSaver: true });
+  const keyFor = (sourceId: string) => `source:${sourceId}:popular:${scope}:1`;
   const redis = new Redis(redisUrl!, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1, connectTimeout: 2000 });
   try {
     for (const sourceId of sourceIds) {

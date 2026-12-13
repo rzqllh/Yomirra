@@ -1,4 +1,5 @@
 import type { MangaItem, SourceMetadata, SourceReadOptions } from "./source-types";
+import { hasSensitiveGenre } from "./content-genre-policy";
 
 export const CONTENT_PREFERENCE_COOKIE = "yomirra-hide-nsfw";
 export const LANGUAGE_PREFERENCE_COOKIE = "yomirra-source-languages";
@@ -15,8 +16,8 @@ export type ContentClassification = "SAFE" | "NSFW" | "UNKNOWN";
  * A missing provider rating is not evidence that a title is safe.
  * Keep suggestive content restricted in safe mode (existing behavior).
  */
-export function classifyContent(item: Pick<MangaItem, "contentRating" | "isNsfw">): ContentClassification {
-  if (item.isNsfw === true || item.contentRating === "suggestive" ||
+export function classifyContent(item: Pick<MangaItem, "contentRating" | "isNsfw" | "genres">): ContentClassification {
+  if (hasSensitiveGenre(item.genres) || item.isNsfw === true || item.contentRating === "suggestive" ||
       item.contentRating === "erotica" || item.contentRating === "pornographic") return "NSFW";
   if (item.contentRating === "safe") return "SAFE";
   return "UNKNOWN";
@@ -46,4 +47,9 @@ export function sourceReadScope(options: SourceReadOptions = {}): string {
     languages: options.preferredLanguages ?? ["id", "en"],
     dataSaver: options.dataSaver === true,
   });
+}
+
+/** Shared Redis content namespace used by the server and disposable browser fixtures. */
+export function sourceContentCacheScope(options: SourceReadOptions = {}): string {
+  return `content-v3:${options.allowRestrictedSources === true ? "owner" : "public"}:${sourceReadScope(options)}`;
 }

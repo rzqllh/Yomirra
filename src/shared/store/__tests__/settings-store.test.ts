@@ -25,6 +25,17 @@ describe('NSFW cache invalidation on opt-out', () => {
     expect(names.has('yomirra-saved-offline-notes-v1')).toBe(true);
   });
 
+  it('persists account-specific intent while effective access rehydrates hidden', () => {
+    const state = useSettingsStore.getState();
+    state.setAdultOptInUid("owner-fixture");
+    state.setHideNsfw(false);
+    const persisted = JSON.parse(localStorage.getItem("yomirra-settings") ?? "{}");
+    expect(persisted.state.adultOptInUid).toBe("owner-fixture");
+    expect(persisted.state.hideNsfw).toBe(true);
+    state.setHideNsfw(true);
+    expect(useSettingsStore.getState().adultOptInUid).toBeNull();
+  });
+
   it('does not evict caches for NSFW opt-in or redundant safe-mode selection', async () => {
     const storage = { keys: vi.fn(async () => []), delete: vi.fn(async () => false) };
     vi.stubGlobal('caches', storage);

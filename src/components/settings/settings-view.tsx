@@ -21,7 +21,8 @@ import {
   BookOpen,
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
-import { useAuth, setAdultSessionHint } from "@/shared/hooks/use-auth";
+import { useAuth } from "@/shared/hooks/use-auth";
+import { closeAdultSession, openAdultSession } from "@/shared/lib/adult-session-client";
 import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
@@ -68,7 +69,6 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     dataSaver,
     setDataSaver,
     hideNsfw,
-    setHideNsfw,
     keepScreenAwake,
     setKeepScreenAwake,
     checkOnAppStart,
@@ -131,32 +131,18 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
   // Never retain adult opt-in after logout or when age verification is missing.
   React.useEffect(() => {
-    if (mounted && verifiedAge !== "verified" && !hideNsfw) {
-      setAdultSessionHint(false);
-      setHideNsfw(true);
+    if (mounted && verifiedAge === "unverified" && !hideNsfw) {
+      void closeAdultSession();
     }
-  }, [mounted, verifiedAge, hideNsfw, setHideNsfw]);
+  }, [mounted, verifiedAge, hideNsfw]);
 
   const changeAdultVisibility = async (showAdult: boolean) => {
     if (!showAdult) {
-      setHideNsfw(true);
-      setAdultSessionHint(false);
-      await fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
+      await closeAdultSession();
       return;
     }
     if (!user || verifiedAge !== "verified") return;
-    try {
-      const token = await user.getIdToken(true);
-      const response = await fetch("/api/auth/adult-session", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) throw new Error("Age session rejected");
-      setAdultSessionHint(true);
-      setHideNsfw(false);
-    } catch {
-      setAdultSessionHint(false);
-      setHideNsfw(true);
+    if (!await openAdultSession(user)) {
       toast.error("Konten 18+ belum bisa ditampilkan", {
         description: "Sesi verifikasi usia gagal. Coba masuk kembali.",
       });
@@ -271,7 +257,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                 </div>
               </div>
 
-              <Link href="/account" className="block outline-none pt-1">
+              <Link href="/account" prefetch={true} className="block outline-none pt-1">
                 <Button variant="secondary" className="w-full min-h-11 rounded-sm justify-between px-4 text-xs font-bold">
                   <span className="flex items-center gap-2">
                     <UserCircle size={17} weight="regular" className="text-accent" />
@@ -289,7 +275,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   Sinkronkan bookmark, riwayat baca, dan preferensi lintas perangkat secara otomatis.
                 </p>
               </div>
-              <Link href="/account" className="w-full sm:w-auto shrink-0">
+              <Link href="/account" prefetch={true} className="w-full sm:w-auto shrink-0">
                 <Button variant="primary" className="w-full sm:w-auto min-h-11 rounded-sm font-bold shadow-xs text-xs">
                   <UserCircle size={16} className="mr-1.5" weight="regular" />
                   Buka akun
@@ -530,28 +516,23 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               title="Konten 18+"
               description={
                 !user
-                  ? "Masuk untuk melihat apakah akunmu sudah terverifikasi usia."
+                  ? "Masuk untuk mengatur visibilitas konten 18+."
                   : verifiedAge === "checking"
-                    ? "Memeriksa status verifikasi usia."
+                    ? "Memeriksa akses akun."
                     : verifiedAge !== "verified"
-                      ? "Usia akun belum terverifikasi. Konten 18+ disembunyikan."
+                      ? "Konten 18+ tetap disembunyikan untuk akun ini."
                       : hideNsfw
-                        ? "Konten 18+ disembunyikan."
+                        ? "Konten 18+ disembunyikan dari katalog."
                         : "Konten 18+ ditampilkan untuk akun ini."
               }
               right={
-                user && verifiedAge === "verified" ? (
-                  <ToggleSwitch
-                    id="nsfw-toggle"
-                    checked={mounted ? !hideNsfw : false}
-                    onCheckedChange={(showNsfw) => void changeAdultVisibility(showNsfw)}
-                    label="Tampilkan konten 18+"
-                  />
-                ) : (
-                  <span className="inline-flex items-center px-2 py-1 rounded-md bg-surface-muted text-2xs font-bold text-text-muted border border-border-subtle">
-                    Terkunci
-                  </span>
-                )
+                <ToggleSwitch
+                  id="nsfw-toggle"
+                  checked={mounted && verifiedAge === "verified" ? !hideNsfw : false}
+                  disabled={!mounted || !user || verifiedAge !== "verified"}
+                  onCheckedChange={(showNsfw) => void changeAdultVisibility(showNsfw)}
+                  label="Tampilkan konten 18+"
+                />
               }
             />
 
@@ -561,7 +542,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   Masuk untuk memeriksa status usia. Login saja tidak membuka konten 18+.
                 </p>
                 <Link
-                  href="/account"
+                  href="/account" prefetch={true}
                   className="shrink-0 text-xs font-bold text-accent hover:underline inline-flex items-center gap-1"
                 >
                   <span>Masuk</span>

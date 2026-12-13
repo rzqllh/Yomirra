@@ -14,6 +14,11 @@ describe("shared catalog safety", () => {
       candidate("mangadex", { canonicalKey: "safe", contentRating: "safe" }), candidate("komikindo")];
     expect(filterCatalogContent(records, sources).map((record) => record.canonicalKey)).toEqual(["mangadex", "safe"]);
   });
+  it("does not expose adult-only sources through the shared recommendation catalog even in opt-in mode", () => {
+    expect(filterCatalogContent([candidate("doujindesu"), candidate("mangadex")], sourceRegistry, false)
+      .map(record => record.sourceId)).toEqual(["mangadex"]);
+  });
+
   it("requires affirmative safe evidence for Kiryuu suggestions", () => {
     const records = [
       candidate("kiryuu"),

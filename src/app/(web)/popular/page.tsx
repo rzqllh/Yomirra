@@ -114,7 +114,8 @@ export default async function PopularPage() {
   const activeSources = selectDiscoverySources(
     await getDiscoveryRuntimeSources(),
     disabledSourceIds
-  ).filter((source) => isSourceContentVisible(source, readOptions.hideNsfw !== false));
+  ).filter((source) => isSourceContentVisible(source, readOptions.hideNsfw !== false) &&
+    (source.isNsfw !== true || readOptions.allowRestrictedSources === true));
 
   const [popularResult, mal] = await Promise.all([
     resolvePopularUnifiedFeeds({

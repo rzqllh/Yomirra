@@ -52,12 +52,14 @@ export default function SourcesPage() {
   const { data: healthStats, refetch: refetchHealth } = useQuery({
     queryKey: ["sources-health"],
     queryFn: () => apiClient.getHealth(),
-    // Server health snapshots have a ten-minute cache lifetime. Polling
-    // every minute provides no additional evidence and consumes quota.
+    // Revisit stale active-source evidence at the existing two-minute probe retry cadence.
     staleTime: 5 * 60 * 1000,
-    refetchInterval: 10 * 60 * 1000,
+    refetchInterval: query => Object.entries(query.state.data ?? {}).some(([id, health]) =>
+      !disabledSourceIds.has(id) && health.evidence?.origin === "upstream-probe" && !health.evidence.listingFresh
+    ) ? 2 * 60 * 1000 : 10 * 60 * 1000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
   });
 
   const handleRefresh = async () => {
@@ -71,7 +73,7 @@ export default function SourcesPage() {
     const s = [...(serverSources || [])];
     // Merge local sources
     localSources.forEach(ls => {
-      if (!s.find(x => x.id === ls.id)) {
+      if (!ls.isNsfw && !s.find(x => x.id === ls.id)) {
         s.push(ls);
       }
     });

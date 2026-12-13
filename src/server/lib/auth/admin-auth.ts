@@ -371,13 +371,19 @@ export async function createVerifiedAdultSession(idToken: string): Promise<strin
   }
 }
 
-export async function verifyVerifiedAdultSession(session: string | null | undefined): Promise<boolean> {
-  if (!session || !isFirebaseAdminConfigured()) return false;
+export async function verifyVerifiedAdultSession(session: string | null | undefined, ownerOnly = false): Promise<boolean> {
+  const ownerEmail = ownerOnly ? process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim().toLowerCase() : undefined;
+  if (!session || (ownerOnly && !ownerEmail) || !isFirebaseAdminConfigured()) return false;
   const auth = await getAdminAuth();
   if (!auth) return false;
   try {
     const decoded = await auth.verifySessionCookie(session, true);
-    return Boolean(decoded.uid) && decoded.age_verified === true;
+    if (!decoded.uid || decoded.age_verified !== true) return false;
+    if (!ownerOnly) return true;
+    if (!ownerEmail || decoded.email_verified !== true || decoded.email?.toLowerCase() !== ownerEmail) return false;
+    const owner = await auth.getUserByEmail(ownerEmail);
+    return !owner.disabled && owner.emailVerified && owner.uid === decoded.uid &&
+      owner.email?.toLowerCase() === ownerEmail;
   } catch {
     return false;
   }

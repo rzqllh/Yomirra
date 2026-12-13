@@ -211,6 +211,7 @@ describe("CatalogQueryEngine (Q1-Q15)", () => {
         makeWork({ workId: "w-porn", title: "Pornographic Title", contentRating: "pornographic", isNsfw: true }),
         makeWork({ workId: "w-unk", title: "Unknown Rating Title", contentRating: "unknown", isNsfw: false }),
         makeWork({ workId: "w-flag", title: "Flagged Safe", contentRating: "safe", isNsfw: true }),
+        makeWork({ workId: "w-tag", title: "Conflicting Tag", contentRating: "safe", isNsfw: false, genres: ["Action", "Ecchi"] }),
       ],
       bindings: [],
     };
@@ -219,7 +220,8 @@ describe("CatalogQueryEngine (Q1-Q15)", () => {
     expect(safeDefault.items.map((i) => i.workId)).toEqual(["w-safe"]);
 
     const explicitAdult = runCatalogQuery(snapshot, { hideNsfw: false });
-    expect(explicitAdult.totalMatched).toBe(6);
+    expect(explicitAdult.totalMatched).toBe(7);
+    expect(safeDefault.facets.genres.some((genre) => genre.label.toLowerCase() === "ecchi")).toBe(false);
 
     // Adult-restricted emptyReason when safe mode hides the only matching work
     const restricted = runCatalogQuery(snapshot, { q: "Erotica Title", hideNsfw: true });

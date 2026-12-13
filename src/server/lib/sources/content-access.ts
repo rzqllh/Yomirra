@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { ADULT_SESSION_COOKIE, verifyVerifiedAdultSession } from "@/server/lib/auth/admin-auth";
 import type { NextRequest } from "next/server";
 import { CACHE_TTL, getSourceCacheKey, withCache } from "@/server/lib/cache/redis-cache";
-import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, isContentVisible, isSourceContentVisible, shouldHideNsfw, sourceReadScope } from "@/shared/sources/content-policy";
+import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, isContentVisible, isSourceContentVisible, shouldHideNsfw, sourceContentCacheScope } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { getSourceCapabilities } from "@/shared/sources/source-capabilities";
 import type { Chapter, MangaSource, SourceReadOptions } from "@/shared/sources/source-types";
@@ -30,16 +30,23 @@ export async function getVerifiedRequestReadOptions(request: NextRequest): Promi
   const requested = !shouldHideNsfw(request.cookies?.get(CONTENT_PREFERENCE_COOKIE)?.value);
   const query = request.nextUrl.searchParams.get("hideNsfw");
   if (!requested || (query !== null && query !== "false")) return safe;
-  const verified = await verifyVerifiedAdultSession(request.cookies?.get(ADULT_SESSION_COOKIE)?.value);
-  return { ...safe, hideNsfw: !verified };
+  const session = request.cookies?.get(ADULT_SESSION_COOKIE)?.value;
+  const verified = await verifyVerifiedAdultSession(session);
+  const owner = verified && Boolean(process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim()) &&
+    await verifyVerifiedAdultSession(session, true);
+  return { ...safe, hideNsfw: !verified, ...(owner ? { allowRestrictedSources: true } : {}) };
 }
 
 export async function getServerReadOptions(): Promise<SourceReadOptions> {
   const store = await cookies();
   const requested = !shouldHideNsfw(store.get(CONTENT_PREFERENCE_COOKIE)?.value);
-  const verified = requested && await verifyVerifiedAdultSession(store.get(ADULT_SESSION_COOKIE)?.value);
+  const session = store.get(ADULT_SESSION_COOKIE)?.value;
+  const verified = requested && await verifyVerifiedAdultSession(session);
+  const owner = verified && Boolean(process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim()) &&
+    await verifyVerifiedAdultSession(session, true);
   return {
     hideNsfw: !verified,
+    ...(owner ? { allowRestrictedSources: true } : {}),
     preferredLanguages: parseLanguages(store.get(LANGUAGE_PREFERENCE_COOKIE)?.value),
     dataSaver: store.get(DATA_SAVER_COOKIE)?.value === "true",
   };
@@ -59,7 +66,8 @@ export function assertSourceAccess(source: MangaSource, options: SourceReadOptio
       code: "SOURCE_DISABLED", sourceId: source.id, statusCode: 503,
     });
   }
-  if (!isSourceContentVisible(source, options.hideNsfw !== false)) {
+  if (!isSourceContentVisible(source, options.hideNsfw !== false) ||
+      (source.isNsfw === true && options.allowRestrictedSources !== true)) {
     throw new SourceError("Sumber disembunyikan oleh pengaturan konten", {
       code: "CONTENT_RESTRICTED", sourceId: source.id, statusCode: 403,
     });
@@ -68,7 +76,7 @@ export function assertSourceAccess(source: MangaSource, options: SourceReadOptio
 
 /** A new namespace separates safe responses from old unclassified cache entries. */
 export function contentCacheKey(source: MangaSource, operation: string, params: string, options: SourceReadOptions = {}): string {
-  return getSourceCacheKey(source, operation, `content-v2:${sourceReadScope(options)}:${params}`);
+  return getSourceCacheKey(source, operation, `${sourceContentCacheScope(options)}:${params}`);
 }
 
 export async function loadSourceCatalog(source: MangaSource, operation: "popular" | "latest", page: number, options: SourceReadOptions = {}) {

@@ -31,7 +31,7 @@ import { cn } from "@/shared/utils/cn";
 
 export default function AccountPage() {
   const { user, loading: authLoading, loginWithGoogle, logout } = useAuth();
-  const { runFullSync, isSyncing } = useSync({ autoSync: false });
+  const { runFullSync, isSyncing } = useSync({ autoSync: false, listenRealtime: false });
   const lastSyncedAt = useSettingsStore((state) => state.lastSyncedAt);
 
   const historyItems = useHistoryStore((state) => state.items);

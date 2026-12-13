@@ -77,7 +77,7 @@ export default function SourceBrowsePage({
 
   const hasServerIdentity = serverSource != null || wasRestrictedOnServer;
   const localSource = localSources?.find((source) => source.id === sourceId);
-  const resolvedSource = hasServerIdentity ? serverSource : sourceStatus !== "pending" ? localSource : undefined;
+  const resolvedSource = hasServerIdentity ? serverSource : sourceStatus !== "pending" && !localSource?.isNsfw ? localSource : undefined;
   const sourceInfo = resolvedSource && isDiscoverySourceSystemEligible(resolvedSource) &&
     isSourceContentVisible(resolvedSource, effectiveHideNsfw)
     ? resolvedSource

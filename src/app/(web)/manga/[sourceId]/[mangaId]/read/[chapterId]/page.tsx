@@ -1,4 +1,5 @@
 import { Metadata, Viewport } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
@@ -27,6 +28,18 @@ function isMetadataOutage(error: unknown, sourceId: string) {
     ["SOURCE_DOWN", "UPSTREAM_TIMEOUT", "RATE_LIMITED"].includes(error.code);
 }
 
+// React's server-render cache is request scoped, never shared between sessions.
+const readerMetadataInputs = cache(async (sourceId: string, mangaId: string) => {
+  const readOptions = await getServerReadOptions();
+  const manifestUrl = await getManifestUrlFromCookie(sourceId);
+  const source = await sourceManager.getSource(sourceId, manifestUrl);
+  const metadata = [
+    loadSourceDetail(source, mangaId, readOptions),
+    loadSourceChapters(source, mangaId, readOptions),
+  ] as const;
+  return { readOptions, manifestUrl, source, metadata };
+});
+
 export async function generateMetadata({ 
   params 
 }: { 
@@ -37,13 +50,8 @@ export async function generateMetadata({
   const mangaId = decodeURIComponent(rawParams.mangaId);
   const chapterId = decodeURIComponent(rawParams.chapterId);
   try {
-    const readOptions = await getServerReadOptions();
-    const manifestUrl = await getManifestUrlFromCookie(sourceId);
-    const source = await sourceManager.getSource(sourceId, manifestUrl);
-    const [detail, chapters] = await Promise.all([
-      loadSourceDetail(source, mangaId, readOptions),
-      loadSourceChapters(source, mangaId, readOptions)
-    ]);
+    const { metadata } = await readerMetadataInputs(sourceId, mangaId);
+    const [detail, chapters] = await Promise.all(metadata);
     const chapterTitle = chapters.find((c: any) => c.id === chapterId)?.title || "Chapter";
     return {
       title: `${chapterTitle} - ${detail.title} - Yomirra`,
@@ -89,15 +97,8 @@ export default async function ReaderPage({
   let initialAttribution: import("@/shared/types/source").ChapterAttribution | undefined;
   let initialPagesScope: string | undefined;
   try {
-    const readOptions = await getServerReadOptions();
-    const manifestUrl = await getManifestUrlFromCookie(sourceId);
-    const source = await sourceManager.getSource(sourceId, manifestUrl);
-    
+    const { readOptions, manifestUrl, source, metadata } = await readerMetadataInputs(sourceId, mangaId);
     initialPagesScope = sourceReadScope(readOptions);
-    const metadata = [
-      loadSourceDetail(source, mangaId, readOptions),
-      loadSourceChapters(source, mangaId, readOptions),
-    ] as const;
     const { directParentVerification } = getSourceCapabilities(source);
     try {
       [detail, chapters] = await Promise.all(metadata);
@@ -148,8 +149,20 @@ export default async function ReaderPage({
       errorText.includes("not found") ||
       errorText.includes("tidak ditemukan");
 
+    const classified = SourceError.classify(error, sourceId, "chapters");
+    if (classified.code === "CONTENT_RESTRICTED") {
+      return (
+        <div className="flex min-h-dvh items-center justify-center px-6">
+          <EmptyState
+            icon={<WarningCircle size={48} weight="duotone" className="text-text-muted" />}
+            title="Konten disembunyikan"
+            description="Pengaturan konten saat ini tidak mengizinkan chapter ini ditampilkan. Riwayat dan progres baca tetap tersimpan."
+            action={<Button asChild variant="outline"><Link href="/library" replace>Kembali ke Jelajah</Link></Button>}
+          />
+        </div>
+      );
+    }
     if (!isNotFound && fallbackLaunch === undefined) {
-      const classified = SourceError.classify(error, sourceId, "chapters");
       const recoveryStatus =
         classified.code === "RATE_LIMITED"
           ? "RATE_LIMITED"
@@ -176,8 +189,16 @@ export default async function ReaderPage({
         <div className="flex min-h-screen items-center justify-center pt-16">
           <EmptyState
             icon={<WarningCircle size={48} weight="duotone" className="text-text-muted" />}
-            title="Chapter belum bisa dimuat"
-            description="Chapter belum bisa dimuat dari sumber ini."
+            title={classified.code === "CONTENT_NOT_FOUND" || classified.code === "CHAPTER_UNAVAILABLE" || isNotFound
+              ? "Chapter tidak tersedia"
+              : classified.code === "SOURCE_DISABLED" ? "Sumber dinonaktifkan" : "Chapter belum bisa dimuat"}
+            description={classified.code === "SOURCE_DISABLED"
+              ? "Sumber ini sedang dinonaktifkan oleh pengelola."
+              : classified.code === "CONTENT_NOT_FOUND" || classified.code === "CHAPTER_UNAVAILABLE" || isNotFound
+                ? "Chapter tidak ditemukan atau belum tersedia dari sumber ini."
+                : classified.code === "RATE_LIMITED"
+                  ? "Sumber sedang membatasi permintaan. Coba kembali nanti."
+                  : "Chapter belum bisa dimuat dari sumber ini. Progres baca tetap tersimpan."}
             action={
               <Button asChild variant="outline" className="min-h-11 rounded-sm shadow-sm mt-2 font-bold">
                 <Link href={detailHref} replace>

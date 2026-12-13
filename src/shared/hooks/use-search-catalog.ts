@@ -200,7 +200,7 @@ export function useSearchCatalog() {
     if (!isMounted) return [];
     const sources = [...(sourcesData || [])];
     localSources.forEach((localSource) => {
-      if (!sources.find((source) => source.id === localSource.id)) {
+      if (!localSource.isNsfw && !sources.find((source) => source.id === localSource.id)) {
         sources.push(localSource);
       }
     });

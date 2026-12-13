@@ -2,7 +2,7 @@ import { test, expect, type Page } from "./fixtures";
 import Redis from "ioredis";
 import { redisKeyNamespace } from "../src/server/lib/cache/redis-key-scope";
 import { sourceRegistry } from "../src/shared/sources/source-registry";
-import { sourceReadScope } from "../src/shared/sources/content-policy";
+import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
 
 const source = {
   id: "mangadex",
@@ -120,8 +120,8 @@ test("Populer Katalog lengkap opens source detail and mobile back goes to Sumber
   );
 
   const preferredLanguages = ["en", "id", "zz-XA"];
-  const scope = sourceReadScope({ preferredLanguages, dataSaver: true });
-  const key = `source:${source.id}:popular:content-v2:${scope}:1`;
+  const scope = sourceContentCacheScope({ preferredLanguages, dataSaver: true });
+  const key = `source:${source.id}:popular:${scope}:1`;
   const redis = new Redis(redisUrl!, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1, connectTimeout: 2000 });
   try {
     await redis.setex(key, 120, JSON.stringify({
