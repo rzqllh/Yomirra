@@ -9,7 +9,8 @@ import { useUpdateStore } from "@/shared/store/update-store";
 import {
   beginReadingScopeTransition, bindLocalReadingOwner, claimInterruptedReadingScope, clearLocalDataOwnerUid,
   finishReadingScopeTransition, markReadingScopeApplying, readBoundLocalOwner, releaseLocalReadingTransition,
-  withReadingScopeLock, LOCAL_DATA_OWNER_KEY, READING_LOCAL_ONLY_PREFIX, READING_SCOPE_TRANSITION_KEY,
+  rotateLocalDataOwnerEpoch, withReadingScopeLock, LOCAL_DATA_OWNER_KEY, READING_LOCAL_ONLY_PREFIX,
+  READING_SCOPE_TRANSITION_KEY,
 } from "./local-data-owner";
 import { DEFAULT_DISABLED_SOURCE_IDS } from "@/shared/sources/source-defaults";
 import type { PendingCollectionOp } from "@/shared/types/collection";
@@ -170,6 +171,7 @@ function writeReadingOwner(owner: string | null): void {
   if (owner === null) localStorage.removeItem(LOCAL_DATA_OWNER_KEY);
   else localStorage.setItem(LOCAL_DATA_OWNER_KEY, owner);
   if (localStorage.getItem(LOCAL_DATA_OWNER_KEY) !== owner) throw new Error("Could not verify reading scope owner.");
+  rotateLocalDataOwnerEpoch();
   bindLocalReadingOwner(owner);
 }
 
@@ -234,21 +236,44 @@ export function switchLocalReadingOwnerLocked(uid: string | null, apply?: () => 
 
 export function recoverInterruptedReadingScope(): Promise<void> {
   return withReadingScopeLock((exclusive) => {
-    const transition = claimInterruptedReadingScope(exclusive);
+    let transition: ReturnType<typeof claimInterruptedReadingScope>;
+    try {
+      transition = claimInterruptedReadingScope(exclusive);
+    } catch (error) {
+      if (error instanceof Error && /still be changing/i.test(error.message)) {
+        releaseLocalReadingTransition();
+        throw error;
+      }
+      // Corrupted or unparseable transition marker: clear it so the reader/app
+      // does not stay permanently locked out across reloads.
+      localStorage.removeItem(READING_SCOPE_TRANSITION_KEY);
+      releaseLocalReadingTransition();
+      bindLocalReadingOwner(localStorage.getItem(LOCAL_DATA_OWNER_KEY));
+      bindReadingPersistence();
+      return;
+    }
     if (!transition) return;
     try {
       if (transition.phase === "preparing") {
-        if (localStorage.getItem(LOCAL_DATA_OWNER_KEY) !== transition.previousOwner) {
-          throw new Error("Interrupted reading scope owner does not match backup transition.");
-        }
-        bindLocalReadingOwner(transition.previousOwner);
+        bindLocalReadingOwner(localStorage.getItem(LOCAL_DATA_OWNER_KEY));
         bindReadingPersistence();
         finishReadingScopeTransition();
         return;
       }
-      const savedPrevious = parseReadingScope(localStorage.getItem(readingScopeKey(transition.previousOwner)));
+      let savedPrevious: CapturedReadingState | null = null;
+      try {
+        savedPrevious = parseReadingScope(localStorage.getItem(readingScopeKey(transition.previousOwner)));
+      } catch {
+        savedPrevious = null;
+      }
       if (!savedPrevious) {
-        throw new Error("Interrupted reading scope backup is missing.");
+        // Backup missing or corrupted during applying: fail closed to guest scope
+        // and clear the transition marker so the reader can reopen cleanly.
+        writeReadingOwner(null);
+        bindReadingPersistence();
+        clearUserScopedReadingState();
+        finishReadingScopeTransition();
+        return;
       }
       writeReadingOwner(transition.previousOwner);
       bindReadingPersistence();

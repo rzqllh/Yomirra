@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useCollectionStore } from "../collection-store";
+import { clearLocalDataOwnerUid, setLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
+import { protectImportedRows } from "@/shared/lib/reading-sync-provenance";
 
 describe("CollectionStore (Slice 2.1)", () => {
   beforeEach(() => {
@@ -137,6 +139,45 @@ describe("CollectionStore (Slice 2.1)", () => {
       // Clear
       useCollectionStore.getState().clearReadingStatus("src::manga1");
       expect(useCollectionStore.getState().readingStatusByManga["src::manga1"]).toBeUndefined();
+    });
+
+    it("preserves device-only imported manga memberships and reading status across clean syncWithCloud pulls", () => {
+      const uid = "uid-imported-sync";
+      localStorage.clear();
+      setLocalDataOwnerUid(uid);
+      try {
+        protectImportedRows(uid, { library: ["guest-comic"], history: [], preferences: [] });
+        useCollectionStore.setState({
+          collections: [{ id: "c1", name: "Keep", createdAt: "t", updatedAt: "t", sortOrder: 0 }],
+          membershipsByManga: { "guest-comic": ["c1", "deleted-col"], "cloud-old": ["c1"] },
+          readingStatusByManga: { "guest-comic": "reading", "cloud-old": "dropped" },
+          collectionsDirty: false,
+          pendingCollectionOps: [],
+        });
+
+        useCollectionStore.getState().syncWithCloud(
+          [
+            { id: "c1", name: "Keep", createdAt: "t", updatedAt: "t", sortOrder: 0 },
+            { id: "c2", name: "Cloud New", createdAt: "t2", updatedAt: "t2", sortOrder: 1 },
+          ],
+          { "cloud-new": ["c2"] },
+          { "cloud-new": "completed" },
+        );
+
+        const state = useCollectionStore.getState();
+        expect(state.collections.map(c => c.id)).toEqual(["c1", "c2"]);
+        expect(state.membershipsByManga).toEqual({
+          "guest-comic": ["c1"],
+          "cloud-new": ["c2"],
+        });
+        expect(state.readingStatusByManga).toEqual({
+          "guest-comic": "reading",
+          "cloud-new": "completed",
+        });
+      } finally {
+        clearLocalDataOwnerUid();
+        localStorage.clear();
+      }
     });
   });
 });

@@ -252,4 +252,42 @@ describe("shared-device cleanup", () => {
       Object.defineProperty(navigator, "locks", { configurable: true, value: originalLocks });
     }
   });
+
+  it("clears corrupted or unrecoverable transition markers so reader reopen is never bricked", async () => {
+    localStorage.setItem("yomirra-local-data-owner-uid", "uid-a");
+    localStorage.setItem(READING_SCOPE_TRANSITION_KEY, "{corrupted-json");
+    releaseLocalReadingTransition();
+    await recoverInterruptedReadingScope();
+    expect(localStorage.getItem(READING_SCOPE_TRANSITION_KEY)).toBeNull();
+    expect(localStorage.getItem("yomirra-local-data-owner-uid")).toBe("uid-a");
+
+    localStorage.setItem("yomirra-local-data-owner-uid", "uid-b");
+    localStorage.setItem(READING_SCOPE_TRANSITION_KEY, JSON.stringify({
+      previousOwner: "uid-a",
+      nextOwner: null,
+      token: "t-mismatch",
+      startedAt: Date.now() - 3000,
+      phase: "preparing",
+    }));
+    releaseLocalReadingTransition();
+    await recoverInterruptedReadingScope();
+    expect(localStorage.getItem(READING_SCOPE_TRANSITION_KEY)).toBeNull();
+    expect(localStorage.getItem("yomirra-local-data-owner-uid")).toBe("uid-b");
+
+    localStorage.setItem("yomirra-local-data-owner-uid", "uid-a");
+    useLibraryStore.setState({ items: { partial: { id: "partial" } as never } });
+    localStorage.removeItem("yomirra-reading-scope:account:uid-a");
+    localStorage.setItem(READING_SCOPE_TRANSITION_KEY, JSON.stringify({
+      previousOwner: "uid-a",
+      nextOwner: null,
+      token: "t-missing-backup",
+      startedAt: Date.now() - 3000,
+      phase: "applying",
+    }));
+    releaseLocalReadingTransition();
+    await recoverInterruptedReadingScope();
+    expect(localStorage.getItem(READING_SCOPE_TRANSITION_KEY)).toBeNull();
+    expect(localStorage.getItem("yomirra-local-data-owner-uid")).toBeNull();
+    expect(useLibraryStore.getState().items).toEqual({});
+  });
 });

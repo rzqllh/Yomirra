@@ -9,6 +9,7 @@ import {
 import { executeGuestMerge, fetchCloudSnapshot, restoreGuestBackup, restoreGuestBackupToStores } from "../guest-merge-engine";
 import { automaticReadingUploadAllowed, getLocalDataOwnerUid } from "../local-data-owner";
 import { clearUserScopedReadingState, switchLocalReadingOwner } from "../local-data-cleanup";
+import { protectImportedRows } from "../reading-sync-provenance";
 import { pullCustomCollections, pushCustomCollections, retryPendingHistoryWrites } from "../sync-utils";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { useHistoryStore } from "@/shared/store/history-store";
@@ -201,5 +202,30 @@ describe.skipIf(!enabled)("reading recovery on loopback Firestore", () => {
       readingStatusByManga: { m2: "plan-to-read", m3: "completed" },
     });
     expect(useCollectionStore.getState().collections.map(c => c.id)).toEqual(["c2", "c3"]);
+  }, 30_000);
+
+  it("preserves device-only imported collection memberships and reading status across flush and cloud pull", async () => {
+    switchLocalReadingOwner(uid);
+    protectImportedRows(uid, { library: ["guest-comic"], history: [], preferences: [] });
+    const collectionStore = useCollectionStore.getState();
+    collectionStore.addMangaToCollection("guest-comic", "c2");
+    collectionStore.setReadingStatus("guest-comic", "reading");
+    await collectionStore.flushCollections(uid);
+
+    const cloudAfter = await pullCustomCollections(uid, true);
+    expect(cloudAfter?.membershipsByManga["guest-comic"]).toBeUndefined();
+    expect(cloudAfter?.readingStatusByManga?.["guest-comic"]).toBeUndefined();
+
+    collectionStore.syncWithCloud(
+      cloudAfter!.collections,
+      cloudAfter!.membershipsByManga,
+      cloudAfter!.readingStatusByManga,
+    );
+    expect(useCollectionStore.getState()).toMatchObject({
+      collectionsDirty: false,
+      pendingCollectionOps: [],
+      membershipsByManga: expect.objectContaining({ "guest-comic": ["c2"], m3: ["c3"] }),
+      readingStatusByManga: expect.objectContaining({ "guest-comic": "reading", m3: "completed" }),
+    });
   }, 30_000);
 });

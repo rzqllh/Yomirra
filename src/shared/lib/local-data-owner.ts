@@ -1,8 +1,10 @@
 export const LOCAL_DATA_OWNER_KEY = "yomirra-local-data-owner-uid";
+export const LOCAL_DATA_OWNER_EPOCH_KEY = "yomirra-local-data-owner-epoch";
 export const READING_SCOPE_TRANSITION_KEY = "yomirra-reading-scope-transition";
 export const READING_LOCAL_ONLY_PREFIX = "yomirra-reading-local-only:";
 const automaticUploadKey = (uid: string) => `${READING_LOCAL_ONLY_PREFIX}${encodeURIComponent(uid)}`;
 let boundOwner: string | null | undefined;
+let boundEpoch: string | null | undefined;
 let ownerInvalidated = false;
 let readingOwnerRevision = 0;
 let localTransition: string | undefined;
@@ -20,17 +22,42 @@ export async function withReadingScopeLock<T>(task: (exclusive: boolean) => T | 
   return locks ? await locks.request(READING_SCOPE_TRANSITION_KEY, () => task(true)) : await task(false);
 }
 
+export function rotateLocalDataOwnerEpoch(
+  storage: Pick<Storage, "setItem"> | undefined =
+    typeof localStorage === "undefined" ? undefined : localStorage
+): string | null {
+  if (!storage) return null;
+  const epoch = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}:${Math.random()}`;
+  storage.setItem(LOCAL_DATA_OWNER_EPOCH_KEY, epoch);
+  return epoch;
+}
+
 export function readBoundLocalOwner(): string | null {
   const transition = localStorage.getItem(READING_SCOPE_TRANSITION_KEY);
   if (transition !== (localTransition ?? null)) throw new Error("Reading data switch is incomplete or active in another tab.");
   const owner = localStorage.getItem(LOCAL_DATA_OWNER_KEY);
-  if (ownerInvalidated || (boundOwner !== undefined && boundOwner !== owner)) throw new Error("Reading data changed tabs; reload before changing accounts.");
+  const epoch = localStorage.getItem(LOCAL_DATA_OWNER_EPOCH_KEY);
+  if (
+    ownerInvalidated ||
+    (boundOwner !== undefined && boundOwner !== owner) ||
+    (boundEpoch !== undefined && boundEpoch !== epoch)
+  ) {
+    throw new Error("Reading data changed tabs; reload before changing accounts.");
+  }
   return owner;
 }
 
 export function bindLocalReadingOwner(uid: string | null | undefined): void {
-  if (boundOwner !== uid) readingOwnerRevision++;
+  const currentEpoch = uid === undefined || typeof localStorage === "undefined"
+    ? undefined
+    : localStorage.getItem(LOCAL_DATA_OWNER_EPOCH_KEY);
+  if (boundOwner !== uid || (boundEpoch !== undefined && boundEpoch !== currentEpoch)) {
+    readingOwnerRevision++;
+  }
   boundOwner = uid;
+  boundEpoch = currentEpoch;
   ownerInvalidated = false;
 }
 
@@ -144,20 +171,26 @@ export function setLocalDataOwnerUid(
   if (!storage) return;
   try {
     storage.setItem(LOCAL_DATA_OWNER_KEY, uid);
-    if (storage === globalThis.localStorage) bindLocalReadingOwner(uid);
+    if (storage === globalThis.localStorage) {
+      rotateLocalDataOwnerEpoch(storage);
+      bindLocalReadingOwner(uid);
+    }
   } catch {
     // Storage availability must not block authentication.
   }
 }
 
 export function clearLocalDataOwnerUid(
-  storage: Pick<Storage, "removeItem"> | undefined =
+  storage: Pick<Storage, "removeItem" | "setItem"> | undefined =
     typeof localStorage === "undefined" ? undefined : localStorage
 ): void {
   if (!storage) return;
   try {
     storage.removeItem(LOCAL_DATA_OWNER_KEY);
-    if (storage === globalThis.localStorage) bindLocalReadingOwner(null);
+    if (storage === globalThis.localStorage) {
+      rotateLocalDataOwnerEpoch(storage);
+      bindLocalReadingOwner(null);
+    }
   } catch {
     // Best effort during device cleanup.
   }

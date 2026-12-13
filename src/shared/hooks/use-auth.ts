@@ -9,6 +9,7 @@ import {
   isLocalReadingOwnerInvalidated,
   releaseLocalReadingTransition,
   LOCAL_DATA_OWNER_KEY,
+  LOCAL_DATA_OWNER_EPOCH_KEY,
   READING_SCOPE_TRANSITION_KEY,
   shouldResetLocalDataForAccount,
 } from "@/shared/lib/local-data-owner";
@@ -69,11 +70,29 @@ function watchReadingOwner() {
   if (stopOwnerWatch || typeof window === "undefined") return;
   const onStorage = (event: StorageEvent) => {
     if (event.storageArea !== window.localStorage || (event.key !== null && event.key !== LOCAL_DATA_OWNER_KEY &&
-        event.key !== READING_SCOPE_TRANSITION_KEY)) return;
+        event.key !== LOCAL_DATA_OWNER_EPOCH_KEY && event.key !== READING_SCOPE_TRANSITION_KEY)) return;
     try { readBoundLocalOwner(); } catch { hideUnboundReadingState(); }
   };
   window.addEventListener("storage", onStorage);
   stopOwnerWatch = () => window.removeEventListener("storage", onStorage);
+}
+
+async function recoverInterruptedReadingScopeWithRetry(seq: number): Promise<void> {
+  const deadline = Date.now() + 2200;
+  while (true) {
+    try {
+      await recoverInterruptedReadingScope();
+      return;
+    } catch (error) {
+      if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
+      const mayStillBeChanging = error instanceof Error && /still be changing/i.test(error.message);
+      if (!mayStillBeChanging || Date.now() >= deadline) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
+    }
+  }
 }
 
 async function handleAuthStateTransition(currentUser: User | null) {
@@ -103,7 +122,7 @@ async function handleAuthStateTransition(currentUser: User | null) {
     void closeAdultSession(shouldClearAdultCookie);
   }
 
-  await recoverInterruptedReadingScope();
+  await recoverInterruptedReadingScopeWithRetry(seq);
   if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
 
   const currentOwnerUid = readBoundLocalOwner();
@@ -199,7 +218,7 @@ async function handleAuthStateTransition(currentUser: User | null) {
       (preference.adultOptInUid === newUid || preference.nonExplicitOptInUid === newUid) &&
       typeof currentUser.getIdToken === "function") {
     await openAdultSession(currentUser);
-    if (seq !== authTransitionSeq) return;
+    if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
   }
 
   globalUser = currentUser;
@@ -215,7 +234,7 @@ function ensureAuthCoordinator() {
   const finishUnavailableAuth = async () => {
     isSettingUpAuth = false;
     try {
-      await recoverInterruptedReadingScope();
+      await recoverInterruptedReadingScopeWithRetry(authTransitionSeq);
       if (readBoundLocalOwner() !== null) {
         hideUnboundReadingState();
         return;
@@ -324,11 +343,22 @@ export function useAuth() {
       setAdultSessionAccount(null);
       useSettingsStore.getState().setNonExplicitPreference(null);
       void closeAdultSession(shouldClearAdultCookie);
-      await signOut(auth);
       await switchLocalReadingOwnerLocked(null);
+      await signOut(auth);
       useGuestMergeStore.getState().cancelMergeReview();
       useSyncDiagnosticsStore.getState().handleUserSwitch(null);
+      if (!isLocalReadingOwnerInvalidated()) {
+        currentProcessingUid = null;
+        globalUser = null;
+        globalLoading = false;
+        notifySubscribers();
+      }
     } catch (error) {
+      try {
+        readBoundLocalOwner();
+      } catch {
+        hideUnboundReadingState();
+      }
       console.error("Error signing out", error);
       throw error;
     }

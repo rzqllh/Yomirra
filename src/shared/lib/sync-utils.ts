@@ -25,6 +25,7 @@ export async function pushLibraryItem(item: LibraryItem, expectedOwnerUid = getL
   // Guest mutations are local-only. Never replay guest writes into an account
   // that happens to sign in before a queued operation is dispatched.
   if (expectedOwnerUid === null || isDeviceOnlyLibraryRow(expectedOwnerUid, item)) return;
+  const revision = getReadingOwnerRevision();
   const { auth, db } = await initFirebase();
   if (!auth || !db) {
     if (expectedOwnerUid) throw new Error("Cloud unavailable for the saved-title owner.");
@@ -40,7 +41,8 @@ export async function pushLibraryItem(item: LibraryItem, expectedOwnerUid = getL
   }
   try {
     const { doc, setDoc, writeBatch } = await import("firebase/firestore");
-    if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid) throw new Error("Library owner changed before write.");
+    if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid ||
+        getReadingOwnerRevision() !== revision) throw new Error("Library owner changed before write.");
     if (isDeviceOnlyLibraryRow(expectedOwnerUid, item)) return;
     const savedTitleId = item.id ?? `${item.sourceId}::${item.mangaId}`;
     const cleanItem = Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined));
@@ -79,6 +81,7 @@ export async function deleteLibraryItem(
     return !rows || rows.library.has(v2Id) || rows.library.has(legacyId);
   };
   if (isDeviceOnly()) return;
+  const revision = getReadingOwnerRevision();
   const { auth, db } = await initFirebase();
   if (!auth || !db) throw new Error("Firebase is unavailable for deletion.");
   const user = auth.currentUser;
@@ -88,7 +91,8 @@ export async function deleteLibraryItem(
   }
   try {
     const { doc, writeBatch } = await import("firebase/firestore");
-    if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid) throw new Error("Library owner changed before deletion.");
+    if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid ||
+        getReadingOwnerRevision() !== revision) throw new Error("Library owner changed before deletion.");
     if (isDeviceOnly()) return;
     const deletedAt = new Date().toISOString();
     const batch = writeBatch(db);
@@ -180,6 +184,7 @@ export async function deleteHistoryItem(sourceId: string, mangaId: string, chapt
     return !rows || rows.history.has(id);
   };
   if (isDeviceOnly()) return;
+  const revision = getReadingOwnerRevision();
   const pending = readPendingHistoryWrite(expectedOwnerUid, id);
   const { auth, db } = await initFirebase();
   if (!auth || !db) throw new Error("Firebase is unavailable for deletion.");
@@ -187,7 +192,8 @@ export async function deleteHistoryItem(sourceId: string, mangaId: string, chapt
   if (!user || user.uid !== expectedOwnerUid) throw new Error("Account changed before history deletion.");
   try {
     const { doc, setDoc } = await import("firebase/firestore");
-    if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid) throw new Error("Account changed before history deletion.");
+    if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid ||
+        getReadingOwnerRevision() !== revision) throw new Error("Account changed before history deletion.");
     if (isDeviceOnly()) return;
     await setDoc(doc(db, `users/${user.uid}/history`, id), {
       _deleted: true,
@@ -205,6 +211,7 @@ export async function deleteHistoryItem(sourceId: string, mangaId: string, chapt
 
 export async function deleteMangaHistory(sourceId: string, mangaId: string, expectedOwnerUid: string | null = getLocalDataOwnerUid()) {
   if (expectedOwnerUid === null) return;
+  const revision = getReadingOwnerRevision();
   const { auth, db } = await initFirebase();
   if (!auth || !db) throw new Error("Firebase is unavailable for deletion.");
   const user = auth.currentUser;
@@ -213,7 +220,8 @@ export async function deleteMangaHistory(sourceId: string, mangaId: string, expe
   try {
     const { collection, query, where, getDocsFromServer, writeBatch } = await import("firebase/firestore");
     const assertOwner = () => {
-      if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid) throw new Error("Account changed before history deletion.");
+      if (auth.currentUser?.uid !== expectedOwnerUid || getLocalDataOwnerUid() !== expectedOwnerUid ||
+          getReadingOwnerRevision() !== revision) throw new Error("Account changed before history deletion.");
     };
     assertOwner();
     const historyRef = collection(db, `users/${user.uid}/history`);

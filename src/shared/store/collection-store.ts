@@ -321,11 +321,16 @@ export const useCollectionStore = create<CollectionStore>()(
             };
           }
           if (state.collectionsDirty) return state;
-          return {
-            collections: sortedCollections,
-            membershipsByManga,
-            readingStatusByManga: statuses ?? state.readingStatusByManga,
-          };
+          return rebaseCollectionState(
+            {
+              collections: sortedCollections,
+              membershipsByManga,
+              readingStatusByManga: statuses ?? state.readingStatusByManga,
+            },
+            state,
+            [],
+            getLocalDataOwnerUid(),
+          );
         }),
       };
     },
