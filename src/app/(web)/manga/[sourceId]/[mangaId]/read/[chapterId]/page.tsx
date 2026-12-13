@@ -8,6 +8,7 @@ import { findMangaChapter, getServerReadOptions, loadSourceDetail, loadSourceCha
 import { ReaderView } from "@/components/reader/reader-view";
 import { ReaderShell } from "@/components/reader/reader-shell";
 import { EmptyState } from "@/components/states/empty-state";
+import { ReadingUnavailable } from "@/components/komik/reading-unavailable";
 import { Button } from "@/components/ui/button";
 import { getMangaDetailHref, getSafeMangaDetailBackHref } from "@/shared/lib/routes";
 import { getManifestUrlFromCookie } from "@/server/lib/sources/server-manifest";
@@ -151,16 +152,7 @@ export default async function ReaderPage({
 
     const classified = SourceError.classify(error, sourceId, "chapters");
     if (classified.code === "CONTENT_RESTRICTED") {
-      return (
-        <div className="flex min-h-dvh items-center justify-center px-6">
-          <EmptyState
-            icon={<WarningCircle size={48} weight="duotone" className="text-text-muted" />}
-            title="Konten disembunyikan"
-            description="Pengaturan konten saat ini tidak mengizinkan chapter ini ditampilkan. Riwayat dan progres baca tetap tersimpan."
-            action={<Button asChild variant="outline"><Link href="/library" replace>Kembali ke Jelajah</Link></Button>}
-          />
-        </div>
-      );
+      return <ReadingUnavailable />;
     }
     if (!isNotFound && fallbackLaunch === undefined) {
       const recoveryStatus =

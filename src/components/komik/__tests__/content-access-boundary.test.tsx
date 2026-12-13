@@ -13,7 +13,9 @@ describe("mounted content safety", () => {
     function Content() { useEffect(request, []); return <p>Restricted title and image</p>; }
     render(<ContentAccessBoundary sourceId="mangadex" item={{ contentRating: "erotica" }}><Content /></ContentAccessBoundary>);
     expect(screen.queryByText("Restricted title and image")).toBeNull();
-    expect(screen.getByText("Konten disembunyikan")).toBeTruthy();
+    expect(screen.getByText("Bacaan tidak tersedia")).toBeTruthy();
+    expect(screen.queryByText(/pengaturan konten|tersembunyi|disembunyikan/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Pengaturan/i })).toBeNull();
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -36,7 +38,7 @@ describe("mounted content safety", () => {
   it("also hides an adult-only source when older title metadata has no rating", () => {
     render(<ContentAccessBoundary sourceId="doujindesu" item={{}}><p>Restricted source title</p></ContentAccessBoundary>);
     expect(screen.queryByText("Restricted source title")).toBeNull();
-    expect(screen.getByText("Konten disembunyikan")).toBeTruthy();
+    expect(screen.getByText("Bacaan tidak tersedia")).toBeTruthy();
   });
 
   it("permits unrated or missing-rating content without positive adult signals to mount directly (D-01)", () => {

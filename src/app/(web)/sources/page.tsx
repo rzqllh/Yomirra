@@ -169,10 +169,10 @@ export default function SourcesPage() {
                     ? "border-border-subtle bg-surface-muted/60 text-text-muted hover:border-border-strong hover:text-text-primary"
                     : "border-semantic-error/40 bg-semantic-error/10 text-semantic-error font-semibold"
                 )}
-                title="Sembunyikan sumber 18+"
+                title="Kembali ke tampilan standar"
               >
                 <ShieldWarning size={16} weight={hideNsfw ? "regular" : "regular"} />
-                <span>18+ Ditampilkan</span>
+                <span>Tampilan standar</span>
               </button>
             ) : null}
           </div>

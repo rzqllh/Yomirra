@@ -17,7 +17,6 @@ import {
   Trash,
   CaretLeft,
   DownloadSimple,
-  ShieldWarning,
   BookOpen,
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
@@ -492,25 +491,21 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
           <div className="mx-3 my-1 border-b border-border-subtle/50" />
 
-          {/* Ordinary preference, separate from restricted-source authorization. */}
-          <div className="p-3">
-            <SettingsItem
-              icon={<IconWrapper variant="danger"><ShieldWarning size={19} weight="regular" /></IconWrapper>}
-              title="Konten non-eksplisit"
-              description={!user ? <><Link href="/account" prefetch={true} className="font-semibold text-accent underline underline-offset-2">Masuk</Link> untuk mengatur preferensi konten.</>
-                : showNonExplicit ? "Konten non-eksplisit ditampilkan. Sumber terbatas tetap dilindungi."
-                : "Konten non-eksplisit tambahan disembunyikan dari katalog."}
-              right={
-                <ToggleSwitch
-                  id="nsfw-toggle"
-                  checked={mounted && Boolean(user) && showNonExplicit}
-                  disabled={!mounted || !user}
-                  onCheckedChange={changeNonExplicitVisibility}
-                  label="Tampilkan konten non-eksplisit"
-                />
-              }
-            />
-          </div>
+          <SettingsItem
+            icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
+            title="Preferensi bacaan"
+            description={!user ? <><Link href="/account" prefetch={true} className="font-semibold text-accent underline underline-offset-2">Masuk</Link> untuk mengatur preferensi konten.</>
+              : "Tampilkan kategori bacaan non-eksplisit tambahan."}
+            right={
+              <ToggleSwitch
+                id="nsfw-toggle"
+                checked={mounted && Boolean(user) && showNonExplicit}
+                disabled={!mounted || !user}
+                onCheckedChange={changeNonExplicitVisibility}
+                label="Tampilkan konten non-eksplisit"
+              />
+            }
+          />
         </SettingsSection>
 
         {/* Kategori 4: Penyimpanan & Cadangan Data */}

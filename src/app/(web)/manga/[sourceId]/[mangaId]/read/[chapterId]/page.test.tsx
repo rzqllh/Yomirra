@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { createHash } from "node:crypto";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import type { ReaderView } from "@/components/reader/reader-view";
@@ -77,6 +77,18 @@ describe("Reader page prefetch", () => {
 
     expect((await result).props.initialPages).toEqual([{ ...rawPage, url: `signed:${rawPage.url}` }]);
     expect(pages[0]).toBe(rawPage);
+  });
+
+  it("returns a neutral unavailable state for denied detail without pages or title", async () => {
+    vi.mocked(loadSourceDetail).mockRejectedValue(new SourceError("Private fixture", {
+      code: "CONTENT_RESTRICTED", sourceId: primary.sourceId, statusCode: 403,
+    }));
+    vi.mocked(loadSourceChapters).mockResolvedValue([chapter]);
+    render(await renderReader());
+    expect(screen.getByText("Bacaan tidak tersedia")).toBeTruthy();
+    expect(screen.queryByText(/Private fixture|disembunyikan|pengaturan konten/i)).toBeNull();
+    expect(loadSourcePages).not.toHaveBeenCalled();
+    expect(queryCatalogIndex).not.toHaveBeenCalled();
   });
 
   it("renders the locked state without requesting pages", async () => {

@@ -164,6 +164,8 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(toggle.checked).toBe(true);
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
     expect(mockUser.getIdToken).not.toHaveBeenCalled();
+    expect(screen.getByText("Preferensi bacaan")).toBeTruthy();
+    expect(screen.queryByText(/sumber terbatas|disembunyikan/i)).toBeNull();
   });
 
   it("restricts NSFW toggle when user is not logged in", async () => {
