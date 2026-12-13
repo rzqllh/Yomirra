@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UnifiedFeed } from "@/components/home/unified-feed";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { loadSourceCatalog } from "@/server/lib/sources/content-access";
+import { sourceContentCacheScope } from "@/shared/sources/content-policy";
+import * as redisCache from "@/server/lib/cache/redis-cache";
 import type { SourceMetadata } from "@/shared/sources/source-types";
 
 vi.mock("@/server/lib/sources/source-manager", () => ({ sourceManager: { getSource: vi.fn() } }));
@@ -15,6 +17,16 @@ beforeEach(() => {
 });
 
 describe("Beranda source outcomes", () => {
+  it("uses the same versioned content namespace as individual source reads", async () => {
+    const spy = vi.spyOn(redisCache, "withCache");
+    try {
+      await UnifiedFeed({ activeSources: sources });
+      expect(spy).toHaveBeenCalledWith(
+        "source:feed:unified:v1:a,b:" + sourceContentCacheScope(),
+        expect.any(Function), expect.any(Number), expect.any(Object),
+      );
+    } finally { spy.mockRestore(); }
+  });
   it("retains the home/search surface when every source fails", async () => {
     vi.mocked(loadSourceCatalog).mockRejectedValue(new Error("Provider unreachable"));
     const surface = await UnifiedFeed({ activeSources: sources });

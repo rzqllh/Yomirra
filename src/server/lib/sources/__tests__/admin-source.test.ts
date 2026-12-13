@@ -62,6 +62,23 @@ describe("Admin Source Service", () => {
     vi.clearAllMocks();
   });
 
+  it("preserves known overrides and rejects live work when durable configuration is unavailable", async () => {
+    const { getCoreSourceOverrides, assertCoreSourceUpstreamAllowed, _resetAdminSourceServiceForTesting } = await import("../admin-source-service");
+    _resetAdminSourceServiceForTesting();
+    mockGet.mockRejectedValueOnce(new Error("Redis unavailable"));
+    await expect(assertCoreSourceUpstreamAllowed("shinigami", "detail")).rejects.toMatchObject({ code: "SOURCE_DOWN" });
+    mockGet.mockResolvedValue(JSON.stringify({ shinigami: { id: "shinigami", isEnabled: false } }));
+    await expect(assertCoreSourceUpstreamAllowed("shinigami", "detail")).rejects.toMatchObject({ code: "SOURCE_DISABLED" });
+    mockGet.mockRejectedValueOnce(new Error("Redis unavailable"));
+    await expect(getCoreSourceOverrides()).resolves.toMatchObject({ shinigami: { isEnabled: false } });
+    mockGet.mockRejectedValueOnce(new Error("Redis unavailable"));
+    await expect(assertCoreSourceUpstreamAllowed("shinigami", "detail")).rejects.toMatchObject({ code: "SOURCE_DISABLED" });
+    mockGet.mockResolvedValue(null);
+    await expect(assertCoreSourceUpstreamAllowed("shinigami", "detail")).resolves.toBeUndefined();
+    mockGet.mockReset();
+    _resetAdminSourceServiceForTesting();
+  });
+
   it("should return complete source health matrix for registered sources", async () => {
     const { getSourceHealthMatrix } = await import("../admin-source-service");
     const matrix = await getSourceHealthMatrix();
