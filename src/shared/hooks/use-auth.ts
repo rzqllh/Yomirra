@@ -58,6 +58,7 @@ async function handleAuthStateTransition(currentUser: User | null) {
   setAdultSessionAccount(newUid);
   currentProcessingUid = newUid;
   if (switchingAccount || !newUid) {
+    useSettingsStore.getState().setNonExplicitPreference(null);
     const cleanup = closeAdultSession(shouldClearAdultCookie);
     if (shouldClearAdultCookie) await cleanup;
     if (seq !== authTransitionSeq) return;
@@ -141,6 +142,12 @@ async function handleAuthStateTransition(currentUser: User | null) {
   } else {
     setLocalDataOwnerUid(newUid);
     useSyncDiagnosticsStore.getState().handleUserSwitch(newUid);
+  }
+
+  // The ordinary preference does not need an age-session request.
+  const preference = useSettingsStore.getState();
+  if (currentUser && preference.nonExplicitOptInUid === newUid) {
+    preference.setNonExplicitPreference(newUid);
   }
 
   // Restore a previously saved opt-in only for the same account. A persisted
@@ -247,6 +254,7 @@ export function useAuth() {
       );
       ++authTransitionSeq;
       setAdultSessionAccount(null);
+      useSettingsStore.getState().setNonExplicitPreference(null);
       await closeAdultSession(shouldClearAdultCookie);
       await signOut(auth);
       useGuestMergeStore.getState().cancelMergeReview();

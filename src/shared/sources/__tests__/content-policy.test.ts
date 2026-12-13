@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { classifyContent, isContentVisible, shouldHideNsfw, sourceReadScope, sourceContentCacheScope } from "../content-policy";
+import { isPreferenceContentVisible, classifyContent, isContentVisible, shouldHideNsfw, sourceReadScope, sourceContentCacheScope } from "../content-policy";
 
 describe("tri-state content classification", () => {
+  it("separates non-explicit preference from restricted access", () => {
+    const options = { hideNsfw: true, showNonExplicit: true };
+    expect(isPreferenceContentVisible({ contentRating: "suggestive", genres: ["Ecchi"] }, options)).toBe(true);
+    expect(isPreferenceContentVisible({ contentRating: "safe", genres: ["Ecchi"] }, options)).toBe(true);
+    expect(isPreferenceContentVisible({ contentRating: "erotica", genres: ["Ecchi"] }, options)).toBe(false);
+    expect(isPreferenceContentVisible({ contentRating: "suggestive", genres: ["Ecchi", "Hentai"] }, options)).toBe(false);
+    expect(isPreferenceContentVisible({ contentRating: "suggestive", genres: ["Mature"] }, options)).toBe(false);
+    expect(isPreferenceContentVisible({ isNsfw: true }, options)).toBe(false);
+    expect(sourceReadScope(options)).not.toBe(sourceReadScope());
+  });
+
   it("never guesses that missing or explicitly unknown ratings are SAFE", () => {
     expect(classifyContent({})).toBe("UNKNOWN");
     expect(classifyContent({ contentRating: "unknown", isNsfw: false })).toBe("UNKNOWN");

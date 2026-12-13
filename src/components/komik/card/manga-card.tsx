@@ -154,6 +154,7 @@ export function MangaCard({
   const storedDisabledSources = useSourcePreferencesStore((state) => state.disabledSources);
   const disabledSources = Array.isArray(storedDisabledSources) ? storedDisabledSources : [];
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
+  const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
   const removeMangaHistory = useHistoryStore((state) => state.removeMangaHistory);
 
   const fullPath = (pathname || "") + (searchParams?.toString() ? `?${searchParams.toString()}` : "");
@@ -191,6 +192,7 @@ export function MangaCard({
     disabledSources,
     explicitSearchSourceIds,
     hideNsfw,
+    showNonExplicit,
     fullPath,
     showSourceBadge,
   });

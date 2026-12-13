@@ -27,7 +27,8 @@ export function compactHistoryItem(item: HistoryItem): HistoryItem {
     progressPercent: item.progressPercent, totalPages: item.totalPages,
     seriesProgressPercent: item.seriesProgressPercent, totalChapters: item.totalChapters,
     status: item.status,
-    readAt: item.readAt, isNsfw: item.isNsfw, isCompact: true,
+    readAt: item.readAt, isNsfw: item.isNsfw,
+    contentRating: item.contentRating, genres: item.genres, isCompact: true,
   };
 }
 

@@ -9,7 +9,7 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
-import { isContentVisible } from "@/shared/sources/content-policy";
+import { isPreferenceContentVisible } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible, resolveDiscoverySourceId, selectDiscoverySources } from "@/shared/sources/discovery-source-policy";
 import { useLibraryFilterStore } from "@/shared/store/library-filter-store";
 import { useDiscoveryScopeStore } from "@/shared/store/discovery-scope-store";
@@ -126,6 +126,7 @@ export function useLibraryCatalog() {
   const pathname = usePathname();
   const disabledSources = useSourcePreferencesStore((state) => state.disabledSources);
   const isNsfwFiltered = useSettingsStore((state) => state.hideNsfw);
+  const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
   const preferredLanguages = useSettingsStore((state) => state.preferredLanguages);
   const dataSaver = useSettingsStore((state) => state.dataSaver);
   const { data: runtimeSources, isError: isSourceRegistryError } = useQuery(sourceQueryOptions);
@@ -909,7 +910,7 @@ export function useLibraryCatalog() {
   }, [rawMangas, activeSourceId, verifiedIndex, unifiedCatalogReady]);
 
   const mangas = React.useMemo(() => {
-    let result = uniqueMangas.filter((item) => isContentVisible(item, isNsfwFiltered));
+    let result = uniqueMangas.filter((item) => isPreferenceContentVisible(item, { hideNsfw: isNsfwFiltered, showNonExplicit }));
 
     const resolveItemKeys = (manga: CatalogManga): MangaKey[] => {
       const primaryKey = `${manga.sourceId ?? activeSourceId}::${manga.id}` as MangaKey;
@@ -962,6 +963,7 @@ export function useLibraryCatalog() {
   }, [
     uniqueMangas,
     isNsfwFiltered,
+    showNonExplicit,
     sort,
     activeSourceId,
     selectedCollections,

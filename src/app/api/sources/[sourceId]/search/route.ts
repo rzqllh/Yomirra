@@ -6,7 +6,7 @@ import { applyLocalCanonicalMetadata } from "@/server/lib/metadata/local-catalog
 import { executeSourceRoute, SourceExecutionError } from "@/server/lib/sources/execution-seam";
 import { loadSourceUpstream } from "@/server/lib/sources/source-upstream";
 import { searchSchema, sourceParamsSchema } from "@/server/lib/validation/api";
-import { isContentVisible } from "@/shared/sources/content-policy";
+import { isPreferenceContentVisible } from "@/shared/sources/content-policy";
 import { hasHardCatalogFacets } from "@/shared/utils/genre-filter";
 
 const SEARCH_CACHE_POLICY = { maxAge: 120, sMaxAge: 900, staleWhileRevalidate: 3600 };
@@ -14,7 +14,7 @@ const SEARCH_CACHE_POLICY = { maxAge: 120, sMaxAge: 900, staleWhileRevalidate: 3
 function extractSearchFilters(searchParams: URLSearchParams): Record<string, string | string[]> {
   const filters: Record<string, string | string[]> = {};
   searchParams.forEach((value, key) => {
-    if (!["q", "page", "hideNsfw", "dataSaver", "languages", "manifestUrl"].includes(key)) {
+    if (!["q", "page", "hideNsfw", "showNonExplicit", "dataSaver", "languages", "manifestUrl"].includes(key)) {
       const existing = filters[key];
       if (existing) {
         filters[key] = Array.isArray(existing) ? [...existing, value] : [existing, value];
@@ -79,7 +79,7 @@ export async function GET(
       ...data,
       mangas: data.mangas
         .map(applyLocalCanonicalMetadata)
-        .filter((item) => isContentVisible(item, readOptions.hideNsfw !== false, source.id)),
+        .filter((item) => isPreferenceContentVisible(item, readOptions, source.id)),
     }),
   });
 }

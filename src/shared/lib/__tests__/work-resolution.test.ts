@@ -21,6 +21,16 @@ import type { LibraryItem } from "@/shared/store/library-store";
 
 describe("work-resolution consolidation", () => {
   describe("Rule 1: NSFW visibility & explicit refs", () => {
+    it("never lets a non-explicit history preference override conflicting restricted evidence", () => {
+      const item = { sourceId: "shinigami", mangaId: "fixture", contentRating: "suggestive" as const, genres: ["Ecchi"] };
+      const refs = collectExplicitNsfwRefs([item], true);
+      const visibility = { sourceId: item.sourceId, mangaId: item.mangaId, item, hideNsfw: true, showNonExplicit: true, nsfwStatus: "KNOWN" as const };
+      expect(isWorkContentVisible({ ...visibility, explicitNsfwRefs: refs })).toBe(true);
+      const conflicting = collectExplicitNsfwRefs([item, { ...item, contentRating: "erotica" }], true);
+      expect(isWorkContentVisible({ ...visibility, explicitNsfwRefs: conflicting })).toBe(false);
+      expect(isWorkContentVisible({ ...visibility, sourceId: "doujindesu" })).toBe(false);
+    });
+
     it("collects explicit NSFW refs across library and history records", () => {
       const refs = collectExplicitNsfwRefs([
         { sourceId: "shinigami", mangaId: "safe-1", isNsfw: false },

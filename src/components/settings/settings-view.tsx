@@ -22,8 +22,6 @@ import {
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { closeAdultSession, openAdultSession } from "@/shared/lib/adult-session-client";
-import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import Link from "next/link";
@@ -60,7 +58,6 @@ export interface SettingsViewProps {
 
 export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose }: SettingsViewProps) {
   const { user, logout } = useAuth();
-  const verifiedAge = useVerifiedAge(user);
   const clearHistory = useHistoryStore((state) => state.clearHistory);
   const clearLibrary = useLibraryStore((state) => state.clearLibrary);
   const clearDownloadsStore = useDownloadStore((state) => state.clearDownloads);
@@ -68,7 +65,8 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   const {
     dataSaver,
     setDataSaver,
-    hideNsfw,
+    showNonExplicit,
+    setNonExplicitPreference,
     keepScreenAwake,
     setKeepScreenAwake,
     checkOnAppStart,
@@ -129,24 +127,9 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     }
   }, [mounted, refreshStorage]);
 
-  // Never retain adult opt-in after logout or when age verification is missing.
-  React.useEffect(() => {
-    if (mounted && verifiedAge === "unverified" && !hideNsfw) {
-      void closeAdultSession();
-    }
-  }, [mounted, verifiedAge, hideNsfw]);
-
-  const changeAdultVisibility = async (showAdult: boolean) => {
-    if (!showAdult) {
-      await closeAdultSession();
-      return;
-    }
-    if (!user || verifiedAge !== "verified") return;
-    if (!await openAdultSession(user)) {
-      toast.error("Konten 18+ belum bisa ditampilkan", {
-        description: "Sesi verifikasi usia gagal. Coba masuk kembali.",
-      });
-    }
+  const changeNonExplicitVisibility = (enabled: boolean) => {
+    if (!user) return;
+    setNonExplicitPreference(enabled ? user.uid : null);
   };
 
   const handleClearAutomaticCache = async () => {
@@ -509,47 +492,24 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
           <div className="mx-3 my-1 border-b border-border-subtle/50" />
 
-          {/* NSFW Control - Strictly Protected by Auth Boundary */}
+          {/* Ordinary preference, separate from restricted-source authorization. */}
           <div className="p-3">
             <SettingsItem
               icon={<IconWrapper variant="danger"><ShieldWarning size={19} weight="regular" /></IconWrapper>}
-              title="Konten 18+"
-              description={
-                !user
-                  ? "Masuk untuk mengatur visibilitas konten 18+."
-                  : verifiedAge === "checking"
-                    ? "Memeriksa akses akun."
-                    : verifiedAge !== "verified"
-                      ? "Konten 18+ tetap disembunyikan untuk akun ini."
-                      : hideNsfw
-                        ? "Konten 18+ disembunyikan dari katalog."
-                        : "Konten 18+ ditampilkan untuk akun ini."
-              }
+              title="Konten non-eksplisit"
+              description={!user ? <><Link href="/account" prefetch={true} className="font-semibold text-accent underline underline-offset-2">Masuk</Link> untuk mengatur preferensi konten.</>
+                : showNonExplicit ? "Konten non-eksplisit ditampilkan. Sumber terbatas tetap dilindungi."
+                : "Konten non-eksplisit tambahan disembunyikan dari katalog."}
               right={
                 <ToggleSwitch
                   id="nsfw-toggle"
-                  checked={mounted && verifiedAge === "verified" ? !hideNsfw : false}
-                  disabled={!mounted || !user || verifiedAge !== "verified"}
-                  onCheckedChange={(showNsfw) => void changeAdultVisibility(showNsfw)}
-                  label="Tampilkan konten 18+"
+                  checked={mounted && Boolean(user) && showNonExplicit}
+                  disabled={!mounted || !user}
+                  onCheckedChange={changeNonExplicitVisibility}
+                  label="Tampilkan konten non-eksplisit"
                 />
               }
             />
-
-            {!user && (
-              <div className="mt-2.5 flex items-center justify-between gap-3 p-2.5 rounded-sm bg-surface-muted/60 border border-border-subtle">
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Masuk untuk memeriksa status usia. Login saja tidak membuka konten 18+.
-                </p>
-                <Link
-                  href="/account" prefetch={true}
-                  className="shrink-0 text-xs font-bold text-accent hover:underline inline-flex items-center gap-1"
-                >
-                  <span>Masuk</span>
-                  <span>&rarr;</span>
-                </Link>
-              </div>
-            )}
           </div>
         </SettingsSection>
 

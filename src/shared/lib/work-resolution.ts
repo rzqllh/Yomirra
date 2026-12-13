@@ -1,7 +1,8 @@
 import type { NsfwClassificationStatus } from "@/shared/hooks/use-nsfw-source-ids";
 import {
   classifyContent,
-  isContentVisible,
+  isPreferenceContentVisible,
+  isNonExplicitSuggestive,
   isSourceContentVisible,
 } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
@@ -50,13 +51,15 @@ export interface WorkContentRef {
   mangaId: string;
   isNsfw?: boolean;
   contentRating?: MangaItem["contentRating"];
+  genres?: string[];
 }
 
 export interface WorkContentVisibilityOptions {
   sourceId: string;
   mangaId?: string;
-  item?: Pick<MangaItem, "contentRating" | "isNsfw">;
+  item?: Pick<MangaItem, "contentRating" | "isNsfw" | "genres">;
   hideNsfw: boolean;
+  showNonExplicit?: boolean;
   nsfwStatus?: NsfwClassificationStatus;
   nsfwSourceIds?: ReadonlySet<string>;
   explicitNsfwRefs?: ReadonlySet<string>;
@@ -75,11 +78,13 @@ export function resolveSourceMetadata(sourceId: string): SourceMetadata | undefi
  * Rule 1a: Collect exact canonical source keys explicitly marked as NSFW across library/history records.
  */
 export function collectExplicitNsfwRefs(
-  records: Iterable<WorkContentRef>
+  records: Iterable<WorkContentRef>,
+  showNonExplicit = false,
 ): Set<string> {
   const refs = new Set<string>();
   for (const record of records) {
-    if (record.isNsfw === true || classifyContent(record) === "NSFW") {
+    if ((record.isNsfw === true || classifyContent(record) === "NSFW") &&
+        !(showNonExplicit && isNonExplicitSuggestive(record))) {
       refs.add(canonicalSourceKey(record.sourceId, record.mangaId));
     }
   }
@@ -94,6 +99,7 @@ export function isWorkContentVisible({
   mangaId,
   item,
   hideNsfw,
+  showNonExplicit = false,
   nsfwStatus,
   nsfwSourceIds,
   explicitNsfwRefs,
@@ -101,7 +107,7 @@ export function isWorkContentVisible({
 }: WorkContentVisibilityOptions): boolean {
   if (!hideNsfw) return true;
   if (nsfwStatus !== undefined && nsfwStatus !== "KNOWN") return false;
-  if (item && !isContentVisible(item, true)) return false;
+  if (item && !isPreferenceContentVisible(item, { hideNsfw, showNonExplicit })) return false;
 
   const sourceIdsToCheck = [sourceId, ...(extraSourceIds ?? [])].filter(
     (id): id is string => Boolean(id)
@@ -520,6 +526,7 @@ export interface ResolveMangaCardWorkOptions {
   disabledSources: readonly string[];
   explicitSearchSourceIds?: readonly string[];
   hideNsfw: boolean;
+  showNonExplicit?: boolean;
   fullPath: string;
   showSourceBadge?: boolean;
 }
@@ -555,6 +562,7 @@ export function resolveMangaCardWork({
   disabledSources,
   explicitSearchSourceIds,
   hideNsfw,
+  showNonExplicit = false,
   fullPath,
   showSourceBadge = false,
 }: ResolveMangaCardWorkOptions): ResolvedMangaCardWork {
@@ -633,6 +641,7 @@ export function resolveMangaCardWork({
     mangaId: manga.id,
     item: manga,
     hideNsfw,
+    showNonExplicit,
     extraSourceIds: [cardSourceId],
   });
 
@@ -688,6 +697,7 @@ export function filterVisibleDiscoveryItems<
   options: {
     disabledSourceIds: readonly string[];
     hideNsfw: boolean;
+    showNonExplicit?: boolean;
     nsfwSourceIds?: ReadonlySet<string>;
     requireCoverAndTitle?: boolean;
   }
@@ -695,6 +705,7 @@ export function filterVisibleDiscoveryItems<
   const {
     disabledSourceIds,
     hideNsfw,
+    showNonExplicit = false,
     nsfwSourceIds,
     requireCoverAndTitle = false,
   } = options;
@@ -709,6 +720,7 @@ export function filterVisibleDiscoveryItems<
       title: manga.title,
       requireCoverAndTitle,
       hideNsfw,
+      showNonExplicit,
       nsfwSourceIds,
     });
   });
@@ -727,6 +739,7 @@ export interface ResolveContinueReadingWorksOptions {
   readingStatusByManga: Readonly<Record<MangaKey, ReadingStatus>>;
   disabledSourceIds: readonly string[];
   hideNsfw: boolean;
+  showNonExplicit?: boolean;
   nsfwStatus: NsfwClassificationStatus;
   nsfwSourceIds: ReadonlySet<string>;
   limit?: number;
@@ -745,12 +758,13 @@ export function resolveContinueReadingWorks({
   hideNsfw,
   nsfwStatus,
   nsfwSourceIds,
+  showNonExplicit = false,
   limit = 10,
 }: ResolveContinueReadingWorksOptions): ContinueReadingWorkCard[] {
   const explicitNsfwRefs = collectExplicitNsfwRefs([
     ...Object.values(savedLibraryMap),
     ...Object.values(historyItemsMap),
-  ]);
+  ], showNonExplicit);
 
   let result = rawHistoryItems.filter((item) => {
     const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
@@ -767,8 +781,9 @@ export function resolveContinueReadingWorks({
       isWorkContentVisible({
         sourceId: item.sourceId,
         mangaId: item.mangaId,
-        item: { isNsfw: item.isNsfw },
+        item: { isNsfw: item.isNsfw, contentRating: item.contentRating, genres: item.genres },
         hideNsfw,
+        showNonExplicit,
         nsfwStatus,
         nsfwSourceIds,
         explicitNsfwRefs,

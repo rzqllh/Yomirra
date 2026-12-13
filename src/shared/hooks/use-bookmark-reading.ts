@@ -8,6 +8,7 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
+import { isWorkContentVisible, collectExplicitNsfwRefs } from "@/shared/lib/work-resolution";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import type { MangaKey } from "@/shared/types/collection";
@@ -32,21 +33,15 @@ export function useBookmarkReading() {
   const historyItemsState = useHistoryStore((state) => state.items);
   const getHistoryList = useHistoryStore((state) => state.getHistoryList);
   const savedLibraryItems = useLibraryStore((state) => state.items);
-  const explicitNsfwRefs = React.useMemo(() => new Set(
-    Object.values(savedLibraryItems).filter(item => item.isNsfw === true)
-      .map(item => canonicalSourceKey(item.sourceId, item.mangaId))
-  ), [savedLibraryItems]);
+  const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
+  const explicitNsfwRefs = React.useMemo(() => collectExplicitNsfwRefs([
+    ...Object.values(savedLibraryItems), ...Object.values(historyItemsState),
+  ], showNonExplicit), [savedLibraryItems, historyItemsState, showNonExplicit]);
   const removeMangaHistory = useHistoryStore((state) => state.removeMangaHistory);
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const { status: nsfwStatus, ids: nsfwSourceIds } = useNsfwSourceIds();
   const { isSourceDisabled } = useSourcePreferencesStore();
   const readingStatusByManga = useCollectionStore((state) => state.readingStatusByManga);
-
-  const isFromNsfwSource = React.useCallback(
-    (sourceId: string, itemIsNsfw?: boolean) =>
-      itemIsNsfw === true || nsfwSourceIds.has(sourceId),
-    [nsfwSourceIds]
-  );
 
   const rawHistoryItems = React.useMemo(() => isMounted ? getHistoryList() : [],
     [historyItemsState, isMounted, getHistoryList]);
@@ -66,8 +61,10 @@ export function useBookmarkReading() {
       historyItems = [];
     } else {
       historyItems = historyItems.filter(
-        (item) => !isFromNsfwSource(item.sourceId, item.isNsfw) &&
-          !explicitNsfwRefs.has(canonicalSourceKey(item.sourceId, item.mangaId))
+        (item) => isWorkContentVisible({
+          sourceId: item.sourceId, mangaId: item.mangaId, item,
+          hideNsfw, showNonExplicit, nsfwStatus, nsfwSourceIds, explicitNsfwRefs,
+        })
       );
     }
   }
