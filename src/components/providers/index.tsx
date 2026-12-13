@@ -60,9 +60,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       router.refresh();
     };
     const unsubscribe = useSettingsStore.subscribe((state, previous) => {
-      if (!state.hideNsfw && previous.hideNsfw) refreshAccessScope();
-      // Opt-out also works when callers use the existing preference setter.
-      if (state.hideNsfw && !previous.hideNsfw) refreshAccessScope();
+      if (state.hideNsfw !== previous.hideNsfw || state.showNonExplicit !== previous.showNonExplicit) refreshAccessScope();
     });
     const stopListening = listenForAdultSessionInvalidation();
     window.addEventListener(ADULT_ACCESS_SCOPE_CHANGED, refreshAccessScope);
