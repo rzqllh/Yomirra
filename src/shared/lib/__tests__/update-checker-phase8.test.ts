@@ -5,6 +5,7 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourceHealthStore } from "@/shared/store/source-health-store";
 import { scanLibraryUpdates } from "../update-checker";
 import { apiClient } from "@/shared/api-client";
+import { bindLocalReadingOwner } from "@/shared/lib/local-data-owner";
 
 vi.mock("@/shared/api-client", () => ({
   apiClient: {
@@ -54,6 +55,26 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
     expect(update.latestChapterNumber).toBe(100);
     expect(update.detectedSourceId).toBe("mangadex");
     expect(update.isAlternateSource).toBe(false);
+  });
+
+  it("discards a chapter response from before an owner round trip", async () => {
+    const item = { sourceId: "mangadex", mangaId: "prior", title: "Prior", addedAt: "2026-01-01", updatedAt: "2026-01-01" };
+    useLibraryStore.setState({ items: { prior: item } });
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof apiClient.getChapters>>>();
+    vi.mocked(apiClient.getChapters).mockReturnValueOnce(pending.promise);
+    bindLocalReadingOwner(null);
+    try {
+      const scan = scanLibraryUpdates({ forceRefresh: true });
+      expect(apiClient.getChapters).toHaveBeenCalled();
+      bindLocalReadingOwner("another-account");
+      bindLocalReadingOwner(null);
+      pending.resolve([{ id: "chapter", mangaId: "prior", title: "Chapter 1", number: 1, date: "2026-01-01" }]);
+      await scan;
+      expect(useUpdateStore.getState().items).toEqual({});
+      expect(apiClient.getDetail).not.toHaveBeenCalled();
+    } finally {
+      bindLocalReadingOwner(undefined);
+    }
   });
 
   it("2. broken primary uses confirmed alternate and isolates failure", async () => {

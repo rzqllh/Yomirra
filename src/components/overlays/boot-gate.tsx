@@ -6,13 +6,33 @@ import { usePathname } from "next/navigation";
 import { SplashScreen } from "./splash-screen";
 import { OnboardingOverlay } from "./onboarding-overlay";
 import { useOnboardingStore } from "@/shared/store/onboarding-store";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/shared/hooks/use-auth";
+import { LOCAL_DATA_OWNER_KEY, READING_SCOPE_TRANSITION_KEY } from "@/shared/lib/local-data-owner";
 
 // Bounds AnimatePresence exit settlement so a stalled transition never strands an overlay in the DOM.
 const OVERLAY_EXIT_SETTLE_MS = 600;
 
+function subscribeToStoredReadingOwner(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+function hasStoredReadingOwner() {
+  try {
+    return localStorage.getItem(LOCAL_DATA_OWNER_KEY) !== null || localStorage.getItem(READING_SCOPE_TRANSITION_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
 export function BootGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith("/admin");
+  const { loading, readingScopeInvalidated } = useAuth();
+  const storedReadingOwner = React.useSyncExternalStore(subscribeToStoredReadingOwner, hasStoredReadingOwner, () => false);
+  const waitingForReadingOwner = loading && storedReadingOwner;
+  const hasMigrated = React.useRef(false);
 
   // start in boot phase
   const [phase, setPhase] = React.useState<"boot" | "onboarding" | "app">("boot");
@@ -25,7 +45,6 @@ export function BootGate({ children }: { children: React.ReactNode }) {
     setSplashExitSettled(false);
     if (useOnboardingStore.getState().hasCompletedOnboarding) {
       setPhase("app");
-      import("@/shared/lib/canonical-migration").then((m) => m.runCanonicalMigration());
     } else {
       setPhase("onboarding");
     }
@@ -34,8 +53,13 @@ export function BootGate({ children }: { children: React.ReactNode }) {
   const handleOnboardingComplete = React.useCallback(() => {
     setOnboardingExitSettled(false);
     setPhase("app");
-    import("@/shared/lib/canonical-migration").then((m) => m.runCanonicalMigration());
   }, []);
+
+  React.useEffect(() => {
+    if (isAdmin || phase !== "app" || waitingForReadingOwner || readingScopeInvalidated || hasMigrated.current) return;
+    hasMigrated.current = true;
+    void import("@/shared/lib/canonical-migration").then((module) => module.runCanonicalMigration());
+  }, [isAdmin, phase, readingScopeInvalidated, waitingForReadingOwner]);
 
   const handleSplashExitComplete = React.useCallback(() => {
     setSplashExitSettled(true);
@@ -67,6 +91,30 @@ export function BootGate({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
+  if (readingScopeInvalidated) {
+    return (
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="reading-scope-invalidated-title"
+        aria-describedby="reading-scope-invalidated-desc"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-background p-4"
+      >
+        <div className="w-full max-w-md space-y-4 rounded-xl border border-border-default bg-surface-raised p-6 shadow-2xl">
+          <h2 id="reading-scope-invalidated-title" className="text-lg font-bold text-text-primary">
+            Akun berubah di tab lain
+          </h2>
+          <p id="reading-scope-invalidated-desc" className="text-sm leading-relaxed text-text-secondary">
+            Sesi baca di tab ini dijeda agar perubahan akun dan data bacaan tidak bercampur atau hilang. Muat ulang halaman untuk melanjutkan.
+          </p>
+          <Button type="button" variant="primary" onClick={() => window.location.reload()}>
+            Muat ulang halaman
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <AnimatePresence
@@ -92,7 +140,7 @@ export function BootGate({ children }: { children: React.ReactNode }) {
         aria-hidden={phase !== "app"}
         inert={phase !== "app" ? true : undefined}
       >
-        {children}
+        {!waitingForReadingOwner && children}
       </div>
     </>
   );

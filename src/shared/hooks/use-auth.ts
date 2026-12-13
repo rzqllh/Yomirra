@@ -3,11 +3,23 @@ import { useState, useEffect } from "react";
 import type { User } from "firebase/auth";
 import { initFirebase } from "@/shared/lib/firebase";
 import {
-  getLocalDataOwnerUid,
-  setLocalDataOwnerUid,
+  readBoundLocalOwner,
+  bindLocalReadingOwner,
+  invalidateLocalReadingOwner,
+  isLocalReadingOwnerInvalidated,
+  releaseLocalReadingTransition,
+  LOCAL_DATA_OWNER_KEY,
+  READING_SCOPE_TRANSITION_KEY,
   shouldResetLocalDataForAccount,
 } from "@/shared/lib/local-data-owner";
-import { clearUserScopedReadingState } from "@/shared/lib/local-data-cleanup";
+import {
+  bindReadingPersistence,
+  clearUserScopedReadingState,
+  hasSavedReadingScope,
+  recoverInterruptedReadingScope,
+  refreshUserSettingsFromStorage,
+  switchLocalReadingOwnerLocked,
+} from "@/shared/lib/local-data-cleanup";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -26,45 +38,87 @@ let globalUnsubscribe: (() => void) | null = null;
 let isSettingUpAuth = false;
 let currentProcessingUid: string | null = null;
 let authTransitionSeq = 0;
+let stopOwnerWatch: (() => void) | undefined;
 
 export { hasAdultSessionHint, setAdultSessionHint } from "@/shared/lib/adult-session-client";
 
-const subscribers = new Set<(user: User | null, loading: boolean) => void>();
+const subscribers = new Set<(user: User | null, loading: boolean, invalidated: boolean) => void>();
 
 function notifySubscribers() {
+  const invalidated = isLocalReadingOwnerInvalidated();
   for (const sub of subscribers) {
-    sub(globalUser, globalLoading);
+    sub(globalUser, globalLoading, invalidated);
   }
 }
 
+function hideUnboundReadingState(): void {
+  invalidateLocalReadingOwner();
+  authTransitionSeq++;
+  bindReadingPersistence();
+  clearUserScopedReadingState();
+  setAdultSessionAccount(null);
+  useSettingsStore.getState().setNonExplicitPreference(null);
+  useGuestMergeStore.getState().cancelMergeReview();
+  useSyncDiagnosticsStore.getState().handleUserSwitch(null);
+  globalUser = null;
+  globalLoading = false;
+  notifySubscribers();
+}
+
+function watchReadingOwner() {
+  if (stopOwnerWatch || typeof window === "undefined") return;
+  const onStorage = (event: StorageEvent) => {
+    if (event.storageArea !== window.localStorage || (event.key !== null && event.key !== LOCAL_DATA_OWNER_KEY &&
+        event.key !== READING_SCOPE_TRANSITION_KEY)) return;
+    try { readBoundLocalOwner(); } catch { hideUnboundReadingState(); }
+  };
+  window.addEventListener("storage", onStorage);
+  stopOwnerWatch = () => window.removeEventListener("storage", onStorage);
+}
+
 async function handleAuthStateTransition(currentUser: User | null) {
+  if (isLocalReadingOwnerInvalidated()) {
+    hideUnboundReadingState();
+    return;
+  }
   const newUid = currentUser?.uid || null;
 
   if (newUid === currentProcessingUid && (globalUser?.uid ?? null) === newUid && !globalLoading) {
     return;
   }
   const seq = ++authTransitionSeq;
+  useGuestMergeStore.getState().cancelMergeReview();
   const shouldClearAdultCookie = Boolean(
     globalUser ||
       currentProcessingUid ||
       !useSettingsStore.getState().hideNsfw ||
       hasAdultSessionHint() || hasPendingAdultSession(),
   );
-  const currentOwnerUid = getLocalDataOwnerUid();
-  const switchingAccount = Boolean(
-    (currentProcessingUid && currentProcessingUid !== newUid) ||
-    (newUid && shouldResetLocalDataForAccount(currentOwnerUid, newUid))
-  );
+  const switchingFromProcessed = Boolean(currentProcessingUid && currentProcessingUid !== newUid);
   setAdultSessionAccount(newUid);
   currentProcessingUid = newUid;
-  if (switchingAccount || !newUid) {
+  if (switchingFromProcessed || !newUid) {
+    refreshUserSettingsFromStorage();
     useSettingsStore.getState().setNonExplicitPreference(null);
-    const cleanup = closeAdultSession(shouldClearAdultCookie);
-    if (shouldClearAdultCookie) await cleanup;
-    if (seq !== authTransitionSeq) return;
+    void closeAdultSession(shouldClearAdultCookie);
+  }
+
+  await recoverInterruptedReadingScope();
+  if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
+
+  const currentOwnerUid = readBoundLocalOwner();
+  bindLocalReadingOwner(currentOwnerUid);
+  bindReadingPersistence();
+  watchReadingOwner();
+  if (!switchingFromProcessed && newUid && shouldResetLocalDataForAccount(currentOwnerUid, newUid)) {
+    refreshUserSettingsFromStorage();
+    useSettingsStore.getState().setNonExplicitPreference(null);
+    void closeAdultSession(shouldClearAdultCookie);
   }
 
   if (!newUid) {
+    await switchLocalReadingOwnerLocked(null);
+    if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
     globalUser = null;
     globalLoading = false;
     useGuestMergeStore.getState().cancelMergeReview();
@@ -73,9 +127,9 @@ async function handleAuthStateTransition(currentUser: User | null) {
     return;
   }
 
-  if (shouldResetLocalDataForAccount(currentOwnerUid, newUid)) {
-    clearUserScopedReadingState();
-    setLocalDataOwnerUid(newUid);
+  if (currentOwnerUid !== null || hasSavedReadingScope(newUid)) {
+    await switchLocalReadingOwnerLocked(newUid);
+    if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
     useSyncDiagnosticsStore.getState().handleUserSwitch(newUid);
   } else if (currentOwnerUid === null) {
     // Guest transition!
@@ -90,11 +144,10 @@ async function handleAuthStateTransition(currentUser: User | null) {
     if (shouldPromptGuestMerge(guestSnapshot)) {
       try {
         const cloudSnapshot = await fetchCloudSnapshot(newUid);
-        if (seq !== authTransitionSeq) return;
+        if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
         const diff = computeMergeDiff(guestSnapshot, cloudSnapshot);
 
-        if (diff.hasCloudData || diff.conflictingLibrary.length > 0) {
-          useGuestMergeStore.getState().startMergeReview({
+        useGuestMergeStore.getState().startMergeReview({
             user: {
               uid: newUid,
               displayName: currentUser?.displayName ?? null,
@@ -104,20 +157,13 @@ async function handleAuthStateTransition(currentUser: User | null) {
             guestSnapshot,
             cloudSnapshot,
             diff,
-          });
-          // FAIL-CLOSED / ISOLATION: Do NOT assign ownership!
-          globalUser = currentUser;
-          globalLoading = false;
-          notifySubscribers();
-          return;
-        } else {
-          // Cloud is empty, seamless safe adoption
-          setLocalDataOwnerUid(newUid);
-          useSettingsStore.getState().markCanonicalSourcePrefsPending(newUid);
-          useSyncDiagnosticsStore.getState().handleUserSwitch(newUid);
-        }
-      } catch (e: any) {
-        if (seq !== authTransitionSeq) return;
+        });
+        globalUser = currentUser;
+        globalLoading = false;
+        notifySubscribers();
+        return;
+      } catch (e: unknown) {
+        if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
         console.error("Failed to read cloud snapshot for guest merge", e);
         // FAIL-CLOSED: Do NOT setLocalDataOwnerUid!
         useGuestMergeStore.getState().setMergeError({
@@ -127,7 +173,7 @@ async function handleAuthStateTransition(currentUser: User | null) {
             email: currentUser?.email ?? null,
             photoURL: currentUser?.photoURL ?? null,
           },
-          errorMessage: e?.message || "Gagal membaca data dari cloud. Periksa sambungan internet.",
+          errorMessage: e instanceof Error ? e.message : "Gagal membaca data dari cloud. Periksa sambungan internet.",
         });
         globalUser = currentUser;
         globalLoading = false;
@@ -135,13 +181,10 @@ async function handleAuthStateTransition(currentUser: User | null) {
         return;
       }
     } else {
-      setLocalDataOwnerUid(newUid);
-      useSettingsStore.getState().markCanonicalSourcePrefsPending(newUid);
+      await switchLocalReadingOwnerLocked(newUid);
+      if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
       useSyncDiagnosticsStore.getState().handleUserSwitch(newUid);
     }
-  } else {
-    setLocalDataOwnerUid(newUid);
-    useSyncDiagnosticsStore.getState().handleUserSwitch(newUid);
   }
 
   // Restore the ordinary preference independently of the server authorization.
@@ -167,31 +210,47 @@ async function handleAuthStateTransition(currentUser: User | null) {
 function ensureAuthCoordinator() {
   if (globalUnsubscribe || isSettingUpAuth) return;
   isSettingUpAuth = true;
+  watchReadingOwner();
+
+  const finishUnavailableAuth = async () => {
+    isSettingUpAuth = false;
+    try {
+      await recoverInterruptedReadingScope();
+      if (readBoundLocalOwner() !== null) {
+        hideUnboundReadingState();
+        return;
+      }
+    } catch {
+      hideUnboundReadingState();
+      return;
+    }
+    globalLoading = false;
+    notifySubscribers();
+  };
 
   initFirebase().then(({ auth }) => {
     if (!auth) {
-      globalLoading = false;
-      isSettingUpAuth = false;
-      notifySubscribers();
+      void finishUnavailableAuth();
       return;
     }
 
     import("firebase/auth").then(({ onAuthStateChanged }) => {
       globalUnsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-        await handleAuthStateTransition(currentUser);
+        try {
+          await handleAuthStateTransition(currentUser);
+        } catch (error) {
+          console.error("Could not switch local reading owner", error);
+          hideUnboundReadingState();
+        }
       });
       isSettingUpAuth = false;
     }).catch((e) => {
       console.error("Failed to attach auth state listener", e);
-      globalLoading = false;
-      isSettingUpAuth = false;
-      notifySubscribers();
+      void finishUnavailableAuth();
     });
   }).catch((e) => {
     console.error("Failed to init Firebase for auth coordinator", e);
-    globalLoading = false;
-    isSettingUpAuth = false;
-    notifySubscribers();
+    void finishUnavailableAuth();
   });
 }
 
@@ -204,6 +263,10 @@ export function _resetGlobalAuthForTesting() {
   globalLoading = true;
   isSettingUpAuth = false;
   currentProcessingUid = null;
+  stopOwnerWatch?.();
+  stopOwnerWatch = undefined;
+  releaseLocalReadingTransition();
+  bindLocalReadingOwner(undefined);
   setAdultSessionAccount(null);
   authTransitionSeq++;
   subscribers.clear();
@@ -212,11 +275,13 @@ export function _resetGlobalAuthForTesting() {
 export function useAuth() {
   const [user, setUser] = useState<User | null>(globalUser);
   const [loading, setLoading] = useState(globalLoading);
+  const [readingScopeInvalidated, setReadingScopeInvalidated] = useState(isLocalReadingOwnerInvalidated());
 
   useEffect(() => {
-    const subscriber = (nextUser: User | null, nextLoading: boolean) => {
+    const subscriber = (nextUser: User | null, nextLoading: boolean, nextInvalidated: boolean) => {
       setUser(nextUser);
       setLoading(nextLoading);
+      setReadingScopeInvalidated(nextInvalidated);
     };
 
     subscribers.add(subscriber);
@@ -225,6 +290,7 @@ export function useAuth() {
     // Sync immediate initial state
     setUser(globalUser);
     setLoading(globalLoading);
+    setReadingScopeInvalidated(isLocalReadingOwnerInvalidated());
 
     return () => {
       subscribers.delete(subscriber);
@@ -245,18 +311,21 @@ export function useAuth() {
   };
 
   const logout = async () => {
+    if (isLocalReadingOwnerInvalidated()) return;
     const { auth } = await initFirebase();
     if (!auth) return;
     const { signOut } = await import("firebase/auth");
     try {
+      refreshUserSettingsFromStorage();
       const shouldClearAdultCookie = Boolean(
         globalUser || !useSettingsStore.getState().hideNsfw || hasAdultSessionHint() || hasPendingAdultSession(),
       );
       ++authTransitionSeq;
       setAdultSessionAccount(null);
       useSettingsStore.getState().setNonExplicitPreference(null);
-      await closeAdultSession(shouldClearAdultCookie);
+      void closeAdultSession(shouldClearAdultCookie);
       await signOut(auth);
+      await switchLocalReadingOwnerLocked(null);
       useGuestMergeStore.getState().cancelMergeReview();
       useSyncDiagnosticsStore.getState().handleUserSwitch(null);
     } catch (error) {
@@ -265,5 +334,5 @@ export function useAuth() {
     }
   };
 
-  return { user, loading, loginWithGoogle, logout };
+  return { user, loading, readingScopeInvalidated, loginWithGoogle, logout };
 }

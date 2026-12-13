@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { Collection, CollectionState, MangaKey, ReadingStatus } from "../types/collection";
+import { Collection, CollectionState, MangaKey, PendingCollectionOp, ReadingStatus } from "../types/collection";
 import { pushCustomCollections } from "@/shared/lib/sync-utils";
+import { getLocalDataOwnerUid, getReadingOwnerRevision } from "@/shared/lib/local-data-owner";
+import { applyCollectionOps, readImportedRows } from "@/shared/lib/reading-sync-provenance";
 import { libraryMembershipKeys } from "@/shared/lib/library-identity";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { isOutboxPathEnabled, enqueueCollectionsUpsert } from "@/shared/lib/outbox";
@@ -18,13 +20,43 @@ interface CollectionActions {
   setReadingStatus: (mangaKey: MangaKey, status: ReadingStatus) => void;
   clearReadingStatus: (mangaKey: MangaKey) => void;
   clearCollections: () => void;
-  syncWithCloud: (cloudCollections: Collection[], cloudMemberships: Record<MangaKey, string[]>) => void;
+  collectionsDirty: boolean;
+  pendingCollectionOps: PendingCollectionOp[];
+  flushCollections: (uid: string) => Promise<void>;
+  syncWithCloud: (cloudCollections: Collection[], cloudMemberships: Record<MangaKey, string[]>, statuses?: Record<MangaKey, ReadingStatus>) => void;
   
   getMemberships: (mangaKey: MangaKey) => string[];
   getResolvedReadingStatus: (mangaKey: MangaKey) => ReadingStatus | undefined;
 }
 
 export type CollectionStore = CollectionState & CollectionActions;
+
+function rebaseCollectionState(
+  cloudBase: CollectionState,
+  localState: CollectionState,
+  ops: readonly PendingCollectionOp[],
+  uid: string | null,
+): CollectionState {
+  const scope = uid ? readImportedRows(uid) : null;
+  const merged = applyCollectionOps(cloudBase, ops);
+  if (!scope || scope.library.size === 0) return merged;
+
+  const liveIds = new Set(merged.collections.map(c => c.id));
+  const membershipsByManga: Record<MangaKey, string[]> = { ...merged.membershipsByManga };
+  for (const [key, ids] of Object.entries(localState.membershipsByManga)) {
+    if (!scope.library.has(key)) continue;
+    const valid = ids.filter(id => liveIds.has(id));
+    if (valid.length > 0) membershipsByManga[key] = valid;
+    else delete membershipsByManga[key];
+  }
+
+  const readingStatusByManga: Record<MangaKey, ReadingStatus> = { ...merged.readingStatusByManga };
+  for (const [key, status] of Object.entries(localState.readingStatusByManga)) {
+    if (scope.library.has(key)) readingStatusByManga[key] = status;
+  }
+
+  return { collections: merged.collections, membershipsByManga, readingStatusByManga };
+}
 
 function membershipKeys(mangaKey: MangaKey): MangaKey[] {
   const library = useLibraryStore.getState();
@@ -38,7 +70,59 @@ function membershipKeys(mangaKey: MangaKey): MangaKey[] {
 export const useCollectionStore = create<CollectionStore>()(
   persist(
     (set, get) => {
-      const syncCloud = () => {
+      const pendingWrites = new Map<string, Promise<void>>();
+      const flushCollections = (uid: string) => {
+        if (getLocalDataOwnerUid() !== uid || !get().collectionsDirty) return Promise.resolve();
+        const revision = getReadingOwnerRevision();
+        const isCurrentOwner = () => getLocalDataOwnerUid() === uid && getReadingOwnerRevision() === revision;
+        const previous = pendingWrites.get(uid) ?? Promise.resolve();
+        const write = previous.catch(() => undefined).then(async () => {
+          if (!isCurrentOwner()) return;
+          const snapshot = get();
+          if (!snapshot.collectionsDirty) return;
+          const { collections, membershipsByManga, readingStatusByManga, pendingCollectionOps } = snapshot;
+          const opsToFlush = pendingCollectionOps;
+          const merged = await pushCustomCollections(
+            collections,
+            membershipsByManga,
+            readingStatusByManga,
+            uid,
+            opsToFlush.length > 0 ? opsToFlush : undefined,
+          );
+          const current = get();
+          if (!isCurrentOwner()) return;
+          if (opsToFlush.length > 0) {
+            const remaining = current.pendingCollectionOps.slice(opsToFlush.length);
+            if (merged) {
+              const rebased = rebaseCollectionState(merged, current, remaining, uid);
+              set({
+                ...rebased,
+                pendingCollectionOps: remaining,
+                collectionsDirty: remaining.length > 0,
+              });
+            } else {
+              set({
+                pendingCollectionOps: remaining,
+                collectionsDirty: remaining.length > 0,
+              });
+            }
+            if (remaining.length > 0) {
+              void flushCollections(uid).catch(console.error);
+            }
+            return;
+          }
+          if (current.collections === collections &&
+              current.membershipsByManga === membershipsByManga && current.readingStatusByManga === readingStatusByManga &&
+              current.pendingCollectionOps.length === 0) {
+            set({ collectionsDirty: false });
+          }
+        });
+        pendingWrites.set(uid, write);
+        const release = () => { if (pendingWrites.get(uid) === write) pendingWrites.delete(uid); };
+        void write.then(release, release);
+        return write;
+      };
+      const syncCloud = (op: PendingCollectionOp) => {
         if (isOutboxPathEnabled()) {
           const state = get();
           void enqueueCollectionsUpsert({
@@ -49,16 +133,22 @@ export const useCollectionStore = create<CollectionStore>()(
           return;
         }
 
-        setTimeout(() => {
-          const state = get();
-          pushCustomCollections(state.collections, state.membershipsByManga).catch(() => {});
-        }, 0);
+        const uid = getLocalDataOwnerUid();
+        if (!uid) return;
+        set(state => ({
+          collectionsDirty: true,
+          pendingCollectionOps: [...state.pendingCollectionOps, op],
+        }));
+        void flushCollections(uid).catch(console.error);
       };
 
       return {
         collections: [],
         membershipsByManga: {},
         readingStatusByManga: {},
+        collectionsDirty: false,
+        pendingCollectionOps: [],
+        flushCollections,
 
         getMemberships: (mangaKey: MangaKey) => {
           const memberships = get().membershipsByManga;
@@ -70,7 +160,13 @@ export const useCollectionStore = create<CollectionStore>()(
           return membershipKeys(mangaKey).map(key => statuses[key]).find(Boolean);
         },
 
-        clearCollections: () => set({ collections: [], membershipsByManga: {}, readingStatusByManga: {} }),
+        clearCollections: () => set({
+          collections: [],
+          membershipsByManga: {},
+          readingStatusByManga: {},
+          collectionsDirty: false,
+          pendingCollectionOps: [],
+        }),
 
         createCollection: (name: string) => {
           const trimmedName = name.trim();
@@ -89,7 +185,7 @@ export const useCollectionStore = create<CollectionStore>()(
           };
 
           set({ collections: [...state.collections, newCollection] });
-          syncCloud();
+          syncCloud({ type: "upsertCollection", collection: newCollection });
         },
 
         renameCollection: (id: string, name: string) => {
@@ -100,14 +196,15 @@ export const useCollectionStore = create<CollectionStore>()(
           const exists = state.collections.some(c => c.id !== id && c.name.toLowerCase() === trimmedName.toLowerCase());
           if (exists) throw new Error("Collection name already exists");
 
+          let updatedCollection: Collection | undefined;
           set({
-            collections: state.collections.map(c =>
-              c.id === id
-                ? { ...c, name: trimmedName, updatedAt: new Date().toISOString() }
-                : c
-            )
+            collections: state.collections.map(c => {
+              if (c.id !== id) return c;
+              updatedCollection = { ...c, name: trimmedName, updatedAt: new Date().toISOString() };
+              return updatedCollection;
+            })
           });
-          syncCloud();
+          if (updatedCollection) syncCloud({ type: "upsertCollection", collection: updatedCollection });
         },
 
         deleteCollection: (id: string) => {
@@ -134,10 +231,11 @@ export const useCollectionStore = create<CollectionStore>()(
               membershipsByManga: newMemberships,
             };
           });
-          syncCloud();
+          syncCloud({ type: "deleteCollection", id });
         },
 
         reorderCollections: (ids: string[]) => {
+          let didReorder = false;
           set((state) => {
             const newCollections = [...state.collections];
 
@@ -154,9 +252,10 @@ export const useCollectionStore = create<CollectionStore>()(
               }
             }
 
+            didReorder = true;
             return { collections: newCollections.sort((a, b) => a.sortOrder - b.sortOrder) };
           });
-          syncCloud();
+          if (didReorder) syncCloud({ type: "reorderCollections", ids });
         },
 
         addMangaToCollection: (mangaKey: MangaKey, collectionId: string) => {
@@ -168,77 +267,73 @@ export const useCollectionStore = create<CollectionStore>()(
               [key]: [...(state.membershipsByManga[key] ?? []), collectionId],
             },
           }));
-          syncCloud();
+          syncCloud({ type: "addMembership", mangaKey: key, collectionId });
         },
 
         removeMangaFromCollection: (mangaKey: MangaKey, collectionId: string) => {
           if (!get().getMemberships(mangaKey).includes(collectionId)) return;
+          const keys = membershipKeys(mangaKey);
           set(state => {
             const membershipsByManga = { ...state.membershipsByManga };
-            for (const key of membershipKeys(mangaKey)) {
+            for (const key of keys) {
               const remaining = membershipsByManga[key]?.filter(id => id !== collectionId) ?? [];
               if (remaining.length) membershipsByManga[key] = remaining;
               else delete membershipsByManga[key];
             }
             return { membershipsByManga };
           });
-          syncCloud();
+          syncCloud({ type: "removeMembership", mangaKeys: keys, collectionId });
         },
 
         setReadingStatus: (mangaKey: MangaKey, status: ReadingStatus) => {
           const [key] = membershipKeys(mangaKey);
           set(state => ({ readingStatusByManga: { ...state.readingStatusByManga, [key]: status } }));
+          syncCloud({ type: "setReadingStatus", mangaKey: key, status });
         },
 
         clearReadingStatus: (mangaKey: MangaKey) => {
+          const keys = membershipKeys(mangaKey);
           set(state => {
             const readingStatusByManga = { ...state.readingStatusByManga };
-            for (const key of membershipKeys(mangaKey)) delete readingStatusByManga[key];
+            for (const key of keys) delete readingStatusByManga[key];
             return { readingStatusByManga };
           });
+          syncCloud({ type: "clearReadingStatus", mangaKeys: keys });
         },
 
-        syncWithCloud: (cloudCollections: Collection[], cloudMemberships: Record<MangaKey, string[]>) => {
-          set((state) => {
-            if (!cloudCollections || cloudCollections.length === 0) {
-              if (state.collections.length > 0) {
-                syncCloud();
-              }
-              return state;
-            }
-
-            // Merge collections
-            const collectionsMap = new Map<string, Collection>();
-            state.collections.forEach(c => collectionsMap.set(c.id, c));
-            cloudCollections.forEach(c => {
-              const local = collectionsMap.get(c.id);
-              if (!local || new Date(c.updatedAt).getTime() > new Date(local.updatedAt).getTime()) {
-                collectionsMap.set(c.id, c);
-              }
-            });
-
-            // Merge memberships
-            const mergedMemberships: Record<MangaKey, string[]> = { ...state.membershipsByManga };
-            Object.entries(cloudMemberships || {}).forEach(([mangaKey, colIds]) => {
-              const existing = mergedMemberships[mangaKey] || [];
-              const combined = Array.from(new Set([...existing, ...colIds]));
-              mergedMemberships[mangaKey] = combined;
-            });
-
-            const mergedCollections = Array.from(collectionsMap.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+        syncWithCloud: (collections, membershipsByManga, statuses) => set(state => {
+          const sortedCollections = [...collections].sort((a, b) => a.sortOrder - b.sortOrder);
+          if (state.pendingCollectionOps.length > 0) {
+            const rebased = rebaseCollectionState(
+              {
+                collections: sortedCollections,
+                membershipsByManga,
+                readingStatusByManga: statuses ?? state.readingStatusByManga,
+              },
+              state,
+              state.pendingCollectionOps,
+              getLocalDataOwnerUid(),
+            );
             return {
-              collections: mergedCollections,
-              membershipsByManga: mergedMemberships,
+              ...rebased,
+              collectionsDirty: true,
+              pendingCollectionOps: state.pendingCollectionOps,
             };
-          });
-        },
+          }
+          if (state.collectionsDirty) return state;
+          return {
+            collections: sortedCollections,
+            membershipsByManga,
+            readingStatusByManga: statuses ?? state.readingStatusByManga,
+          };
+        }),
       };
     },
     {
       name: "yomirra-collections",
       version: 1,
       migrate: (persistedState: any, version: number) => {
-        const state = persistedState as Partial<CollectionState>;
+        const state = persistedState as Partial<CollectionStore>;
         
         if (version === 0) {
           // Future-proof for initial structure
@@ -248,7 +343,9 @@ export const useCollectionStore = create<CollectionStore>()(
           collections: state?.collections || [],
           membershipsByManga: state?.membershipsByManga || {},
           readingStatusByManga: state?.readingStatusByManga || {},
-        } as CollectionState;
+          collectionsDirty: Boolean(state?.collectionsDirty),
+          pendingCollectionOps: Array.isArray(state?.pendingCollectionOps) ? state.pendingCollectionOps : [],
+        } as CollectionStore;
       }
     }
   )

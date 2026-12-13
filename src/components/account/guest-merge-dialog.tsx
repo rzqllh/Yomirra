@@ -7,7 +7,6 @@ import {
   fetchCloudSnapshot,
   computeMergeDiff,
   MergeStrategy,
-  PartialBatchCommitError,
 } from "@/shared/lib/guest-merge-engine";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { planVerifiedAliasPreferenceMerge } from "@/shared/lib/canonical-preference-alias";
@@ -178,16 +177,20 @@ export function GuestMergeDialog() {
     }
   };
 
-  const refreshAfterPartialCommit = async () => {
+  const refreshSnapshot = async () => {
     setIsRetryingSnapshot(true);
     try {
-      // Earlier batches may have persisted remotely even though the merge failed.
-      // Always fetch a fresh cloud snapshot before offering a new confirmation.
+      const currentGuest = {
+        library: useLibraryStore.getState().items,
+        history: useHistoryStore.getState().items,
+        preferredSources: useSettingsStore.getState().perTitleSourcePreferences,
+      };
       const latestCloud = await fetchCloudSnapshot(pendingUser.uid);
-      const latestDiff = computeMergeDiff(guestSnapshot, latestCloud);
+      if (useGuestMergeStore.getState().pendingUser?.uid !== pendingUser.uid) return;
+      const latestDiff = computeMergeDiff(currentGuest, latestCloud);
       startMergeReview({
         user: pendingUser,
-        guestSnapshot,
+        guestSnapshot: currentGuest,
         cloudSnapshot: latestCloud,
         diff: latestDiff,
       });
@@ -205,7 +208,7 @@ export function GuestMergeDialog() {
 
   const handleApply = async () => {
     if (requiresCloudRefresh) return;
-    if (!preferencePlan.canCommit) {
+    if (strategy === "merge" && !preferencePlan.canCommit) {
       toast.error("Pilih sumber untuk setiap konflik sebelum melanjutkan.");
       return;
     }
@@ -226,69 +229,33 @@ export function GuestMergeDialog() {
         preferenceDecisions,
       });
 
-      if (strategy === "merge") {
-        useSyncDiagnosticsStore.getState().recordSuccessfulCommit({
-          uid: pendingUser.uid,
-          domains: [
-            {
-              domain: "library",
-              successfulWriteCount: result.stats.libraryWrites,
-              verifiedReadCount: cloudLibCount,
-            },
-            {
-              domain: "history",
-              successfulWriteCount: result.stats.historyWrites,
-              verifiedReadCount: cloudHistCount,
-            },
-          ],
-        });
-      } else {
-        // Cloud-replace: cloud data adopted locally, 0 cloud writes
-        useSyncDiagnosticsStore.getState().recordSuccessfulCommit({
-          uid: pendingUser.uid,
-          domains: [
-            {
-              domain: "library",
-              successfulWriteCount: 0,
-              verifiedReadCount: cloudLibCount,
-            },
-            {
-              domain: "history",
-              successfulWriteCount: 0,
-              verifiedReadCount: cloudHistCount,
-            },
-          ],
-        });
-      }
-
+      useSyncDiagnosticsStore.getState().recordSuccessfulCommit({
+        uid: pendingUser.uid,
+        domains: [
+          { domain: "library", successfulWriteCount: 0, verifiedReadCount: cloudLibCount },
+          { domain: "history", successfulWriteCount: 0, verifiedReadCount: cloudHistCount },
+        ],
+      });
       resolveMergeReview();
       toast.success(
-        strategy === "merge" ? "Data Berhasil Digabungkan & Tersinkron!" : "Data Cloud Berhasil Diterapkan",
+        strategy === "merge" ? "Data Digabungkan di Perangkat Ini" : "Data Cloud Berhasil Diterapkan",
         {
           description:
             strategy === "merge"
-              ? `${result.stats.libraryCount} komik dan ${result.stats.historyCount} riwayat berhasil diselaraskan dengan akun Google-mu.`
+              ? `${result.stats.libraryCount} komik dan ${result.stats.historyCount} riwayat digabungkan secara lokal. Tidak ada data yang dikirim ke cloud.`
               : "Data akun Google telah diterapkan ke perangkat ini. Salinan cadangan sesi tamu tersimpan secara lokal.",
         }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Failed to execute guest merge", err);
-      if (err instanceof PartialBatchCommitError && err.completedBatches > 0) {
+      if (err instanceof Error && err.message.startsWith("GUEST_REVIEW_STALE_")) {
         setRequiresCloudRefresh(true);
-        toast.error("Sinkronisasi Cloud Belum Tuntas", {
-          description: `${err.completedBatches} dari ${err.totalBatches} batch tersimpan. Data lokal tidak diganti; cloud perlu diperiksa ulang.`,
-        });
-      } else if (err instanceof Error && (
-        err.message.includes("CANONICAL_PREFERENCE_STALE_SNAPSHOT") ||
-        err.message.includes("CANONICAL_PREFERENCE_RECONCILE_REQUIRED")
-      )) {
-        setRequiresCloudRefresh(true);
-        toast.error("Pilihan Sumber Berubah di Cloud", {
-          description: "Penyimpanan Library atau History mungkin sudah berhasil. Periksa ulang cloud sebelum mencoba lagi agar tidak menimpa data baru.",
+        toast.error("Data Berubah Saat Ditinjau", {
+          description: "Periksa ulang data sebelum mengonfirmasi. Tidak ada perubahan yang dikirim ke cloud.",
         });
       } else {
         toast.error("Penyelarasan Gagal", {
-          description: err?.message || "Data lokal tetap dipertahankan. Periksa koneksi dan coba lagi.",
+          description: err instanceof Error ? err.message : "Data lokal tetap dipertahankan. Periksa koneksi dan coba lagi.",
         });
       }
     } finally {
@@ -449,7 +416,7 @@ export function GuestMergeDialog() {
                 </span>
               </div>
               <p className="text-2xs text-text-muted mt-1 leading-relaxed">
-                Menyatukan Library dan riwayat. Komik dan chapter yang sama dipadukan dengan mempertahankan progres tertinggi (Q52) dan kursor mandiri (Q63).
+                Menggabungkan Library dan riwayat di perangkat ini tanpa mengubah data cloud.
               </p>
             </div>
           </button>
@@ -517,11 +484,11 @@ export function GuestMergeDialog() {
 
         {requiresCloudRefresh && (
           <div role="alert" className="rounded-xl border border-status-warning-fg/40 bg-status-warning-bg/40 p-3 space-y-2">
-            <p className="text-xs font-semibold text-text-primary">Sebagian perubahan mungkin sudah masuk ke cloud.</p>
+            <p className="text-xs font-semibold text-text-primary">Data berubah sejak terakhir diperiksa.</p>
             <p className="text-xs text-text-secondary">
               Pembacaan ulang cloud wajib dilakukan sebelum melanjutkan. Data lokal tidak diganti selama proses ini.
             </p>
-            <Button type="button" variant="ghost" onClick={refreshAfterPartialCommit}
+            <Button type="button" variant="ghost" onClick={refreshSnapshot}
               loading={isRetryingSnapshot} disabled={isExecuting}>
               Periksa Ulang Data Cloud
             </Button>
@@ -545,7 +512,7 @@ export function GuestMergeDialog() {
             variant="primary"
             onClick={handleApply}
             loading={isExecuting}
-            disabled={requiresCloudRefresh || !preferencePlan.canCommit || (strategy === "cloud-replace" && !confirmedDestructive)}
+            disabled={requiresCloudRefresh || (strategy === "merge" && !preferencePlan.canCommit) || (strategy === "cloud-replace" && !confirmedDestructive)}
             className="w-full sm:w-auto flex-1 rounded-xl min-h-11 text-xs font-bold"
           >
             <ArrowsClockwise size={16} weight="regular" className={cn(isExecuting && "animate-spin")} />

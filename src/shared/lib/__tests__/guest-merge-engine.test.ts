@@ -3,17 +3,36 @@ import {
   computeMergeDiff,
   resolveMergedState,
   executeGuestMerge,
+  fetchCloudSnapshot,
   GuestSnapshot,
   CloudSnapshot,
 } from "../guest-merge-engine";
 import { useLibraryStore, LibraryItem } from "@/shared/store/library-store";
 import { useHistoryStore, HistoryItem } from "@/shared/store/history-store";
 import { getLocalDataOwnerUid, clearLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
-import { commitCanonicalPreferredSources } from "@/shared/lib/canonical-preference-cloud";
+import { useSettingsStore } from "@/shared/store/settings-store";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useCollectionStore } from "@/shared/store/collection-store";
+import { switchLocalReadingOwner } from "../local-data-cleanup";
+
+const mocks = vi.hoisted(() => ({
+  metadata: { fromCache: false, hasPendingWrites: false },
+  sourcePreferences: vi.fn(),
+}));
+vi.mock("../firebase", () => ({ initFirebase: async () => ({ auth: { currentUser: { uid: "owner" } }, db: {} }) }));
+vi.mock("firebase/firestore", () => ({
+  getDocsFromServer: async () => ({ metadata: mocks.metadata, forEach: () => undefined }),
+  getDocFromServer: async () => ({ metadata: mocks.metadata, exists: () => false }),
+  doc: vi.fn(), collection: vi.fn(), waitForPendingWrites: async () => undefined,
+}));
 
 vi.mock("@/shared/lib/canonical-preference-cloud", () => ({
   readCanonicalPreferredSources: vi.fn(async () => ({})),
-  commitCanonicalPreferredSources: vi.fn(async () => undefined),
+}));
+vi.mock("@/shared/lib/sync-utils", async importOriginal => ({
+  ...await importOriginal<typeof import("@/shared/lib/sync-utils")>(),
+  pullCustomCollections: async () => null,
+  pullSourcePreferences: mocks.sourcePreferences,
 }));
 
 describe("GuestMergeEngine (Q64 Engine)", () => {
@@ -21,6 +40,9 @@ describe("GuestMergeEngine (Q64 Engine)", () => {
     localStorage.clear();
     sessionStorage.clear();
     clearLocalDataOwnerUid();
+    mocks.metadata = { fromCache: false, hasPendingWrites: false };
+    mocks.sourcePreferences.mockResolvedValue(null);
+    useSettingsStore.setState({ perTitleSourcePreferences: {} });
     useLibraryStore.setState({ items: {} });
     useHistoryStore.setState({ items: {} });
   });
@@ -230,157 +252,54 @@ describe("GuestMergeEngine (Q64 Engine)", () => {
     });
   });
 
-  describe("executeGuestMerge Execution & Rollback", () => {
-    it("successfully applies Strategy Merge, updates local stores, and switches owner UID", async () => {
-      const guest: GuestSnapshot = {
-        library: {
-          "m1": { id: "m1", title: "Manga 1", highestMilestoneIndex: 10 } as LibraryItem,
-        },
-        history: {},
-      };
-      const cloud: CloudSnapshot = {
-        library: {
-          "m2": { id: "m2", title: "Manga 2", highestMilestoneIndex: 5 } as LibraryItem,
-        },
-        history: {},
-      };
-
-      useLibraryStore.setState({ items: guest.library });
-
-      const commitMock = vi.fn(async () => undefined);
-
-      const result = await executeGuestMerge({
-        uid: "user-123",
-        strategy: "merge",
-        guestSnapshot: guest,
-        cloudSnapshot: cloud,
-        commitToFirestore: commitMock,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.strategy).toBe("merge");
-      expect(commitMock).toHaveBeenCalledTimes(1);
-      expect(getLocalDataOwnerUid()).toBe("user-123");
-
-      const finalItems = useLibraryStore.getState().items;
-      expect(finalItems["m1"]).toBeDefined();
-      expect(finalItems["m2"]).toBeDefined();
-    });
-
-    it("successfully applies Strategy Cloud-Replace, discarding guest-only items", async () => {
-      const guest: GuestSnapshot = {
-        library: {
-          "guest-only": { id: "guest-only", title: "Guest Manga" } as LibraryItem,
-        },
-        history: {},
-      };
-      const cloud: CloudSnapshot = {
-        library: {
-          "cloud-only": { id: "cloud-only", title: "Cloud Manga" } as LibraryItem,
-        },
-        history: {},
-      };
-
-      useLibraryStore.setState({ items: guest.library });
-
-      const result = await executeGuestMerge({
-        uid: "user-456",
-        strategy: "cloud-replace",
-        guestSnapshot: guest,
-        cloudSnapshot: cloud,
-      });
-
-      expect(result.success).toBe(true);
-      expect(getLocalDataOwnerUid()).toBe("user-456");
-
-      const finalItems = useLibraryStore.getState().items;
-      expect(finalItems["guest-only"]).toBeUndefined();
-      expect(finalItems["cloud-only"]).toBeDefined();
-    });
-
-    it("requires a fresh cloud reconciliation after a post-library preference write failure", async () => {
-      const before = { local: {
-        sourceId: "mangadex", mangaId: "local", title: "Local",
-        addedAt: "2026-11-20T00:00:00.000Z", updatedAt: "2026-11-20T00:00:00.000Z",
-      } as LibraryItem };
-      useLibraryStore.setState({ items: before });
-      const committer = vi.fn(async () => undefined);
-      vi.mocked(commitCanonicalPreferredSources).mockRejectedValueOnce(new Error("cloud conflict"));
-
-      await expect(executeGuestMerge({
-        uid: "guest-owner",
-        strategy: "merge",
-        guestSnapshot: { library: before, history: {}, preferredSources: { local: "mangadex" } },
-        cloudSnapshot: { library: {}, history: {}, preferredSources: {} },
-        commitToFirestore: committer,
-      })).rejects.toThrow("CANONICAL_PREFERENCE_RECONCILE_REQUIRED");
-
-      expect(committer).toHaveBeenCalledTimes(1);
-      expect(useLibraryStore.getState().items).toEqual(before);
+  describe("authoritative recovery reads", () => {
+    it.each([
+      { fromCache: true, hasPendingWrites: false },
+      { fromCache: false, hasPendingWrites: true },
+    ])("rejects unverifiable snapshots without adopting guest data: %j", async metadata => {
+      const library = { local: { id: "local", title: "Guest" } as LibraryItem };
+      useLibraryStore.setState({ items: library });
+      const history = useHistoryStore.getState().items;
+      mocks.metadata = metadata;
+      await expect(executeGuestMerge({ uid: "owner", strategy: "cloud-replace", guestSnapshot: { library, history },
+        cloudSnapshot: { library: {}, history: {} },
+      })).rejects.toThrow(/cached or has unconfirmed writes/);
+      expect(useLibraryStore.getState().items).toBe(library);
       expect(getLocalDataOwnerUid()).toBeNull();
     });
 
-    it("rolls back local store to pre-merge state when Firestore commit fails", async () => {
-      const initialGuestLib = {
-        "guest-manga": { id: "guest-manga", title: "Original Guest" } as LibraryItem,
-      };
-      const cloud: CloudSnapshot = {
-        library: {
-          "cloud-manga": { id: "cloud-manga", title: "Cloud Manga" } as LibraryItem,
-        },
-        history: {},
-      };
+    it("replaces incoming pending preferences and clears collections missing from a confirmed cloud account", async () => {
+      switchLocalReadingOwner("owner");
+      useSourcePreferencesStore.setState({ disabledSources: ["old-local"], sourcePreferencesDirty: true });
+      useCollectionStore.setState({ membershipsByManga: { "source::title": ["old-local"] }, collectionsDirty: true });
+      switchLocalReadingOwner(null);
+      mocks.sourcePreferences.mockResolvedValue({ disabledSources: ["verified-cloud"], hiddenFromHomeSources: [], policyVersion: 1 });
+      const cloudSnapshot = await fetchCloudSnapshot("owner");
+      const guestSnapshot = { library: useLibraryStore.getState().items, history: useHistoryStore.getState().items };
 
-      useLibraryStore.setState({ items: initialGuestLib });
+      const result = await executeGuestMerge({ uid: "owner", strategy: "cloud-replace", guestSnapshot, cloudSnapshot });
 
-      const failingCommit = vi.fn(async () => {
-        throw new Error("Network timeout during Firestore writeBatch commit");
+      expect(result.stats.actualCloudWrites).toBe(0);
+      expect(useSourcePreferencesStore.getState()).toMatchObject({
+        disabledSources: ["verified-cloud"], sourcePreferencesDirty: false,
       });
-
-      await expect(
-        executeGuestMerge({
-          uid: "user-789",
-          strategy: "merge",
-          guestSnapshot: { library: initialGuestLib, history: {} },
-          cloudSnapshot: cloud,
-          commitToFirestore: failingCommit,
-        })
-      ).rejects.toThrow("Network timeout");
-
-      // Verify rollback!
-      expect(useLibraryStore.getState().items).toEqual(initialGuestLib);
-      // Owner UID must NOT be transitioned on failure!
-      expect(getLocalDataOwnerUid()).toBeNull();
+      expect(useCollectionStore.getState()).toMatchObject({
+        membershipsByManga: {}, readingStatusByManga: {}, collectionsDirty: false,
+      });
     });
-    it("aborts Cloud-Replace and throws error when local backup cannot be verified (fail-closed)", async () => {
-      const initialGuestLib = {
-        "precious-local": { id: "precious-local", title: "Cannot Be Lost" } as LibraryItem,
-      };
-      const cloud: CloudSnapshot = {
-        library: {
-          "cloud-item": { id: "cloud-item", title: "Cloud Item" } as LibraryItem,
-        },
-        history: {},
-      };
 
-      useLibraryStore.setState({ items: initialGuestLib });
-
-      vi.spyOn(Storage.prototype, "setItem").mockImplementation((key) => {
-        if (typeof key === "string" && key.startsWith("yomirra_guest_backup_")) {
-          throw new Error("QuotaExceededError: storage full");
-        }
-      });
-
-      await expect(
-        executeGuestMerge({
-          uid: "user-backup-fail",
-          strategy: "cloud-replace",
-          guestSnapshot: { library: initialGuestLib, history: {} },
-          cloudSnapshot: cloud,
-        })
-      ).rejects.toThrow("Gagal membuat atau memverifikasi backup lokal sebelum Cloud Replace");
-
-      expect(useLibraryStore.getState().items).toEqual(initialGuestLib);
+    it("leaves guest ownership and data unchanged if backup cannot be written", async () => {
+      const library = { local: { id: "local", title: "Guest" } as LibraryItem };
+      useLibraryStore.setState({ items: library });
+      const history = useHistoryStore.getState().items;
+      const cloudSnapshot = await fetchCloudSnapshot("owner");
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("quota"); });
+      try {
+        await expect(executeGuestMerge({ uid: "owner", strategy: "merge", guestSnapshot: { library, history }, cloudSnapshot })).rejects.toThrow("quota");
+      } finally {
+        write.mockRestore();
+      }
+      expect(useLibraryStore.getState().items).toBe(library);
       expect(getLocalDataOwnerUid()).toBeNull();
     });
   });

@@ -15,6 +15,15 @@ export interface Collection {
   sortOrder: number;
 }
 
+export type PendingCollectionOp =
+  | { type: "upsertCollection"; collection: Collection }
+  | { type: "deleteCollection"; id: string }
+  | { type: "reorderCollections"; ids: string[] }
+  | { type: "addMembership"; mangaKey: MangaKey; collectionId: string }
+  | { type: "removeMembership"; mangaKeys: MangaKey[]; collectionId: string }
+  | { type: "setReadingStatus"; mangaKey: MangaKey; status: ReadingStatus }
+  | { type: "clearReadingStatus"; mangaKeys: MangaKey[] };
+
 export interface CollectionState {
   collections: Collection[];
   // Mapping of MangaKey to an array of Collection IDs

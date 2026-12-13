@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { deleteHistoryItem, deleteLibraryItem, deleteMangaHistory, PartialHistoryDeletionError, pullHistoryData, pullLegacyLibraryData, pushLibraryItem, pushHistoryItem } from '../sync-utils';
+import { applyCollectionOps, deleteHistoryItem, deleteLibraryItem, deleteMangaHistory, PartialHistoryDeletionError, pullCustomCollections, pullHistoryData, pullLegacyLibraryData, pushCustomCollections, pushLibraryItem, pushHistoryItem, retryPendingHistoryWrites } from '../sync-utils';
 import { initFirebase } from '../firebase';
+import { pendingHistoryWrites, protectImportedRows } from '../reading-sync-provenance';
 
 vi.mock('../firebase', () => ({
   initFirebase: vi.fn().mockResolvedValue({
@@ -9,36 +10,92 @@ vi.mock('../firebase', () => ({
   })
 }));
 
-vi.mock('firebase/firestore', () => ({
+vi.mock('firebase/firestore', () => {
+  const getDocs = vi.fn().mockResolvedValue({
+    docs: [{ ref: 'docRef1', data: () => ({ sourceId: 'shinigami', mangaId: 'manga1' }) }],
+  });
+  return ({
   doc: vi.fn((...path) => ({ path: path.slice(1).join('/') })),
   setDoc: vi.fn().mockResolvedValue(undefined),
+  getDocFromServer: vi.fn(),
+  runTransaction: vi.fn(),
   deleteDoc: vi.fn().mockResolvedValue(undefined),
   collection: vi.fn(),
   query: vi.fn(),
   where: vi.fn((field, op, val) => ({ field, op, val })),
-  getDocs: vi.fn().mockResolvedValue({
-    docs: [
-      {
-        ref: 'docRef1',
-        data: () => ({ sourceId: 'shinigami', mangaId: 'manga1' })
-      }
-    ]
-  }),
+  getDocs,
+  getDocsFromServer: vi.fn(async (...args: unknown[]) => ({
+    metadata: { fromCache: false, hasPendingWrites: false },
+    ...await getDocs(...args),
+  })),
   writeBatch: vi.fn(() => ({
     delete: vi.fn(),
     set: vi.fn(),
     commit: vi.fn().mockResolvedValue(undefined)
   }))
-}));
+  });
+});
 
 describe('Firestore Sync Utils Regression Suite', () => {
-  beforeEach(() => { localStorage.setItem('yomirra-local-data-owner-uid', 'user123'); });
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('yomirra-local-data-owner-uid', 'user123');
+  });
   it('rejects an account switch while Firebase initialization is pending', async () => {
     let resolveFirebase!: (value: never) => void;
+    localStorage.setItem('yomirra-local-data-owner-uid', 'owner-A');
     vi.mocked(initFirebase).mockImplementationOnce(() => new Promise(resolve => { resolveFirebase = resolve; }));
     const pending = pushHistoryItem({ sourceId: 's', mangaId: 'm', chapterId: 'c', mangaTitle: 'M', readAt: 1 }, 'owner-A');
     resolveFirebase({ auth: { currentUser: { uid: 'owner-B' } }, db: {} } as never);
     await expect(pending).rejects.toThrow(/Account changed/);
+  });
+
+  it('returns identical reads for a legacy collections document without updatedAt', async () => {
+    const firestore = await import('firebase/firestore');
+    vi.mocked(firestore.getDocFromServer).mockResolvedValue({
+      metadata: { fromCache: false, hasPendingWrites: false }, exists: () => true,
+      data: () => ({ collections: [], membershipsByManga: {} }),
+    } as never);
+    const before = await pullCustomCollections('user123', true);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(before?.updatedAt).toBe('');
+    expect(await pullCustomCollections('user123', true)).toEqual(before);
+  });
+
+  it('keeps imported history and saved titles local at direct upsert and deletion boundaries', async () => {
+    const firestore = await import('firebase/firestore');
+    const history = { sourceId: 'source', mangaId: 'manga', chapterId: 'chapter', mangaTitle: 'M', readAt: 100 };
+    const title = { id: 'saved', sourceId: 'source', mangaId: 'manga', title: 'M', addedAt: '2026-01-01', updatedAt: '2026-01-01' };
+    protectImportedRows('user123', { library: ['saved', 'source::manga'], history: ['source::manga::chapter'], preferences: [] });
+    const writes = vi.mocked(firestore.setDoc).mock.calls.length;
+    const batches = vi.mocked(firestore.writeBatch).mock.calls.length;
+    await pushHistoryItem(history);
+    await deleteHistoryItem('source', 'manga', 'chapter');
+    await pushLibraryItem({ ...title, id: 'linked-id', savedTitleAliases: ['saved'] });
+    await deleteLibraryItem('source', 'manga', 'saved');
+    expect(firestore.setDoc).toHaveBeenCalledTimes(writes);
+    expect(firestore.writeBatch).toHaveBeenCalledTimes(batches);
+    await pushHistoryItem({ ...history, chapterId: 'new', savedTitleId: 'saved' });
+    expect(firestore.setDoc).toHaveBeenLastCalledWith({ path: 'users/user123/history/source::manga::new' }, { ...history, chapterId: 'new' });
+  });
+
+  it('retries owner-bound progress markers using the existing row and respects newer server tombstones', async () => {
+    const firestore = await import('firebase/firestore');
+    const history = { sourceId: 'source', mangaId: 'manga', chapterId: 'chapter', mangaTitle: 'M', readAt: 100 };
+    vi.mocked(firestore.setDoc).mockRejectedValueOnce(new Error('offline'));
+    await expect(pushHistoryItem(history)).rejects.toThrow('offline');
+    const [marker] = pendingHistoryWrites('user123');
+    expect(marker).toEqual({ id: 'source::manga::chapter', readAt: 100, token: expect.any(String) });
+    expect(marker.token).not.toContain('M');
+    const set = vi.fn();
+    vi.mocked(firestore.runTransaction).mockImplementation(async (_db, operation) => operation({
+      get: async () => ({ data: () => ({ _deleted: true, deletedAt: 200 }) }), set,
+    } as never));
+    await retryPendingHistoryWrites('other', () => ({ [marker.id]: history }));
+    expect(pendingHistoryWrites('user123')).toHaveLength(1);
+    await retryPendingHistoryWrites('user123', () => ({ [marker.id]: history }));
+    expect(set).not.toHaveBeenCalled();
+    expect(pendingHistoryWrites('user123')).toEqual([]);
   });
   it('blocks history writes and deletes for another account', async () => {
     const item = { sourceId: 's', mangaId: 'm', chapterId: 'c', mangaTitle: 'M', readAt: 1 };
@@ -283,5 +340,53 @@ describe('Firestore Sync Utils Regression Suite', () => {
       committedChapterIds: Array.from({ length: 450 }, (_, index) => `chapter-${index}`),
     });
     expect(firestore.writeBatch).toHaveBeenCalledTimes(priorBatches + 1);
+  });
+
+  it('applies queued collection ops transactionally without overwriting concurrent cloud additions', async () => {
+    const firestore = await import('firebase/firestore');
+    const c1 = { id: 'c1', name: 'Delete Me', createdAt: 't', updatedAt: 't', sortOrder: 0 };
+    const c2 = { id: 'c2', name: 'Keep Me', createdAt: 't', updatedAt: 't', sortOrder: 1 };
+    const c3 = { id: 'c3', name: 'Other Device', createdAt: 't', updatedAt: 't', sortOrder: 2 };
+    let written: Record<string, unknown> | undefined;
+    vi.mocked(firestore.runTransaction).mockImplementationOnce(async (_db, operation) => operation({
+      get: async () => ({
+        data: () => ({
+          collections: [c1, c2, c3],
+          membershipsByManga: { m1: ['c1'], m2: ['c2'], m3: ['c3'] },
+          readingStatusByManga: { m1: 'reading', m3: 'completed' },
+        }),
+      }),
+      set: (_ref: unknown, data: Record<string, unknown>) => { written = data; },
+    } as never));
+
+    protectImportedRows('user123', { library: ['guest-comic'], history: [], preferences: [] });
+    const merged = await pushCustomCollections(
+      [c2],
+      {},
+      {},
+      'user123',
+      [
+        { type: 'deleteCollection', id: 'c1' },
+        { type: 'removeMembership', mangaKeys: ['m2'], collectionId: 'c2' },
+        { type: 'clearReadingStatus', mangaKeys: ['m1'] },
+        { type: 'addMembership', mangaKey: 'guest-comic', collectionId: 'c2' },
+        { type: 'setReadingStatus', mangaKey: 'guest-comic', status: 'reading' },
+      ],
+    );
+
+    expect(merged).toEqual({
+      collections: [
+        { ...c2, sortOrder: 0 },
+        { ...c3, sortOrder: 1 },
+      ],
+      membershipsByManga: { m3: ['c3'] },
+      readingStatusByManga: { m3: 'completed' },
+    });
+    expect(written).toMatchObject(merged!);
+
+    expect(applyCollectionOps(
+      { collections: [c1, c2, c3], membershipsByManga: {}, readingStatusByManga: {} },
+      [{ type: 'reorderCollections', ids: ['c2', 'c1'] }],
+    ).collections.map(c => c.id)).toEqual(['c2', 'c1', 'c3']);
   });
 });

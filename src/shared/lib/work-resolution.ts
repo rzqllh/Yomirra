@@ -268,6 +268,29 @@ export interface SavedWorkCatalogEntry extends CanonicalEvidenceEntry {
   readAt?: number;
 }
 
+export function indexKomikuIIHistoryAliases(refs: Iterable<CanonicalSourceIdentity>) {
+  const aliases = new Map<string, string | null>();
+  for (const { sourceId, mangaId } of refs) {
+    if (sourceId !== "komiku-ii") continue;
+    const compound = /^([1-9]\d*)::([a-z0-9][a-z0-9_-]*)$/i.exec(mangaId);
+    if (!compound) continue;
+    for (const alias of compound.slice(1)) {
+      aliases.set(alias, aliases.has(alias) && aliases.get(alias) !== mangaId ? null : mangaId);
+    }
+  }
+  return aliases;
+}
+
+export function historyDisplayKey(
+  ref: CanonicalSourceIdentity,
+  aliases: ReadonlyMap<string, string | null>,
+  groupKeyByRef: ReadonlyMap<string, string>,
+) {
+  const anchorId = (ref.sourceId === "komiku-ii" ? aliases.get(ref.mangaId) : null) ?? ref.mangaId;
+  const anchorRef = canonicalSourceKey(ref.sourceId, anchorId);
+  return groupKeyByRef.get(canonicalSourceKey(ref.sourceId, ref.mangaId)) ?? groupKeyByRef.get(anchorRef) ?? anchorRef;
+}
+
 /**
  * Rule 3a: Deduplicate history items by canonical source key, keeping the newest read timestamp.
  */
@@ -365,6 +388,7 @@ export interface ResolveVerifiedWorkResumeOptions<T extends CanonicalEvidenceEnt
   cachedSourceRefs?: ReadonlyArray<CanonicalSourceIdentity & { chapterId?: string }>;
   selectedMember?: CanonicalSourceIdentity;
   requireKnownSource?: boolean;
+  historyAliasBinding?: (item: HistoryItem) => CanonicalSourceIdentity | undefined;
 }
 
 export interface VerifiedWorkResumeResult {
@@ -394,6 +418,7 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
   cachedSourceRefs = [],
   selectedMember,
   requireKnownSource = true,
+  historyAliasBinding,
 }: ResolveVerifiedWorkResumeOptions<T>): VerifiedWorkResumeResult {
   const safeBindings = group.sourceBindings.filter((ref) =>
     isWorkContentVisible({
@@ -430,11 +455,11 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
     safeBindings.map((ref) => canonicalSourceKey(ref.sourceId, ref.mangaId))
   );
 
-  const lastRead: VerifiedWorkResumePosition[] = Object.values(historyItems)
-    .filter((item) =>
-      referenceSet.has(canonicalSourceKey(item.sourceId, item.mangaId))
-    )
-    .map((item) => ({
+  const positions = Object.values(historyItems).flatMap((item) => {
+    const exact = referenceSet.has(canonicalSourceKey(item.sourceId, item.mangaId));
+    const alias = exact ? undefined : historyAliasBinding?.(item);
+    if (!exact && (!alias || !referenceSet.has(canonicalSourceKey(alias.sourceId, alias.mangaId)))) return [];
+    const cursor: VerifiedWorkResumePosition = {
       sourceId: item.sourceId,
       mangaId: item.mangaId,
       chapterId: item.chapterId,
@@ -443,14 +468,16 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
         typeof item.readAt === "number"
           ? item.readAt
           : new Date(String(item.readAt)).getTime() || 0,
-    }));
+    };
+    return [{ cursor, position: alias ? { ...cursor, ...alias } : cursor }];
+  });
 
   const decision: VerifiedWorkResumeDecision = preference.conflict
     ? { action: "pick-source", reason: "preference-conflict" }
     : resolveCanonicalResume({
         bindings: safeBindings,
         preferredSourceId: preference.sourceId,
-        lastRead,
+        lastRead: positions.map(({ position }) => position),
         disabledSourceIds: disabledSources,
         unavailableSourceIds,
         deviceOffline,
@@ -484,14 +511,21 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
             ref.mangaId === decision.source.mangaId
         )));
 
+  const chosen = decision.action === "resume" && historyAliasBinding
+    ? positions.filter(({ position }) => position.sourceId === decision.source.sourceId && position.mangaId === decision.source.mangaId)
+        .sort((a, b) => b.position.readAt - a.position.readAt)[0]
+    : undefined;
+
   return {
     safeBindings,
     availableBindings,
     preferenceKey: preference.key,
     preferredSourceId: preference.sourceId,
     preferenceConflict: preference.conflict,
-    lastRead,
-    decision,
+    lastRead: positions.map(({ cursor }) => cursor),
+    decision: decision.action === "resume" && chosen && chosen.position !== chosen.cursor
+      ? { ...decision, source: { sourceId: chosen.cursor.sourceId, mangaId: chosen.cursor.mangaId } }
+      : decision,
     canResume,
   };
 }
@@ -766,45 +800,50 @@ export function resolveContinueReadingWorks({
     ...Object.values(historyItemsMap),
   ], showNonExplicit);
 
-  let result = rawHistoryItems.filter((item) => {
+  const isEligible = (item: HistoryItem) => {
     const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
     if (readingStatusByManga[mangaKey] === "completed") return false;
     if (disabledSourceIds.includes(item.sourceId)) return false;
 
     const source = resolveSourceMetadata(item.sourceId);
     if (source?.status === "unavailable") return false;
-    return true;
-  });
-
-  if (hideNsfw) {
-    result = result.filter((item) =>
-      isWorkContentVisible({
-        sourceId: item.sourceId,
-        mangaId: item.mangaId,
-        item: { isNsfw: item.isNsfw, contentRating: item.contentRating, genres: item.genres },
-        hideNsfw,
-        showNonExplicit,
-        nsfwStatus,
-        nsfwSourceIds,
-        explicitNsfwRefs,
-      })
-    );
-  }
+    return isWorkContentVisible({
+      sourceId: item.sourceId,
+      mangaId: item.mangaId,
+      item,
+      hideNsfw,
+      showNonExplicit,
+      nsfwStatus,
+      nsfwSourceIds,
+      explicitNsfwRefs,
+    });
+  };
 
   const { groups, groupByKey, groupKeyByRef } = buildVerifiedSavedWorkGroups(
     Object.values(savedLibraryMap).filter((item) => item.isBookmarked !== false)
   );
-  void groups;
+  const aliases = indexKomikuIIHistoryAliases([
+    ...Object.values(historyItemsMap), ...rawHistoryItems, ...groups.flatMap(group => group.sourceBindings),
+  ]);
+  const eligibleAlias = (item: HistoryItem) => {
+    if (item.sourceId !== "komiku-ii" || groupKeyByRef.has(canonicalSourceKey(item.sourceId, item.mangaId))) return;
+    const mangaId = aliases.get(item.mangaId);
+    if (mangaId) return { sourceId: item.sourceId, mangaId };
+  };
   const seen = new Set<string>();
   const cards: ContinueReadingWorkCard[] = [];
 
-  for (const item of result) {
-    const refKey = canonicalSourceKey(item.sourceId, item.mangaId);
-    const catalogKey = groupKeyByRef.get(refKey) ?? refKey;
+  for (const item of rawHistoryItems) {
+    const alias = eligibleAlias(item);
+    if (!isEligible(item) || (alias && !isEligible({ ...item, ...alias }))) continue;
+    const catalogKey = historyDisplayKey(item, aliases, groupKeyByRef);
     if (seen.has(catalogKey)) continue;
+    const group = groupByKey.get(catalogKey);
+    if (group?.members.some(({ id, savedTitleAliases }) =>
+      [id, ...(savedTitleAliases ?? [])].some((key) => key && readingStatusByManga[key as MangaKey] === "completed")
+    )) continue;
     seen.add(catalogKey);
 
-    const group = groupByKey.get(catalogKey);
     if (!group) {
       cards.push({
         ...item,
@@ -825,6 +864,10 @@ export function resolveContinueReadingWorks({
       nsfwSourceIds,
       explicitNsfwRefs,
       requireKnownSource: false,
+      historyAliasBinding: (cursor) => {
+        const alias = eligibleAlias(cursor);
+        if (alias && isEligible(cursor) && isEligible({ ...cursor, ...alias })) return alias;
+      },
     });
     if (resume.safeBindings.length === 0) continue;
 
