@@ -79,6 +79,7 @@ interface CatalogRequestOptions {
 
 export interface ApiClientReadPreferences {
   hideNsfw: boolean;
+  showNonExplicit?: boolean;
   preferredLanguages: string[];
   dataSaver: boolean;
 }
@@ -315,6 +316,7 @@ export class ApiClient {
 
     const hideNsfw = request.hideNsfw ?? this.getReadPreferences().hideNsfw !== false;
     params.set("hideNsfw", String(hideNsfw));
+    if (this.getReadPreferences().showNonExplicit) params.set("showNonExplicit", "true");
 
     if (request.sources?.length) params.set("sources", request.sources.join(","));
     if (request.genres?.length) params.set("genres", request.genres.join(","));
@@ -356,6 +358,7 @@ export class ApiClient {
     const params = new URLSearchParams(query);
     const settings = this.getReadPreferences();
     if (!params.has("hideNsfw")) params.set("hideNsfw", String(settings.hideNsfw !== false));
+    if (settings.showNonExplicit) params.set("showNonExplicit", "true");
     params.set("languages", settings.preferredLanguages.join(","));
     params.set("dataSaver", String(settings.dataSaver));
     return `${path}?${params}`;
@@ -647,6 +650,7 @@ export function registerDefaultApiClientBindings(client: ApiClient): () => void 
     const settings = useSettingsStore.getState();
     return {
       hideNsfw: settings.hideNsfw !== false,
+      showNonExplicit: settings.showNonExplicit,
       preferredLanguages: settings.preferredLanguages,
       dataSaver: settings.dataSaver,
     };

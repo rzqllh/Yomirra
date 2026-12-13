@@ -65,7 +65,7 @@ const SOURCE_METADATA_PATH = /^\/api\/sources\/[^/]+\/(?:chapters|popular|latest
 export function isSafeSourceMetadataRequest(url: URL): boolean {
   const safety = url.searchParams.getAll("hideNsfw");
   return safety.length === 1 && safety[0] === "true" &&
-    !url.searchParams.has("manifestUrl") && SOURCE_METADATA_PATH.test(url.pathname);
+    !url.searchParams.has("manifestUrl") && url.searchParams.get("showNonExplicit") !== "true" && SOURCE_METADATA_PATH.test(url.pathname);
 }
 
 export function isNetworkOnlyApiPath(pathname: string): boolean {

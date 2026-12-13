@@ -29,6 +29,8 @@ export type HistoryItem = {
   scrollPercent?: number;
   readAt: number;
   isNsfw?: boolean;
+  contentRating?: import("@/shared/sources/source-types").MangaItem["contentRating"];
+  genres?: string[];
   savedTitleId?: string;  // Recoverable via SourceRef lookup if missing
   chapterNumber?: number; // Parsed from chapterTitle for cross-source mapping
   status?: string;        // Publication status: ONGOING | COMPLETED

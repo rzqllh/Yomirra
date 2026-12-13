@@ -61,12 +61,25 @@ describe("useAuth local data contract", () => {
     vi.clearAllMocks();
     localStorage.clear();
     useSettingsStore.getState().setHideNsfw(true);
+    useSettingsStore.getState().setNonExplicitPreference(null);
     authMocks.currentUser = { uid: "uid-a" };
     authStateCallback = null;
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("restores an ordinary preference for the same account without an age-session request", async () => {
+    setLocalDataOwnerUid("uid-a");
+    useSettingsStore.setState({ showNonExplicit: false, nonExplicitOptInUid: "uid-a" });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(useSettingsStore.getState().showNonExplicit).toBe(true);
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("restores saved opt-in only after a new server session for the same account", async () => {

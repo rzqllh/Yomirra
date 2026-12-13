@@ -75,6 +75,7 @@ function hideAdultAccess(): void {
   generation++;
   const wasHidden = useSettingsStore.getState().hideNsfw;
   useSettingsStore.getState().setHideNsfw(true);
+  useSettingsStore.getState().setNonExplicitPreference(null);
   setAdultSessionHint(false);
   if (wasHidden && typeof window !== "undefined" && hasPendingAdultSession()) {
     window.dispatchEvent(new Event(ADULT_ACCESS_SCOPE_CHANGED));

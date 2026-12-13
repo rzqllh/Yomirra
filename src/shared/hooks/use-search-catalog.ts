@@ -21,7 +21,7 @@ import {
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
 import { clusterCanonicalResults, filterVerifiedSourceBindings, reconcileCatalogRows, verifiedCatalogKey, type SourceBinding } from "@/shared/lib/canonical-search";
-import { classifyContent } from "@/shared/sources/content-policy";
+import { isPreferenceContentVisible } from "@/shared/sources/content-policy";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { groupVerifiedCatalogEntries, } from "@/shared/lib/canonical-identity";
 import { indexDiscoveryCatalog } from "@/shared/lib/reviewed-catalog";
@@ -187,6 +187,7 @@ export function useSearchCatalog() {
   const { data: sourcesData, isLoading: isSourcesLoading } = useQuery(sourceQueryOptions);
 
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
+  const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
   const preferredLanguages = useSettingsStore((state) => state.preferredLanguages);
   const dataSaver = useSettingsStore((state) => state.dataSaver);
   const savedLibraryMap = useLibraryStore((state) => state.items);
@@ -924,7 +925,7 @@ export function useSearchCatalog() {
         : undefined;
       // Cached metadata belongs to the candidate's own provider reference.
       // Never promote an unrelated cached alternate to primary.
-      if (!fallbackBinding || (hideNsfw && classifyContent(candidate) === "NSFW")) return [];
+      if (!fallbackBinding || (!isPreferenceContentVisible(candidate, { hideNsfw, showNonExplicit }))) return [];
       const primaryBinding = availableBindings.find(binding =>
         binding.sourceId === fallbackBinding.sourceId && binding.mangaId === fallbackBinding.mangaId
       ) ?? fallbackBinding;
@@ -959,7 +960,7 @@ export function useSearchCatalog() {
         },
       ];
     });
-  }, [intelligenceQuery.data?.catalogMatches, eligibleSourceIds, verifiedSourceIndex, hideNsfw]);
+  }, [intelligenceQuery.data?.catalogMatches, eligibleSourceIds, verifiedSourceIndex, hideNsfw, showNonExplicit]);
 
   const combinedResults = React.useMemo(
     () => projectMetadataCatalogRows(
@@ -970,7 +971,7 @@ export function useSearchCatalog() {
   );
 
   const searchMangas = React.useMemo(() => {
-    const results = combinedResults.filter(row => !hideNsfw || classifyContent(row.manga) !== "NSFW");
+    const results = combinedResults.filter(row => isPreferenceContentVisible(row.manga, { hideNsfw, showNonExplicit }));
 
     if (sort === "rating") {
       return results.sort((a, b) => {
@@ -1038,6 +1039,7 @@ export function useSearchCatalog() {
   }, [
     combinedResults,
     hideNsfw,
+    showNonExplicit,
     sort,
     parsedQuery.textQuery,
     intelligenceQuery.data?.scores,
@@ -1055,8 +1057,8 @@ export function useSearchCatalog() {
           manga: projected,
         };
       })
-      .filter((row) => !hideNsfw || classifyContent(row.manga) !== "NSFW");
-  }, [unifiedCatalogReady, activeUnifiedQuery.data, hideNsfw]);
+      .filter((row) => isPreferenceContentVisible(row.manga, { hideNsfw, showNonExplicit }));
+  }, [unifiedCatalogReady, activeUnifiedQuery.data, hideNsfw, showNonExplicit]);
 
   const effectiveSearchMangas = unifiedCatalogMode === "active" ? unifiedSearchMangas ?? [] : searchMangas;
 

@@ -109,6 +109,8 @@ export interface Chapter {
 /** Per-request preferences; never mutate a shared adapter instance with user state. */
 export interface SourceReadOptions {
   hideNsfw?: boolean;
+  /** Presentation preference only. */
+  showNonExplicit?: boolean;
   /** Server-derived owner authorization; never accepted from request parameters. */
   allowRestrictedSources?: boolean;
   preferredLanguages?: string[];

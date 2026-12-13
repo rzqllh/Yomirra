@@ -313,6 +313,8 @@ function ReaderContent({
       chapterId,
       mangaTitle: initialDetail.title,
       isNsfw: initialDetail.isNsfw,
+      contentRating: initialDetail.contentRating,
+      genres: initialDetail.genres,
       chapterTitle,
       coverUrl: initialDetail.coverUrl,
       sourceName: sourceId,

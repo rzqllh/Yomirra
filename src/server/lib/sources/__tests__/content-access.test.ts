@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { contentCacheKey, findMangaChapter, getRequestReadOptions, loadReadableSourcePages, loadSourceCatalog, loadSourcePages } from "../content-access";
+import { contentCacheKey, findMangaChapter, getRequestReadOptions, getVerifiedRequestReadOptions, loadReadableSourcePages, loadSourceCatalog, loadSourcePages } from "../content-access";
 import type { MangaSource } from "@/shared/sources/source-types";
 import { withCache } from "@/server/lib/cache/redis-cache";
 
@@ -27,6 +27,27 @@ describe("read request policy boundaries", () => {
     expect(getRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=true", { headers: { cookie: "yomirra-hide-nsfw=false" } }))).toMatchObject({ hideNsfw: true });
     expect(getRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=invalid", { headers: { cookie: "yomirra-hide-nsfw=false" } }))).toMatchObject({ hideNsfw: true });
   });
+  it("treats ordinary opt-in as a preference and not a restricted source entitlement", async () => {
+    const request = new NextRequest("http://localhost/api?showNonExplicit=true", {
+      headers: { cookie: "yomirra-show-nonexplicit=true" },
+    });
+    const options = await getVerifiedRequestReadOptions(request);
+    expect(options).toMatchObject({ hideNsfw: true, showNonExplicit: true });
+    expect(options.allowRestrictedSources).not.toBe(true);
+    const adapter = source({
+      getPopular: vi.fn(async () => ({ mangas: [
+        { id: "non-explicit", title: "Fixture", coverUrl: "", contentRating: "suggestive" as const, genres: ["Ecchi"] },
+        { id: "restricted", title: "Restricted fixture", coverUrl: "", contentRating: "erotica" as const, genres: ["Ecchi"] },
+      ], hasNextPage: false })),
+    });
+    expect((await loadSourceCatalog(adapter, "popular", 1, options)).mangas.map(item => item.id)).toEqual(["non-explicit"]);
+    await expect(loadSourceCatalog(source({ isNsfw: true }), "popular", 1, options)).rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });
+    const cookieOnly = await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=true", {
+      headers: { cookie: "yomirra-show-nonexplicit=true" },
+    }));
+    expect(cookieOnly.showNonExplicit).not.toBe(true);
+  });
+
   it("does not fetch disabled or adult-only sources by default", async () => {
     const adult = source({ isNsfw: true });
     await expect(loadSourceCatalog(adult, "popular", 1)).rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });

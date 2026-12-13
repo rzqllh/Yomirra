@@ -2,6 +2,7 @@ import {
   CONTENT_PREFERENCE_COOKIE,
   DATA_SAVER_COOKIE,
   LANGUAGE_PREFERENCE_COOKIE,
+  NON_EXPLICIT_PREFERENCE_COOKIE,
 } from "@/shared/sources/content-policy";
 
 const scopeCookies = [
@@ -10,6 +11,7 @@ const scopeCookies = [
   LANGUAGE_PREFERENCE_COOKIE,
   "yomirra-disabled-sources",
   "yomirra_dynamic_sources_urls",
+  NON_EXPLICIT_PREFERENCE_COOKIE,
 ];
 
 export function catalogSnapshotScope(readCookie: (name: string) => string | undefined) {

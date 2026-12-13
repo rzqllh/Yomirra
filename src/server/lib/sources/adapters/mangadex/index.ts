@@ -26,7 +26,7 @@ import { acquireToken, type AcquireTokenOptions } from "./throttle";
 import { createMangaDexTransport } from "./transport";
 import { assertMangaDexReadingAllowed, mangaDexReadingScope } from "./reading-policy";
 
-import { isContentVisible } from "@/shared/sources/content-policy";
+import { isPreferenceContentVisible } from "@/shared/sources/content-policy";
 import { SourceError } from "@/server/lib/sources/error";
 
 const API_BASE = "https://api.mangadex.org";
@@ -175,7 +175,7 @@ export class MangaDexSource implements MangaSource {
       "includes[]": ["cover_art"],
       "contentRating[]": options.hideNsfw === false
         ? ["safe", "suggestive", "erotica", "pornographic"]
-        : ["safe"],
+        : options.showNonExplicit === true ? ["safe", "suggestive"] : ["safe"],
       limit: String(PAGE_SIZE),
     };
   }
@@ -189,7 +189,7 @@ export class MangaDexSource implements MangaSource {
     });
 
     return {
-      mangas: res.data.map(normalizeMangaItem).filter((item) => isContentVisible(item, options.hideNsfw !== false)),
+      mangas: res.data.map(normalizeMangaItem).filter((item) => isPreferenceContentVisible(item, options, this.id)),
       hasNextPage: offset + res.data.length < res.total,
     };
   }
@@ -203,7 +203,7 @@ export class MangaDexSource implements MangaSource {
     });
 
     return {
-      mangas: res.data.map(normalizeMangaItem).filter((item) => isContentVisible(item, options.hideNsfw !== false)),
+      mangas: res.data.map(normalizeMangaItem).filter((item) => isPreferenceContentVisible(item, options, this.id)),
       hasNextPage: offset + res.data.length < res.total,
     };
   }
@@ -327,7 +327,7 @@ export class MangaDexSource implements MangaSource {
       ? items.filter(manga => Array.isArray(manga.attributes?.tags) && manga.attributes.tags.some(tag => tag.attributes.group === "format" && formats.includes(tag.id)))
       : items;
     return {
-      mangas: filtered.map(normalizeMangaItem).filter((item) => isContentVisible(item, options.hideNsfw !== false)),
+      mangas: filtered.map(normalizeMangaItem).filter((item) => isPreferenceContentVisible(item, options, this.id)),
       hasNextPage: offset + rawItems.length < res.total,
     };
   }
@@ -338,7 +338,7 @@ export class MangaDexSource implements MangaSource {
     });
 
     const detail = normalizeMangaDetail(res.data);
-    if (!isContentVisible(detail, options.hideNsfw !== false)) {
+    if (!isPreferenceContentVisible(detail, options, this.id)) {
       throw new SourceError("Konten disembunyikan oleh pengaturan konten", {
         code: "CONTENT_RESTRICTED", sourceId: this.id, stage: "detail", statusCode: 403,
       });
