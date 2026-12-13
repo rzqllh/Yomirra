@@ -360,18 +360,32 @@ const ADULT_SESSION_MS = 60 * 60 * 1000;
 
 export async function createVerifiedAdultSession(idToken: string): Promise<string | null> {
   const ownerEmail = process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim().toLowerCase();
-  if (!idToken || !ownerEmail || !isFirebaseAdminConfigured()) return null;
+  if (!idToken) return null;
+  if (!ownerEmail || !isFirebaseAdminConfigured()) {
+    logger.warn("reading-session configuration unavailable");
+    return null;
+  }
   const auth = await getAdminAuth();
   if (!auth) return null;
   try {
     const decoded = await auth.verifyIdToken(idToken, true);
-    if (!decoded.uid || decoded.age_verified !== true || decoded.email_verified !== true ||
+    if (!decoded.uid || decoded.email_verified !== true ||
         decoded.email?.toLowerCase() !== ownerEmail) return null;
+    if (decoded.age_verified !== true) {
+      logger.warn("reading-session owner eligibility not verified");
+      return null;
+    }
     const owner = await auth.getUserByEmail(ownerEmail);
     if (owner.disabled || !owner.emailVerified || owner.uid !== decoded.uid ||
-        owner.email?.toLowerCase() !== ownerEmail) return null;
-    return await auth.createSessionCookie(idToken, { expiresIn: ADULT_SESSION_MS });
+        owner.email?.toLowerCase() !== ownerEmail) {
+      logger.warn("reading-session owner identity rejected");
+      return null;
+    }
+    const session = await auth.createSessionCookie(idToken, { expiresIn: ADULT_SESSION_MS });
+    logger.info("reading-session issued");
+    return session;
   } catch {
+    logger.warn("reading-session issuance rejected");
     return null;
   }
 }
