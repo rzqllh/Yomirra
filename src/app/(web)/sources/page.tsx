@@ -71,7 +71,7 @@ export default function SourcesPage() {
     const s = [...(serverSources || [])];
     // Merge local sources
     localSources.forEach(ls => {
-      if (!s.find(x => x.id === ls.id)) {
+      if (!ls.isNsfw && !s.find(x => x.id === ls.id)) {
         s.push(ls);
       }
     });

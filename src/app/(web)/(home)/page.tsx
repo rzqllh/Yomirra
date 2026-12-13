@@ -29,7 +29,8 @@ export default async function HomePage() {
   const activeSources = selectDiscoverySources(
     allRuntimeSources,
     userDisabledSources
-  ).filter((source) => isSourceContentVisible(source, readOptions.hideNsfw !== false));
+  ).filter((source) => isSourceContentVisible(source, readOptions.hideNsfw !== false) &&
+    (source.isNsfw !== true || readOptions.allowRestrictedSources === true));
 
   return (
     <>

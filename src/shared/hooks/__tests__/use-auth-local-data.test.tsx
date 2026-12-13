@@ -69,6 +69,21 @@ describe("useAuth local data contract", () => {
     vi.unstubAllGlobals();
   });
 
+  it("restores saved opt-in only after a new server session for the same account", async () => {
+    setLocalDataOwnerUid("uid-a");
+    useSettingsStore.getState().setAdultOptInUid("uid-a");
+    authMocks.currentUser = { uid: "uid-a", getIdToken: vi.fn(async () => "test-token") } as { uid: string };
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/adult-session", {
+      method: "POST", headers: { Authorization: "Bearer test-token" },
+    });
+    expect(useSettingsStore.getState().hideNsfw).toBe(false);
+    expect(hasAdultSessionHint()).toBe(true);
+  });
+
   it("does not delete device-local reading data on ordinary logout", async () => {
     setLocalDataOwnerUid("uid-a");
     useSettingsStore.getState().setHideNsfw(false);

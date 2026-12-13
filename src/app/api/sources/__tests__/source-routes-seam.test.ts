@@ -106,6 +106,20 @@ describe("Refactored /api/sources/[sourceId]/* routes via SourceExecutionSeam", 
     vi.restoreAllMocks();
   });
 
+  it("removes sensitive genre choices in safe mode", async () => {
+    const source = createTestSource({ getFilters: vi.fn(async () => ({
+      genres: [{ id: "action", name: "Action" }, { id: "ecchi", name: "Ecchi" }, { id: "x", name: "Erotica" }],
+      formats: [], statuses: [], sorts: [],
+    })) });
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue(source);
+    const response = await getFilters(
+      new NextRequest("https://yomirra.example/api/sources/test-source/filters"),
+      { params: Promise.resolve({ sourceId: "test-source" }) },
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.genres).toEqual([{ id: "action", name: "Action" }]);
+  });
+
   it("issues only private tickets for a verified restricted chapter and preserves its exact ID", async () => {
     const chapterId = "Chapter-Exact";
     const source = createTestSource();
