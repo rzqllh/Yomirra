@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { initializeApp, deleteApp, type FirebaseApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, type Auth } from "firebase/auth";
@@ -33,10 +34,11 @@ describe.skipIf(!enabled)("canonical preferences against isolated Firebase Auth 
       throw new Error("Refusing to run without explicit loopback emulators");
     }
     a=device("device-a");b=device("device-b");other=device("other-account");guest=device("guest");
-    const owner=await createUserWithEmailAndPassword(a.auth,"owner@example.test","emulator-password-a");
+    const ownerEmail=`owner-${randomUUID()}@example.test`;
+    const owner=await createUserWithEmailAndPassword(a.auth,ownerEmail,"emulator-password-a");
     uid=owner.user.uid;
-    await signInWithEmailAndPassword(b.auth,"owner@example.test","emulator-password-a");
-    await createUserWithEmailAndPassword(other.auth,"other@example.test","emulator-password-b");
+    await signInWithEmailAndPassword(b.auth,ownerEmail,"emulator-password-a");
+    await createUserWithEmailAndPassword(other.auth,`other-${randomUUID()}@example.test`,"emulator-password-b");
     expect(b.auth.currentUser?.uid).toBe(uid);
   },30000);
   afterAll(async()=>{
@@ -95,7 +97,7 @@ describe.skipIf(!enabled)("canonical preferences against isolated Firebase Auth 
       ? new Redis({ host: "127.0.0.1", port: Number(process.env.YOMIRRA_DRILL_LOOPBACK_REDIS_PORT ?? 6379), lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 0 })
       : null;
     let fixturePointer: string | null = null;
-    const key = CATALOG_STAGING_POINTER_KEY;
+    const key = `${CATALOG_STAGING_POINTER_KEY}:fixture:${randomUUID()}`;
     const readPointer = () => redis ? redis.get(key) : Promise.resolve(fixturePointer);
     try {
       await redis?.connect();
