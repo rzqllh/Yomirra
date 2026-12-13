@@ -26,6 +26,26 @@ export function setAdultSessionHint(active: boolean): void {
 }
 
 export const ADULT_ACCESS_SCOPE_CHANGED = "yomirra:adult-access-scope-changed";
+export const ADULT_ACCESS_INVALIDATED_KEY = "yomirra:adult-access-invalidated";
+
+function readInvalidation(): string | null {
+  try { return window.localStorage.getItem(ADULT_ACCESS_INVALIDATED_KEY); }
+  catch { return null; }
+}
+
+function broadcastInvalidation(): void {
+  try {
+    window.localStorage.setItem(ADULT_ACCESS_INVALIDATED_KEY, crypto.randomUUID());
+  } catch {
+    // The local generation and safe cookie still apply.
+  }
+}
+
+function withCookieLock<T>(action: () => Promise<T>): Promise<T> {
+  return typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("yomirra-adult-session", action)
+    : action();
+}
 
 let accountUid: string | null | undefined;
 let generation = 0;
@@ -34,7 +54,7 @@ let pending = 0;
 
 function enqueue<T>(action: () => Promise<T>): Promise<T> {
   pending++;
-  const result = queue.then(action).finally(() => { pending--; });
+  const result = queue.then(() => withCookieLock(action)).finally(() => { pending--; });
   queue = result.catch(() => undefined);
   return result;
 }
@@ -50,15 +70,33 @@ export function setAdultSessionAccount(uid: string | null): void {
   accountUid = uid;
 }
 
-/** Hide immediately; serialize cookie deletion behind any outstanding creation. */
-export function closeAdultSession(sendRequest = true): Promise<void> {
+function hideAdultAccess(): void {
   generation++;
+  const wasHidden = useSettingsStore.getState().hideNsfw;
   useSettingsStore.getState().setHideNsfw(true);
   setAdultSessionHint(false);
-  if (typeof window !== "undefined") {
+  if (wasHidden && typeof window !== "undefined" && hasPendingAdultSession()) {
     window.dispatchEvent(new Event(ADULT_ACCESS_SCOPE_CHANGED));
   }
-  if (!sendRequest && !hasPendingAdultSession()) return Promise.resolve();
+}
+
+/** A remote opt-out invalidates pending requests but never opts this tab in. */
+export function listenForAdultSessionInvalidation(): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === ADULT_ACCESS_INVALIDATED_KEY && event.newValue !== event.oldValue) {
+      hideAdultAccess();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+/** Hide immediately; serialize cookie deletion behind any outstanding creation. */
+export function closeAdultSession(sendRequest = true): Promise<void> {
+  const shouldDelete = sendRequest || hasPendingAdultSession();
+  if (shouldDelete) broadcastInvalidation();
+  hideAdultAccess();
+  if (!shouldDelete) return Promise.resolve();
   return enqueue(async () => {
     try {
       await fetch("/api/auth/adult-session", { method: "DELETE" });
@@ -72,7 +110,9 @@ export function closeAdultSession(sendRequest = true): Promise<void> {
 export async function openAdultSession(user: Pick<User, "uid" | "getIdToken">): Promise<boolean> {
   if (accountUid !== user.uid) return false;
   const requestGeneration = ++generation;
-  const isCurrent = () => requestGeneration === generation && accountUid === user.uid;
+  const invalidation = readInvalidation();
+  const isCurrent = () => requestGeneration === generation && accountUid === user.uid &&
+    invalidation === readInvalidation();
   return enqueue(async () => {
     if (!isCurrent()) return false;
     try {

@@ -111,6 +111,22 @@ describe("useAuth local data contract", () => {
     expect(hasAdultSessionHint()).toBe(false);
   });
 
+  it("hides a cached access scope when a second tab invalidates it", async () => {
+    const { listenForAdultSessionInvalidation, ADULT_ACCESS_INVALIDATED_KEY } = await import("@/shared/lib/adult-session-client");
+    useSettingsStore.getState().setAdultOptInUid("uid-a");
+    useSettingsStore.getState().setHideNsfw(false);
+    setAdultSessionHint(true);
+    const stop = listenForAdultSessionInvalidation();
+    try {
+      window.dispatchEvent(new StorageEvent("storage", {
+        key: ADULT_ACCESS_INVALIDATED_KEY, oldValue: "before", newValue: "after",
+      }));
+      expect(useSettingsStore.getState().hideNsfw).toBe(true);
+      expect(useSettingsStore.getState().adultOptInUid).toBeNull();
+      expect(hasAdultSessionHint()).toBe(false);
+    } finally { stop(); }
+  });
+
   it("does not delete device-local reading data on ordinary logout", async () => {
     setLocalDataOwnerUid("uid-a");
     useSettingsStore.getState().setHideNsfw(false);

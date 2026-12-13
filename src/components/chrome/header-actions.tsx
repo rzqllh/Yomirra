@@ -130,7 +130,7 @@ export function HeaderActions({ className }: { className?: string } = {}) {
 
             {/* 1. Pengaturan aplikasi */}
             <Link
-              href="/settings"
+              href="/settings" prefetch={true}
               onClick={() => setIsMenuOpen(false)}
               className={cn(
                 "group flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-sm active:scale-98 transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent",

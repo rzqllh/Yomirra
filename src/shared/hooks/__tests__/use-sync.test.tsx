@@ -191,6 +191,15 @@ describe("useSync cloud correctness", () => {
     expect(useHistoryStore.getState().items).toEqual({});
   });
 
+  it("does not create duplicate realtime listeners for manual account sync", async () => {
+    renderHook(() => useSync({ autoSync: false }));
+    await waitFor(() => expect(mocks.listeners.has("users/user-a/libraryV2")).toBe(true));
+    const listenerCount = mocks.firestore.onSnapshot.mock.calls.length;
+    renderHook(() => useSync({ autoSync: false, listenRealtime: false }));
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.firestore.onSnapshot.mock.calls.length).toBe(listenerCount);
+  });
+
   it("does not write a direct item from a stale callback after account switch", async () => {
     const { result } = renderHook(() => useSync({ autoSync: false }));
     await waitFor(() => expect(mocks.listeners.has("users/user-a/libraryV2")).toBe(true));

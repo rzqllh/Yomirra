@@ -257,7 +257,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                 </div>
               </div>
 
-              <Link href="/account" className="block outline-none pt-1">
+              <Link href="/account" prefetch={true} className="block outline-none pt-1">
                 <Button variant="secondary" className="w-full min-h-11 rounded-sm justify-between px-4 text-xs font-bold">
                   <span className="flex items-center gap-2">
                     <UserCircle size={17} weight="regular" className="text-accent" />
@@ -275,7 +275,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   Sinkronkan bookmark, riwayat baca, dan preferensi lintas perangkat secara otomatis.
                 </p>
               </div>
-              <Link href="/account" className="w-full sm:w-auto shrink-0">
+              <Link href="/account" prefetch={true} className="w-full sm:w-auto shrink-0">
                 <Button variant="primary" className="w-full sm:w-auto min-h-11 rounded-sm font-bold shadow-xs text-xs">
                   <UserCircle size={16} className="mr-1.5" weight="regular" />
                   Buka akun
@@ -542,7 +542,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   Masuk untuk memeriksa status usia. Login saja tidak membuka konten 18+.
                 </p>
                 <Link
-                  href="/account"
+                  href="/account" prefetch={true}
                   className="shrink-0 text-xs font-bold text-accent hover:underline inline-flex items-center gap-1"
                 >
                   <span>Masuk</span>

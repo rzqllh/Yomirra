@@ -13,6 +13,8 @@ import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 const memoryStore = new Map<string, string>();
 vi.mock("@/server/lib/cache/redis", () => ({
   isRedisConfigured: true,
+  isRedisReady: () => true,
+  ensureRedisReady: async () => undefined,
   isRedisCommandAllowed: () => true,
   redis: {
     get: vi.fn(async (key: string) => memoryStore.get(key) || null),
@@ -80,6 +82,8 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     memoryStore.clear();
+    // Exercise the real durable config path with the existing in-memory Redis fixture.
+    memoryStore.set("yomirra:site:config", JSON.stringify({ features: { telegramAlertsEnabled: true } }));
   });
 
   describe("Message Formatters & Privacy Boundary", () => {
@@ -196,6 +200,15 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
   });
 
   describe("Outbound Sender & Deduplication Thresholds", () => {
+    it("keeps authorized manual replies available when automatic alerts are disabled", async () => {
+      memoryStore.set("yomirra:site:config", JSON.stringify({ features: { telegramAlertsEnabled: false } }));
+      const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })));
+      expect(await sendTelegramMessage("automatic", { severity: AlertSeverity.INFO })).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(await sendTelegramMessage("manual", { severity: AlertSeverity.INFO, isManualTest: true })).toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("sendTelegramMessage calls Telegram API with Markdown parse_mode", async () => {
       const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
         new Response(JSON.stringify({ ok: true }), { status: 200 })

@@ -17,5 +17,5 @@ export function HomeCatalogFallback() {
   const pathname = usePathname();
   const data = useCatalogSnapshot<HomeFeedClientProps>("home");
   if (pathname !== "/") return null;
-  return data ? <HomeFeedClient {...data} /> : <SourceFeedSkeleton />;
+  return data ? <HomeFeedClient {...data} loadingFallback /> : <SourceFeedSkeleton />;
 }

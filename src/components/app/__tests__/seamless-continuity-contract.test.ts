@@ -141,7 +141,8 @@ describe("Seamless Continuity Contracts (WS5)", () => {
       const homeHero = read("src/components/home/home-hero.tsx");
       expect(topNav).toContain('useSearchAnchorPastHeader(isHome ? "home-hero-search"');
       expect(header).toContain("useSearchAnchorPastHeader(heroSearchAnchorId");
-      expect(homeHero).toContain('id="home-hero-search"');
+      expect(homeHero).toContain('loadingFallback ? "home-hero-search-loading" : "home-hero-search"');
+      expect(homeHero).toContain('id={searchId}');
       expect(homeHero).toContain('role="search"');
     });
   });

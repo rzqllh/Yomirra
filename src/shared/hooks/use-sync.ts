@@ -92,7 +92,7 @@ const removeHistoryItemLocal = (id: string, item?: Partial<HistoryItem>) => {
   });
 };
 
-export function useSync(options = { autoSync: true }) {
+export function useSync(options: { autoSync: boolean; listenRealtime?: boolean } = { autoSync: true }) {
   const isMergePending = useGuestMergeStore((state) => state.isMergePending);
   const mergeError = useGuestMergeStore((state) => state.mergeError);
   const isBlockedByMerge = isMergePending || Boolean(mergeError);
@@ -483,7 +483,7 @@ export function useSync(options = { autoSync: true }) {
   }, [userUid, options.autoSync, isBlockedByMerge]);
 
   useEffect(() => {
-    if (!userUid || isBlockedByMerge) return;
+    if (options.listenRealtime === false || !userUid || isBlockedByMerge) return;
     let isCancelled = false;
     let unsubscribeLibrary: (() => void) | undefined;
     let unsubscribeHistory: (() => void) | undefined;
@@ -584,7 +584,7 @@ export function useSync(options = { autoSync: true }) {
       unsubscribePreferences?.();
       unsubscribeCanonicalPreferences?.();
     };
-  }, [userUid, isBlockedByMerge]);
+  }, [userUid, isBlockedByMerge, options.listenRealtime]);
 
   // The callback can outlive an auth transition or the beginning of a
   // guest merge review. Check live auth and merge state at the write boundary.

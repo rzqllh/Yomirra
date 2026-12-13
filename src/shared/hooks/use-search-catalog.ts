@@ -296,7 +296,7 @@ export function useSearchCatalog() {
 
   const filtersQueries = useQueries({
     queries: filterCapableSourceIds.map((sourceId) => ({
-      queryKey: ["sourceFilters", sourceId],
+      queryKey: ["sourceFilters", sourceId, hideNsfw],
       queryFn: (): Promise<FilterList> => apiClient.getFilters(sourceId),
       staleTime: 5 * 60 * 1000,
       retry: false,

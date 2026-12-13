@@ -16,6 +16,7 @@ import {
 import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import { getAllSourceMetadata } from "@/shared/sources/source-registry";
 import { logger } from "@/shared/logger";
+import { isRecentEvidence, LISTING_FRESHNESS_MS } from "@/server/lib/sources/health/health-evidence";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -112,12 +113,18 @@ function healthJsonResponse(payload: CachedHealthPayload): NextResponse {
   const data = Object.fromEntries(Object.entries(payload.data).map(([id, item]) => {
     const evidence = item.evidence;
     if (!evidence) return [id, item];
-    const cacheOnly = evidence.origin !== "none" && payload.meta.cached && payload.meta.stale;
+    const listingFresh = evidence.listingFresh && isRecentEvidence(
+      evidence.checkedAt ?? item.checkedAt, LISTING_FRESHNESS_MS
+    );
+    const cacheOnly = evidence.origin !== "none" && payload.meta.cached && (payload.meta.stale || !listingFresh);
+    const definitive = evidence.status === "Disabled" || evidence.status === "Not configured";
     return [id, {
       ...item,
       evidence: {
         ...evidence,
-        ...(cacheOnly ? { status: "Cache-only", listingFresh: false } : {}),
+        listingFresh: listingFresh && !cacheOnly,
+        ...(definitive ? {} : cacheOnly ? { status: "Cache-only" }
+          : evidence.origin !== "none" && !listingFresh ? { status: "Stale" } : {}),
         delivery: payload.meta.cached ? "response-cache" : "stored-observation",
       },
     }];
@@ -130,6 +137,9 @@ function healthJsonResponse(payload: CachedHealthPayload): NextResponse {
 
   if (isEmptyUncachedMiss) {
     response.headers.set("Cache-Control", "private, no-store");
+  } else if (payload.meta.stale || Object.values(data).some(item => item.evidence?.origin === "upstream-probe" && !item.evidence.listingFresh)) {
+    response.headers.set("Cache-Control", "public, max-age=15, s-maxage=30");
+    response.headers.set("CDN-Cache-Control", "public, s-maxage=30");
   } else {
     response.headers.set("Cache-Control", "public, max-age=30, s-maxage=120, stale-while-revalidate=600");
     response.headers.set("CDN-Cache-Control", "public, s-maxage=120, stale-while-revalidate=600");

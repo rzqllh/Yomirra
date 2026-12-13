@@ -41,7 +41,13 @@ export function useSearchAnchorPastHeader(
     };
 
     const bindAnchor = () => {
-      const next = document.getElementById(anchorId);
+      const primary = document.getElementById(anchorId);
+      const fallback = document.getElementById(`${anchorId}-loading`);
+      // Prefer the resolved tree unless Suspense still hides it. Preserve
+      // the working loading anchor without assigning two elements one ID.
+      const next = primary && (primary.getClientRects().length > 0 || !fallback)
+        ? primary
+        : fallback ?? primary;
       if (next === anchor) return;
       if (anchor) observer?.unobserve(anchor);
       anchor = next;
