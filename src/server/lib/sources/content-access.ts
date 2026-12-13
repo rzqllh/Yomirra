@@ -35,21 +35,17 @@ export async function getVerifiedRequestReadOptions(request: NextRequest): Promi
   const query = request.nextUrl.searchParams.get("hideNsfw");
   if (!requested || (query !== null && query !== "false")) return safe;
   const session = request.cookies?.get(ADULT_SESSION_COOKIE)?.value;
-  const verified = await verifyVerifiedAdultSession(session);
-  const owner = verified && Boolean(process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim()) &&
-    await verifyVerifiedAdultSession(session, true);
-  return { ...safe, hideNsfw: !verified, ...(owner ? { allowRestrictedSources: true } : {}) };
+  const owner = await verifyVerifiedAdultSession(session, true);
+  return { ...safe, hideNsfw: !owner, ...(owner ? { allowRestrictedSources: true } : {}) };
 }
 
 export async function getServerReadOptions(): Promise<SourceReadOptions> {
   const store = await cookies();
   const requested = !shouldHideNsfw(store.get(CONTENT_PREFERENCE_COOKIE)?.value);
   const session = store.get(ADULT_SESSION_COOKIE)?.value;
-  const verified = requested && await verifyVerifiedAdultSession(session);
-  const owner = verified && Boolean(process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim()) &&
-    await verifyVerifiedAdultSession(session, true);
+  const owner = requested && await verifyVerifiedAdultSession(session, true);
   return {
-    hideNsfw: !verified,
+    hideNsfw: !owner,
     ...(store.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value === "true" ? { showNonExplicit: true } : {}),
     ...(owner ? { allowRestrictedSources: true } : {}),
     preferredLanguages: parseLanguages(store.get(LANGUAGE_PREFERENCE_COOKIE)?.value),
