@@ -164,6 +164,30 @@ async function handleAuthStateTransition(currentUser: User | null) {
     useSyncDiagnosticsStore.getState().handleUserSwitch(newUid);
   }
 
+  // Restore a previously saved opt-in only for the same account. A persisted
+  // preference is not authorization: the existing server session must succeed.
+  if (currentUser && currentOwnerUid === newUid &&
+      useSettingsStore.getState().adultOptInUid === newUid &&
+      typeof currentUser.getIdToken === "function") {
+    try {
+      const token = await currentUser.getIdToken(true);
+      if (seq !== authTransitionSeq) return;
+      const response = await fetch("/api/auth/adult-session", {
+        method: "POST", headers: { Authorization: `Bearer ${token}` },
+      });
+      if (seq !== authTransitionSeq) {
+        // The safe cookie remains authoritative; a later sign-in must revalidate.
+        return;
+      }
+      if (response.ok && useSettingsStore.getState().adultOptInUid === newUid) {
+        setAdultSessionHint(true);
+        useSettingsStore.getState().setHideNsfw(false);
+      }
+    } catch {
+      // Keep the effective state hidden on network/auth failure.
+    }
+  }
+
   globalUser = currentUser;
   globalLoading = false;
   notifySubscribers();

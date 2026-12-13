@@ -83,10 +83,12 @@ describe("SettingsPage - Update Checker UI", () => {
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle.checked).toBe(true);
     expect(useSettingsStore.getState().hideNsfw).toBe(false);
+    expect(useSettingsStore.getState().adultOptInUid).toBe("test-user-1");
 
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle.checked).toBe(false);
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(useSettingsStore.getState().adultOptInUid).toBeNull();
   });
 
   it("renders current values correctly", async () => {
@@ -148,16 +150,18 @@ describe("SettingsPage - Update Checker UI", () => {
   it("locks the adult-content toggle for authenticated accounts without age proof", async () => {
     mockAgeStatus = "unverified";
     await renderWithMount();
-    expect(screen.queryByRole("checkbox", { name: "Tampilkan konten 18+" })).toBeNull();
-    expect(screen.getByText("Terkunci")).toBeDefined();
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten 18+" }) as HTMLInputElement;
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.checked).toBe(false);
   });
 
   it("restricts NSFW toggle when user is not logged in", async () => {
     mockUser = null;
     await renderWithMount();
 
-    expect(screen.queryByRole("checkbox", { name: "Tampilkan konten 18+" })).toBeNull();
-    expect(screen.getByText("Terkunci")).toBeDefined();
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten 18+" }) as HTMLInputElement;
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.checked).toBe(false);
     expect(screen.getByRole("link", { name: /Masuk/i })).toBeDefined();
   });
 

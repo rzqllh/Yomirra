@@ -24,7 +24,8 @@ export async function GET(request: NextRequest) {
     ]);
     return applySourceCacheHeaders(
       NextResponse.json({
-        data: sources.filter((source) => isSourceContentVisible(source, options.hideNsfw !== false)),
+        data: sources.filter((source) => isSourceContentVisible(source, options.hideNsfw !== false) &&
+          (source.isNsfw !== true || options.allowRestrictedSources === true)),
       }),
       request,
       options,

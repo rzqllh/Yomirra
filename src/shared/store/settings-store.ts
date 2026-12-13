@@ -44,6 +44,9 @@ interface SettingsState {
   setDataSaver: (enabled: boolean) => void;
   hideNsfw: boolean;
   setHideNsfw: (enabled: boolean) => void;
+  /** Persist the opt-in intent, never the effective unlocked session. */
+  adultOptInUid: string | null;
+  setAdultOptInUid: (uid: string | null) => void;
   lastSyncedAt: string | null;
   setLastSyncedAt: (date: string | null) => void;
   keepScreenAwake: boolean;
@@ -91,10 +94,12 @@ export const useSettingsStore = create<SettingsState>()(
       dataSaver: false,
       setDataSaver: (enabled) => { set({ dataSaver: enabled }); syncOtherReadCookies(get()); },
       hideNsfw: true, // Default to true for safety
+      adultOptInUid: null,
+      setAdultOptInUid: (uid) => set({ adultOptInUid: uid }),
       setHideNsfw: (enabled) => {
         const wasHidden = get().hideNsfw;
         syncReadPreferenceCookie(enabled);
-        set({ hideNsfw: enabled });
+        set({ hideNsfw: enabled, ...(enabled ? { adultOptInUid: null } : {}) });
         if (enabled && !wasHidden) expireAutomaticCachesAfterNsfwOptOut();
       },
       lastSyncedAt: null,
@@ -216,7 +221,7 @@ export const useSettingsStore = create<SettingsState>()(
         syncReadPreferenceCookie(state?.hideNsfw !== false);
         if (state) syncOtherReadCookies(state);
       },
-      version: 4,
+      version: 5,
       migrate: (persistedState: any, version: number) => {
         if (version === 0) {
           persistedState.checkOnAppStart = true;
@@ -239,10 +244,12 @@ export const useSettingsStore = create<SettingsState>()(
           // An older local preference is not proof of age; require a fresh opt-in.
           persistedState.hideNsfw = true;
         }
+        if (version < 5) persistedState.adultOptInUid = null;
         return persistedState as SettingsState;
       },
       partialize: (state) => {
-        // Adult visibility is session-scoped: every new app session starts hidden.
+        // Rehydrate hidden. Auth restores the saved account-specific intent
+        // only after a fresh signed adult session succeeds.
         return { ...state, hideNsfw: true };
       },
     }

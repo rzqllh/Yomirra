@@ -131,7 +131,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
   // Never retain adult opt-in after logout or when age verification is missing.
   React.useEffect(() => {
-    if (mounted && verifiedAge !== "verified" && !hideNsfw) {
+    if (mounted && verifiedAge === "unverified" && !hideNsfw) {
       setAdultSessionHint(false);
       setHideNsfw(true);
     }
@@ -153,6 +153,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
       });
       if (!response.ok) throw new Error("Age session rejected");
       setAdultSessionHint(true);
+      useSettingsStore.getState().setAdultOptInUid(user.uid);
       setHideNsfw(false);
     } catch {
       setAdultSessionHint(false);
@@ -530,28 +531,23 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               title="Konten 18+"
               description={
                 !user
-                  ? "Masuk untuk melihat apakah akunmu sudah terverifikasi usia."
+                  ? "Masuk untuk mengatur visibilitas konten 18+."
                   : verifiedAge === "checking"
-                    ? "Memeriksa status verifikasi usia."
+                    ? "Memeriksa akses akun."
                     : verifiedAge !== "verified"
-                      ? "Usia akun belum terverifikasi. Konten 18+ disembunyikan."
+                      ? "Konten 18+ tetap disembunyikan untuk akun ini."
                       : hideNsfw
-                        ? "Konten 18+ disembunyikan."
+                        ? "Konten 18+ disembunyikan dari katalog."
                         : "Konten 18+ ditampilkan untuk akun ini."
               }
               right={
-                user && verifiedAge === "verified" ? (
-                  <ToggleSwitch
-                    id="nsfw-toggle"
-                    checked={mounted ? !hideNsfw : false}
-                    onCheckedChange={(showNsfw) => void changeAdultVisibility(showNsfw)}
-                    label="Tampilkan konten 18+"
-                  />
-                ) : (
-                  <span className="inline-flex items-center px-2 py-1 rounded-md bg-surface-muted text-2xs font-bold text-text-muted border border-border-subtle">
-                    Terkunci
-                  </span>
-                )
+                <ToggleSwitch
+                  id="nsfw-toggle"
+                  checked={mounted && verifiedAge === "verified" ? !hideNsfw : false}
+                  disabled={!mounted || !user || verifiedAge !== "verified"}
+                  onCheckedChange={(showNsfw) => void changeAdultVisibility(showNsfw)}
+                  label="Tampilkan konten 18+"
+                />
               }
             />
 

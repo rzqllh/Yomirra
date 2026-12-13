@@ -31,6 +31,9 @@ describe("read request policy boundaries", () => {
     const adult = source({ isNsfw: true });
     await expect(loadSourceCatalog(adult, "popular", 1)).rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });
     expect(adult.getPopular).not.toHaveBeenCalled();
+    await expect(loadSourceCatalog(adult, "popular", 1, { hideNsfw: false })).rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });
+    expect(adult.getPopular).not.toHaveBeenCalled();
+    await expect(loadSourceCatalog(adult, "popular", 1, { hideNsfw: false, allowRestrictedSources: true })).resolves.toHaveProperty("mangas");
     await expect(loadSourceCatalog(source({ isEnabled: false }), "popular", 1)).rejects.toMatchObject({ code: "SOURCE_DISABLED" });
   });
   it("filters restricted catalog entries before returning them", async () => {
