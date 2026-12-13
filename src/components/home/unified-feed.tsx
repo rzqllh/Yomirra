@@ -3,7 +3,7 @@ import { sourceManager } from "@/server/lib/sources/source-manager";
 import { getManifestUrlFromCookie } from "@/server/lib/sources/server-manifest";
 import { CACHE_TTL, withCache } from "@/server/lib/cache/redis-cache";
 import { resolveHomeUnifiedFeed } from "@/server/lib/catalog/unified-discovery";
-import { sourceReadScope } from "@/shared/sources/content-policy";
+import { sourceContentCacheScope } from "@/shared/sources/content-policy";
 import type { SourceReadOptions, SourceMetadata } from "@/shared/sources/source-types";
 import { HomeCatalogSnapshot } from "./home-catalog-snapshot";
 import type { HomeFeedManga } from "./home-feed-selection";
@@ -124,7 +124,7 @@ export async function UnifiedFeed({ activeSources, options = {}, snapshotScope }
 
     if (canCacheFeed) {
       const sortedSourceIds = activeSources.map((sourceInfo) => sourceInfo.id).slice().sort().join(",");
-      const cacheKey = `source:feed:unified:v1:${sortedSourceIds}:${sourceReadScope(options)}`;
+      const cacheKey = `source:feed:unified:v1:${sortedSourceIds}:${sourceContentCacheScope(options)}`;
       try {
         return await withCache(
           cacheKey,

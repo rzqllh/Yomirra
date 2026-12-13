@@ -3,7 +3,7 @@ import { Metadata } from "next";
 import { cookies } from "next/headers";
 import { getDiscoveryRuntimeSources } from "@/server/lib/sources/discovery-runtime-sources";
 import { getServerReadOptions, loadSourceCatalog } from "@/server/lib/sources/content-access";
-import { isSourceContentVisible, sourceReadScope } from "@/shared/sources/content-policy";
+import { isSourceContentVisible, sourceContentCacheScope } from "@/shared/sources/content-policy";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { getManifestUrlFromCookie } from "@/server/lib/sources/server-manifest";
 import { CACHE_TTL, withCache } from "@/server/lib/cache/redis-cache";
@@ -83,7 +83,7 @@ async function loadAllPopularFeeds(
   }
 
   const sortedSourceIds = activeSources.map((source) => source.id).slice().sort().join(",");
-  const cacheKey = `source:feed:popular:v1:${sortedSourceIds}:${sourceReadScope(readOptions)}`;
+  const cacheKey = `source:feed:popular:v1:${sortedSourceIds}:${sourceContentCacheScope(readOptions)}`;
   try {
     return await withCache(
       cacheKey,

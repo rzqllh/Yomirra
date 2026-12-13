@@ -3,7 +3,7 @@ import { cache } from "react";
 import { clearNearCache } from "@/server/lib/cache/redis-cache";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { probeSourceHealth } from "@/server/lib/sources/health/probe";
-import type { SourceHealthStage } from "@/server/lib/sources/error";
+import { SourceError, type SourceHealthStage } from "@/server/lib/sources/error";
 import * as domainResolverModule from "@/server/lib/sources/domain-resolver";
 import { isRedisConfigured, isRedisReady, redis, ensureRedisReady } from "@/server/lib/cache/redis";
 import { deleteMatchedRedisKeys } from "@/server/lib/sources/custom-source-service";
@@ -75,49 +75,67 @@ export async function getDurableCoreSourceOverrides(): Promise<Record<string, Co
   }
 }
 
-/**
- * Mengambil core source overrides untuk consumer publik/pembaca (fail-open graceful fallback).
- */
-async function readCoreSourceOverrides(): Promise<Record<string, CoreSourceOverride>> {
-  if (!isRedisConfigured) return inMemoryCoreOverrides;
+/** A fallback map is useful for cached reads, but is not permission for live fetches. */
+type CoreOverrideObservation = {
+  overrides: Record<string, CoreSourceOverride>;
+  verified: boolean;
+};
 
+async function readCoreSourceOverrides(): Promise<CoreOverrideObservation> {
+  const fallback = (): CoreOverrideObservation => ({ overrides: inMemoryCoreOverrides, verified: false });
+  if (!isRedisConfigured) return { overrides: inMemoryCoreOverrides, verified: process.env.NODE_ENV !== "production" };
   if (!isRedisReady()) {
     void ensureRedisReady().catch(() => {});
-    return inMemoryCoreOverrides;
+    return fallback();
   }
-
   try {
     const raw = await redis.get(CORE_OVERRIDES_KEY);
     if (!raw) {
-      // Authoritative miss from Redis: evict cached overrides so deleted records are not resurrected
+      // Authoritative miss: deleted overrides must not be resurrected.
       inMemoryCoreOverrides = {};
-      return {};
+      return { overrides: {}, verified: true };
     }
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return inMemoryCoreOverrides;
-    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fallback();
     for (const key of Object.keys(parsed)) {
       const item = parsed[key];
-      if (item && typeof item === "object" && item.mirrors && !Array.isArray(item.mirrors)) {
-        item.mirrors = [];
-      }
+      if (!item || typeof item !== "object" || Array.isArray(item)) return fallback();
+      if (item.mirrors && !Array.isArray(item.mirrors)) item.mirrors = [];
     }
     inMemoryCoreOverrides = parsed;
-    return parsed;
+    return { overrides: parsed, verified: true };
   } catch {
-    return inMemoryCoreOverrides;
+    return fallback();
   }
 }
 
 let publicOverrideRead: ReturnType<typeof readCoreSourceOverrides> | undefined;
 
-export const getCoreSourceOverrides = cache(() => {
+const getCoreSourceOverrideObservation = cache(() => {
   publicOverrideRead ??= readCoreSourceOverrides().finally(() => {
     publicOverrideRead = undefined;
   });
   return publicOverrideRead;
 });
+
+export const getCoreSourceOverrides = cache(async () =>
+  (await getCoreSourceOverrideObservation()).overrides
+);
+
+/** Only invoked on live cache misses. Existing cache reads stay available. */
+export async function assertCoreSourceUpstreamAllowed(sourceId: string, stage: SourceHealthStage): Promise<void> {
+  // Keep the explicit no-Redis development/standalone contract unchanged.
+  if (!isRedisConfigured) return;
+  const { overrides, verified } = await getCoreSourceOverrideObservation();
+  if (overrides[sourceId.toLowerCase().trim()]?.isEnabled === false) {
+    throw new SourceError("Sumber dinonaktifkan oleh pengelola", { code: "SOURCE_DISABLED", sourceId, stage, statusCode: 503 });
+  }
+  if (!verified) {
+    throw new SourceError("Konfigurasi sumber belum dapat diverifikasi. Gunakan cache yang tersedia.", {
+      code: "SOURCE_DOWN", sourceId, stage, statusCode: 503,
+    });
+  }
+}
 
 const SAVE_CORE_OVERRIDE_LUA = `
 local raw = redis.call('get', KEYS[1])
