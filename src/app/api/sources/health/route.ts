@@ -110,7 +110,8 @@ async function loadHealthPayload(): Promise<CachedHealthPayload> {
 }
 
 function healthJsonResponse(payload: CachedHealthPayload): NextResponse {
-  const data = Object.fromEntries(Object.entries(payload.data).map(([id, item]) => {
+  const data: Record<string, PublicSourceHealth> = Object.fromEntries(
+    Object.entries(payload.data).map(([id, item]): [string, PublicSourceHealth] => {
     const evidence = item.evidence;
     if (!evidence) return [id, item];
     const listingFresh = evidence.listingFresh && isRecentEvidence(

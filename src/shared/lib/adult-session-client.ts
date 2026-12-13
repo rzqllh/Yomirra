@@ -41,10 +41,11 @@ function broadcastInvalidation(): void {
   }
 }
 
-function withCookieLock<T>(action: () => Promise<T>): Promise<T> {
-  return typeof navigator !== "undefined" && navigator.locks
-    ? navigator.locks.request("yomirra-adult-session", action)
-    : action();
+async function withCookieLock<T>(action: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return await navigator.locks.request("yomirra-adult-session", action);
+  }
+  return action();
 }
 
 let accountUid: string | null | undefined;
