@@ -15,7 +15,7 @@ import {
 import { loadSourceUpstream } from "@/server/lib/sources/source-upstream";
 import { deduplicateResultsBySource } from "@/shared/lib/canonical-search";
 import { getReviewedCatalogIndex } from "@/shared/lib/reviewed-catalog";
-import { isContentVisible, sourceReadScope } from "@/shared/sources/content-policy";
+import { isPreferenceContentVisible, sourceReadScope } from "@/shared/sources/content-policy";
 import { getSourceCapabilities } from "@/shared/sources/source-capabilities";
 import type { MangaItem } from "@/shared/sources/source-types";
 import type { GlobalSearchResponse } from "@/shared/types/search";
@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
 
       searchParams.forEach((value, key) => {
         if (
-          !["q", "sources", "page", "hideNsfw", "dataSaver", "languages", "filtersBySource"].includes(
+          !["q", "sources", "page", "hideNsfw", "showNonExplicit", "dataSaver", "languages", "filtersBySource"].includes(
             key
           )
         ) {
@@ -219,7 +219,7 @@ export async function GET(req: NextRequest) {
               }
               results[sourceId] = {
                 results: searchResult.mangas.filter((item: MangaItem) =>
-                  isContentVisible(item, readOptions.hideNsfw !== false)
+                  isPreferenceContentVisible(item, readOptions, sourceId)
                 ),
                 hasNextPage: searchResult.hasNextPage,
                 ...(searchResult.partial ? { partial: true } : {}),
@@ -264,7 +264,7 @@ export async function GET(req: NextRequest) {
             ...group,
             results: group.results
               .map(applyLocalCanonicalMetadata)
-              .filter((item) => isContentVisible(item, readOptions.hideNsfw !== false, id)),
+              .filter((item) => isPreferenceContentVisible(item, readOptions, id)),
           },
         ])
       );

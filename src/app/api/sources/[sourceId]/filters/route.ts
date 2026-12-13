@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { CACHE_TTL } from "@/server/lib/cache/redis-cache";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
 import { sourceParamsSchema } from "@/server/lib/validation/api";
-import { hasSensitiveGenre } from "@/shared/sources/content-genre-policy";
+import { classifySensitiveGenreTag, normalizeProviderTagKey } from "@/shared/sources/content-genre-policy";
 
 const FILTERS_CACHE_POLICY = { maxAge: 300, sMaxAge: 3600, staleWhileRevalidate: 86400 };
 
@@ -30,7 +30,10 @@ export async function GET(
       return source.getFilters();
     },
     transformResult: (data, { readOptions }) => readOptions.hideNsfw !== false
-      ? { ...data, genres: data.genres.filter(genre => !hasSensitiveGenre([genre.id, genre.name])) }
+      ? { ...data, genres: data.genres.filter(genre => [genre.id, genre.name].every(tag =>
+          classifySensitiveGenreTag(tag) === null ||
+          (readOptions.showNonExplicit === true && normalizeProviderTagKey(tag) === "ecchi")
+        )) }
       : data,
   });
 }

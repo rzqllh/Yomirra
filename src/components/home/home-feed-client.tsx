@@ -62,6 +62,7 @@ export function HomeFeedClient({
 
   const disabledSourceIds = useSourcePreferencesStore((state) => state.disabledSources);
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
+  const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
   const listingViewMode = useSettingsStore((state) => state.listingViewMode);
   const { status: nsfwStatus, ids: nsfwSourceIds } = useNsfwSourceIds();
   const readingStatusByManga = useCollectionStore(
@@ -79,6 +80,7 @@ export function HomeFeedClient({
       readingStatusByManga,
       disabledSourceIds,
       hideNsfw,
+      showNonExplicit,
       nsfwStatus,
       nsfwSourceIds,
       limit: 10,
@@ -90,6 +92,7 @@ export function HomeFeedClient({
     readingStatusByManga,
     disabledSourceIds,
     hideNsfw,
+    showNonExplicit,
     nsfwStatus,
     nsfwSourceIds,
     savedLibraryMap,
@@ -101,9 +104,10 @@ export function HomeFeedClient({
       filterVisibleDiscoveryItems(unifiedPopular, {
         disabledSourceIds,
         hideNsfw,
+        showNonExplicit,
         nsfwSourceIds,
       }),
-    [unifiedPopular, disabledSourceIds, hideNsfw, nsfwSourceIds]
+    [unifiedPopular, disabledSourceIds, hideNsfw, showNonExplicit, nsfwSourceIds]
   );
 
   const filteredLatest = React.useMemo(
@@ -111,9 +115,10 @@ export function HomeFeedClient({
       filterVisibleDiscoveryItems(unifiedLatest, {
         disabledSourceIds,
         hideNsfw,
+        showNonExplicit,
         nsfwSourceIds,
       }),
-    [unifiedLatest, disabledSourceIds, hideNsfw, nsfwSourceIds]
+    [unifiedLatest, disabledSourceIds, hideNsfw, showNonExplicit, nsfwSourceIds]
   );
 
   const discoveryItems =

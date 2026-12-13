@@ -1,7 +1,8 @@
 import type { NsfwClassificationStatus } from "@/shared/hooks/use-nsfw-source-ids";
 import {
   classifyContent,
-  isContentVisible,
+  isPreferenceContentVisible,
+  isNonExplicitSuggestive,
   isSourceContentVisible,
 } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
@@ -55,8 +56,9 @@ export interface WorkContentRef {
 export interface WorkContentVisibilityOptions {
   sourceId: string;
   mangaId?: string;
-  item?: Pick<MangaItem, "contentRating" | "isNsfw">;
+  item?: Pick<MangaItem, "contentRating" | "isNsfw" | "genres">;
   hideNsfw: boolean;
+  showNonExplicit?: boolean;
   nsfwStatus?: NsfwClassificationStatus;
   nsfwSourceIds?: ReadonlySet<string>;
   explicitNsfwRefs?: ReadonlySet<string>;
@@ -94,6 +96,7 @@ export function isWorkContentVisible({
   mangaId,
   item,
   hideNsfw,
+  showNonExplicit = false,
   nsfwStatus,
   nsfwSourceIds,
   explicitNsfwRefs,
@@ -101,7 +104,7 @@ export function isWorkContentVisible({
 }: WorkContentVisibilityOptions): boolean {
   if (!hideNsfw) return true;
   if (nsfwStatus !== undefined && nsfwStatus !== "KNOWN") return false;
-  if (item && !isContentVisible(item, true)) return false;
+  if (item && !isPreferenceContentVisible(item, { hideNsfw, showNonExplicit })) return false;
 
   const sourceIdsToCheck = [sourceId, ...(extraSourceIds ?? [])].filter(
     (id): id is string => Boolean(id)
@@ -114,7 +117,8 @@ export function isWorkContentVisible({
 
   if (
     mangaId &&
-    explicitNsfwRefs?.has(canonicalSourceKey(sourceId, mangaId))
+    explicitNsfwRefs?.has(canonicalSourceKey(sourceId, mangaId)) &&
+    !(showNonExplicit && item && isNonExplicitSuggestive(item))
   ) {
     return false;
   }
@@ -520,6 +524,7 @@ export interface ResolveMangaCardWorkOptions {
   disabledSources: readonly string[];
   explicitSearchSourceIds?: readonly string[];
   hideNsfw: boolean;
+  showNonExplicit?: boolean;
   fullPath: string;
   showSourceBadge?: boolean;
 }
@@ -555,6 +560,7 @@ export function resolveMangaCardWork({
   disabledSources,
   explicitSearchSourceIds,
   hideNsfw,
+  showNonExplicit = false,
   fullPath,
   showSourceBadge = false,
 }: ResolveMangaCardWorkOptions): ResolvedMangaCardWork {
@@ -633,6 +639,7 @@ export function resolveMangaCardWork({
     mangaId: manga.id,
     item: manga,
     hideNsfw,
+    showNonExplicit,
     extraSourceIds: [cardSourceId],
   });
 
@@ -688,6 +695,7 @@ export function filterVisibleDiscoveryItems<
   options: {
     disabledSourceIds: readonly string[];
     hideNsfw: boolean;
+    showNonExplicit?: boolean;
     nsfwSourceIds?: ReadonlySet<string>;
     requireCoverAndTitle?: boolean;
   }
@@ -695,6 +703,7 @@ export function filterVisibleDiscoveryItems<
   const {
     disabledSourceIds,
     hideNsfw,
+    showNonExplicit = false,
     nsfwSourceIds,
     requireCoverAndTitle = false,
   } = options;
@@ -709,6 +718,7 @@ export function filterVisibleDiscoveryItems<
       title: manga.title,
       requireCoverAndTitle,
       hideNsfw,
+      showNonExplicit,
       nsfwSourceIds,
     });
   });
@@ -727,6 +737,7 @@ export interface ResolveContinueReadingWorksOptions {
   readingStatusByManga: Readonly<Record<MangaKey, ReadingStatus>>;
   disabledSourceIds: readonly string[];
   hideNsfw: boolean;
+  showNonExplicit?: boolean;
   nsfwStatus: NsfwClassificationStatus;
   nsfwSourceIds: ReadonlySet<string>;
   limit?: number;
@@ -745,6 +756,7 @@ export function resolveContinueReadingWorks({
   hideNsfw,
   nsfwStatus,
   nsfwSourceIds,
+  showNonExplicit = false,
   limit = 10,
 }: ResolveContinueReadingWorksOptions): ContinueReadingWorkCard[] {
   const explicitNsfwRefs = collectExplicitNsfwRefs([
@@ -767,8 +779,9 @@ export function resolveContinueReadingWorks({
       isWorkContentVisible({
         sourceId: item.sourceId,
         mangaId: item.mangaId,
-        item: { isNsfw: item.isNsfw },
+        item: { isNsfw: item.isNsfw, contentRating: item.contentRating, genres: item.genres },
         hideNsfw,
+        showNonExplicit,
         nsfwStatus,
         nsfwSourceIds,
         explicitNsfwRefs,
