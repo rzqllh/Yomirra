@@ -29,7 +29,7 @@ export async function getVerifiedRequestReadOptions(request: NextRequest): Promi
   const safe = {
     ...getRequestReadOptions(request),
     ...(request.cookies?.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value === "true" &&
-      request.nextUrl.searchParams.get("showNonExplicit") !== "false" ? { showNonExplicit: true } : {}),
+      request.nextUrl.searchParams.get("showNonExplicit") === "true" ? { showNonExplicit: true } : {}),
   };
   const requested = !shouldHideNsfw(request.cookies?.get(CONTENT_PREFERENCE_COOKIE)?.value);
   const query = request.nextUrl.searchParams.get("hideNsfw");

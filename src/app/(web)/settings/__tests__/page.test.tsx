@@ -45,7 +45,9 @@ describe("SettingsPage - Update Checker UI", () => {
     mockUser = { uid: "test-user-1", email: "test@example.com", displayName: "Tester", getIdToken: vi.fn(async () => "firebase-id-token") };
     setAdultSessionAccount(mockUser.uid);
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true })));
+    useSettingsStore.getState().setNonExplicitPreference(null);
     useSettingsStore.setState({
+      hideNsfw: true,
       checkOnAppStart: true,
       minimumCheckIntervalMinutes: 360,
     });
@@ -75,22 +77,25 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Kelola cadangan" }));
   });
 
-  it("keeps Tampilkan NSFW off by default and inverts only the displayed toggle", async () => {
+  it("keeps Konten non-eksplisit off by default and inverts only the displayed toggle", async () => {
     useSettingsStore.setState({ hideNsfw: true });
     await renderWithMount();
 
-    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten 18+" }) as HTMLInputElement;
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit" }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
 
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle.checked).toBe(true);
-    expect(useSettingsStore.getState().hideNsfw).toBe(false);
-    expect(useSettingsStore.getState().adultOptInUid).toBe("test-user-1");
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(useSettingsStore.getState().showNonExplicit).toBe(true);
+    expect(useSettingsStore.getState().nonExplicitOptInUid).toBe("test-user-1");
+    expect(mockUser.getIdToken).not.toHaveBeenCalled();
 
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle.checked).toBe(false);
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
-    expect(useSettingsStore.getState().adultOptInUid).toBeNull();
+    expect(useSettingsStore.getState().nonExplicitOptInUid).toBeNull();
+    expect(useSettingsStore.getState().showNonExplicit).toBe(false);
   });
 
   it("renders current values correctly", async () => {
@@ -149,19 +154,23 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(useSettingsStore.getState().minimumCheckIntervalMinutes).toBe(180);
   });
 
-  it("locks the adult-content toggle for authenticated accounts without age proof", async () => {
+  it("allows the ordinary preference for authenticated accounts without age proof", async () => {
     mockAgeStatus = "unverified";
     await renderWithMount();
-    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten 18+" }) as HTMLInputElement;
-    expect(toggle.disabled).toBe(true);
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit" }) as HTMLInputElement;
+    expect(toggle.disabled).toBe(false);
     expect(toggle.checked).toBe(false);
+    await act(async () => { fireEvent.click(toggle); });
+    expect(toggle.checked).toBe(true);
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(mockUser.getIdToken).not.toHaveBeenCalled();
   });
 
   it("restricts NSFW toggle when user is not logged in", async () => {
     mockUser = null;
     await renderWithMount();
 
-    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten 18+" }) as HTMLInputElement;
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit" }) as HTMLInputElement;
     expect(toggle.disabled).toBe(true);
     expect(toggle.checked).toBe(false);
     expect(screen.getByRole("link", { name: /Masuk/i })).toBeDefined();

@@ -316,6 +316,7 @@ export class ApiClient {
 
     const hideNsfw = request.hideNsfw ?? this.getReadPreferences().hideNsfw !== false;
     params.set("hideNsfw", String(hideNsfw));
+    if (this.getReadPreferences().showNonExplicit) params.set("showNonExplicit", "true");
 
     if (request.sources?.length) params.set("sources", request.sources.join(","));
     if (request.genres?.length) params.set("genres", request.genres.join(","));

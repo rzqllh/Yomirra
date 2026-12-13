@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { SAFE_OFFLINE_PAGE_HEADER, SAFE_OFFLINE_PAGE_SCOPE } from "@/shared/lib/pwa-cache-policy";
-import { CONTENT_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
+import { CONTENT_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
 
 const DYNAMIC_PAGE = /^\/(?:library|manga|search|popular|updates|sources)(?:\/|$)/;
 
@@ -16,6 +16,7 @@ export async function proxy(request: NextRequest) {
   // Downloads renders a shared shell. Device-local download records load after hydration.
   const isDownloadsShell = request.nextUrl.pathname === "/downloads";
   if (isDownloadsShell || (shouldHideNsfw(request.cookies.get(CONTENT_PREFERENCE_COOKIE)?.value) &&
+      request.cookies.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value !== "true" &&
       !request.cookies.has("yomirra_dynamic_sources_urls"))) {
     response.headers.set(SAFE_OFFLINE_PAGE_HEADER, SAFE_OFFLINE_PAGE_SCOPE);
   }

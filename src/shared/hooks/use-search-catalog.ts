@@ -960,7 +960,7 @@ export function useSearchCatalog() {
         },
       ];
     });
-  }, [intelligenceQuery.data?.catalogMatches, eligibleSourceIds, verifiedSourceIndex, hideNsfw]);
+  }, [intelligenceQuery.data?.catalogMatches, eligibleSourceIds, verifiedSourceIndex, hideNsfw, showNonExplicit]);
 
   const combinedResults = React.useMemo(
     () => projectMetadataCatalogRows(
@@ -1039,6 +1039,7 @@ export function useSearchCatalog() {
   }, [
     combinedResults,
     hideNsfw,
+    showNonExplicit,
     sort,
     parsedQuery.textQuery,
     intelligenceQuery.data?.scores,

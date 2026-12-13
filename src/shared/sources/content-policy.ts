@@ -42,7 +42,7 @@ export function isContentVisible(
 /** Explicit and ambiguous evidence always wins over the ordinary preference. */
 export function isNonExplicitSuggestive(item: Pick<MangaItem, "contentRating" | "isNsfw" | "genres">): boolean {
   if (item.contentRating === "erotica" || item.contentRating === "pornographic") return false;
-  const tags = (item.genres ?? []).filter(tag => typeof tag === "string" && classifySensitiveGenreTag(tag) !== null);
+  const tags = (Array.isArray(item.genres) ? item.genres : []).filter(tag => typeof tag === "string" && classifySensitiveGenreTag(tag) !== null);
   if (tags.some(tag => normalizeProviderTagKey(tag) !== "ecchi")) return false;
   if (item.isNsfw === true && item.contentRating !== "suggestive") return false;
   return item.contentRating === "suggestive" || tags.length > 0;
