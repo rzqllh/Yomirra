@@ -3,6 +3,7 @@ import { useHistoryStore, flushPendingProgressWrites } from '../history-store';
 import { useLibraryStore } from '../library-store';
 import { deleteHistoryItem, deleteMangaHistory, PartialHistoryDeletionError, pushHistoryItem } from '@/shared/lib/sync-utils';
 import { toast } from 'sonner';
+import { pendingHistoryWrites } from '@/shared/lib/reading-sync-provenance';
 
 vi.mock('@/shared/lib/sync-utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/shared/lib/sync-utils')>();
@@ -134,7 +135,7 @@ describe('history-store', () => {
       },
     });
 
-    expect(useHistoryStore.getState().getContinueReading()).toHaveLength(1);
+    expect(useHistoryStore.getState().getContinueReading().map(item => item.chapterId)).toEqual(['chapter-b', 'chapter-a']);
     const bySource = useHistoryStore.getState().getContinueReadingBySource();
     expect(bySource).toHaveLength(2);
     expect(bySource.map(item => item.chapterId).sort()).toEqual(['chapter-a', 'chapter-b']);
@@ -381,6 +382,21 @@ describe('history-store', () => {
         expect.objectContaining({ chapterId: 'ch1', pageIndex: 4, pageOffset: 120 }),
         'owner-A'
       );
+    });
+
+    it('retains a retry marker after the ownership transition clears a pending debounce', async () => {
+      const store = useHistoryStore.getState();
+      store.saveProgress('s', 'history-retry', 'ch1', 4);
+      const saved = useHistoryStore.getState().items['s::history-retry::ch1'];
+      store.clearHistory();
+      localStorage.removeItem('yomirra-local-data-owner-uid');
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(pushHistoryItem).not.toHaveBeenCalled();
+      expect(pendingHistoryWrites('owner-A')).toContainEqual(expect.objectContaining({
+        id: 's::history-retry::ch1', readAt: saved.readAt,
+      }));
+      localStorage.removeItem('yomirra-reading-local-only:owner-A:pending-history:s%3A%3Ahistory-retry%3A%3Ach1');
     });
 
     it('caps continuous saveProgress updates at 30_000ms maxWait', async () => {

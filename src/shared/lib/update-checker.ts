@@ -7,6 +7,7 @@ import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { parseChapterNumber } from "@/shared/lib/chapter-parser";
 import { chapterNavigationLabel, readChapterNumberEvidence } from "@/shared/lib/alternate-chapter-mapping";
 import { groupVerifiedCatalogEntries, resolveCanonicalGroupPreference } from "@/shared/lib/canonical-identity";
+import { getReadingOwnerRevision, readBoundLocalOwner } from "@/shared/lib/local-data-owner";
 import type { Chapter } from "@/shared/sources/source-types";
 
 export const DEFAULT_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
@@ -34,6 +35,14 @@ export interface ScanResult {
 }
 
 export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<ScanResult> {
+  const result: ScanResult = { totalScanned: 0, updatesDetected: 0, skippedCooldown: 0, errors: [] };
+  let owner: string | null;
+  try { owner = readBoundLocalOwner(); } catch { return result; }
+  const revision = getReadingOwnerRevision();
+  const cancelled = () => {
+    if (options.signal?.aborted || getReadingOwnerRevision() !== revision) return true;
+    try { return readBoundLocalOwner() !== owner; } catch { return true; }
+  };
   let libraryItems = Object.values(useLibraryStore.getState().items || {})
     .filter((item) => Boolean(item && item.sourceId && item.mangaId));
   const updateItems = useUpdateStore.getState().items || {};
@@ -44,13 +53,6 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
     ].find((update) => update?.sourceId === item.sourceId && update.mangaId === item.mangaId);
   const cooldown = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
   const now = Date.now();
-
-  const result: ScanResult = {
-    totalScanned: 0,
-    updatesDetected: 0,
-    skippedCooldown: 0,
-    errors: [],
-  };
 
   if (libraryItems.length === 0) {
     return result;
@@ -74,7 +76,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
   const itemsToScan: LibraryItem[] = [];
 
   for (const item of libraryItems) {
-    if (options.signal?.aborted) break;
+    if (cancelled()) break;
 
     // Check cooldown unless forceRefresh is true
     if (!options.forceRefresh) {
@@ -95,7 +97,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
   // Helper for bounded concurrency pool
   async function poolWorker(items: LibraryItem[]) {
     for (const item of items) {
-      if (options.signal?.aborted) break;
+      if (cancelled()) break;
 
       result.totalScanned++;
       const existingUpdate = getExistingUpdate(item);
@@ -173,7 +175,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       const pollErrors: Array<{ sourceId: string; mangaId: string; error: string }> = [];
 
       for (const target of targetsToPoll) {
-        if (options.signal?.aborted) break;
+        if (cancelled()) break;
         try {
           const chapters = await apiClient.getChapters(target.sourceId, target.mangaId, {
             signal: options.signal,
@@ -211,7 +213,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
         }
       }
 
-      if(options.signal?.aborted)break;
+      if (cancelled()) break;
 
       // The saved title and cover belong to the original reference even after relinking.
       let resolvedTitle = item.title;
@@ -223,7 +225,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
           const detail = await apiClient.getDetail(item.sourceId, item.mangaId, {
             signal: options.signal,
           });
-          if (detail?.title&&!options.signal?.aborted) {
+          if (detail?.title && !cancelled()) {
             resolvedTitle = detail.title;
             resolvedCoverUrl = detail.coverUrl || resolvedCoverUrl;
             useLibraryStore.getState().updateLibraryItem(item.sourceId, item.mangaId, {
@@ -236,7 +238,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
         }
       }
 
-      if(options.signal?.aborted)break;
+      if (cancelled()) break;
 
       // Preserve the cursor's numbering convention. A volume-local and a
       // global chapter number are not directly comparable. For a new cursor,

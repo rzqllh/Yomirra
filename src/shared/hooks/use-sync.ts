@@ -7,8 +7,11 @@ import { useHistoryStore, HistoryItem } from "@/shared/store/history-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { initFirebase } from '@/shared/lib/firebase';
-import { loadFirestore } from "@/shared/lib/firestore-runtime";
-import { pullSourcePreferences, pullLegacyLibraryData, pullCustomCollections } from '@/shared/lib/sync-utils';
+import { isConfirmedServerSnapshot, loadFirestore, requireConfirmedServerSnapshot } from "@/shared/lib/firestore-runtime";
+import { getLocalDataOwnerUid, getReadingOwnerRevision } from "@/shared/lib/local-data-owner";
+import { pullSourcePreferences, pullLegacyLibraryData, pullCustomCollections, retryPendingHistoryWrites } from '@/shared/lib/sync-utils';
+import { historySyncId, isDeviceOnlyLibraryRow, readImportedRows } from "@/shared/lib/reading-sync-provenance";
+import { confirmedReadingChanges } from "@/shared/lib/confirmed-reading-changes";
 import { useCollectionStore } from '@/shared/store/collection-store';
 import { libraryItemKey, reconcileLibraryItem } from "@/shared/lib/library-identity";
 import { retainHistory } from '@/shared/lib/history-retention';
@@ -26,6 +29,19 @@ type Tombstone = {
 };
 
 const inFlightSyncs = new Map<string, Promise<void>>();
+
+function applyCanonicalPreferences(uid: string, cloud: Record<string, string>) {
+  const imported = readImportedRows(uid);
+  if (!imported) return;
+  const settings = useSettingsStore.getState();
+  const resolved = { ...cloud };
+  for (const id of imported.preferences) {
+    const local = settings.perTitleSourcePreferences[id];
+    if (local === undefined) delete resolved[id];
+    else resolved[id] = local;
+  }
+  settings.applyCloudCanonicalSourcePrefs(uid, resolved);
+}
 
 function guestMergeBlocksSync(): boolean {
   const state = useGuestMergeStore.getState();
@@ -107,15 +123,18 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
     currentUidRef.current = userUid;
   }, [userUid, isBlockedByMerge]);
 
-  const runFullSync = (): Promise<void> => {
+  const runSync = (skipBulkWrites: boolean): Promise<void> => {
     if (isBlockedByMerge || guestMergeBlocksSync()) {
       return Promise.reject(new Error("Sync is blocked while guest merge review is active."));
     }
     const uid = userUid;
     if (!uid) return Promise.reject(new Error("No authenticated user is available for sync."));
+    if (getLocalDataOwnerUid() !== uid) return Promise.reject(new Error("Local reading data does not belong to this account."));
     useSyncDiagnosticsStore.getState().recordSyncStart();
 
-    const existing = inFlightSyncs.get(uid);
+    const revision = getReadingOwnerRevision();
+    const operationKey = `${uid}:${revision}:${skipBulkWrites ? "reconcile" : "sync"}`;
+    const existing = inFlightSyncs.get(operationKey);
     const trackSyncLifecycle = (syncOperation: Promise<void>) => {
       const operationToken = ++syncOperationTokenRef.current;
       setIsSyncing(true);
@@ -135,12 +154,15 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
       const { auth, db: firestore } = await initFirebase();
       if (!firestore) throw new Error("Firebase is unavailable for sync.");
       if (!auth?.currentUser) throw new Error("No authenticated user is available for sync.");
-      const isCurrentUser = () => currentUidRef.current === uid && auth.currentUser?.uid === uid && !guestMergeBlocksSync();
+      const isCurrentUser = () => currentUidRef.current === uid && auth.currentUser?.uid === uid &&
+        getLocalDataOwnerUid() === uid && getReadingOwnerRevision() === revision && !guestMergeBlocksSync();
       if (!isCurrentUser()) return;
-      const { collection, doc, getDocs, writeBatch } = await loadFirestore();
+      if (useHistoryStore.getState()._hasHydrated) await retryPendingHistoryWrites(uid, () => useHistoryStore.getState().items);
+      if (!isCurrentUser()) return;
+      const { collection, doc, getDocsFromServer, writeBatch } = await loadFirestore();
       if (!isCurrentUser()) return;
 
-      let batch = writeBatch(firestore);
+      let batch: ReturnType<typeof writeBatch> | undefined;
       let batchCount = 0;
       let totalSynced = 0;
       let syncedLibCount = 0;
@@ -149,21 +171,23 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
       let cloudCollectionsResult: unknown = null;
       const commits: Array<() => Promise<void>> = [];
       const commitCurrentBatch = () => {
-        if (batchCount > 0) {
+        if (batch && batchCount > 0) {
           const batchToCommit = batch;
           commits.push(() => batchToCommit.commit());
           totalSynced += batchCount;
-          batch = writeBatch(firestore);
+          batch = undefined;
           batchCount = 0;
         }
       };
-      const pushToBatch = (reference: Parameters<typeof batch.set>[0], data: Record<string, unknown>) => {
-        batch.set(reference, data);
+      const pushToBatch = (reference: Parameters<ReturnType<typeof writeBatch>["set"]>[0], data: Record<string, unknown>) => {
+        if (skipBulkWrites) return;
+        (batch ??= writeBatch(firestore)).set(reference, data);
         batchCount += 1;
         if (batchCount === 450) commitCurrentBatch();
       };
 
-      const remoteLibrarySnapshot = await getDocs(collection(firestore, `users/${uid}/libraryV2`));
+      const remoteLibrarySnapshot = await getDocsFromServer(collection(firestore, `users/${uid}/libraryV2`));
+      requireConfirmedServerSnapshot(remoteLibrarySnapshot);
       if (!isCurrentUser()) return;
 
       const remoteLibrary: Record<string, LibraryItem> = {};
@@ -182,7 +206,7 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
         isMigrationComplete = localStorage.getItem(migrationKey) === 'true';
         isLegacyConfirmedEmpty = localStorage.getItem(legacyEmptyKey) === 'true';
       } catch { /* optional storage */ }
-      const needsInitialMigration = !isMigrationComplete && remoteLibrarySnapshot.empty;
+      const needsInitialMigration = !skipBulkWrites && !isMigrationComplete && remoteLibrarySnapshot.empty;
       let legacyScanConfirmedEmpty = false;
       if (needsInitialMigration) {
         const legacyItems = await pullLegacyLibraryData({ strict: true, expectedUid: uid });
@@ -198,7 +222,8 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
               primaryMangaId: legacyItem.mangaId,
               linkedSources: legacyItem.linkedSources ?? [],
             };
-            pushToBatch(doc(firestore, `users/${uid}/libraryV2`, savedTitleId), cleanRecord(enriched)); syncedLibCount++;
+            pushToBatch(doc(firestore, `users/${uid}/libraryV2`, savedTitleId), cleanRecord(enriched));
+            if (!skipBulkWrites) syncedLibCount++;
             remoteLibrary[savedTitleId] = enriched;
           }
         }
@@ -207,7 +232,8 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
       // Reconcile legacy-only titles even when canonical data already exists,
       // skipping once both migration completion and an empty legacy scan are confirmed.
       if (!needsInitialMigration && !(isMigrationComplete && isLegacyConfirmedEmpty)) {
-        const legacySnapshot = await getDocs(collection(firestore, `users/${uid}/library`));
+        const legacySnapshot = await getDocsFromServer(collection(firestore, `users/${uid}/library`));
+        requireConfirmedServerSnapshot(legacySnapshot);
         if (!isCurrentUser()) return;
         if (legacySnapshot.empty) {
           legacyScanConfirmedEmpty = true;
@@ -242,14 +268,16 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
               primaryMangaId: legacyItem.mangaId,
               linkedSources: legacyItem.linkedSources ?? [],
             };
-            pushToBatch(doc(firestore, `users/${uid}/libraryV2`, savedTitleId), cleanRecord(enriched)); syncedLibCount++;
+            pushToBatch(doc(firestore, `users/${uid}/libraryV2`, savedTitleId), cleanRecord(enriched));
+            if (!skipBulkWrites) syncedLibCount++;
             remoteLibrary[savedTitleId] = enriched;
           }
         });
       }
 
       // Fetch remote history.
-      const remoteHistorySnapshot = await getDocs(collection(firestore, `users/${uid}/history`));
+      const remoteHistorySnapshot = await getDocsFromServer(collection(firestore, `users/${uid}/history`));
+      requireConfirmedServerSnapshot(remoteHistorySnapshot);
       if (!isCurrentUser()) return;
       const remoteHistory: Record<string, HistoryItem> = {};
       const historyTombstones: Record<string, Tombstone> = {};
@@ -272,6 +300,7 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
           delete mergedLibrary[key];
           continue;
         }
+        if (skipBulkWrites || isDeviceOnlyLibraryRow(uid, item, key)) continue;
         const remote = remoteLibrary[id];
         const data = cleanRecord(item);
         if (!remote || !sameLibraryRecord(data, cleanRecord(remote))) {
@@ -298,26 +327,45 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
           mergedHistory[id] = { ...remoteItem, readAt: getSafeTimestamp(remoteItem.readAt) };
         }
       }
-      const retainedHistory = retainHistory(mergedHistory, (sourceId, mangaId) =>
-        useLibraryStore.getState().resolveBySourceRef(sourceId, mangaId)?.id ?? null,
-      );
+      const imported = readImportedRows(uid);
+      const resolveLocalTitle = (sourceId: string, mangaId: string) =>
+        useLibraryStore.getState().resolveBySourceRef(sourceId, mangaId)?.id ?? null;
+      const retainedHistory = retainHistory(mergedHistory, resolveLocalTitle);
       useHistoryStore.setState({ items: retainedHistory });
-      for (const [id, item] of Object.entries(mergedHistory)) {
-        const retained = retainedHistory[id];
-        const remote = remoteHistory[id];
-        const data = retained ? cleanRecord(retained) : {
-          _compacted: true, deletedAt: item.readAt,
-          sourceId: item.sourceId, mangaId: item.mangaId, chapterId: item.chapterId,
-          mangaTitle: item.mangaTitle, readAt: item.readAt,
-        };
-        const retainedRecord = retained ? cleanRecord(retained) : undefined;
-        const remoteRecord = remote ? cleanRecord(remote) : undefined;
-        const unchanged = retainedRecord && remoteRecord &&
-          Object.keys(retainedRecord).length === Object.keys(remoteRecord).length &&
-          Object.entries(retainedRecord).every(([key, value]) => remoteRecord[key] === value);
-        if (!unchanged) {
-          pushToBatch(doc(firestore, `users/${uid}/history`, id), data);
-          syncedHistCount++;
+
+      const cloudEligibleHistory: Record<string, HistoryItem> = imported ? Object.fromEntries(
+        Object.entries(mergedHistory).flatMap(([id, item]) => {
+          if (imported.history.has(historySyncId(item))) return [];
+          const cleanSavedTitleId = item.savedTitleId && imported.library.has(item.savedTitleId)
+            ? undefined : item.savedTitleId;
+          return [[id, cleanSavedTitleId === item.savedTitleId ? item : { ...item, savedTitleId: cleanSavedTitleId }]];
+        }),
+      ) : {};
+      const cloudRetainedHistory = imported ? retainHistory(cloudEligibleHistory, (sourceId, mangaId) => {
+        const resolved = resolveLocalTitle(sourceId, mangaId);
+        return resolved && !imported.library.has(resolved) ? resolved : null;
+      }) : {};
+
+      if (imported && !skipBulkWrites) {
+        for (const [id, item] of Object.entries(cloudEligibleHistory)) {
+          const retained = cloudRetainedHistory[id];
+          const remote = remoteHistory[id];
+          const data = retained ? cleanRecord({
+            ...retained, savedTitleId: imported.library.has(retained.savedTitleId ?? "") ? undefined : retained.savedTitleId,
+          }) : {
+            _compacted: true, deletedAt: item.readAt,
+            sourceId: item.sourceId, mangaId: item.mangaId, chapterId: item.chapterId,
+            mangaTitle: item.mangaTitle, readAt: item.readAt,
+          };
+          const retainedRecord = retained ? data : undefined;
+          const remoteRecord = remote ? cleanRecord(remote) : undefined;
+          const unchanged = retainedRecord && remoteRecord &&
+            Object.keys(retainedRecord).length === Object.keys(remoteRecord).length &&
+            Object.entries(retainedRecord).every(([key, value]) => remoteRecord[key] === value);
+          if (!unchanged) {
+            pushToBatch(doc(firestore, `users/${uid}/history`, id), data);
+            syncedHistCount++;
+          }
         }
       }
 
@@ -329,20 +377,20 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
       }
       if (!isCurrentUser()) return;
       let migrationPersisted = isMigrationComplete;
-      if (!migrationPersisted) {
+      if (!skipBulkWrites && !migrationPersisted) {
         try {
           localStorage.setItem(migrationKey, 'true');
           migrationPersisted = true;
         } catch { /* optional storage */ }
       }
-      if (legacyScanConfirmedEmpty && migrationPersisted) {
+      if (!skipBulkWrites && legacyScanConfirmedEmpty && migrationPersisted) {
         try { localStorage.setItem(legacyEmptyKey, 'true'); } catch { /* optional storage */ }
       }
 
       // Source preferences and custom collections remain best-effort.
       try {
         const localPrefs = useSourcePreferencesStore.getState();
-        const cloudPrefs = await pullSourcePreferences(); cloudPrefsResult = cloudPrefs;
+        const cloudPrefs = await pullSourcePreferences(uid); cloudPrefsResult = cloudPrefs;
         const currentPrefs = useSourcePreferencesStore.getState();
         if (isCurrentUser() && cloudPrefs &&
             localPrefs.disabledSources === currentPrefs.disabledSources &&
@@ -352,6 +400,7 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
       } catch (error) {
         console.error("Failed to pull source preferences during sync", error);
       }
+      if (isCurrentUser()) await useSourcePreferencesStore.getState().flushSourcePreferences(uid);
 
       // Canonical source preferences are owner-scoped and independently retried.
       // Never copy an unverified guest preference into a logged-in cloud account.
@@ -369,17 +418,22 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
         if (!isCurrentUser()) return;
         const remoteSources = await api.readCanonicalPreferredSources(uid);
         if (!isCurrentUser()) return;
-        useSettingsStore.getState().applyCloudCanonicalSourcePrefs(uid, remoteSources);
+        applyCanonicalPreferences(uid, remoteSources);
       }
 
       try {
-        const cloudCollections = await pullCustomCollections(); cloudCollectionsResult = cloudCollections;
+        if (!isCurrentUser()) return;
+        const collectionsStore = useCollectionStore.getState();
+        const cloudCollections = await pullCustomCollections(uid); cloudCollectionsResult = cloudCollections;
         if (isCurrentUser() && cloudCollections) {
-          useCollectionStore.getState().syncWithCloud(cloudCollections.collections, cloudCollections.membershipsByManga);
+          if (collectionsStore === useCollectionStore.getState()) collectionsStore.syncWithCloud(
+            cloudCollections.collections, cloudCollections.membershipsByManga, cloudCollections.readingStatusByManga,
+          );
         }
       } catch (error) {
         console.error("Failed to pull custom collections during sync", error);
       }
+      if (isCurrentUser()) await useCollectionStore.getState().flushCollections(uid);
 
       if (!isCurrentUser()) return;
       if (totalSynced > 0 && process.env.NODE_ENV === 'development') {
@@ -400,8 +454,8 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
             successfulWriteCount: syncedHistCount,
             verifiedReadCount: Object.keys(remoteHistory).length,
           },
-          ...(cloudPrefsResult ? [{ domain: "preferences" as const, successfulWriteCount: 1, verifiedReadCount: 1 }] : []),
-          ...(cloudCollectionsResult ? [{ domain: "collections" as const, successfulWriteCount: 1, verifiedReadCount: 1 }] : []),
+          ...(cloudPrefsResult ? [{ domain: "preferences" as const, successfulWriteCount: 0, verifiedReadCount: 1 }] : []),
+          ...(cloudCollectionsResult ? [{ domain: "collections" as const, successfulWriteCount: 0, verifiedReadCount: 1 }] : []),
         ],
         timestamp: now,
       });
@@ -411,9 +465,9 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
       throw err;
     });
 
-    inFlightSyncs.set(uid, operation);
+    inFlightSyncs.set(operationKey, operation);
     const clearInFlight = () => {
-      if (inFlightSyncs.get(uid) === operation) inFlightSyncs.delete(uid);
+      if (inFlightSyncs.get(operationKey) === operation) inFlightSyncs.delete(operationKey);
     };
     operation.then(clearInFlight, clearInFlight);
     trackSyncLifecycle(operation);
@@ -441,8 +495,8 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
     };
     const attemptSync = () => {
       if (cancelled || currentUidRef.current !== userUid || !window.navigator.onLine) return;
-      // Only background auto-sync retries; manual sync continues to report errors.
-      void runFullSync().then(
+      // Reconcile server reads and retry only tracked owner mutations on reconnect.
+      void runSync(true).then(
         () => {
           if (cancelled) return;
           failures = 0;
@@ -493,63 +547,66 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
     initFirebase().then(async ({ db, auth }) => {
       if (!db || isCancelled) return;
       const uid = userUid;
+      const revision = getReadingOwnerRevision();
       const isCurrentAccount = () =>
-        !isCancelled && currentUidRef.current === uid && auth?.currentUser?.uid === uid && !guestMergeBlocksSync();
+        !isCancelled && currentUidRef.current === uid && auth?.currentUser?.uid === uid &&
+        getLocalDataOwnerUid() === uid && getReadingOwnerRevision() === revision && !guestMergeBlocksSync();
       const { collection, doc, onSnapshot } = await loadFirestore();
       if (!isCurrentAccount()) return;
-      unsubscribeLibrary = onSnapshot(collection(db, `users/${uid}/libraryV2`), (remoteSnapshot) => {
+      const listenOptions = { includeMetadataChanges: true };
+      const applyLibraryChanges = confirmedReadingChanges();
+      const applyHistoryChanges = confirmedReadingChanges();
+      unsubscribeLibrary = onSnapshot(collection(db, `users/${uid}/libraryV2`), listenOptions, (remoteSnapshot) => {
         // A callback may already be queued while logout/UID switch is tearing
         // down old listeners. Never apply an old account's data to local state.
         if (!isCurrentAccount()) return;
-        remoteSnapshot.docChanges().forEach((change) => {
-          const data = change.doc.data() as LibraryItem & Tombstone;
-          const localItem = findLibraryItemLocal(change.doc.id, data);
+        applyLibraryChanges(remoteSnapshot, (id, value, removed) => {
+          const data = value as LibraryItem & Tombstone;
+          const localItem = findLibraryItemLocal(id, data);
           const alias = Object.values(useLibraryStore.getState().items).some(item =>
-            item.savedTitleAliases?.includes(change.doc.id));
+            item.savedTitleAliases?.includes(id));
           if (data.mergedInto) {
-            if (!alias) removeLibraryItemLocal(change.doc.id);
+            if (!alias) removeLibraryItemLocal(id);
             return;
           }
-          if (alias && (data._deleted || change.type === "removed")) return;
-          if (change.type === "removed") {
-            removeLibraryItemLocal(change.doc.id, data);
+          if (alias && (data._deleted || removed)) return;
+          if (removed) {
+            removeLibraryItemLocal(id, data);
             return;
           }
           if (data._deleted || data._compacted) {
             if (!localItem || getSafeTimestamp(data.deletedAt) >= getSafeTimestamp(localItem.updatedAt)) {
-              removeLibraryItemLocal(change.doc.id, data);
+              removeLibraryItemLocal(id, data);
             }
             return;
           }
-          if (change.type !== "added" && change.type !== "modified") return;
-          useLibraryStore.getState()._setItemLocal({ ...data, id: data.id ?? change.doc.id });
+          useLibraryStore.getState()._setItemLocal({ ...data, id: data.id ?? id });
         });
       }, (error) => console.error("Library sync listener error:", error));
 
-      unsubscribeHistory = onSnapshot(collection(db, `users/${uid}/history`), (remoteSnapshot) => {
+      unsubscribeHistory = onSnapshot(collection(db, `users/${uid}/history`), listenOptions, (remoteSnapshot) => {
         if (!isCurrentAccount()) return;
-        remoteSnapshot.docChanges().forEach((change) => {
-          const data = change.doc.data() as HistoryItem & Tombstone;
-          const localItem = useHistoryStore.getState().items[change.doc.id];
-          if (change.type === "removed") {
-            removeHistoryItemLocal(change.doc.id, data);
+        applyHistoryChanges(remoteSnapshot, (id, value, removed) => {
+          const data = value as HistoryItem & Tombstone;
+          const localItem = useHistoryStore.getState().items[id];
+          if (removed) {
+            removeHistoryItemLocal(id, data);
             return;
           }
           if (data._deleted || data._compacted) {
             if (!localItem || getSafeTimestamp(data.deletedAt) >= getSafeTimestamp(localItem.readAt)) {
-              removeHistoryItemLocal(change.doc.id, data);
+              removeHistoryItemLocal(id, data);
             }
             return;
           }
-          if (change.type !== "added" && change.type !== "modified") return;
           if (!localItem || getSafeTimestamp(data.readAt) > getSafeTimestamp(localItem.readAt)) {
             useHistoryStore.getState()._setItemLocal({ ...data, readAt: getSafeTimestamp(data.readAt) });
           }
         });
       }, (error) => console.error("History sync listener error:", error));
 
-      unsubscribePreferences = onSnapshot(doc(db, `users/${uid}/preferences`, "sources"), (preferenceSnapshot) => {
-        if (!isCurrentAccount()) return;
+      unsubscribePreferences = onSnapshot(doc(db, `users/${uid}/preferences`, "sources"), listenOptions, (preferenceSnapshot) => {
+        if (!isCurrentAccount() || !isConfirmedServerSnapshot(preferenceSnapshot)) return;
         if (!preferenceSnapshot.exists()) return;
         const data = preferenceSnapshot.data();
         if (Array.isArray(data.disabledSources) || Array.isArray(data.hiddenFromHomeSources)) {
@@ -563,14 +620,12 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
 
       unsubscribeCanonicalPreferences = onSnapshot(
         doc(db, `users/${uid}/preferences`, "canonicalSources"),
+        listenOptions,
         preferenceSnapshot => {
-          if (!isCurrentAccount()) return;
+          if (!isCurrentAccount() || !isConfirmedServerSnapshot(preferenceSnapshot)) return;
           void import("@/shared/lib/canonical-preference-cloud").then(api => {
             if (!isCurrentAccount()) return;
-            useSettingsStore.getState().applyCloudCanonicalSourcePrefs(
-              uid,
-              api.decodeCanonicalPreferenceMap(preferenceSnapshot.data()?.values),
-            );
+            applyCanonicalPreferences(uid, api.decodeCanonicalPreferenceMap(preferenceSnapshot.data()?.values));
           });
         },
         error => console.error("Canonical source preference listener error", error),
@@ -588,16 +643,21 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
 
   // The callback can outlive an auth transition or the beginning of a
   // guest merge review. Check live auth and merge state at the write boundary.
-  const syncSingleItem = async (domain: "libraryV2" | "history", id: string, item: object) => {
+  const syncSingleItem = async (domain: "libraryV2" | "history", id: string, item: LibraryItem | HistoryItem) => {
     const uid = userUid;
     if (!uid || guestMergeBlocksSync()) return;
+    const revision = getReadingOwnerRevision();
     const { db: firestore, auth } = await initFirebase();
     const allowed = () => currentUidRef.current === uid &&
-      auth?.currentUser?.uid === uid && !guestMergeBlocksSync();
+      auth?.currentUser?.uid === uid && getLocalDataOwnerUid() === uid && getReadingOwnerRevision() === revision && !guestMergeBlocksSync();
     if (!firestore || !allowed()) return;
     const { doc, setDoc } = await loadFirestore();
     if (!allowed()) return;
-    await setDoc(doc(firestore, `users/${uid}/${domain}`, id), cleanRecord(item));
+    const imported = readImportedRows(uid);
+    if (!imported || (domain === "libraryV2" ? isDeviceOnlyLibraryRow(uid, item as LibraryItem, id) : imported.history.has(id))) return;
+    const data = cleanRecord(item);
+    if (domain === "history" && imported.library.has(String(data.savedTitleId))) delete data.savedTitleId;
+    await setDoc(doc(firestore, `users/${uid}/${domain}`, id), data);
   };
 
   const syncLibraryItem = (item: LibraryItem) =>
@@ -606,7 +666,7 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
   const syncHistoryItem = (item: HistoryItem) =>
     syncSingleItem("history", `${item.sourceId}::${item.mangaId}::${item.chapterId}`, item);
 
-  return { runFullSync, isSyncing, syncLibraryItem, syncHistoryItem };
+  return { runFullSync: () => runSync(false), isSyncing, syncLibraryItem, syncHistoryItem };
 }
 
 function cleanRecord(item: object): Record<string, unknown> {

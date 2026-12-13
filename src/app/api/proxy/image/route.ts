@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
     applyRateLimitHeaders(response, rateLimit);
 
   if (ticket !== null && (shouldHideNsfw(request.cookies.get(CONTENT_PREFERENCE_COOKIE)?.value) ||
-      !await verifyVerifiedAdultSession(session))) {
+      !await verifyVerifiedAdultSession(session, true))) {
     return limited(new NextResponse("Forbidden: Verified adult session required", { status: 403, headers: PRIVATE_HEADERS }));
   }
 

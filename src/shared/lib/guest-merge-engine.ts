@@ -4,15 +4,19 @@ export { commitMergedDataToFirestore, commitMergedDataSequentially, PartialBatch
 export type { MergeRecoveryJournal } from "@/shared/lib/firestore-merge-committer";
 import { compareMilestones } from "@/shared/lib/milestone-comparator";
 import { planVerifiedAliasPreferenceMerge, type AliasPreferenceConflict } from "@/shared/lib/canonical-preference-alias";
-import { readCanonicalPreferredSources, commitCanonicalPreferredSources } from "@/shared/lib/canonical-preference-cloud";
+import { readCanonicalPreferredSources } from "@/shared/lib/canonical-preference-cloud";
 import { useSettingsStore } from "@/shared/store/settings-store";
-import { commitMergedDataToFirestore } from "@/shared/lib/firestore-merge-committer";
 import type { LibraryItem } from "@/shared/store/library-store";
 import type { HistoryItem } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { retainHistory } from "./history-retention";
-import { setLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
+import { readBoundLocalOwner, withReadingScopeLock } from "@/shared/lib/local-data-owner";
+import { historySyncId, importedLibraryKeys, protectImportedRows } from "./reading-sync-provenance";
+import { switchLocalReadingOwner } from "@/shared/lib/local-data-cleanup";
+import { pullCustomCollections, pullSourcePreferences } from "@/shared/lib/sync-utils";
+import { useCollectionStore } from "@/shared/store/collection-store";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 
 export interface GuestSnapshot {
   library: Record<string, LibraryItem>;
@@ -31,6 +35,8 @@ export interface CloudSnapshot {
   preferredSources?: Record<string, string>;
   libraryTombstones?: Record<string, TombstoneRecord>;
   historyTombstones?: Record<string, TombstoneRecord>;
+  collections?: Awaited<ReturnType<typeof pullCustomCollections>>;
+  sourcePreferences?: Awaited<ReturnType<typeof pullSourcePreferences>>;
 }
 
 export interface ConflictDetail {
@@ -91,30 +97,38 @@ export function shouldPromptGuestMerge(guest: GuestSnapshot): boolean {
 
 export async function fetchCloudSnapshot(uid: string): Promise<CloudSnapshot> {
   const { initFirebase } = await import("@/shared/lib/firebase");
-  const { loadFirestore } = await import("@/shared/lib/firestore-runtime");
+  const { loadFirestore, requireConfirmedServerSnapshot, requireNoPendingFirestoreWrites } = await import("@/shared/lib/firestore-runtime");
 
-  const { db: firestore } = await initFirebase();
+  const { auth, db: firestore } = await initFirebase();
   if (!firestore) {
     throw new Error("Koneksi Firebase tidak tersedia untuk membaca data cloud.");
   }
 
-  const { collection, getDocs } = await loadFirestore();
+  const { collection, getDocsFromServer } = await loadFirestore();
+  const assertAccount = () => {
+    if (auth?.currentUser?.uid !== uid) throw new Error("Account changed during cloud snapshot read.");
+  };
+  assertAccount();
+  await requireNoPendingFirestoreWrites(firestore);
+  assertAccount();
   const library: Record<string, LibraryItem> = {};
   const libraryTombstones: Record<string, TombstoneRecord> = {};
   const history: Record<string, HistoryItem> = {};
   const historyTombstones: Record<string, TombstoneRecord> = {};
 
   try {
-    const libSnap = await getDocs(collection(firestore, `users/${uid}/libraryV2`));
+    const libSnap = await getDocsFromServer(collection(firestore, `users/${uid}/libraryV2`));
+    requireConfirmedServerSnapshot(libSnap);
+    assertAccount();
     libSnap.forEach((docSnap) => {
       const data = docSnap.data() as Record<string, unknown>;
       if (data._deleted || data._compacted) {
         libraryTombstones[docSnap.id] = {
-          deletedAt: (data.deletedAt as string | number) || Date.now(),
+          deletedAt: (data.deletedAt as string | number) || 0,
           _deleted: true,
         };
       } else {
-        library[docSnap.id] = data as unknown as LibraryItem;
+        library[docSnap.id] = { ...data, id: data.id ?? docSnap.id } as LibraryItem;
       }
     });
   } catch (error) {
@@ -122,13 +136,25 @@ export async function fetchCloudSnapshot(uid: string): Promise<CloudSnapshot> {
     throw error;
   }
 
+  const legacySnap = await getDocsFromServer(collection(firestore, `users/${uid}/library`));
+  requireConfirmedServerSnapshot(legacySnap);
+  assertAccount();
+  legacySnap.forEach(docSnap => {
+    const data = docSnap.data() as LibraryItem & TombstoneRecord & { _compacted?: boolean };
+    if (data._deleted || data._compacted || libraryTombstones[docSnap.id] || library[docSnap.id]) return;
+    if (Object.values(library).some(item => item.sourceId === data.sourceId && item.mangaId === data.mangaId)) return;
+    library[docSnap.id] = { ...data, id: data.id ?? docSnap.id };
+  });
+
   try {
-    const histSnap = await getDocs(collection(firestore, `users/${uid}/history`));
+    const histSnap = await getDocsFromServer(collection(firestore, `users/${uid}/history`));
+    requireConfirmedServerSnapshot(histSnap);
+    assertAccount();
     histSnap.forEach((docSnap) => {
       const data = docSnap.data() as Record<string, unknown>;
       if (data._deleted || data._compacted) {
         historyTombstones[docSnap.id] = {
-          deletedAt: (data.deletedAt as string | number) || Date.now(),
+          deletedAt: (data.deletedAt as string | number) || 0,
           _deleted: true,
         };
       } else {
@@ -141,6 +167,10 @@ export async function fetchCloudSnapshot(uid: string): Promise<CloudSnapshot> {
   }
 
   const preferredSources = await readCanonicalPreferredSources(uid);
+  const [collections, sourcePreferences] = await Promise.all([
+    pullCustomCollections(uid, true), pullSourcePreferences(uid, true),
+  ]);
+  assertAccount();
 
   return {
     library,
@@ -148,6 +178,8 @@ export async function fetchCloudSnapshot(uid: string): Promise<CloudSnapshot> {
     preferredSources,
     libraryTombstones,
     historyTombstones,
+    collections,
+    sourcePreferences,
   };
 }
 
@@ -329,18 +361,15 @@ export function resolveMergedState(
   return { library: mergedLibrary, history: retainHistory(mergedHistory) };
 }
 
-/**
- * Direct Firestore committer for merged data.
- * Executes writes in atomic batches (up to 450 items per batch).
- */
 export function restoreGuestBackup(): GuestSnapshot | null {
   try {
     const key = localStorage.getItem("yomirra_last_guest_backup_key");
-    if (!key) return null;
+    if (!key?.startsWith("yomirra_guest_backup_")) return null;
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && typeof parsed.library === "object" && typeof parsed.history === "object") {
+    if (parsed?.library && typeof parsed.library === "object" && !Array.isArray(parsed.library) &&
+        parsed.history && typeof parsed.history === "object" && !Array.isArray(parsed.history)) {
       return parsed as GuestSnapshot;
     }
     return null;
@@ -356,10 +385,12 @@ export function restoreGuestBackup(): GuestSnapshot | null {
  */
 export function restoreGuestBackupToStores(): boolean {
   try {
+    if (readBoundLocalOwner() !== null) return false;
     const backup = restoreGuestBackup();
     if (!backup) return false;
     useLibraryStore.setState({ items: backup.library });
     useHistoryStore.setState({ items: retainHistory(backup.history) });
+    useSettingsStore.setState({ perTitleSourcePreferences: backup.preferredSources ?? {} });
     return true;
   } catch (e) {
     console.error("Failed to restore guest backup to stores", e);
@@ -373,162 +404,86 @@ export interface ExecuteGuestMergeParams {
   guestSnapshot: GuestSnapshot;
   cloudSnapshot: CloudSnapshot;
   preferenceDecisions?: Record<string, string>;
-  customCommitToFirestore?: (params: {
-    uid: string;
-    library: Record<string, LibraryItem>;
-    history: Record<string, HistoryItem>;
-  }) => Promise<{ totalWrites: number }>;
-  commitToFirestore?: (params: {
-    library: Record<string, LibraryItem>;
-    history: Record<string, HistoryItem>;
-  }) => Promise<any>;
 }
 
 export async function executeGuestMerge({
-  uid,
-  strategy,
-  guestSnapshot,
-  cloudSnapshot,
-  preferenceDecisions = {},
-  customCommitToFirestore,
-  commitToFirestore,
+  uid, strategy, guestSnapshot, cloudSnapshot, preferenceDecisions = {},
 }: ExecuteGuestMergeParams): Promise<MergeExecutionResult> {
-  const previousLocalLib = useLibraryStore.getState().items;
-  const previousLocalHist = useHistoryStore.getState().items;
-  const previousPrefs = useSettingsStore.getState().perTitleSourcePreferences;
-  const prefPlan = planVerifiedAliasPreferenceMerge(
-    guestSnapshot.preferredSources ?? {}, cloudSnapshot.preferredSources ?? {},
-    Object.values(guestSnapshot.library ?? {}), Object.values(cloudSnapshot.library ?? {}),
-    preferenceDecisions,
-  );
-  if (!prefPlan.canCommit) throw new Error("CANONICAL_PREFERENCE_UNRESOLVED");
-  let backupKey: string | undefined;
-
-  try {
-    let finalLibrary: Record<string, LibraryItem>;
-    let finalHistory: Record<string, HistoryItem>;
-    let actualCloudWrites = 0;
-    let libraryWrites = 0;
-    let historyWrites = 0;
-
-    if (strategy === "cloud-replace") {
-      // 1. Create a verifiable local backup before destructive replacement
-      backupKey = `yomirra_guest_backup_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      let backupVerified = false;
-      try {
-        const payload = JSON.stringify(guestSnapshot);
-        localStorage.setItem(backupKey, payload);
-        localStorage.setItem("yomirra_last_guest_backup_key", backupKey);
-
-        const readBack = localStorage.getItem(backupKey);
-        if (readBack) {
-          const parsed = JSON.parse(readBack);
-          if (
-            parsed &&
-            typeof parsed === "object" &&
-            parsed.library !== undefined &&
-            parsed.history !== undefined
-          ) {
-            backupVerified = true;
-          }
-        }
-      } catch {
-        backupVerified = false;
-      }
-
-      if (!backupVerified) {
-        throw new Error(
-          "Gagal membuat atau memverifikasi backup lokal sebelum Cloud Replace. Operasi dibatalkan demi keamanan data."
-        );
-      }
-
-      finalLibrary = { ...cloudSnapshot.library };
-      finalHistory = { ...cloudSnapshot.history };
-      actualCloudWrites = 0; // Cloud is already the master; no new cloud writes
-    } else {
-      // Strategy === "merge"
-      const merged = resolveMergedState(guestSnapshot, cloudSnapshot);
-      finalLibrary = merged.library;
-      finalHistory = merged.history;
-
-      // 2. CRITICAL: Commit to Firestore MUST happen and succeed before declaring success!
-      if (customCommitToFirestore) {
-        const res = await customCommitToFirestore({
-          uid,
-          library: finalLibrary,
-          history: finalHistory,
-        });
-        actualCloudWrites = res.totalWrites;
-        libraryWrites = "libraryWrites" in res && typeof res.libraryWrites === "number" ? res.libraryWrites : 0;
-        historyWrites = "historyWrites" in res && typeof res.historyWrites === "number" ? res.historyWrites : 0;
-      } else if (commitToFirestore) {
-        await commitToFirestore({
-          library: finalLibrary,
-          history: finalHistory,
-        });
-        // A custom committer does not return per-domain counts. Keep them
-        // unknown (zero) rather than fabricating diagnostic write metrics.
-        actualCloudWrites = Object.keys(finalLibrary).length + Object.keys(finalHistory).length;
-      } else {
-        const res = await commitMergedDataToFirestore({
-          uid,
-          library: finalLibrary,
-          history: finalHistory,
-        });
-        actualCloudWrites = res.totalWrites;
-        libraryWrites = res.libraryWrites;
-        historyWrites = res.historyWrites;
-      }
-    }
-
-    // Preference choices are committed with a cloud version check. An outdated
-    // snapshot fails closed; source preference conflicts are never auto-resolved.
-    if (Object.keys(prefPlan.resolved).length > 0 || Object.keys(cloudSnapshot.preferredSources ?? {}).length > 0) {
-      try {
-        await commitCanonicalPreferredSources(uid, prefPlan.resolved, cloudSnapshot.preferredSources ?? {});
-      } catch (error) {
-        // Library/history batches may already have reached Firestore. This is
-        // not a full rollback. Require a fresh cloud snapshot before retrying.
-        if (strategy === "merge" && actualCloudWrites > 0) {
-          const details = error instanceof Error ? error.message : "unknown error";
-          throw new Error(`CANONICAL_PREFERENCE_RECONCILE_REQUIRED: ${details}`);
-        }
-        throw error;
-      }
-    }
-
-    // 3. Apply to local stores ONLY after cloud write succeeds!
-    useLibraryStore.setState({ items: finalLibrary });
-    useHistoryStore.setState({ items: retainHistory(finalHistory) });
-    useSettingsStore.setState({
-      perTitleSourcePreferences: prefPlan.resolved,
-      pendingCanonicalSourcePrefs: {},
-      pendingCanonicalOwnerUid: uid,
-    });
-
-    // 4. Update owner UID
-    setLocalDataOwnerUid(uid);
-
-    return {
-      success: true,
-      strategy,
-      stats: {
-        libraryCount: Object.keys(finalLibrary).length,
-        historyCount: Object.keys(finalHistory).length,
-        actualCloudWrites,
-        libraryWrites,
-        historyWrites,
-        conflictsResolved: Object.keys(guestSnapshot.library).filter(
-          (k) => cloudSnapshot.library[k]
-        ).length,
-      },
-      backupKey,
-    };
-  } catch (error) {
-    // Transactional rollback of local stores on failure
-    useLibraryStore.setState({ items: previousLocalLib });
-    useHistoryStore.setState({ items: previousLocalHist });
-    useSettingsStore.setState({ perTitleSourcePreferences: previousPrefs });
-    throw error;
+  if (readBoundLocalOwner() !== null) throw new Error("Guest review is no longer active.");
+  const verified = await fetchCloudSnapshot(uid);
+  const { initFirebase } = await import("./firebase");
+  const { auth } = await initFirebase();
+  if (auth?.currentUser?.uid !== uid || readBoundLocalOwner() !== null) {
+    throw new Error("Account changed before applying guest data.");
   }
+  if (JSON.stringify(verified) !== JSON.stringify(cloudSnapshot)) throw new Error("GUEST_REVIEW_STALE_SNAPSHOT");
+  const currentGuest = {
+    library: useLibraryStore.getState().items,
+    history: useHistoryStore.getState().items,
+    preferredSources: useSettingsStore.getState().perTitleSourcePreferences,
+  };
+  if (currentGuest.library !== guestSnapshot.library || currentGuest.history !== guestSnapshot.history ||
+      JSON.stringify(currentGuest.preferredSources) !== JSON.stringify(guestSnapshot.preferredSources ?? {})) {
+    throw new Error("GUEST_REVIEW_STALE_LOCAL_DATA");
+  }
+
+  const plan = strategy === "merge" ? planVerifiedAliasPreferenceMerge(
+    currentGuest.preferredSources, verified.preferredSources ?? {},
+    Object.values(currentGuest.library), Object.values(verified.library), preferenceDecisions,
+  ) : null;
+  if (plan && !plan.canCommit) throw new Error("CANONICAL_PREFERENCE_UNRESOLVED");
+  const final = strategy === "merge" ? resolveMergedState(currentGuest, verified) : verified;
+  const backupKey = `yomirra_guest_backup_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const payload = JSON.stringify(currentGuest);
+  localStorage.setItem(backupKey, payload);
+  if (localStorage.getItem(backupKey) !== payload) throw new Error("Guest backup verification failed.");
+  localStorage.setItem("yomirra_last_guest_backup_key", backupKey);
+  if (localStorage.getItem("yomirra_last_guest_backup_key") !== backupKey) throw new Error("Guest backup pointer verification failed.");
+  await withReadingScopeLock(() => {
+    if (auth?.currentUser?.uid !== uid || readBoundLocalOwner() !== null) {
+      throw new Error("Account changed before applying guest data.");
+    }
+    switchLocalReadingOwner(uid, () => {
+      const retainedHistory = retainHistory(final.history);
+      protectImportedRows(uid, {
+        library: Object.entries(final.library).flatMap(([key, item]) =>
+          item === verified.library[key] ? [] : [key, ...importedLibraryKeys(item)]),
+        history: strategy === "merge" ? Object.values(currentGuest.history).map(historySyncId) : [],
+        preferences: Object.entries(plan?.resolved ?? {}).flatMap(([key, value]) =>
+          value === verified.preferredSources?.[key] ? [] : [key]),
+      });
+      useLibraryStore.setState({ items: final.library });
+      useHistoryStore.setState({ items: retainedHistory });
+      useSettingsStore.setState({
+        perTitleSourcePreferences: plan?.resolved ?? verified.preferredSources ?? {},
+        pendingCanonicalSourcePrefs: {}, pendingCanonicalOwnerUid: uid,
+      });
+      if (verified.collections) {
+        const { collections, membershipsByManga, readingStatusByManga } = verified.collections;
+        useCollectionStore.setState({
+          collections,
+          membershipsByManga,
+          readingStatusByManga: readingStatusByManga ?? {},
+          collectionsDirty: false,
+          pendingCollectionOps: [],
+        });
+      } else {
+        useCollectionStore.getState().clearCollections();
+      }
+      useSourcePreferencesStore.getState().clearPreferences();
+      if (verified.sourcePreferences) {
+        const { disabledSources, hiddenFromHomeSources, policyVersion } = verified.sourcePreferences;
+        useSourcePreferencesStore.getState().syncWithCloud(disabledSources, hiddenFromHomeSources, policyVersion);
+      }
+    });
+  });
+  return {
+    success: true, strategy, backupKey,
+    stats: {
+      libraryCount: Object.keys(final.library).length,
+      historyCount: Object.keys(final.history).length,
+      actualCloudWrites: 0, libraryWrites: 0, historyWrites: 0,
+      conflictsResolved: Object.keys(currentGuest.library).filter(key => verified.library[key]).length,
+    },
+  };
 }

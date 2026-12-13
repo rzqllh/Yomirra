@@ -165,7 +165,7 @@ it("rejects previously signed MangaDex reader images without removal scope", asy
   expect(safeFetch).not.toHaveBeenCalled();
 });
 
-it("redeems a restricted ticket only in its current verified session and never caches or redirects it", async () => {
+it("redeems a restricted ticket only in its current verified owner session and never caches or redirects it", async () => {
   const url = restrictedImage("https://content.komiku.me/fixture.jpg");
   expect(new URL(url, fixtureOrigin).searchParams.has("url")).toBe(false);
   vi.mocked(verifyVerifiedAdultSession).mockResolvedValue(true);
@@ -176,6 +176,7 @@ it("redeems a restricted ticket only in its current verified session and never c
   }
   vi.mocked(verifyVerifiedAdultSession).mockResolvedValueOnce(false);
   expect((await GET(requestFor(url, "fixture-session"))).status).toBe(403);
+  expect(verifyVerifiedAdultSession).toHaveBeenLastCalledWith("fixture-session", true);
   expect(safeFetch).not.toHaveBeenCalled();
 
   vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/jpeg" } }));

@@ -134,6 +134,32 @@ describe("source detail route", () => {
     expect(apiClient.getLatest).toHaveBeenCalledWith("source-a", 1, { manifestUrl: null });
   });
 
+  it("shows opted-in non-explicit titles only to the matching account, not from the warm guest cache", async () => {
+    const { hideNsfw, showNonExplicit, nonExplicitOptInUid } = useSettingsStore.getState();
+    vi.mocked(apiClient.getSources).mockResolvedValue([{
+      id: "source-a", name: "Source A", isEnabled: true, isInstalled: true,
+      isNsfw: false, isDynamic: false, capabilities: DEFAULT_CAPABILITIES,
+    }]);
+    vi.mocked(apiClient.getLatest).mockResolvedValue({ hasNextPage: false, mangas: [
+      { id: "fixture", title: "Ordinary preference fixture", coverUrl: "", contentRating: "suggestive", genres: ["Ecchi"] },
+      { id: "ambiguous", title: "Ambiguous rating fixture", coverUrl: "", contentRating: "suggestive", genres: ["Mature"] },
+    ] });
+    getUser.mockReturnValue({ uid: "fixture-user" });
+    useSettingsStore.setState({ hideNsfw: true, showNonExplicit: true, nonExplicitOptInUid: "fixture-user" });
+    try {
+      const rerender = await renderSource("source-a");
+      await screen.findByText("Ordinary preference fixture");
+      expect(screen.queryByText("Ambiguous rating fixture")).toBeNull();
+
+      getUser.mockReturnValue(null);
+      await act(async () => rerender());
+      await screen.findByText("Belum ada komik yang ditemukan.");
+      expect(screen.queryByText("Ordinary preference fixture")).toBeNull();
+    } finally {
+      useSettingsStore.setState({ hideNsfw, showNonExplicit, nonExplicitOptInUid });
+    }
+  });
+
   it("shows a missing-source state without requesting a catalog or offering a home toggle", async () => {
     vi.mocked(apiClient.getSources).mockResolvedValue([]);
     await renderSource("missing");

@@ -17,7 +17,7 @@ import { useSourcePreferencesStore } from "@/shared/store/source-preferences-sto
 import { useAuth } from "@/shared/hooks/use-auth";
 import { useCatalogBrowserReady } from "@/shared/hooks/use-catalog-browser-ready";
 import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
-import { isContentVisible, isSourceContentVisible, sourceReadScope } from "@/shared/sources/content-policy";
+import { isPreferenceContentVisible, isSourceContentVisible, sourceReadScope } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
@@ -44,6 +44,8 @@ export default function SourceBrowsePage({
   const { user } = useAuth();
   const verifiedAge = useVerifiedAge(user);
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
+  const showNonExplicit = useSettingsStore((state) =>
+    state.showNonExplicit && Boolean(user) && state.nonExplicitOptInUid === user?.uid);
   const preferredLanguages = useSettingsStore((state) => state.preferredLanguages);
   const dataSaver = useSettingsStore((state) => state.dataSaver);
   const effectiveHideNsfw = hideNsfw || verifiedAge !== "verified";
@@ -87,9 +89,10 @@ export default function SourceBrowsePage({
   const hasSourceError = !sourceInfo && sourceStatus === "error" && localSources !== null;
   const provider = hasServerIdentity ? "server" : "browser";
   const manifestUrl = hasServerIdentity ? null : localSource?.manifestUrl ?? null;
+  const readOptions = { hideNsfw: effectiveHideNsfw, showNonExplicit, preferredLanguages, dataSaver };
   const catalogScope = [
     "sourceBrowse", sourceId, provider, manifestUrl, sort,
-    sourceReadScope({ hideNsfw: effectiveHideNsfw, preferredLanguages, dataSaver }),
+    sourceReadScope(readOptions),
   ];
 
   const {
@@ -101,8 +104,7 @@ export default function SourceBrowsePage({
       const catalog = await (sort === "popular"
         ? apiClient.getPopular(sourceId, currentPage, { manifestUrl })
         : apiClient.getLatest(sourceId, currentPage, { manifestUrl }));
-      if (!effectiveHideNsfw) return catalog;
-      return { ...catalog, mangas: catalog.mangas.filter((manga) => isContentVisible(manga)) };
+      return { ...catalog, mangas: catalog.mangas.filter((manga) => isPreferenceContentVisible(manga, readOptions, sourceId)) };
     },
     placeholderData: (previousData, previousQuery) =>
       previousQuery && catalogScope.every((part, index) => part === previousQuery.queryKey[index])

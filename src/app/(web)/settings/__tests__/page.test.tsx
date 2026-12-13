@@ -129,12 +129,24 @@ describe("SettingsPage - Update Checker UI", () => {
 
   it("retains the safe preference when session creation is denied", async () => {
     mockAgeStatus = "verified";
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+    const request = vi.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true });
+    vi.stubGlobal("fetch", request);
     await renderWithMount();
     const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
     await act(async () => { fireEvent.click(toggle); });
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
     expect(useSettingsStore.getState().showNonExplicit).toBe(true);
+    expect(toggle.checked).toBe(true);
+    expect(screen.getByText("Preferensi tersimpan. Akses terbatas belum terverifikasi.")).toBeTruthy();
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Verifikasi lagi" })); });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith("/api/auth/adult-session", {
+      method: "POST", headers: { Authorization: "Bearer firebase-id-token" },
+    });
+    expect(toggle.checked).toBe(true);
+    expect(useSettingsStore.getState().hideNsfw).toBe(false);
+    expect(screen.getByText("Akses terbatas memerlukan sesi terverifikasi dan dapat kedaluwarsa.")).toBeTruthy();
   });
 
   it("renders current values correctly", async () => {
@@ -205,6 +217,7 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(mockUser.getIdToken).toHaveBeenCalledWith(true);
     expect(screen.getByText("Preferensi bacaan")).toBeTruthy();
     expect(screen.queryByText(/sumber terbatas|disembunyikan/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Verifikasi lagi" })).toBeNull();
   });
 
   it("restricts NSFW toggle when user is not logged in", async () => {
@@ -215,6 +228,7 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(toggle.disabled).toBe(true);
     expect(toggle.checked).toBe(false);
     expect(screen.getByRole("link", { name: /Masuk/i })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Verifikasi lagi" })).toBeNull();
   });
 
   it("spans the footer utility container across both grid columns from lg breakpoint", async () => {

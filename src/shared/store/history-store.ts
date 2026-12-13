@@ -1,7 +1,9 @@
 import { getLibrarySourceProgress } from "@/shared/lib/library-identity";
+import { buildVerifiedSavedWorkGroups, historyDisplayKey, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { pushHistoryItem, deleteHistoryItem, deleteMangaHistory, PartialHistoryDeletionError } from "@/shared/lib/sync-utils";
+import { historySyncId, readImportedRows, stageHistoryWrite } from "@/shared/lib/reading-sync-provenance";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceRegistry } from "@/shared/sources/source-registry";
 import { toast } from "sonner";
@@ -124,6 +126,14 @@ function scheduleProgressWrite(item: HistoryItem): void {
   const previous = progressTimers.get(key);
   if (previous) clearTimeout(previous.timer);
   const ownerUid = getLocalDataOwnerUid();
+  if (ownerUid && !item.isNsfw) {
+    try {
+      const imported = readImportedRows(ownerUid);
+      if (imported && !imported.history.has(historySyncId(item))) stageHistoryWrite(ownerUid, item);
+    } catch {
+      // The account's local progress remains usable when storage cannot stage a cloud retry.
+    }
+  }
   const startedAt = previous && previous.ownerUid === ownerUid ? previous.startedAt : Date.now();
   const delay = Math.max(
     0,
@@ -438,12 +448,16 @@ export const useHistoryStore = create<HistoryState>()(
 
       getContinueReading: (limit) => {
         const allItems = Object.values(get().items);
+        const { groups, groupKeyByRef } = buildVerifiedSavedWorkGroups(
+          Object.values(useLibraryStore.getState().items).filter(item => item.isBookmarked !== false)
+        );
+        const aliases = indexKomikuIIHistoryAliases([...allItems, ...groups.flatMap(group => group.sourceBindings)]);
         
         // Sort titles by recent activity, but use *observed* chapter progress
         // for the continue target. A jump into a far-ahead chapter is not enough.
         const grouped = new Map<string, { items: HistoryItem[]; latestActivity: number }>();
         for (const item of allItems) {
-          const key = get().resolveSavedTitleId(item.sourceId, item.mangaId) ?? item.savedTitleId ?? `${item.sourceId}::${item.mangaId}`;
+          const key = historyDisplayKey(item, aliases, groupKeyByRef);
           const group = grouped.get(key);
           if (group) {
             group.items.push(item);

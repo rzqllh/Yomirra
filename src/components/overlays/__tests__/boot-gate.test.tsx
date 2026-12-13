@@ -1,8 +1,9 @@
 import * as React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCAL_DATA_OWNER_KEY } from "@/shared/lib/local-data-owner";
 
-const authState = vi.hoisted(() => ({ loading: false }));
+const authState = vi.hoisted(() => ({ loading: false, readingScopeInvalidated: false }));
 const pathnameState = vi.hoisted(() => ({ value: "/" }));
 const onboardingState = vi.hoisted(() => ({
   _hasHydrated: false,
@@ -26,7 +27,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/shared/hooks/use-auth", () => ({
-  useAuth: () => ({ loading: authState.loading }),
+  useAuth: () => ({ loading: authState.loading, readingScopeInvalidated: authState.readingScopeInvalidated }),
 }));
 
 vi.mock("@/shared/store/onboarding-store", () => {
@@ -141,6 +142,7 @@ describe("BootGate and SplashScreen WebKit resilience", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     authState.loading = false;
+    authState.readingScopeInvalidated = false;
     pathnameState.value = "/";
     onboardingState._hasHydrated = false;
     onboardingState.hasCompletedOnboarding = false;
@@ -197,6 +199,22 @@ describe("BootGate and SplashScreen WebKit resilience", () => {
       vi.advanceTimersByTime(1);
     });
     expect(onCompleteB).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps restored account content out of the DOM until auth resolves", () => {
+    authState.loading = true;
+    localStorage.setItem(LOCAL_DATA_OWNER_KEY, "prior-account");
+    const content = () => <BootGate><main>Riwayat akun</main></BootGate>;
+    try {
+      const { rerender } = render(content());
+      expect(screen.queryByText("Riwayat akun")).toBeNull();
+      expect(runCanonicalMigrationMock).not.toHaveBeenCalled();
+      authState.loading = false;
+      rerender(content());
+      expect(screen.getByText("Riwayat akun")).toBeTruthy();
+    } finally {
+      localStorage.removeItem(LOCAL_DATA_OWNER_KEY);
+    }
   });
 
   it("releases an already-onboarded hydrated guest without waiting for auth resolution", () => {
@@ -325,5 +343,20 @@ describe("BootGate and SplashScreen WebKit resilience", () => {
     expect(screen.getByText("Admin Panel")).toBeTruthy();
     expect(screen.queryByTestId("splash-screen")).toBeNull();
     expect(screen.getByText("Admin Panel").closest("[aria-hidden]")).toBeNull();
+  });
+
+  it("blocks app interaction and shows reload dialog when readingScopeInvalidated is true", () => {
+    authState.readingScopeInvalidated = true;
+    render(
+      <BootGate>
+        <main>Beranda</main>
+      </BootGate>
+    );
+
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Akun berubah di tab lain" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Muat ulang halaman" })).toBeTruthy();
+    expect(screen.queryByText("Beranda")).toBeNull();
+    expect(runCanonicalMigrationMock).not.toHaveBeenCalled();
   });
 });

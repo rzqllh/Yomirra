@@ -8,25 +8,11 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
-import { isWorkContentVisible, collectExplicitNsfwRefs } from "@/shared/lib/work-resolution";
+import { isWorkContentVisible, collectExplicitNsfwRefs, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import type { MangaKey } from "@/shared/types/collection";
 import { toast } from "sonner";
-
-function indexKomikuIIHistoryAliases(items: readonly { sourceId: string; mangaId: string }[]) {
-  const aliases = new Map<string, string | null>();
-  for (const item of items) {
-    if (item.sourceId !== "komiku-ii") continue;
-    // The adapter emits `comicId::slug` and accepts both components as legacy IDs.
-    const compound = /^([1-9]\d*)::([a-z0-9][a-z0-9_-]*)$/i.exec(item.mangaId);
-    if (!compound) continue;
-    for (const alias of compound.slice(1)) {
-      aliases.set(alias, aliases.has(alias) && aliases.get(alias) !== item.mangaId ? null : item.mangaId);
-    }
-  }
-  return aliases;
-}
 
 export function useBookmarkReading() {
   const isMounted = useMounted();

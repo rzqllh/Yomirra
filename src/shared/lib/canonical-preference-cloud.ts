@@ -1,4 +1,6 @@
 import { initFirebase } from "@/shared/lib/firebase";
+import { requireConfirmedServerSnapshot } from "@/shared/lib/firestore-runtime";
+import { assertBoundLocalOwner } from "@/shared/lib/local-data-owner";
 
 export type CanonicalPreferenceValues = Record<string, string>;
 
@@ -44,8 +46,10 @@ async function getAuthenticatedFirestore(uid: string) {
 /** Only one owner document is read; no provider API fan-out. */
 export async function readCanonicalPreferredSources(uid: string): Promise<CanonicalPreferenceValues> {
   const { auth, db } = await getAuthenticatedFirestore(uid);
-  const { doc, getDoc } = await import("firebase/firestore");
-  const snap = await getDoc(doc(db, "users", uid, "preferences", "canonicalSources"));
+  const { doc, getDocFromServer } = await import("firebase/firestore");
+  if (auth.currentUser?.uid !== uid) throw new Error("Account changed before preference read");
+  const snap = await getDocFromServer(doc(db, "users", uid, "preferences", "canonicalSources"));
+  requireConfirmedServerSnapshot(snap);
   if (auth.currentUser?.uid !== uid) throw new Error("Account changed during preference read");
   return decodeCanonicalPreferenceMap(snap.data()?.values);
 }
@@ -61,6 +65,7 @@ export async function writeCanonicalPreferredSource(uid: string, canonicalId: st
     updatedAt: serverTimestamp(),
   };
   if (auth.currentUser?.uid !== uid) throw new Error("Account changed before preference write");
+  assertBoundLocalOwner(uid);
   await setDoc(doc(db, "users", uid, "preferences", "canonicalSources"), payload, { merge: true });
   if (auth.currentUser?.uid !== uid) throw new Error("Account changed after preference write");
 }

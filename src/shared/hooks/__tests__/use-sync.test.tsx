@@ -1,28 +1,44 @@
 import { useGuestMergeStore } from "@/shared/store/guest-merge-store";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSync } from "../use-sync";
-import { pullLegacyLibraryData, pullSourcePreferences } from "@/shared/lib/sync-utils";
+import { pullLegacyLibraryData, pullSourcePreferences, retryPendingHistoryWrites } from "@/shared/lib/sync-utils";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
 import { initFirebase } from "@/shared/lib/firebase";
+import { clearLocalDataOwnerUid, setLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useCollectionStore } from "@/shared/store/collection-store";
+import { protectImportedRows } from "@/shared/lib/reading-sync-provenance";
+
+type SnapshotMetadata = { fromCache: boolean; hasPendingWrites: boolean };
+type RealtimeSnapshot = { metadata: SnapshotMetadata } & (
+  | { docChanges: () => Array<{ type: string; doc: { id: string; data: () => unknown } }> }
+  | { exists: () => boolean; data: () => unknown }
+);
 
 const mocks = vi.hoisted(() => ({
   user: { uid: "user-a" } as { uid: string } | null,
   snapshots: new Map<string, unknown>(),
-  listeners: new Map<string, (snapshot: { docChanges: () => Array<{ type: string; doc: { id: string; data: () => unknown } }> }) => void>(),
+  listeners: new Map<string, (snapshot: RealtimeSnapshot) => void>(),
   writes: [] as Array<{ path: string; data: unknown }>,
-  getDocs: vi.fn(),
   deleteLibraryItem: vi.fn(),
   deleteHistoryItem: vi.fn(),
   firestore: {
     collection: vi.fn((_db, path: string) => ({ path })),
     doc: vi.fn((_db, path: string, id?: string) => ({ path: id ? `${path}/${id}` : path })),
-    getDocs: vi.fn(),
-    onSnapshot: vi.fn((reference, onNext) => {
-      mocks.listeners.set(reference.path, onNext);
+    getDocsFromServer: vi.fn(),
+    onSnapshot: vi.fn((reference, _options, onNext) => {
+      const docs = new Map();
+      mocks.listeners.set(reference.path, snapshot => {
+        if (!("docChanges" in snapshot)) return onNext(snapshot);
+        for (const change of snapshot.docChanges()) {
+          if (change.type === "removed") docs.delete(change.doc.id);
+          else docs.set(change.doc.id, change.doc);
+        }
+        onNext({ ...snapshot, forEach: (visit: (doc: unknown) => void) => docs.forEach(visit) });
+      });
       return vi.fn();
     }),
     setDoc: vi.fn(),
@@ -50,6 +66,7 @@ vi.mock("@/shared/lib/sync-utils", () => ({
   pushHistoryItem: vi.fn(async () => undefined),
   deleteHistoryItem: mocks.deleteHistoryItem,
   deleteMangaHistory: vi.fn(async () => undefined),
+  retryPendingHistoryWrites: vi.fn(async () => undefined),
 }));
 
 // The canonical preference cloud domain is independently unit-tested. These
@@ -61,11 +78,15 @@ vi.mock("@/shared/lib/canonical-preference-cloud", () => ({
   decodeCanonicalPreferenceMap: vi.fn(() => ({})),
 }));
 
-vi.mock("@/shared/lib/firestore-runtime", () => ({
+vi.mock("@/shared/lib/firestore-runtime", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/lib/firestore-runtime")>(),
   loadFirestore: vi.fn(async () => mocks.firestore),
 }));
 
-const snapshot = (entries: Array<[string, Record<string, unknown>]>) => ({
+const confirmedMetadata: SnapshotMetadata = { fromCache: false, hasPendingWrites: false };
+
+const snapshot = (entries: Array<[string, Record<string, unknown>]>, metadata = confirmedMetadata) => ({
+  metadata,
   empty: entries.length === 0,
   forEach: (callback: (doc: { id: string; data: () => Record<string, unknown> }) => void) => {
     entries.forEach(([id, data]) => callback({ id, data: () => data }));
@@ -93,10 +114,11 @@ describe("useSync cloud correctness", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.user = { uid: "user-a" };
+    setLocalDataOwnerUid("user-a");
     mocks.snapshots.clear();
     mocks.listeners.clear();
     mocks.writes.length = 0;
-    mocks.firestore.getDocs.mockImplementation(async (reference: { path: string }) =>
+    mocks.firestore.getDocsFromServer.mockImplementation(async (reference: { path: string }) =>
       mocks.snapshots.get(reference.path) ?? snapshot([]),
     );
     vi.mocked(initFirebase).mockResolvedValue({ auth: { get currentUser() { return mocks.user; } }, db: { name: "db" } } as never);
@@ -116,9 +138,53 @@ describe("useSync cloud correctness", () => {
     useGuestMergeStore.getState().cancelMergeReview();
   });
 
+  afterEach(() => clearLocalDataOwnerUid());
+
+  it("excludes imported rows and alias tombstones from explicit sync but uploads independent rows", async () => {
+    const imported = { ...libraryItem(), savedTitleAliases: ["imported-alias"] };
+    const newTitle = { ...libraryItem(), id: "new-title", mangaId: "new-title" };
+    const newHistory = { ...historyItem(), mangaId: "new-title" };
+    protectImportedRows("user-a", {
+      library: ["saved-title", "source::manga", "imported-alias"], history: ["source::manga::chapter"], preferences: [],
+    });
+    try {
+      useLibraryStore.setState({ items: { "saved-title": imported, "new-title": newTitle } });
+      useHistoryStore.setState({ items: { "source::manga::chapter": historyItem(), "source::new-title::chapter": newHistory } });
+      mocks.snapshots.set("users/user-a/libraryV2", snapshot([["imported-alias", { ...imported, id: "imported-alias" }]]));
+      const { result } = renderHook(() => useSync({ autoSync: false, listenRealtime: false }));
+      await act(async () => result.current.runFullSync());
+      expect(mocks.writes.map(write => write.path).sort()).toEqual([
+        "users/user-a/history/source::new-title::chapter", "users/user-a/libraryV2/new-title",
+      ]);
+    } finally {
+      localStorage.removeItem("yomirra-reading-local-only:user-a");
+    }
+  });
+
+  it("reconnect retries owner-scoped mutations without bulk uploading local rows", async () => {
+    const collections = vi.spyOn(useCollectionStore.getState(), "flushCollections").mockResolvedValue();
+    const sources = vi.spyOn(useSourcePreferencesStore.getState(), "flushSourcePreferences").mockResolvedValue();
+    useLibraryStore.setState({ items: { "saved-title": libraryItem() } });
+    useHistoryStore.setState({ _hasHydrated: true, items: { "source::manga::chapter": historyItem() } });
+    try {
+      const { result } = renderHook(() => useSync({ autoSync: true, listenRealtime: false }));
+      await waitFor(() => expect(collections).toHaveBeenCalledWith("user-a"));
+      await waitFor(() => expect(result.current.isSyncing).toBe(false));
+      act(() => window.dispatchEvent(new Event("online")));
+      await waitFor(() => expect(collections).toHaveBeenCalledTimes(2));
+      expect(sources).toHaveBeenCalledTimes(2);
+      expect(retryPendingHistoryWrites).toHaveBeenCalledTimes(2);
+      expect(retryPendingHistoryWrites).toHaveBeenLastCalledWith("user-a", expect.any(Function));
+      expect(mocks.writes).toEqual([]);
+    } finally {
+      collections.mockRestore();
+      sources.mockRestore();
+    }
+  });
+
   it("retries a failed automatic full sync after a bounded delay", async () => {
     let attempts = 0;
-    mocks.firestore.getDocs.mockImplementation(async (reference: { path: string }) => {
+    mocks.firestore.getDocsFromServer.mockImplementation(async (reference: { path: string }) => {
       if (reference.path === "users/user-a/libraryV2") {
         attempts++;
         if (attempts === 1) throw new Error("network unavailable");
@@ -146,6 +212,7 @@ describe("useSync cloud correctness", () => {
     act(() => {
       useLibraryStore.setState({ items: { "saved-title": libraryItem() } });
       mocks.listeners.get("users/user-a/libraryV2")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{
           type: "modified",
           doc: { id: "saved-title", data: () => ({ ...libraryItem(), _deleted: true, deletedAt: "2026-10-08T00:00:00.000Z" }) },
@@ -160,6 +227,7 @@ describe("useSync cloud correctness", () => {
     act(() => {
       useLibraryStore.setState({ items: { "saved-title": libraryItem() } });
       mocks.listeners.get("users/user-a/libraryV2")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{ type: "removed", doc: { id: "saved-title", data: () => ({}) } }],
       });
     });
@@ -173,6 +241,7 @@ describe("useSync cloud correctness", () => {
     act(() => {
       useHistoryStore.setState({ items: { "source::manga::chapter": historyItem() } });
       mocks.listeners.get("users/user-a/history")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{
           type: "added",
           doc: { id: "source::manga::chapter", data: () => ({ ...historyItem(), _deleted: true, deletedAt: "2026-10-08T00:00:00.000Z" }) },
@@ -185,6 +254,7 @@ describe("useSync cloud correctness", () => {
     act(() => {
       useHistoryStore.setState({ items: { "source::manga::chapter": historyItem() } });
       mocks.listeners.get("users/user-a/history")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{ type: "removed", doc: { id: "source::manga::chapter", data: () => ({}) } }],
       });
     });
@@ -237,9 +307,10 @@ describe("useSync cloud correctness", () => {
       await waitFor(() => expect(mocks.listeners.has("users/user-a/preferences/sources")).toBe(true));
       act(() => {
         mocks.listeners.get("users/user-a/preferences/sources")?.({
+          metadata: confirmedMetadata,
           exists: () => true,
           data: () => ({ disabledSources: ["komiku"], hiddenFromHomeSources: [], policyVersion: 1 }),
-        } as never);
+        });
       });
       expect(useSourcePreferencesStore.getState().disabledSources).toEqual(["komiku"]);
     } finally {
@@ -280,7 +351,7 @@ describe("useSync cloud correctness", () => {
     expect(useSourcePreferencesStore.getState().hiddenFromHomeSources).toEqual([]);
   });
 
-  it("ignores queued realtime changes from the old account before React can rerender", async () => {
+  it.each(["auth", "local owner"])("ignores queued realtime changes when %s switches before React rerenders", async (boundary) => {
     renderHook(() => useSync({ autoSync: false }));
     await waitFor(() => {
       expect(mocks.listeners.has("users/user-a/libraryV2")).toBe(true);
@@ -288,28 +359,55 @@ describe("useSync cloud correctness", () => {
       expect(mocks.listeners.has("users/user-a/preferences/sources")).toBe(true);
     });
 
-    // Firebase changes account immediately; the old hook closure/listeners
-    // have not yet been cleaned up by React.
-    mocks.user = { uid: "user-b" };
+    const previousSources = useSourcePreferencesStore.getState().disabledSources;
+    if (boundary === "auth") mocks.user = { uid: "user-b" };
+    else setLocalDataOwnerUid("user-b");
     act(() => {
       mocks.listeners.get("users/user-a/libraryV2")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{ type: "added", doc: {
           id: "saved-title", data: () => libraryItem(),
         } }],
       });
       mocks.listeners.get("users/user-a/history")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{ type: "added", doc: {
           id: "source::manga::chapter", data: () => historyItem(),
         } }],
       });
       mocks.listeners.get("users/user-a/preferences/sources")?.({
+        metadata: confirmedMetadata,
         exists: () => true,
-        data: () => ({ disabledSources: ["source"], hiddenFromHomeSources: [] }),
-      } as never);
+        data: () => ({ disabledSources: ["other-owner-source"], hiddenFromHomeSources: [], policyVersion: 1 }),
+      });
     });
 
     expect(useLibraryStore.getState().items).toEqual({});
     expect(useHistoryStore.getState().items).toEqual({});
+    expect(useSourcePreferencesStore.getState().disabledSources).toBe(previousSources);
+  });
+
+  it("applies a realtime history removal only once server metadata confirms it", async () => {
+    renderHook(() => useSync({ autoSync: false }));
+    const path = "users/user-a/history";
+    const id = "source::manga::chapter";
+    const local = historyItem();
+    useHistoryStore.setState({ items: { [id]: local } });
+    await waitFor(() => expect(mocks.listeners.has(path)).toBe(true));
+    expect(mocks.firestore.onSnapshot).toHaveBeenCalledWith(
+      { path }, { includeMetadataChanges: true }, expect.any(Function), expect.any(Function),
+    );
+    const remoteRemoval = [{ type: "removed", doc: { id, data: () => ({}) } }];
+    const receive = mocks.listeners.get(path)!;
+
+    act(() => receive({ metadata: confirmedMetadata, docChanges: () => [{ type: "added", doc: { id, data: () => local } }] }));
+    act(() => receive({ metadata: { fromCache: true, hasPendingWrites: false }, docChanges: () => remoteRemoval }));
+    expect(useHistoryStore.getState().items[id]).toEqual(local);
+    act(() => receive({ metadata: { fromCache: false, hasPendingWrites: true }, docChanges: () => remoteRemoval }));
+    expect(useHistoryStore.getState().items[id]).toEqual(local);
+    act(() => receive({ metadata: confirmedMetadata, docChanges: () => [] }));
+    expect(useHistoryStore.getState().items[id]).toBeUndefined();
+    expect(mocks.deleteHistoryItem).not.toHaveBeenCalled();
   });
 
   it("keeps a newer local library item when an older realtime tombstone arrives", async () => {
@@ -320,6 +418,7 @@ describe("useSync cloud correctness", () => {
     act(() => {
       useLibraryStore.setState({ items: { "saved-title": newerItem } });
       mocks.listeners.get("users/user-a/libraryV2")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{
           type: "modified",
           doc: { id: "saved-title", data: () => ({
@@ -344,6 +443,7 @@ describe("useSync cloud correctness", () => {
     act(() => {
       useLibraryStore.setState({ items: { "new-saved-title": readdedItem } });
       mocks.listeners.get("users/user-a/libraryV2")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{
           type: "modified",
           doc: { id: "old-saved-title", data: () => ({
@@ -368,6 +468,7 @@ describe("useSync cloud correctness", () => {
     act(() => {
       useHistoryStore.setState({ items: { "source::manga::chapter": newerItem } });
       mocks.listeners.get("users/user-a/history")?.({
+        metadata: confirmedMetadata,
         docChanges: () => [{
           type: "modified",
           doc: { id: "source::manga::chapter", data: () => ({
@@ -508,7 +609,7 @@ describe("useSync cloud correctness", () => {
 
   it("coalesces overlapping work, retries after failure, and uses state current at invocation time", async () => {
     let rejectFirst: ((error: Error) => void) | undefined;
-    mocks.firestore.getDocs.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }));
+    mocks.firestore.getDocsFromServer.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }));
     const { result } = renderHook(() => useSync({ autoSync: false }));
     useLibraryStore.setState({ items: { "saved-title": libraryItem() } });
 
@@ -531,7 +632,7 @@ describe("useSync cloud correctness", () => {
 
   it("keeps every hook caller in the syncing state while sharing one UID operation", async () => {
     let resolveLibrary: ((value: ReturnType<typeof snapshot>) => void) | undefined;
-    mocks.firestore.getDocs.mockImplementation((reference: { path: string }) => {
+    mocks.firestore.getDocsFromServer.mockImplementation((reference: { path: string }) => {
       if (reference.path === "users/user-a/libraryV2") {
         return new Promise((resolve) => { resolveLibrary = resolve; });
       }
@@ -560,25 +661,34 @@ describe("useSync cloud correctness", () => {
     expect(second.result.current.isSyncing).toBe(false);
   });
 
-  it("reads the current store state for an online retry", async () => {
+  it("pulls on initial and online sync without uploading local library or history", async () => {
+    const local = libraryItem();
+    useLibraryStore.setState({ items: { [local.id]: local } });
+    useHistoryStore.setState({ items: { "source::manga::chapter": historyItem() } });
+    const libraryPath = "users/user-a/libraryV2";
+    const remote = { ...libraryItem(), id: "remote-title", mangaId: "remote-manga" };
+    mocks.snapshots.set(libraryPath, snapshot([[remote.id, remote]]));
     const { result } = renderHook(() => useSync({ autoSync: true }));
-    await waitFor(() => expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "users/user-a/libraryV2" }),
-    ));
+    await waitFor(() => expect(useLibraryStore.getState().items[remote.id]).toMatchObject(remote));
     await waitFor(() => expect(result.current.isSyncing).toBe(false));
-    mocks.writes.length = 0;
-    useLibraryStore.setState({ items: { "saved-title": libraryItem() } });
+    expect(mocks.firestore.writeBatch).not.toHaveBeenCalled();
+    const updatedRemote = { ...remote, title: "Updated remotely", updatedAt: "2026-10-08T00:00:00.000Z" };
+    mocks.snapshots.set(libraryPath, snapshot([[remote.id, updatedRemote]]));
 
     act(() => { window.dispatchEvent(new Event("online")); });
 
-    await waitFor(() => expect(mocks.writes).toContainEqual(expect.objectContaining({
-      path: "users/user-a/libraryV2/saved-title",
-    })));
+    await waitFor(() => expect(useLibraryStore.getState().items[remote.id]).toMatchObject(updatedRemote));
+    await waitFor(() => expect(result.current.isSyncing).toBe(false));
+    expect(useLibraryStore.getState().items[local.id]).toMatchObject(local);
+    expect(useHistoryStore.getState().items["source::manga::chapter"]).toMatchObject(historyItem());
+    expect(mocks.firestore.writeBatch).not.toHaveBeenCalled();
+    expect(mocks.firestore.setDoc).not.toHaveBeenCalled();
+    expect(localStorage.getItem("yomirra-libraryV2-migrated:user-a")).toBeNull();
   });
 
   it("starts an initial sync for a directly changed UID without applying the prior user's result", async () => {
     let resolveFirstLibrary: ((value: ReturnType<typeof snapshot>) => void) | undefined;
-    mocks.firestore.getDocs.mockImplementation((reference: { path: string }) => {
+    mocks.firestore.getDocsFromServer.mockImplementation((reference: { path: string }) => {
       if (reference.path === "users/user-a/libraryV2") {
         return new Promise((resolve) => { resolveFirstLibrary = resolve; });
       }
@@ -588,8 +698,9 @@ describe("useSync cloud correctness", () => {
     await waitFor(() => expect(resolveFirstLibrary).toBeTypeOf("function"));
 
     mocks.user = { uid: "user-b" };
+    setLocalDataOwnerUid("user-b");
     rerender();
-    await waitFor(() => expect(mocks.firestore.getDocs).toHaveBeenCalledWith(expect.objectContaining({ path: "users/user-b/libraryV2" })));
+    await waitFor(() => expect(mocks.firestore.getDocsFromServer).toHaveBeenCalledWith(expect.objectContaining({ path: "users/user-b/libraryV2" })));
     act(() => resolveFirstLibrary!(snapshot([["saved-title", libraryItem("2026-10-08T00:00:00.000Z")]])));
 
     await waitFor(() => expect(useLibraryStore.getState().items).toEqual({}));
@@ -598,7 +709,7 @@ describe("useSync cloud correctness", () => {
   it("does not clear a new UID's syncing state when the prior UID operation finishes", async () => {
     let resolveUserA: ((value: ReturnType<typeof snapshot>) => void) | undefined;
     let resolveUserB: ((value: ReturnType<typeof snapshot>) => void) | undefined;
-    mocks.firestore.getDocs.mockImplementation((reference: { path: string }) => {
+    mocks.firestore.getDocsFromServer.mockImplementation((reference: { path: string }) => {
       if (reference.path === "users/user-a/libraryV2") {
         return new Promise((resolve) => { resolveUserA = resolve; });
       }
@@ -611,6 +722,7 @@ describe("useSync cloud correctness", () => {
     await waitFor(() => expect(resolveUserA).toBeTypeOf("function"));
 
     mocks.user = { uid: "user-b" };
+    setLocalDataOwnerUid("user-b");
     rerender();
     await waitFor(() => expect(resolveUserB).toBeTypeOf("function"));
     expect(result.current.isSyncing).toBe(true);
@@ -660,6 +772,7 @@ describe("useSync cloud correctness", () => {
 
   it("ignores the old global marker and marks only the initiating account after migration", async () => {
     mocks.user = { uid: "user-b" };
+    setLocalDataOwnerUid("user-b");
     localStorage.setItem("yomirra-libraryV2-migrated:user-a", "true");
     vi.mocked(pullLegacyLibraryData).mockResolvedValue([{ ...libraryItem(), id: "legacy" }]);
     const { result } = renderHook(() => useSync({ autoSync: false }));
@@ -779,7 +892,7 @@ describe("useSync cloud correctness", () => {
 
   it("does not start staged writes when a later required history read fails", async () => {
     const batches = stagedBatches(async () => undefined);
-    mocks.firestore.getDocs.mockImplementation(async (reference: { path: string }) => {
+    mocks.firestore.getDocsFromServer.mockImplementation(async (reference: { path: string }) => {
       if (reference.path.endsWith("/history")) throw new Error("history unavailable");
       return snapshot([]);
     });
@@ -920,18 +1033,18 @@ describe("useSync cloud correctness", () => {
     const { result } = renderHook(() => useSync({ autoSync: false }));
 
     await act(async () => { await result.current.runFullSync(); });
-    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+    expect(mocks.firestore.getDocsFromServer).toHaveBeenCalledWith(
       expect.objectContaining({ path: "users/user-a/library" }),
     );
     expect(localStorage.getItem("yomirra-libraryV2-migrated:user-a")).toBe("true");
     expect(localStorage.getItem("yomirra-library-legacy-empty:user-a")).toBe("true");
 
-    mocks.firestore.getDocs.mockClear();
+    mocks.firestore.getDocsFromServer.mockClear();
     await act(async () => { await result.current.runFullSync(); });
-    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+    expect(mocks.firestore.getDocsFromServer).toHaveBeenCalledWith(
       expect.objectContaining({ path: "users/user-a/libraryV2" }),
     );
-    expect(mocks.firestore.getDocs).not.toHaveBeenCalledWith(
+    expect(mocks.firestore.getDocsFromServer).not.toHaveBeenCalledWith(
       expect.objectContaining({ path: "users/user-a/library" }),
     );
   });
@@ -948,7 +1061,7 @@ describe("useSync cloud correctness", () => {
     const { result } = renderHook(() => useSync({ autoSync: false }));
 
     await act(async () => { await result.current.runFullSync(); });
-    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+    expect(mocks.firestore.getDocsFromServer).toHaveBeenCalledWith(
       expect.objectContaining({ path: "users/user-a/library" }),
     );
     expect(localStorage.getItem("yomirra-libraryV2-migrated:user-a")).toBe("true");
@@ -957,12 +1070,69 @@ describe("useSync cloud correctness", () => {
     // Non-empty legacy scan must NOT persist empty marker
     localStorage.removeItem("yomirra-library-legacy-empty:user-a");
     mocks.writes.length = 0;
-    mocks.firestore.getDocs.mockClear();
+    mocks.firestore.getDocsFromServer.mockClear();
     await act(async () => { await result.current.runFullSync(); });
-    expect(mocks.firestore.getDocs).toHaveBeenCalledWith(
+    expect(mocks.firestore.getDocsFromServer).toHaveBeenCalledWith(
       expect.objectContaining({ path: "users/user-a/library" }),
     );
     expect(localStorage.getItem("yomirra-library-legacy-empty:user-a")).toBeNull();
+  });
+
+  it("does not compact or tombstone cloud history because of newer guest-imported rows", async () => {
+    const cloudEntries: Array<[string, Record<string, unknown>]> = Array.from({ length: 512 }, (_, index) => [
+      `source::cloud-manga-${index}::ch-1`,
+      {
+        sourceId: "source",
+        mangaId: `cloud-manga-${index}`,
+        chapterId: "ch-1",
+        mangaTitle: `Cloud ${index}`,
+        readAt: index + 1,
+      },
+    ]);
+    const guestEntries: Array<[string, ReturnType<typeof historyItem> & { chapterNumber?: number }]> = Array.from(
+      { length: 20 },
+      (_, index) => [
+        `source::guest-manga::ch-${index + 1}`,
+        {
+          sourceId: "source",
+          mangaId: "guest-manga",
+          chapterId: `ch-${index + 1}`,
+          mangaTitle: "Guest",
+          chapterNumber: index + 1,
+          readAt: 10_000 + index,
+        },
+      ],
+    );
+    // Also include a newer guest chapter for one of the cloud titles.
+    const newerGuestForCloudTitle = {
+      sourceId: "source",
+      mangaId: "cloud-manga-0",
+      chapterId: "ch-99",
+      mangaTitle: "Cloud 0",
+      readAt: 20_000,
+    };
+    guestEntries.push(["source::cloud-manga-0::ch-99", newerGuestForCloudTitle]);
+
+    protectImportedRows("user-a", {
+      library: ["guest-lib-id", "source::guest-manga"],
+      history: guestEntries.map(([, item]) => `${item.sourceId}::${item.mangaId}::${item.chapterId}`),
+      preferences: [],
+    });
+    try {
+      useLibraryStore.setState({
+        items: { "guest-lib-id": { ...libraryItem(), id: "guest-lib-id", mangaId: "guest-manga" } },
+      });
+      useHistoryStore.setState({ items: Object.fromEntries(guestEntries) });
+      mocks.snapshots.set("users/user-a/history", snapshot(cloudEntries));
+
+      const { result } = renderHook(() => useSync({ autoSync: false, listenRealtime: false }));
+      await act(async () => result.current.runFullSync());
+
+      expect(mocks.writes.filter(write => write.path.includes("/history/"))).toEqual([]);
+      expect(useHistoryStore.getState().items["source::cloud-manga-0::ch-99"]).toBeDefined();
+    } finally {
+      localStorage.removeItem("yomirra-reading-local-only:user-a");
+    }
   });
 
 });

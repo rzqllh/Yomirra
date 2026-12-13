@@ -84,6 +84,9 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
+  const [sessionAttempt, setSessionAttempt] = React.useState<{ uid: string; pending: boolean } | null>(null);
+  const readingPreferenceEnabled = mounted && Boolean(user) && (showNonExplicit || !hideNsfw);
+  const currentAttempt = sessionAttempt?.uid === user?.uid ? sessionAttempt : null;
   const { triggerScan, isScanning: isCheckingUpdates } = useUpdateChecker();
   const readerBackground = useReaderStore((state) => state.preferences.background);
   const updateReaderPreferences = useReaderStore((state) => state.updatePreferences);
@@ -130,21 +133,24 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     }
   }, [mounted, refreshStorage]);
 
+  const verifyReadingSession = async () => {
+    if (!user) return;
+    const attempt = { uid: user.uid, pending: true };
+    setSessionAttempt(attempt);
+    const opened = await openAdultSession(user);
+    setSessionAttempt((current) => current === attempt ? (opened ? null : { ...attempt, pending: false }) : current);
+  };
+
   const changeReadingPreference = async (enabled: boolean) => {
     if (!user) return;
     if (!enabled) {
+      setSessionAttempt(null);
       await closeAdultSession(!useSettingsStore.getState().hideNsfw || hasAdultSessionHint() || hasPendingAdultSession());
       return;
     }
     setNonExplicitPreference(user.uid);
     // The server is the authority; a stale client claim must not suppress the request.
-    // A failed request leaves the ordinary preference in place, not an unlocked session.
-    const opened = await openAdultSession(user);
-    if (!opened && verifiedAge === "verified") {
-      if (useSettingsStore.getState().nonExplicitOptInUid === user.uid) {
-        toast.error("Sebagian preferensi belum dapat diterapkan.");
-      }
-    }
+    await verifyReadingSession();
   };
 
   const handleClearAutomaticCache = async () => {
@@ -515,13 +521,26 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             right={
               <ToggleSwitch
                 id="nsfw-toggle"
-                checked={mounted && Boolean(user) && (showNonExplicit || !hideNsfw)}
+                checked={readingPreferenceEnabled}
                 disabled={!mounted || !user}
                 onCheckedChange={(enabled) => void changeReadingPreference(enabled)}
                 label="Tampilkan kategori bacaan tambahan"
               />
             }
           />
+          {readingPreferenceEnabled && (verifiedAge === "verified" || !hideNsfw || currentAttempt?.pending) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
+              <p role="status" className="text-xs text-text-secondary">
+                {currentAttempt?.pending ? "Memeriksa akses bacaan…" : currentAttempt
+                  ? "Preferensi tersimpan. Akses terbatas belum terverifikasi."
+                  : "Akses terbatas memerlukan sesi terverifikasi dan dapat kedaluwarsa."}
+              </p>
+              <Button type="button" variant="ghost" size="sm" disabled={currentAttempt?.pending}
+                onClick={() => void verifyReadingSession()}>
+                Verifikasi lagi
+              </Button>
+            </div>
+          )}
         </SettingsSection>
 
         {/* Kategori 4: Penyimpanan & Cadangan Data */}

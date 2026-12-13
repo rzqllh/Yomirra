@@ -402,6 +402,85 @@ describe("work-resolution consolidation", () => {
       ).toEqual(["1"]);
     });
 
+    const fixtureCursor = (mangaId: string, readAt: number): HistoryItem => ({
+      sourceId: "komiku-ii", mangaId, mangaTitle: "Synthetic Work", chapterId: `chapter-${readAt}`,
+      readAt, pageIndex: readAt, pageOffset: readAt * 10,
+    });
+    const projectHistory = (history: readonly HistoryItem[], options: Partial<Parameters<typeof resolveContinueReadingWorks>[0]> = {}) =>
+      resolveContinueReadingWorks({
+        rawHistoryItems: [...history].sort((a, b) => b.readAt - a.readAt),
+        historyItemsMap: Object.fromEntries(history.map(item => [item.chapterId, item])),
+        savedLibraryMap: {}, perTitlePrefs: {}, readingStatusByManga: {}, disabledSourceIds: [],
+        hideNsfw: true, nsfwStatus: "KNOWN", nsfwSourceIds: new Set(), ...options,
+      });
+
+    it("deduplicates observed provider aliases without combining cursors or trusting a shared saved ID", () => {
+      const slug = { ...fixtureCursor("synthetic-work", 4), savedTitleId: "stale-id" };
+      const numeric = fixtureCursor("901", 2);
+      const compound = fixtureCursor("901::synthetic-work", 1);
+      const other = { ...fixtureCursor("synthetic-work", 3), sourceId: "shinigami", savedTitleId: "stale-id" };
+      const history = [slug, numeric, compound, other];
+      const before = structuredClone(history);
+
+      const cards = projectHistory(history);
+      expect(cards).toHaveLength(2);
+      expect(cards[0]).toMatchObject(slug);
+      expect(cards[0]?.canonicalDetailHref).toBe("/catalog/saved/komiku-ii%3A%3Asynthetic-work");
+      expect(cards[1]).toMatchObject(other);
+      expect(history).toEqual(before);
+    });
+
+    it("keeps ambiguous and unanchored provider aliases separate", () => {
+      const ids = ["synthetic-work", "901::synthetic-work", "902::synthetic-work", "901", "901::different-work", "unanchored"];
+      expect(projectHistory(ids.map(fixtureCursor)).map(item => item.mangaId).sort()).toEqual([...ids].sort());
+    });
+
+    const savedFixture: LibraryItem = {
+      id: "current-saved-id", savedTitleAliases: ["retired-saved-id"], sourceId: "komiku-ii", mangaId: "901::synthetic-work",
+      title: "Synthetic Work", addedAt: "2026-01-01", updatedAt: "2026-01-01",
+      linkedSources: [{ sourceId: "shinigami", mangaId: "confirmed-work", matchConfidence: "CONFIRMED", addedAt: 0 }],
+    };
+
+    it("honors a saved preference alias while preserving the legacy cursor route and canonical detail link", () => {
+      const legacy = { ...fixtureCursor("901", 4), savedTitleId: "retired-saved-id" };
+      const confirmed = { ...fixtureCursor("confirmed-work", 3), sourceId: "shinigami" };
+      const history = [legacy, confirmed];
+      const before = structuredClone(history);
+      const cards = projectHistory(history, {
+        savedLibraryMap: { current: savedFixture }, perTitlePrefs: { "retired-saved-id": "komiku-ii" },
+      });
+
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject(legacy);
+      expect(cards[0]?.canonicalDetailHref).toBe("/catalog/saved/current-saved-id");
+      expect(cards[0]?.resumeHref).toBe("/manga/komiku-ii/901/read/chapter-4?returnTo=%2F");
+      expect(history).toEqual(before);
+    });
+
+    it("does not use an alias cursor that fails content, completion, or source eligibility", () => {
+      const legacy = fixtureCursor("901", 4);
+      const confirmed = { ...fixtureCursor("confirmed-work", 3), sourceId: "shinigami" };
+      const options = { savedLibraryMap: { current: savedFixture } };
+      const expected = "/manga/shinigami/confirmed-work/read/chapter-3?returnTo=%2F";
+      for (const cards of [
+        projectHistory([{ ...legacy, isNsfw: true }, confirmed], options),
+        projectHistory([legacy, confirmed], { ...options, readingStatusByManga: { "komiku-ii::901": "completed" } }),
+        projectHistory([legacy, confirmed], { ...options, disabledSourceIds: ["komiku-ii"] }),
+      ]) {
+        expect(cards).toHaveLength(1);
+        expect(cards[0]?.resumeHref).toBe(expected);
+      }
+    });
+
+    it.each(["current-saved-id", "retired-saved-id"])("excludes a completed saved work under %s", (savedId) => {
+      const legacy = { ...fixtureCursor("901", 4), savedTitleId: "retired-saved-id" };
+      const confirmed = { ...fixtureCursor("confirmed-work", 3), sourceId: "shinigami" };
+      expect(projectHistory([legacy, confirmed], {
+        savedLibraryMap: { current: savedFixture },
+        readingStatusByManga: { [savedId]: "completed" },
+      })).toEqual([]);
+    });
+
     it("projects continue-reading shelf while excluding completed, disabled, and NSFW works", () => {
       const historyItems: HistoryItem[] = [
         {
