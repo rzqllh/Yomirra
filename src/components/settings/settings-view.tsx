@@ -21,6 +21,8 @@ import {
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
+import { closeAdultSession, hasAdultSessionHint, hasPendingAdultSession, openAdultSession } from "@/shared/lib/adult-session-client";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import Link from "next/link";
@@ -57,6 +59,7 @@ export interface SettingsViewProps {
 
 export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose }: SettingsViewProps) {
   const { user, logout } = useAuth();
+  const verifiedAge = useVerifiedAge(user);
   const clearHistory = useHistoryStore((state) => state.clearHistory);
   const clearLibrary = useLibraryStore((state) => state.clearLibrary);
   const clearDownloadsStore = useDownloadStore((state) => state.clearDownloads);
@@ -64,6 +67,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   const {
     dataSaver,
     setDataSaver,
+    hideNsfw,
     showNonExplicit,
     setNonExplicitPreference,
     keepScreenAwake,
@@ -126,9 +130,20 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     }
   }, [mounted, refreshStorage]);
 
-  const changeNonExplicitVisibility = (enabled: boolean) => {
+  const changeReadingPreference = async (enabled: boolean) => {
     if (!user) return;
-    setNonExplicitPreference(enabled ? user.uid : null);
+    if (!enabled) {
+      await closeAdultSession(!useSettingsStore.getState().hideNsfw || hasAdultSessionHint() || hasPendingAdultSession());
+      return;
+    }
+    setNonExplicitPreference(user.uid);
+    // The ordinary preference never grants additional authorization.
+    // A previously verified account may request the existing owner-gated session.
+    if (verifiedAge === "verified" && !await openAdultSession(user)) {
+      if (useSettingsStore.getState().nonExplicitOptInUid === user.uid) {
+        toast.error("Sebagian preferensi belum dapat diterapkan.");
+      }
+    }
   };
 
   const handleClearAutomaticCache = async () => {
@@ -495,14 +510,14 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
             title="Preferensi bacaan"
             description={!user ? <><Link href="/account" prefetch={true} className="font-semibold text-accent underline underline-offset-2">Masuk</Link> untuk mengatur preferensi konten.</>
-              : "Tampilkan kategori bacaan non-eksplisit tambahan."}
+              : "Tampilkan kategori bacaan tambahan."}
             right={
               <ToggleSwitch
                 id="nsfw-toggle"
-                checked={mounted && Boolean(user) && showNonExplicit}
-                disabled={!mounted || !user}
-                onCheckedChange={changeNonExplicitVisibility}
-                label="Tampilkan konten non-eksplisit"
+                checked={mounted && Boolean(user) && (showNonExplicit || !hideNsfw)}
+                disabled={!mounted || !user || verifiedAge === "checking"}
+                onCheckedChange={(enabled) => void changeReadingPreference(enabled)}
+                label="Tampilkan kategori bacaan tambahan"
               />
             }
           />
