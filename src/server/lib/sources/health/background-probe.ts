@@ -4,7 +4,7 @@ import { sourceHealthStore } from "./health-store";
 import { toPublicSourceHealth, type PublicSourceHealth } from "./public-health";
 import type { SourceRollingStats } from "./types";
 import { logger } from "@/shared/logger";
-import { LISTING_FRESHNESS_MS } from "./health-evidence";
+import { isRecentEvidence, LISTING_FRESHNESS_MS } from "./health-evidence";
 
 export const SOURCE_HEALTH_CACHE_KEY = "yomirra:sources:health:v8";
 const PROBE_RETRY_DELAY_MS = 120_000;
@@ -45,9 +45,19 @@ export function setInMemoryCachedPayload(payload: CachedHealthPayload | null): v
   inMemoryPayloadExpiresAt = payload ? Date.now() + TTL_SECONDS * 1000 : 0;
 }
 
-/** Freshness is based on cache insertion, not an upstream timestamp. */
+/** Cache insertion cannot make an expired upstream observation fresh again. */
+export function hasStaleListingEvidence(payload: CachedHealthPayload): boolean {
+  return Object.values(payload.data).some(item => {
+    const evidence = item.evidence;
+    return evidence?.origin === "upstream-probe" &&
+      evidence.status !== "Disabled" && evidence.status !== "Not configured" &&
+      (!evidence.listingFresh || !isRecentEvidence(evidence.checkedAt ?? item.checkedAt, LISTING_FRESHNESS_MS));
+  });
+}
+
 export function isInMemoryHealthPayloadFresh(): boolean {
-  return inMemoryCachedPayload !== null && Date.now() < inMemoryPayloadExpiresAt;
+  return inMemoryCachedPayload !== null && Date.now() < inMemoryPayloadExpiresAt &&
+    !hasStaleListingEvidence(inMemoryCachedPayload);
 }
 
 /**

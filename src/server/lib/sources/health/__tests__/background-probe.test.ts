@@ -181,6 +181,23 @@ describe("background source health probe locking", () => {
     expect(getInMemoryCachedPayload()).toMatchObject({ data: {}, meta: { cached: true } });
   });
 
+  it("does not suppress a refresh because stale listing evidence was recently cached", async () => {
+    const { setInMemoryCachedPayload, isInMemoryHealthPayloadFresh, triggerBackgroundProbe } = await import("../background-probe");
+    const checkedAt = new Date(Date.now() - 16 * 60_000).toISOString();
+    setInMemoryCachedPayload({
+      data: { fixture: {
+        id: "fixture", status: "online", latency: "50ms", uptime: "-", message: "Terukur",
+        checkedAt,
+        evidence: { origin: "upstream-probe", status: "Operational", listingFresh: true, readerFresh: false },
+      } },
+      meta: { cached: true, checkedAt: new Date().toISOString(), probeType: "functional" },
+    });
+    expect(isInMemoryHealthPayloadFresh()).toBe(false);
+    expect(await triggerBackgroundProbe()).toBe(true);
+    expect(mocks.probe).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(mocks.eval).toHaveBeenCalledOnce());
+  });
+
   it("does not repeat upstream probes while a successful local result is fresh", async () => {
     mocks.configured = false;
     const { triggerBackgroundProbe, isInMemoryHealthPayloadFresh } = await import("../background-probe");
