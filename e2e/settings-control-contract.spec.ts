@@ -7,8 +7,8 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(page.locator('[data-hydrated="true"]')).toBeVisible();
   await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0);
   // Guests cannot enable restricted content; authenticated opt-in is a separate auth-gated flow.
-  await expect(page.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit", exact: true })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit", exact: true })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).not.toBeChecked();
   await expect(page.getByText("Terkunci", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Masuk untuk mengatur preferensi konten.")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Hemat data", exact: true })).not.toBeChecked();
@@ -28,7 +28,7 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(page.getByRole("button", { name: "Jeda pengecekan: 6 Jam (Default)", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Bahasa utama: English", exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await expect(page.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit", exact: true })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit", exact: true })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).not.toBeChecked();
   await expect(page.getByText("Terkunci", { exact: true })).toHaveCount(0);
 });

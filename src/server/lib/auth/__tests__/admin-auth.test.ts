@@ -8,11 +8,13 @@ vi.mock("firebase-admin/app", () => ({
 
 const mockVerifyIdToken = vi.fn();
 const mockVerifySessionCookie = vi.fn();
+const mockCreateSessionCookie = vi.fn();
 const mockGetUserByEmail = vi.fn();
 vi.mock("firebase-admin/auth", () => ({
   getAuth: vi.fn(() => ({
     verifyIdToken: mockVerifyIdToken,
     verifySessionCookie: mockVerifySessionCookie,
+    createSessionCookie: mockCreateSessionCookie,
     getUserByEmail: mockGetUserByEmail,
   })),
 }));
@@ -45,6 +47,27 @@ describe("Admin Auth Verification Helper", () => {
     mockGetUserByEmail.mockResolvedValue({ uid: "owner", email: "owner@example.com", emailVerified: true, disabled: false });
     expect(await verifyVerifiedAdultSession("session", true)).toBe(true);
     expect(mockVerifySessionCookie).toHaveBeenCalledWith("session", true);
+  });
+
+  it("issues a reading session only to an active, verified owner", async () => {
+    vi.stubEnv("FIREBASE_SERVICE_ACCOUNT_KEY", JSON.stringify({ project_id: "test", client_email: "test@test.com" }));
+    vi.stubEnv("YOMIRRA_PRIVATE_BETA_EMAIL", "owner@example.com");
+    const { createVerifiedAdultSession } = await import("../admin-auth");
+    const owner = { uid: "owner", email: "owner@example.com", email_verified: true, age_verified: true };
+    mockVerifyIdToken.mockResolvedValue({ ...owner, email: "regular@example.com" });
+    expect(await createVerifiedAdultSession("token")).toBeNull();
+    mockVerifyIdToken.mockResolvedValue({ ...owner, age_verified: false });
+    expect(await createVerifiedAdultSession("token")).toBeNull();
+    mockVerifyIdToken.mockResolvedValue(owner);
+    mockGetUserByEmail.mockResolvedValue({ uid: "other", email: owner.email, emailVerified: true, disabled: false });
+    expect(await createVerifiedAdultSession("token")).toBeNull();
+    mockGetUserByEmail.mockResolvedValue({ uid: owner.uid, email: owner.email, emailVerified: true, disabled: true });
+    expect(await createVerifiedAdultSession("token")).toBeNull();
+    expect(mockCreateSessionCookie).not.toHaveBeenCalled();
+    mockGetUserByEmail.mockResolvedValue({ uid: owner.uid, email: owner.email, emailVerified: true, disabled: false });
+    mockCreateSessionCookie.mockResolvedValue("signed-session");
+    expect(await createVerifiedAdultSession("token")).toBe("signed-session");
+    expect(mockVerifyIdToken).toHaveBeenCalledWith("token", true);
   });
 
   it("fails closed when admin authentication is unconfigured", async () => {

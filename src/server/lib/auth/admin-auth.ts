@@ -359,12 +359,17 @@ export const ADULT_SESSION_COOKIE = "yomirra_adult_session";
 const ADULT_SESSION_MS = 60 * 60 * 1000;
 
 export async function createVerifiedAdultSession(idToken: string): Promise<string | null> {
-  if (!idToken || !isFirebaseAdminConfigured()) return null;
+  const ownerEmail = process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim().toLowerCase();
+  if (!idToken || !ownerEmail || !isFirebaseAdminConfigured()) return null;
   const auth = await getAdminAuth();
   if (!auth) return null;
   try {
     const decoded = await auth.verifyIdToken(idToken, true);
-    if (!decoded.uid || decoded.age_verified !== true) return null;
+    if (!decoded.uid || decoded.age_verified !== true || decoded.email_verified !== true ||
+        decoded.email?.toLowerCase() !== ownerEmail) return null;
+    const owner = await auth.getUserByEmail(ownerEmail);
+    if (owner.disabled || !owner.emailVerified || owner.uid !== decoded.uid ||
+        owner.email?.toLowerCase() !== ownerEmail) return null;
     return await auth.createSessionCookie(idToken, { expiresIn: ADULT_SESSION_MS });
   } catch {
     return null;
