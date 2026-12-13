@@ -41,7 +41,7 @@ vi.mock("@/components/ui/directional-transition", () => ({
 describe("SettingsPage - Update Checker UI", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAgeStatus = "verified";
+    mockAgeStatus = "unverified";
     mockUser = { uid: "test-user-1", email: "test@example.com", displayName: "Tester", getIdToken: vi.fn(async () => "firebase-id-token") };
     setAdultSessionAccount(mockUser.uid);
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true })));
@@ -81,7 +81,7 @@ describe("SettingsPage - Update Checker UI", () => {
     useSettingsStore.setState({ hideNsfw: true });
     await renderWithMount();
 
-    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit" }) as HTMLInputElement;
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
 
     await act(async () => { fireEvent.click(toggle); });
@@ -96,6 +96,33 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
     expect(useSettingsStore.getState().nonExplicitOptInUid).toBeNull();
     expect(useSettingsStore.getState().showNonExplicit).toBe(false);
+  });
+
+  it("requests the signed session for a verified account and revokes it on opt-out", async () => {
+    mockAgeStatus = "verified";
+    await renderWithMount();
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
+    await act(async () => { fireEvent.click(toggle); });
+    expect(toggle.checked).toBe(true);
+    expect(mockUser.getIdToken).toHaveBeenCalledWith(true);
+    expect(fetch).toHaveBeenCalledWith("/api/auth/adult-session", {
+      method: "POST", headers: { Authorization: "Bearer firebase-id-token" },
+    });
+    expect(useSettingsStore.getState().hideNsfw).toBe(false);
+    await act(async () => { fireEvent.click(toggle); });
+    expect(toggle.checked).toBe(false);
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(fetch).toHaveBeenCalledWith("/api/auth/adult-session", { method: "DELETE" });
+  });
+
+  it("retains the safe preference when session creation is denied", async () => {
+    mockAgeStatus = "verified";
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+    await renderWithMount();
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
+    await act(async () => { fireEvent.click(toggle); });
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(useSettingsStore.getState().showNonExplicit).toBe(true);
   });
 
   it("renders current values correctly", async () => {
@@ -157,7 +184,7 @@ describe("SettingsPage - Update Checker UI", () => {
   it("allows the ordinary preference for authenticated accounts without age proof", async () => {
     mockAgeStatus = "unverified";
     await renderWithMount();
-    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit" }) as HTMLInputElement;
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
     expect(toggle.disabled).toBe(false);
     expect(toggle.checked).toBe(false);
     await act(async () => { fireEvent.click(toggle); });
@@ -172,7 +199,7 @@ describe("SettingsPage - Update Checker UI", () => {
     mockUser = null;
     await renderWithMount();
 
-    const toggle = screen.getByRole("checkbox", { name: "Tampilkan konten non-eksplisit" }) as HTMLInputElement;
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
     expect(toggle.disabled).toBe(true);
     expect(toggle.checked).toBe(false);
     expect(screen.getByRole("link", { name: /Masuk/i })).toBeDefined();
