@@ -4,6 +4,20 @@ import { NEGATIVE_TTL_MS, loadSourceUpstream } from "../source-upstream";
 describe("source upstream resilience", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("does not initiate a production cache-miss request while source policy is unverified", async () => {
+    const upstream = vi.fn(async () => 1);
+    const policy = await import("../admin-source-service");
+    const guard = vi.spyOn(policy, "assertCoreSourceUpstreamAllowed").mockRejectedValue(new Error("Policy unavailable"));
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      await expect(loadSourceUpstream("policy-fixture", "detail", null, upstream)).rejects.toThrow("Policy unavailable");
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      guard.mockRestore();
+    }
+  });
+
   it("holds a 429 until retry-after, then permits one recovery request", async () => {
     vi.useFakeTimers();
     const limited = vi.fn().mockRejectedValue(Object.assign(new Error("429"), {
