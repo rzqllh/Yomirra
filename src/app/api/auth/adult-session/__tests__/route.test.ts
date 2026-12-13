@@ -141,4 +141,28 @@ describe("Adult session route (/api/auth/adult-session)", () => {
     expect(deleteRes.headers.get("Cache-Control")).toBe("private, no-store");
     expect(deleteRes.headers.get("set-cookie")).toMatch(/Max-Age=0/i);
   });
+
+  it("denies unauthorized/guest POST and apex-vs-www origin mismatch with 403 without setting cookie", async () => {
+    state.createVerifiedAdultSession.mockResolvedValue(null);
+
+    const guestReq = new NextRequest("https://yomirra.web.id/api/auth/adult-session", {
+      method: "POST",
+      headers: { origin: "https://yomirra.web.id" },
+    });
+    const guestRes = await POST(guestReq);
+    expect(guestRes.status).toBe(403);
+    expect(await guestRes.json()).toMatchObject({ error: { code: "CONTENT_RESTRICTED" } });
+    expect(guestRes.headers.get("set-cookie")).toBeNull();
+
+    const mismatchReq = new NextRequest("https://yomirra.web.id/api/auth/adult-session", {
+      method: "POST",
+      headers: {
+        origin: "https://www.yomirra.web.id",
+        authorization: "Bearer verified-id-token",
+      },
+    });
+    const mismatchRes = await POST(mismatchReq);
+    expect(mismatchRes.status).toBe(403);
+    expect(mismatchRes.headers.get("set-cookie")).toBeNull();
+  });
 });

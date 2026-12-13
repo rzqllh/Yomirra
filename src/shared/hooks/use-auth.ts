@@ -206,15 +206,23 @@ async function handleAuthStateTransition(currentUser: User | null) {
     }
   }
 
+  let boundOwnerUid: string | null = null;
+  try {
+    boundOwnerUid = readBoundLocalOwner();
+  } catch {
+    hideUnboundReadingState();
+    return;
+  }
+
   // Restore the ordinary preference independently of the server authorization.
   const preference = useSettingsStore.getState();
-  if (currentUser && preference.nonExplicitOptInUid === newUid) {
+  if (currentUser && boundOwnerUid === newUid && preference.nonExplicitOptInUid === newUid) {
     preference.setNonExplicitPreference(newUid);
   }
 
   // Restore a previously saved opt-in only for the same account. A persisted
   // preference is not authorization: the existing server session must succeed.
-  if (currentUser && currentOwnerUid === newUid &&
+  if (currentUser && boundOwnerUid === newUid &&
       (preference.adultOptInUid === newUid || preference.nonExplicitOptInUid === newUid) &&
       typeof currentUser.getIdToken === "function") {
     await openAdultSession(currentUser);

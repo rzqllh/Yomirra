@@ -419,4 +419,45 @@ describe("useAuth local data contract", () => {
     expect(localStorage.getItem(READING_SCOPE_TRANSITION_KEY)).toBeNull();
     expect(useLibraryStore.getState().items).toEqual(savedPrevious.library);
   });
+
+  it("reconciles adult session on re-login when local owner was null prior to scope switch", async () => {
+    const { shouldPromptGuestMerge } = await import("@/shared/lib/guest-merge-engine");
+    vi.mocked(shouldPromptGuestMerge).mockReturnValueOnce(false);
+    clearLocalDataOwnerUid();
+    useLibraryStore.setState({ items: {} });
+    useSettingsStore.setState({ adultOptInUid: "uid-a", nonExplicitOptInUid: "uid-a", hideNsfw: true, showNonExplicit: false });
+    authMocks.currentUser = { uid: "uid-a", getIdToken: vi.fn(async () => "relogin-token") } as { uid: string };
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ data: { verified: true } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(getLocalDataOwnerUid()).toBe("uid-a");
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/adult-session", {
+      method: "POST",
+      headers: { Authorization: "Bearer relogin-token" },
+    });
+    expect(useSettingsStore.getState().hideNsfw).toBe(false);
+    expect(hasAdultSessionHint()).toBe(true);
+  });
+
+  it("keeps restricted access locked when server rejects session on reload", async () => {
+    setLocalDataOwnerUid("uid-a");
+    useSettingsStore.setState({ adultOptInUid: "uid-a", hideNsfw: true });
+    authMocks.currentUser = { uid: "uid-a", getIdToken: vi.fn(async () => "denied-token") } as { uid: string };
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 403 }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/adult-session", {
+      method: "POST",
+      headers: { Authorization: "Bearer denied-token" },
+    });
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(useSettingsStore.getState().adultOptInUid).toBeNull();
+    expect(hasAdultSessionHint()).toBe(false);
+  });
 });

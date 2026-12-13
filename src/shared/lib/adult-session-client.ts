@@ -110,7 +110,11 @@ export function closeAdultSession(sendRequest = true): Promise<void> {
 
 /** The saved preference is intent only; the server must issue a fresh session. */
 export async function openAdultSession(user: Pick<User, "uid" | "getIdToken">): Promise<boolean> {
-  if (accountUid !== user.uid) return false;
+  if (accountUid === undefined) {
+    accountUid = user.uid;
+  } else if (accountUid !== user.uid) {
+    return false;
+  }
   const requestGeneration = ++generation;
   const invalidation = readInvalidation();
   const isCurrent = () => requestGeneration === generation && accountUid === user.uid &&
