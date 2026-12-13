@@ -319,7 +319,7 @@ describe("useLibraryCatalog source filter contract", () => {
     await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 });
     expect(apiClient.searchGlobal).not.toHaveBeenCalled();
 
-    queryClient.setQueryData(["sourceFilters", "source-a"], sourceFilters("source-a"));
+    queryClient.setQueryData(["sourceFilters", "source-a", true], sourceFilters("source-a"));
     await waitFor(() => expect(apiClient.searchGlobal).toHaveBeenCalled());
   });
 
@@ -339,7 +339,7 @@ describe("useLibraryCatalog source filter contract", () => {
       hasNextPage: false,
     } as never);
     queryClient.setQueryData(
-      ["sourceFilters", "source-a"],
+      ["sourceFilters", "source-a", true],
       sourceFilters("source-a"),
       { updatedAt: Date.now() - 16 * 60 * 1000 },
     );
@@ -367,7 +367,7 @@ describe("useLibraryCatalog source filter contract", () => {
     expect(result.current.catalogState).toBe("error");
     expect(apiClient.search).not.toHaveBeenCalled();
 
-    queryClient.setQueryData(["sourceFilters", "source-a"], sourceFilters("source-a"));
+    queryClient.setQueryData(["sourceFilters", "source-a", true], sourceFilters("source-a"));
     await waitFor(() => expect(apiClient.search).toHaveBeenCalled());
     await waitFor(() => expect(result.current.catalogState).toBe("ready"));
   });

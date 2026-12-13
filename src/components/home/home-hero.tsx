@@ -28,6 +28,7 @@ export interface HeroCandidate {
 export interface HomeHeroProps {
   className?: string;
   candidates?: HeroCandidate[];
+  loadingFallback?: boolean;
 }
 
 // v1 held raw, unclassified cover URLs. Never trust it in safe mode.
@@ -78,7 +79,10 @@ const coverCardStyles = [
 const EMPTY_CANDIDATES: HeroCandidate[] = [];
 const EMPTY_DISABLED_SOURCES: string[] = [];
 
-export function HomeHero({ className, candidates = EMPTY_CANDIDATES }: HomeHeroProps) {
+export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFallback = false }: HomeHeroProps) {
+  // Suspense can keep fallback and resolved Home trees mounted concurrently.
+  const titleId = loadingFallback ? "home-hero-title-loading" : "home-hero-title";
+  const searchId = loadingFallback ? "home-hero-search-loading" : "home-hero-search";
   const mounted = useMounted();
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const effectiveHideNsfw = mounted ? hideNsfw : true;
@@ -178,7 +182,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES }: HomeHeroP
   if (isReturning) {
     return (
       <section
-        aria-labelledby="home-hero-title"
+        aria-labelledby={titleId}
         className={cn(
           "relative w-full overflow-hidden rounded-xl border border-border-subtle/80 bg-surface-raised/70 p-4 sm:p-5 backdrop-blur-md shadow-xs",
           className
@@ -199,7 +203,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES }: HomeHeroP
           </div>
 
           <h1
-            id="home-hero-title"
+            id={titleId}
             className="text-lg sm:text-xl font-bold tracking-tight text-text-primary"
           >
             Mau baca apa hari ini?
@@ -212,7 +216,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES }: HomeHeroP
           >
             <button
               type="button"
-              id="home-hero-search"
+              id={searchId}
               aria-label={searchAriaLabel}
               disabled={!mounted}
               onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
@@ -258,7 +262,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES }: HomeHeroP
   // Zero-History Reader: Editorial Spotlight concept with layered interactive cover art and clear discovery CTAs
   return (
     <section
-      aria-labelledby="home-hero-title"
+      aria-labelledby={titleId}
       className={cn(
         "relative w-full overflow-hidden rounded-xl border border-border-subtle/80 bg-gradient-to-br from-surface-raised via-surface-raised to-accent/5 min-h-44 sm:min-h-48 shadow-xs",
         className
@@ -325,7 +329,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES }: HomeHeroP
         </div>
 
         <h1
-          id="home-hero-title"
+          id={titleId}
           className="mb-1 text-xl sm:text-2xl font-black leading-tight tracking-tight text-text-primary"
         >
           Mau baca apa hari ini?
@@ -343,7 +347,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES }: HomeHeroP
           >
             <button
               type="button"
-              id="home-hero-search"
+              id={searchId}
               aria-label={searchAriaLabel}
               disabled={!mounted}
               onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}

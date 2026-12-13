@@ -76,7 +76,7 @@ export function SourceFeedSkeleton() {
   return (
     <div className="pb-16" aria-label="Memuat Beranda">
       <div data-home-loading-section="hero">
-        <HomeHero candidates={[]} />
+        <HomeHero candidates={[]} loadingFallback />
       </div>
 
       <section

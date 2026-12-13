@@ -365,7 +365,7 @@ export function useLibraryCatalog() {
     !siteConfigPending && unifiedCatalogMode !== "active";
 
   const filtersQuery = useQuery({
-    queryKey: ["sourceFilters", activeSourceId],
+    queryKey: ["sourceFilters", activeSourceId, isNsfwFiltered],
     queryFn: () => apiClient.getFilters(activeSourceId),
     staleTime: 1000 * 60 * 15,
     retry: 1,
@@ -399,7 +399,7 @@ export function useLibraryCatalog() {
     queries:
       isAllSources && shouldRunLegacyCatalog
         ? eligibleFilterSources.map((source) => ({
-            queryKey: ["sourceFilters", source.id],
+            queryKey: ["sourceFilters", source.id, isNsfwFiltered],
             queryFn: () => apiClient.getFilters(source.id),
             staleTime: 1000 * 60 * 15,
             retry: 1,

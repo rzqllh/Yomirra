@@ -203,8 +203,8 @@ export async function sendTelegramMessage(
   // Feature Flag: If automatic alerts are disabled, suppress non-manual alerts
   if (!options.isManualTest) {
     try {
-      const { getSiteConfig } = await import("@/server/lib/site/site-config-service");
-      const siteConfig = await getSiteConfig().catch(() => null);
+      const { getDurableSiteConfig } = await import("@/server/lib/site/site-config-service");
+      const siteConfig = await getDurableSiteConfig();
       if (siteConfig?.features?.telegramAlertsEnabled === false) {
         logger.info("Automatic Telegram alerts disabled by site config feature flag. Skipping alert.", {
           fingerprint: options.fingerprint,
@@ -212,7 +212,10 @@ export async function sendTelegramMessage(
         return false;
       }
     } catch {
-      // Fail-open: continue sending if config read fails
+      logger.warn("Automatic Telegram alert skipped: site configuration could not be verified", {
+        fingerprint: options.fingerprint,
+      });
+      return false;
     }
   }
 

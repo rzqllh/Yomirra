@@ -76,7 +76,7 @@ export async function notifySourceHealthTransition(
  * dispatches transition alerts for confirmed outages/recoveries, then sends
  * a digest that includes incomplete-probe coverage.
  */
-export async function sendHealthDigest(decodeImage = true): Promise<boolean> {
+export async function sendHealthDigest(decodeImage = true, manual = false): Promise<boolean> {
   try {
     const probedSnapshots = await probeAllSourcesHealth({
       deep: decodeImage,
@@ -94,7 +94,7 @@ export async function sendHealthDigest(decodeImage = true): Promise<boolean> {
     const baseMessage = formatHealthDigestWithCoverage(activeIds, probedSnapshots, now, metadataById);
     const stack = await collectOpsStackState(now).catch(() => null);
     const message = stack ? `${baseMessage}\n\n${formatCompactStackLine(stack)}` : baseMessage;
-    return await sendTelegramMessage(message, { severity: AlertSeverity.INFO });
+    return await sendTelegramMessage(message, { severity: AlertSeverity.INFO, ...(manual ? { isManualTest: true } : {}) });
   } catch (error: unknown) {
     logger.error("Failed to generate and send health digest", {
       error: error instanceof Error ? error.message : String(error),
