@@ -2,6 +2,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import SettingsPage from "../page";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { setAdultSessionAccount } from "@/shared/lib/adult-session-client";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -42,6 +43,7 @@ describe("SettingsPage - Update Checker UI", () => {
     vi.clearAllMocks();
     mockAgeStatus = "verified";
     mockUser = { uid: "test-user-1", email: "test@example.com", displayName: "Tester", getIdToken: vi.fn(async () => "firebase-id-token") };
+    setAdultSessionAccount(mockUser.uid);
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true })));
     useSettingsStore.setState({
       checkOnAppStart: true,

@@ -21,7 +21,8 @@ import {
   BookOpen,
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
-import { useAuth, setAdultSessionHint } from "@/shared/hooks/use-auth";
+import { useAuth } from "@/shared/hooks/use-auth";
+import { closeAdultSession, openAdultSession } from "@/shared/lib/adult-session-client";
 import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
@@ -68,7 +69,6 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     dataSaver,
     setDataSaver,
     hideNsfw,
-    setHideNsfw,
     keepScreenAwake,
     setKeepScreenAwake,
     checkOnAppStart,
@@ -132,32 +132,17 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   // Never retain adult opt-in after logout or when age verification is missing.
   React.useEffect(() => {
     if (mounted && verifiedAge === "unverified" && !hideNsfw) {
-      setAdultSessionHint(false);
-      setHideNsfw(true);
+      void closeAdultSession();
     }
-  }, [mounted, verifiedAge, hideNsfw, setHideNsfw]);
+  }, [mounted, verifiedAge, hideNsfw]);
 
   const changeAdultVisibility = async (showAdult: boolean) => {
     if (!showAdult) {
-      setHideNsfw(true);
-      setAdultSessionHint(false);
-      await fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
+      await closeAdultSession();
       return;
     }
     if (!user || verifiedAge !== "verified") return;
-    try {
-      const token = await user.getIdToken(true);
-      const response = await fetch("/api/auth/adult-session", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) throw new Error("Age session rejected");
-      setAdultSessionHint(true);
-      useSettingsStore.getState().setAdultOptInUid(user.uid);
-      setHideNsfw(false);
-    } catch {
-      setAdultSessionHint(false);
-      setHideNsfw(true);
+    if (!await openAdultSession(user)) {
       toast.error("Konten 18+ belum bisa ditampilkan", {
         description: "Sesi verifikasi usia gagal. Coba masuk kembali.",
       });

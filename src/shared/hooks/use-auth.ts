@@ -1,3 +1,4 @@
+import { hasAdultSessionHint, hasPendingAdultSession, setAdultSessionAccount, closeAdultSession, openAdultSession } from "@/shared/lib/adult-session-client";
 import { useState, useEffect } from "react";
 import type { User } from "firebase/auth";
 import { initFirebase } from "@/shared/lib/firebase";
@@ -26,29 +27,7 @@ let isSettingUpAuth = false;
 let currentProcessingUid: string | null = null;
 let authTransitionSeq = 0;
 
-const ADULT_SESSION_HINT_KEY = "yomirra:adult-session-active";
-
-export function hasAdultSessionHint(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage.getItem(ADULT_SESSION_HINT_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function setAdultSessionHint(active: boolean): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (active) {
-      window.localStorage.setItem(ADULT_SESSION_HINT_KEY, "1");
-    } else {
-      window.localStorage.removeItem(ADULT_SESSION_HINT_KEY);
-    }
-  } catch {
-    // Ignore restricted storage environments
-  }
-}
+export { hasAdultSessionHint, setAdultSessionHint } from "@/shared/lib/adult-session-client";
 
 const subscribers = new Set<(user: User | null, loading: boolean) => void>();
 
@@ -59,32 +38,32 @@ function notifySubscribers() {
 }
 
 async function handleAuthStateTransition(currentUser: User | null) {
-  const seq = ++authTransitionSeq;
   const newUid = currentUser?.uid || null;
 
-  if (newUid === currentProcessingUid && globalUser?.uid === newUid) {
+  if (newUid === currentProcessingUid && (globalUser?.uid ?? null) === newUid && !globalLoading) {
     return;
   }
+  const seq = ++authTransitionSeq;
   const shouldClearAdultCookie = Boolean(
     globalUser ||
       currentProcessingUid ||
       !useSettingsStore.getState().hideNsfw ||
-      hasAdultSessionHint(),
+      hasAdultSessionHint() || hasPendingAdultSession(),
   );
   const currentOwnerUid = getLocalDataOwnerUid();
-  if ((currentProcessingUid && currentProcessingUid !== newUid) ||
-      (newUid && shouldResetLocalDataForAccount(currentOwnerUid, newUid))) {
-    useSettingsStore.getState().setHideNsfw(true);
-    setAdultSessionHint(false);
-  }
+  const switchingAccount = Boolean(
+    (currentProcessingUid && currentProcessingUid !== newUid) ||
+    (newUid && shouldResetLocalDataForAccount(currentOwnerUid, newUid))
+  );
+  setAdultSessionAccount(newUid);
   currentProcessingUid = newUid;
+  if (switchingAccount || !newUid) {
+    const cleanup = closeAdultSession(shouldClearAdultCookie);
+    if (shouldClearAdultCookie) await cleanup;
+    if (seq !== authTransitionSeq) return;
+  }
 
   if (!newUid) {
-    useSettingsStore.getState().setHideNsfw(true);
-    setAdultSessionHint(false);
-    if (shouldClearAdultCookie && typeof window !== "undefined") {
-      void fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
-    }
     globalUser = null;
     globalLoading = false;
     useGuestMergeStore.getState().cancelMergeReview();
@@ -169,23 +148,8 @@ async function handleAuthStateTransition(currentUser: User | null) {
   if (currentUser && currentOwnerUid === newUid &&
       useSettingsStore.getState().adultOptInUid === newUid &&
       typeof currentUser.getIdToken === "function") {
-    try {
-      const token = await currentUser.getIdToken(true);
-      if (seq !== authTransitionSeq) return;
-      const response = await fetch("/api/auth/adult-session", {
-        method: "POST", headers: { Authorization: `Bearer ${token}` },
-      });
-      if (seq !== authTransitionSeq) {
-        // The safe cookie remains authoritative; a later sign-in must revalidate.
-        return;
-      }
-      if (response.ok && useSettingsStore.getState().adultOptInUid === newUid) {
-        setAdultSessionHint(true);
-        useSettingsStore.getState().setHideNsfw(false);
-      }
-    } catch {
-      // Keep the effective state hidden on network/auth failure.
-    }
+    await openAdultSession(currentUser);
+    if (seq !== authTransitionSeq) return;
   }
 
   globalUser = currentUser;
@@ -233,7 +197,8 @@ export function _resetGlobalAuthForTesting() {
   globalLoading = true;
   isSettingUpAuth = false;
   currentProcessingUid = null;
-  authTransitionSeq = 0;
+  setAdultSessionAccount(null);
+  authTransitionSeq++;
   subscribers.clear();
 }
 
@@ -278,13 +243,11 @@ export function useAuth() {
     const { signOut } = await import("firebase/auth");
     try {
       const shouldClearAdultCookie = Boolean(
-        globalUser || !useSettingsStore.getState().hideNsfw || hasAdultSessionHint(),
+        globalUser || !useSettingsStore.getState().hideNsfw || hasAdultSessionHint() || hasPendingAdultSession(),
       );
-      useSettingsStore.getState().setHideNsfw(true);
-      setAdultSessionHint(false);
-      if (shouldClearAdultCookie && typeof window !== "undefined") {
-        await fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
-      }
+      ++authTransitionSeq;
+      setAdultSessionAccount(null);
+      await closeAdultSession(shouldClearAdultCookie);
       await signOut(auth);
       useGuestMergeStore.getState().cancelMergeReview();
       useSyncDiagnosticsStore.getState().handleUserSwitch(null);

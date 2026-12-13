@@ -22,6 +22,6 @@ export function useRememberCatalogSnapshot<T>(
 ) {
   const client = useQueryClient();
   useLayoutEffect(() => {
-    if (scope) client.setQueryData(["catalog-snapshot", page, scope], data);
+    if (scope && scope[0] !== "false") client.setQueryData(["catalog-snapshot", page, scope], data);
   }, [client, data, page, scope]);
 }

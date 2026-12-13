@@ -84,6 +84,33 @@ describe("useAuth local data contract", () => {
     expect(hasAdultSessionHint()).toBe(true);
   });
 
+  it("does not let a late opt-in from account A reopen access after switching to B", async () => {
+    const { openAdultSession } = await import("@/shared/lib/adult-session-client");
+    setLocalDataOwnerUid("uid-a");
+    authMocks.currentUser = { uid: "uid-a" };
+    let resolvePost!: (response: Response) => void;
+    const fetchSpy = vi.fn((_url: string, options: RequestInit) => options.method === "POST"
+      ? new Promise<Response>(resolve => { resolvePost = resolve; })
+      : Promise.resolve(new Response(null, { status: 200 })));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const opening = openAdultSession({ uid: "uid-a", getIdToken: async () => "token-a" });
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/auth/adult-session", {
+      method: "POST", headers: { Authorization: "Bearer token-a" },
+    }));
+    await act(async () => {
+      authStateCallback?.({ uid: "uid-b" });
+      resolvePost(new Response(null, { status: 200 }));
+      expect(await opening).toBe(false);
+    });
+    await waitFor(() => expect(result.current.user?.uid).toBe("uid-b"));
+    expect(fetchSpy.mock.calls.map(call => call[1].method)).toEqual(["POST", "DELETE"]);
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(useSettingsStore.getState().adultOptInUid).toBeNull();
+    expect(hasAdultSessionHint()).toBe(false);
+  });
+
   it("does not delete device-local reading data on ordinary logout", async () => {
     setLocalDataOwnerUid("uid-a");
     useSettingsStore.getState().setHideNsfw(false);
