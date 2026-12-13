@@ -22,6 +22,17 @@ describe("tri-state content classification", () => {
     }
   });
 
+  it.each(["Ecchi", " EROTICA ", "Smut", "１８＋", "borderline_h", "Mature"])("hides conflicting genre evidence even if provider rating is safe: %s", (genre) => {
+    const item = { contentRating: "safe" as const, isNsfw: false, genres: ["Action", genre] };
+    expect(classifyContent(item)).toBe("NSFW");
+    expect(isContentVisible(item)).toBe(false);
+    expect(isContentVisible(item, false)).toBe(true);
+  });
+
+  it("does not infer restricted content from ordinary demographics or unrelated words", () => {
+    expect(isContentVisible({ contentRating: "safe", genres: ["Seinen", "Josei", "Romance", "18"] })).toBe(true);
+  });
+
   it("permits unverified records only as UNKNOWN, never as inferred SAFE", () => {
     expect(isContentVisible({ contentRating: "unknown" })).toBe(true);
     expect(isContentVisible({})).toBe(true);

@@ -1,3 +1,4 @@
+import { hasSensitiveGenre } from "@/shared/sources/content-genre-policy";
 import {
   areAllScopedSourcesUnavailable,
   canonicalizeCatalogToken,
@@ -187,6 +188,7 @@ interface DiscoveredSchema {
   canonicalToTermIds: Map<string, string[]>;
   validGenreTermIds: string[];
   invalidGenreTermIds: string[];
+  sensitiveGenreTermIds: string[];
   hasTermCanonicalCollision: boolean;
   legacyGenresTable: string | null;
   legacyGenreWorkCol: string | null;
@@ -802,10 +804,15 @@ async function discoverSchemaUncached(
   const canonicalToTermIds = new Map<string, string[]>();
   const validGenreTermIds: string[] = [];
   const invalidGenreTermIds: string[] = [];
+  const sensitiveGenreTermIds: string[] = [];
   if (canUseNormalizedTaxonomy) {
     for (const row of taxonomyTermRows) {
       const termId = typeof row.term_id === "string" ? row.term_id.trim() : "";
       if (!termId) continue;
+      // Restrictive evidence may also be stored as a raw observed term.
+      if (hasSensitiveGenre([typeof row.label === "string" ? row.label : "", termId.split(":").pop() ?? ""])) {
+        sensitiveGenreTermIds.push(termId);
+      }
       const cat =
         typeof row.category === "string" ? row.category.trim().toLowerCase() : "genre";
       if (cat !== "genre" && cat !== "theme" && cat !== "demographic") continue;
@@ -977,6 +984,7 @@ async function discoverSchemaUncached(
       canonicalToTermIds,
       validGenreTermIds,
       invalidGenreTermIds,
+      sensitiveGenreTermIds,
       hasTermCanonicalCollision,
       legacyGenresTable,
       legacyGenreWorkCol,
@@ -1065,6 +1073,7 @@ function validateSchemaCapabilities(
 
 function buildWorkSafeFragment(schema: DiscoveredSchema): SqlFragment {
   const parts: string[] = [];
+  const args: SqlScalar[] = [];
   if (schema.isNsfwCol) {
     const col = `w.${quoteIdent(schema.isNsfwCol)}`;
     parts.push(
@@ -1077,7 +1086,11 @@ function buildWorkSafeFragment(schema: DiscoveredSchema): SqlFragment {
     // Without content_rating, sanitizeRating returns 'unknown' -> never safe.
     return { sql: "0 = 1", args: [] };
   }
-  return { sql: parts.join(" AND "), args: [] };
+  if (schema.taxonomyMode === "normalized" && schema.sensitiveGenreTermIds.length > 0) {
+    parts.push(`NOT EXISTS (SELECT 1 FROM "work_taxonomy" wt WHERE wt.work_id = w.${quoteIdent(schema.workIdCol)} AND wt.term_id IN (${placeholders(schema.sensitiveGenreTermIds.length)}))`);
+    args.push(...schema.sensitiveGenreTermIds);
+  }
+  return { sql: parts.join(" AND "), args };
 }
 
 function bindingLanguageExpr(schema: DiscoveredSchema, alias: string): string | null {

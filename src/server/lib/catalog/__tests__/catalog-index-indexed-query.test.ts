@@ -1500,7 +1500,7 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
           INSERT INTO coverage_manifest (
             snapshot_id, schema_version, created_at, source_sha256, license, provider,
             works_count, bindings_count, chapters_count, taxonomy_known_count, verified_synopsis_count
-          ) VALUES ('snap-tax-1', 3, '2026-12-02T00:00:00Z', 'sha-tax', 'CC-BY-NC-SA-4.0', 'mangabaka', 3, 1, 0, 2, 0);
+          ) VALUES ('snap-tax-1', 3, '2026-12-02T00:00:00Z', 'sha-tax', 'CC-BY-NC-SA-4.0', 'mangabaka', 4, 1, 0, 3, 0);
           INSERT INTO works (
             work_id, provider, title, normalized_title, norm_aliases_flat, norm_authors_flat,
             aliases_json, authors_json, format, status, content_rating, is_nsfw,
@@ -1508,14 +1508,18 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
           ) VALUES
             ('mangabaka:10', 'mangabaka', 'Safe Action Manhwa', 'safe action manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 100, 1, 0, 0, '{"title":["safe action manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1'),
             ('mangabaka:11', 'mangabaka', 'Unknown Tax Manhwa', 'unknown tax manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 90, 0, 0, 0, '{"title":["unknown tax manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1'),
-            ('mangabaka:12', 'mangabaka', 'Adult Action Manhwa', 'adult action manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'erotica', 1, 80, 1, 0, 0, '{"title":["adult action manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1');
+            ('mangabaka:12', 'mangabaka', 'Adult Action Manhwa', 'adult action manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'erotica', 1, 80, 1, 0, 0, '{"title":["adult action manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1'),
+            ('mangabaka:13', 'mangabaka', 'Conflicting Tag Manhwa', 'conflicting tag manhwa', '', '', '[]', '[]', 'manhwa', 'ongoing', 'safe', 0, 1000, 1, 0, 0, '{"title":["conflicting tag manhwa"],"aliases":[],"authors":[]}', '2026-12-02T00:00:00Z', 'snap-tax-1');
           INSERT INTO taxonomy_terms (term_id, label, category, aliases_json) VALUES
             ('canonical:action', 'Action', 'genre', '[]'),
-            ('custom:regression-tag', 'Regression Custom', 'theme', '[]');
+            ('custom:regression-tag', 'Regression Custom', 'theme', '[]'),
+            ('canonical:ecchi', 'Ecchi', 'genre', '[]');
           INSERT INTO work_taxonomy (work_id, term_id, source_provenance) VALUES
             ('mangabaka:10', 'canonical:action', 'shinigami'),
             ('mangabaka:10', 'custom:regression-tag', 'shinigami'),
-            ('mangabaka:12', 'canonical:action', 'shinigami');
+            ('mangabaka:12', 'canonical:action', 'shinigami'),
+            ('mangabaka:13', 'canonical:action', 'shinigami'),
+            ('mangabaka:13', 'canonical:ecchi', 'shinigami');
           INSERT INTO source_bindings (binding_id, work_id, source_id, source_manga_id, confidence, title_match_score, last_synced_at, is_available)
           VALUES ('shinigami:s-10', 'mangabaka:10', 'shinigami', 's-10', 'CONFIRMED', 1, '2026-12-02T00:00:00Z', 1);
         `);
@@ -1544,6 +1548,12 @@ describe("QA-CONT-02: Indexed DB execution over full logical snapshot (>500 rows
         expect(
           hrana.stats.capturedSql.some((s) => s.includes("JOIN \"taxonomy_terms\"") && s.includes("work_id IN")),
         ).toBe(false);
+
+        for (const options of [{ dbPath }, { tursoSlot: slot }]) {
+          const safe = await queryCatalogIndex({ workIds: ["mangabaka:13"], hideNsfw: true }, options);
+          expect(safe.available).toBe(true);
+          if (safe.available) expect(safe.result.totalMatched).toBe(0);
+        }
 
         const adultWorkLookup = await queryCatalogIndex(
           { workIds: ["mangabaka:12"], hideNsfw: true, page: 1, pageSize: 1 },

@@ -1,3 +1,6 @@
+import { classifySensitiveGenreTag, normalizeProviderTagKey, SHARED_NSFW_TAG_KEYS } from "@/shared/sources/content-genre-policy";
+export { SHARED_NSFW_TAG_KEYS } from "@/shared/sources/content-genre-policy";
+
 /**
  * Documented provider taxonomy contracts and verified canonical mappings (Q4 / Q13).
  *
@@ -59,15 +62,7 @@ export interface ProviderTaxonomyContractSpec {
   nsfwIndicatorKeys: readonly string[];
 }
 
-function normalizeProviderTagKey(raw: string): string {
-  return raw
-    .normalize("NFKC")
-    .trim()
-    .toLowerCase()
-    .replace(/['’`]/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
-}
+
 
 const CANONICAL_TERMS: Readonly<Record<string, CanonicalTaxonomyTerm>> = {
   action: { id: "action", label: "Action", category: "genre" },
@@ -370,53 +365,7 @@ const KOMIKU_II_TAG_MAP = mapEntries([
   ["yuri", "girls-love"],
 ]);
 
-const PORNOGRAPHIC_NSFW_TAG_KEYS = new Set<string>([
-  "hentai",
-  "pornographic",
-  "porno",
-  "porn",
-  "hardcore",
-  "r-18",
-  "r18",
-  "18-plus",
-  "21-plus",
-  "incest",
-  "loli",
-  "lolicon",
-  "shota",
-  "shotacon",
-  "doujinshi-18",
-  "yaoi-18",
-  "yuri-18",
-]);
 
-const EROTICA_NSFW_TAG_KEYS = new Set<string>([
-  "erotica",
-  "erotic",
-  "smut",
-  "adult",
-  "dewasa",
-  "nsfw",
-  "explicit",
-  "sexually-explicit",
-  "sexual-violence",
-  "nc-17",
-  "nc17",
-]);
-
-const SUGGESTIVE_NSFW_TAG_KEYS = new Set<string>([
-  "ecchi",
-  "mature",
-  "borderline-h",
-]);
-
-export const SHARED_NSFW_TAG_KEYS: readonly string[] = [
-  ...PORNOGRAPHIC_NSFW_TAG_KEYS,
-  ...EROTICA_NSFW_TAG_KEYS,
-  ...SUGGESTIVE_NSFW_TAG_KEYS,
-];
-
-const EXPLICIT_AGE_PLUS_TAG_RE = /\b(?:18|21)\s*\+/i;
 
 const CONTENT_RATING_RANK: Readonly<Record<ContentRatingValue, number>> = {
   unknown: 0,
@@ -449,16 +398,7 @@ function classifySingleNsfwTag(
   normalizedKey: string,
   contractKeys?: readonly string[],
 ): RestrictedContentRating | null {
-  if (PORNOGRAPHIC_NSFW_TAG_KEYS.has(normalizedKey) || EXPLICIT_AGE_PLUS_TAG_RE.test(rawTag.normalize("NFKC"))) {
-    return "pornographic";
-  }
-  if (EROTICA_NSFW_TAG_KEYS.has(normalizedKey)) {
-    return "erotica";
-  }
-  if (SUGGESTIVE_NSFW_TAG_KEYS.has(normalizedKey) || contractKeys?.includes(normalizedKey)) {
-    return "suggestive";
-  }
-  return null;
+  return classifySensitiveGenreTag(rawTag) ?? (contractKeys?.includes(normalizedKey) ? "suggestive" : null);
 }
 
 /**

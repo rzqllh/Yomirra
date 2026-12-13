@@ -1,3 +1,4 @@
+import { hasSensitiveGenre } from "@/shared/sources/content-genre-policy";
 import {
   canonicalizeFilterValue,
   similarity,
@@ -294,8 +295,8 @@ function isBindingSafe(binding: CatalogSourceBinding): boolean {
   return true;
 }
 
-export function isWorkSafe(work: Pick<CatalogWorkRecord, "contentRating" | "isNsfw">): boolean {
-  return work.contentRating === "safe" && work.isNsfw !== true;
+export function isWorkSafe(work: Pick<CatalogWorkRecord, "contentRating" | "isNsfw" | "genres">): boolean {
+  return work.contentRating === "safe" && work.isNsfw !== true && !hasSensitiveGenre(work.genres);
 }
 
 export function computeLexicalRelevance(query: string, work: Pick<CatalogWorkRecord, "title" | "aliases" | "authors">): number {
