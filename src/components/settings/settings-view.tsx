@@ -137,9 +137,10 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
       return;
     }
     setNonExplicitPreference(user.uid);
-    // The ordinary preference never grants additional authorization.
-    // A previously verified account may request the existing owner-gated session.
-    if (verifiedAge === "verified" && !await openAdultSession(user)) {
+    // The server is the authority; a stale client claim must not suppress the request.
+    // A failed request leaves the ordinary preference in place, not an unlocked session.
+    const opened = await openAdultSession(user);
+    if (!opened && verifiedAge === "verified") {
       if (useSettingsStore.getState().nonExplicitOptInUid === user.uid) {
         toast.error("Sebagian preferensi belum dapat diterapkan.");
       }
@@ -515,7 +516,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               <ToggleSwitch
                 id="nsfw-toggle"
                 checked={mounted && Boolean(user) && (showNonExplicit || !hideNsfw)}
-                disabled={!mounted || !user || verifiedAge === "checking"}
+                disabled={!mounted || !user}
                 onCheckedChange={(enabled) => void changeReadingPreference(enabled)}
                 label="Tampilkan kategori bacaan tambahan"
               />
