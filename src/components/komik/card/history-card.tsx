@@ -38,6 +38,9 @@ export function HistoryCard({ item, className, canonicalDetailHref, resumeHref, 
         id: item.mangaId,
         title: item.mangaTitle,
         coverUrl: item.coverUrl || "",
+        contentRating: item.contentRating,
+        isNsfw: item.isNsfw,
+        genres: item.genres,
       }}
       historyItem={item}
       progressPercent={calculatedSeriesProgress ?? item.progressPercent ?? 0}

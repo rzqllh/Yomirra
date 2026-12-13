@@ -497,7 +497,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             <SettingsItem
               icon={<IconWrapper variant="danger"><ShieldWarning size={19} weight="regular" /></IconWrapper>}
               title="Konten non-eksplisit"
-              description={!user ? "Masuk untuk mengatur preferensi konten."
+              description={!user ? <><Link href="/account" prefetch={true} className="font-semibold text-accent underline underline-offset-2">Masuk</Link> untuk mengatur preferensi konten.</>
                 : showNonExplicit ? "Konten non-eksplisit ditampilkan. Sumber terbatas tetap dilindungi."
                 : "Konten non-eksplisit tambahan disembunyikan dari katalog."}
               right={

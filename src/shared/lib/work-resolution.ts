@@ -51,6 +51,7 @@ export interface WorkContentRef {
   mangaId: string;
   isNsfw?: boolean;
   contentRating?: MangaItem["contentRating"];
+  genres?: string[];
 }
 
 export interface WorkContentVisibilityOptions {
@@ -77,11 +78,13 @@ export function resolveSourceMetadata(sourceId: string): SourceMetadata | undefi
  * Rule 1a: Collect exact canonical source keys explicitly marked as NSFW across library/history records.
  */
 export function collectExplicitNsfwRefs(
-  records: Iterable<WorkContentRef>
+  records: Iterable<WorkContentRef>,
+  showNonExplicit = false,
 ): Set<string> {
   const refs = new Set<string>();
   for (const record of records) {
-    if (record.isNsfw === true || classifyContent(record) === "NSFW") {
+    if ((record.isNsfw === true || classifyContent(record) === "NSFW") &&
+        !(showNonExplicit && isNonExplicitSuggestive(record))) {
       refs.add(canonicalSourceKey(record.sourceId, record.mangaId));
     }
   }
@@ -117,8 +120,7 @@ export function isWorkContentVisible({
 
   if (
     mangaId &&
-    explicitNsfwRefs?.has(canonicalSourceKey(sourceId, mangaId)) &&
-    !(showNonExplicit && item && isNonExplicitSuggestive(item))
+    explicitNsfwRefs?.has(canonicalSourceKey(sourceId, mangaId))
   ) {
     return false;
   }
@@ -762,7 +764,7 @@ export function resolveContinueReadingWorks({
   const explicitNsfwRefs = collectExplicitNsfwRefs([
     ...Object.values(savedLibraryMap),
     ...Object.values(historyItemsMap),
-  ]);
+  ], showNonExplicit);
 
   let result = rawHistoryItems.filter((item) => {
     const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
