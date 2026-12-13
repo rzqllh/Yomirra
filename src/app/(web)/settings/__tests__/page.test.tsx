@@ -6,7 +6,7 @@ import { setAdultSessionAccount } from "@/shared/lib/adult-session-client";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/settings",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -30,7 +30,8 @@ vi.mock("@/shared/hooks/use-sync", () => ({
 
 // Mock next-themes
 vi.mock("next-themes", () => ({
-  useTheme: () => ({ theme: "light", setTheme: vi.fn() }),
+  ThemeProvider: ({ children }: any) => <div>{children}</div>,
+  useTheme: () => ({ theme: "light", setTheme: vi.fn(), resolvedTheme: "light" }),
 }));
 
 // We need to bypass directional transition which might cause issues
@@ -238,5 +239,47 @@ describe("SettingsPage - Update Checker UI", () => {
     const footer = guideButton.parentElement;
     expect(footer?.className).toContain("lg:col-span-2");
     expect(footer?.className).not.toContain("xl:col-span-2");
+  });
+
+  it("invalidates reader/detail query caches when reading preference opens an adult session", async () => {
+    const { QueryClient } = await import("@tanstack/react-query");
+    const { Providers } = await import("@/components/providers");
+    const resetSpy = vi.spyOn(QueryClient.prototype, "resetQueries");
+    mockAgeStatus = "verified";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { verified: true } }), { status: 200 })));
+
+    await act(async () => {
+      render(
+        <Providers>
+          <SettingsPage />
+        </Providers>
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
+    await act(async () => { fireEvent.click(toggle); });
+
+    expect(fetch).toHaveBeenCalledWith("/api/auth/adult-session", {
+      method: "POST",
+      headers: { Authorization: "Bearer firebase-id-token" },
+    });
+    expect(useSettingsStore.getState().hideNsfw).toBe(false);
+    expect(useSettingsStore.getState().adultOptInUid).toBe("test-user-1");
+    expect(resetSpy).toHaveBeenCalled();
+    resetSpy.mockRestore();
+  });
+
+  it("shows unverified restricted-access status when server rejects while age check is still pending", async () => {
+    (mockAgeStatus as string) = "checking";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
+    await renderWithMount();
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
+    await act(async () => { fireEvent.click(toggle); });
+
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+    expect(useSettingsStore.getState().adultOptInUid).toBeNull();
+    expect(screen.getByText("Preferensi tersimpan. Akses terbatas belum terverifikasi.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Verifikasi lagi" })).toBeTruthy();
   });
 });

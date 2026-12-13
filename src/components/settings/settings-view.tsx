@@ -528,7 +528,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               />
             }
           />
-          {readingPreferenceEnabled && (verifiedAge === "verified" || !hideNsfw || currentAttempt?.pending) && (
+          {readingPreferenceEnabled && (verifiedAge !== "unverified" || !hideNsfw || currentAttempt?.pending) && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
               <p role="status" className="text-xs text-text-secondary">
                 {currentAttempt?.pending ? "Memeriksa akses bacaan…" : currentAttempt
