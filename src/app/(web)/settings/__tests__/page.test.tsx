@@ -44,7 +44,7 @@ describe("SettingsPage - Update Checker UI", () => {
     mockAgeStatus = "unverified";
     mockUser = { uid: "test-user-1", email: "test@example.com", displayName: "Tester", getIdToken: vi.fn(async () => "firebase-id-token") };
     setAdultSessionAccount(mockUser.uid);
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true })));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: mockAgeStatus === "verified" })));
     useSettingsStore.getState().setNonExplicitPreference(null);
     useSettingsStore.setState({
       hideNsfw: true,
@@ -89,13 +89,25 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
     expect(useSettingsStore.getState().showNonExplicit).toBe(true);
     expect(useSettingsStore.getState().nonExplicitOptInUid).toBe("test-user-1");
-    expect(mockUser.getIdToken).not.toHaveBeenCalled();
+    expect(mockUser.getIdToken).toHaveBeenCalledWith(true);
 
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle.checked).toBe(false);
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
     expect(useSettingsStore.getState().nonExplicitOptInUid).toBeNull();
     expect(useSettingsStore.getState().showNonExplicit).toBe(false);
+  });
+
+  it("does not let a stale client claim suppress a server-approved session", async () => {
+    mockAgeStatus = "unverified";
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true })));
+    await renderWithMount();
+    const toggle = screen.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan" }) as HTMLInputElement;
+    await act(async () => { fireEvent.click(toggle); });
+    expect(mockUser.getIdToken).toHaveBeenCalledWith(true);
+    expect(useSettingsStore.getState().hideNsfw).toBe(false);
+    await act(async () => { fireEvent.click(toggle); });
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
   });
 
   it("requests the signed session for a verified account and revokes it on opt-out", async () => {
@@ -190,7 +202,7 @@ describe("SettingsPage - Update Checker UI", () => {
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle.checked).toBe(true);
     expect(useSettingsStore.getState().hideNsfw).toBe(true);
-    expect(mockUser.getIdToken).not.toHaveBeenCalled();
+    expect(mockUser.getIdToken).toHaveBeenCalledWith(true);
     expect(screen.getByText("Preferensi bacaan")).toBeTruthy();
     expect(screen.queryByText(/sumber terbatas|disembunyikan/i)).toBeNull();
   });
