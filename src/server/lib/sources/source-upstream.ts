@@ -24,6 +24,12 @@ export async function loadSourceUpstream<T>(
   if (negative && resourceKey) missing.delete(resourceKey);
 
   return withSourceCapacity(circuitScope, async () => {
+    // The cache wrapper calls this only on misses. Do not start live reads
+    // in production when a configured kill-switch cannot be verified.
+    if (process.env.NODE_ENV === "production") {
+      const { assertCoreSourceUpstreamAllowed } = await import("./admin-source-service");
+      await assertCoreSourceUpstreamAllowed(sourceId, stage);
+    }
     const previous = circuits.get(circuitScope);
     if (previous && (previous.until > now || previous.probing)) {
       const rateLimited = previous.error.code === "RATE_LIMITED";
