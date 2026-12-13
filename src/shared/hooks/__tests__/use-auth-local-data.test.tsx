@@ -82,6 +82,21 @@ describe("useAuth local data contract", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("reconciles a saved reading preference against the server after reload", async () => {
+    setLocalDataOwnerUid("uid-a");
+    useSettingsStore.setState({ showNonExplicit: false, nonExplicitOptInUid: "uid-a" });
+    authMocks.currentUser = { uid: "uid-a", getIdToken: vi.fn(async () => "test-token") } as { uid: string };
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 403 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/adult-session", {
+      method: "POST", headers: { Authorization: "Bearer test-token" },
+    });
+    expect(useSettingsStore.getState().showNonExplicit).toBe(true);
+    expect(useSettingsStore.getState().hideNsfw).toBe(true);
+  });
+
   it("restores saved opt-in only after a new server session for the same account", async () => {
     setLocalDataOwnerUid("uid-a");
     useSettingsStore.getState().setAdultOptInUid("uid-a");
