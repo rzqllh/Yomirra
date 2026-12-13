@@ -48,3 +48,8 @@ export function sourceReadScope(options: SourceReadOptions = {}): string {
     dataSaver: options.dataSaver === true,
   });
 }
+
+/** Shared Redis content namespace used by the server and disposable browser fixtures. */
+export function sourceContentCacheScope(options: SourceReadOptions = {}): string {
+  return `content-v3:${options.allowRestrictedSources === true ? "owner" : "public"}:${sourceReadScope(options)}`;
+}

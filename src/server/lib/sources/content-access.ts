@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { ADULT_SESSION_COOKIE, verifyVerifiedAdultSession } from "@/server/lib/auth/admin-auth";
 import type { NextRequest } from "next/server";
 import { CACHE_TTL, getSourceCacheKey, withCache } from "@/server/lib/cache/redis-cache";
-import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, isContentVisible, isSourceContentVisible, shouldHideNsfw, sourceReadScope } from "@/shared/sources/content-policy";
+import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, isContentVisible, isSourceContentVisible, shouldHideNsfw, sourceContentCacheScope } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { getSourceCapabilities } from "@/shared/sources/source-capabilities";
 import type { Chapter, MangaSource, SourceReadOptions } from "@/shared/sources/source-types";
@@ -76,7 +76,7 @@ export function assertSourceAccess(source: MangaSource, options: SourceReadOptio
 
 /** A new namespace separates safe responses from old unclassified cache entries. */
 export function contentCacheKey(source: MangaSource, operation: string, params: string, options: SourceReadOptions = {}): string {
-  return getSourceCacheKey(source, operation, `content-v3:${options.allowRestrictedSources === true ? "owner" : "public"}:${sourceReadScope(options)}:${params}`);
+  return getSourceCacheKey(source, operation, `${sourceContentCacheScope(options)}:${params}`);
 }
 
 export async function loadSourceCatalog(source: MangaSource, operation: "popular" | "latest", page: number, options: SourceReadOptions = {}) {

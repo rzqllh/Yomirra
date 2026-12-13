@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyContent, isContentVisible, shouldHideNsfw, sourceReadScope } from "../content-policy";
+import { classifyContent, isContentVisible, shouldHideNsfw, sourceReadScope, sourceContentCacheScope } from "../content-policy";
 
 describe("tri-state content classification", () => {
   it("never guesses that missing or explicitly unknown ratings are SAFE", () => {
@@ -44,6 +44,16 @@ describe("tri-state content classification", () => {
     expect(sourceReadScope()).toContain("safe-v3");
     expect(sourceReadScope({ hideNsfw: false })).toContain("opt-in-v2");
     expect(sourceReadScope()).not.toEqual(sourceReadScope({ hideNsfw: false }));
+  });
+
+  it("isolates public and owner Redis content namespaces", () => {
+    const safe = sourceContentCacheScope();
+    const optIn = sourceContentCacheScope({ hideNsfw: false });
+    const owner = sourceContentCacheScope({ hideNsfw: false, allowRestrictedSources: true });
+    expect(safe).toBe(`content-v3:public:${sourceReadScope()}`);
+    expect(optIn).toBe(`content-v3:public:${sourceReadScope({ hideNsfw: false })}`);
+    expect(owner).toBe(`content-v3:owner:${sourceReadScope({ hideNsfw: false })}`);
+    expect(new Set([safe, optIn, owner]).size).toBe(3);
   });
 
   it.each(["komikindo", "komiknesia"])("requires item evidence in safe mode for %s", (sourceId) => {
