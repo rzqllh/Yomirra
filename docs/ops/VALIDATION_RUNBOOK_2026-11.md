@@ -4,6 +4,13 @@ For the catalog-first branch, follow the [current release authorization](#curren
 
 Use the exact deployed commit and record timestamps, build ID, browser/version, device model, network, account mode, expected result, observed result, and sanitized evidence. Never place tokens, cookies, email addresses, or personal reading data in the report.
 
+## Non-explicit reader preference parity (candidate)
+
+- The ordinary, non-explicit reading preference cookie is used when a background or direct API request omits the query flag, matching SSR. An explicit false or invalid query value suppresses the preference. The query alone does not enable it.
+- A suggestive Mature genre can be shown with the ordinary preference, provided there is no conflicting explicit rating or genre evidence. This is a display preference, not age verification.
+- Keep explicit-only source authorization, image proxy protections, account isolation, and private cache policy intact. This candidate is a scoped regression fix, not the proposed full adult-session retirement.
+- Validation required on the exact candidate: typecheck, lint, full tests, build, and the isolated reader emulator fixture. Do not record PASS until these checks finish.
+
 ## Reader authorization and account integrity recovery
 
 - **VERIFIED baseline:** `7d0a4b888e53e26a143f160846dc382c11896bd2` (PR #198), Vercel `READY` in `iad1`, deployment `dpl_6jYd2GcW8KM9mHQta3K3PFi7LS9n`. At `2026-12-13T08:34:27.104Z` the `komiku-ii` detail gate returned `403 CONTENT_RESTRICTED`. The inspected log window had no matching session-route diagnostic; that does not establish whether the session POST fired or succeeded.

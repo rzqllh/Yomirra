@@ -8,7 +8,9 @@ describe("tri-state content classification", () => {
     expect(isPreferenceContentVisible({ contentRating: "safe", genres: ["Ecchi"] }, options)).toBe(true);
     expect(isPreferenceContentVisible({ contentRating: "erotica", genres: ["Ecchi"] }, options)).toBe(false);
     expect(isPreferenceContentVisible({ contentRating: "suggestive", genres: ["Ecchi", "Hentai"] }, options)).toBe(false);
-    expect(isPreferenceContentVisible({ contentRating: "suggestive", genres: ["Mature"] }, options)).toBe(false);
+    expect(isPreferenceContentVisible({ contentRating: "suggestive", genres: ["Mature"] }, options)).toBe(true);
+    expect(isPreferenceContentVisible({ contentRating: "erotica", genres: ["Mature"] }, options)).toBe(false);
+    expect(isPreferenceContentVisible({ contentRating: "suggestive", genres: ["Mature", "Smut"] }, options)).toBe(false);
     expect(isPreferenceContentVisible({ isNsfw: true }, options)).toBe(false);
     expect(sourceReadScope(options)).not.toBe(sourceReadScope());
   });

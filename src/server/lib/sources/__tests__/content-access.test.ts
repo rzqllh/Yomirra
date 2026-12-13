@@ -45,7 +45,16 @@ describe("read request policy boundaries", () => {
     const cookieOnly = await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=true", {
       headers: { cookie: "yomirra-show-nonexplicit=true" },
     }));
-    expect(cookieOnly.showNonExplicit).not.toBe(true);
+    expect(cookieOnly).toMatchObject({ hideNsfw: true, showNonExplicit: true });
+    expect(cookieOnly.allowRestrictedSources).not.toBe(true);
+    for (const value of ["false", "invalid"]) {
+      const denied = await getVerifiedRequestReadOptions(new NextRequest(`http://localhost/api?showNonExplicit=${value}`, {
+        headers: { cookie: "yomirra-show-nonexplicit=true" },
+      }));
+      expect(denied.showNonExplicit).not.toBe(true);
+    }
+    const queryOnly = await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api?showNonExplicit=true"));
+    expect(queryOnly.showNonExplicit).not.toBe(true);
   });
 
   it("does not fetch disabled or adult-only sources by default", async () => {

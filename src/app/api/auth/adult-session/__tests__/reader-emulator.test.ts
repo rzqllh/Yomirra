@@ -75,8 +75,16 @@ it.skipIf(process.env.YOMIRRA_FIREBASE_EMULATOR_TEST !== "1")("enforces detail, 
 
     const preference = "yomirra-show-nonexplicit=true";
     const bareDetail = await getDetail(request(path, preference), handlers);
-    expect(bareDetail.status).toBe(403);
-    expect(await bareDetail.json()).toMatchObject({ error: { code: "CONTENT_RESTRICTED", stage: "detail" } });
+    expect(bareDetail.status).toBe(200);
+    expect(bareDetail.headers.get("Cache-Control")).toBe("private, no-store");
+    for (const route of [chaptersPath, pagesPath]) {
+      const bare = route === chaptersPath
+        ? await getChapters(request(route, preference), handlers)
+        : await getPages(request(route, preference), handlers);
+      expect(bare.status).toBe(200);
+      expect(bare.headers.get("Cache-Control")).toBe("private, no-store");
+    }
+    expect((await getDetail(request(`${path}?showNonExplicit=false`, preference), handlers)).status).toBe(403);
     const ordinary = await getDetail(request(`${path}?showNonExplicit=true`, preference), handlers);
     expect(ordinary.status).toBe(200);
     expect(ordinary.headers.get("Cache-Control")).toBe("private, no-store");
