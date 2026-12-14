@@ -533,29 +533,84 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
   });
 
   describe("Operations Overview Formatting", () => {
-    it("wraps underscore error codes in backticks for Telegram Markdown safety", async () => {
+    it("groups stale issues honestly, excludes Not configured from denominator, and cuts inactive AI noise", async () => {
       const { sourceHealthStore } = await import("@/server/lib/sources/health/health-store");
-      const now = new Date("2026-12-14T05:00:00.000Z");
+      const now = new Date("2026-12-14T06:49:00.000Z");
+      const threeHoursAgo = new Date(now.getTime() - (2 * 60 + 54) * 60_000).toISOString();
       await sourceHealthStore.clear();
       await sourceHealthStore.recordSnapshot({
         sourceId: "shinigami",
-        status: "BROKEN",
-        stage: "detail",
-        latencyMs: 250,
+        status: "HEALTHY",
+        stage: "pages",
+        latencyMs: 120,
         resolvedHost: "https://api.shngm.io",
         lastCheckedAt: now.toISOString(),
+        lastSuccessAt: now.toISOString(),
+        lastFailureAt: null,
+        consecutiveFailures: 0,
+      });
+      await sourceHealthStore.recordSnapshot({
+        sourceId: "westmanga",
+        status: "BROKEN",
+        stage: "search",
+        latencyMs: 250,
+        resolvedHost: "https://v1.westmanga.my",
+        lastCheckedAt: threeHoursAgo,
         lastSuccessAt: null,
-        lastFailureAt: now.toISOString(),
+        lastFailureAt: threeHoursAgo,
+        consecutiveFailures: 3,
+        lastFailureCode: "UPSTREAM_BLOCKED",
+        lastFailureHttpStatus: 403,
+      });
+      await sourceHealthStore.recordSnapshot({
+        sourceId: "komikindo",
+        status: "BROKEN",
+        stage: "search",
+        latencyMs: 300,
+        resolvedHost: "https://komikindo.ch",
+        lastCheckedAt: threeHoursAgo,
+        lastSuccessAt: null,
+        lastFailureAt: threeHoursAgo,
         consecutiveFailures: 3,
         lastFailureCode: "SOURCE_DOWN",
-        lastFailureHttpStatus: 503,
+        lastFailureHttpStatus: 525,
+      });
+      await sourceHealthStore.recordSnapshot({
+        sourceId: "komiku",
+        status: "HEALTHY",
+        stage: "search",
+        latencyMs: 150,
+        resolvedHost: "https://komiku.org",
+        lastCheckedAt: threeHoursAgo,
+        lastSuccessAt: threeHoursAgo,
+        lastFailureAt: null,
+        consecutiveFailures: 0,
+      });
+      await sourceHealthStore.recordSnapshot({
+        sourceId: "doujindesu",
+        status: "UNKNOWN",
+        latencyMs: 0,
+        resolvedHost: "https://doujin.desu.xxx",
+        lastCheckedAt: threeHoursAgo,
+        lastSuccessAt: null,
+        lastFailureAt: null,
+        consecutiveFailures: 0,
+        lastFailureCode: "NOT_CONFIGURED",
       });
 
-      const { formatOperationsOverview } = await import("@/server/lib/ops/operations-overview");
-      const report = await formatOperationsOverview(now);
+      const { buildOperationsOverview } = await import("@/server/lib/ops/operations-overview");
+      const overview = await buildOperationsOverview(now);
 
-      expect(report).toContain("`SOURCE_DOWN`");
-      expect(report).not.toMatch(/[^`]SOURCE_DOWN[^`]/);
+      expect(overview.hasStale).toBe(true);
+      expect(overview.text).toContain("1/9 sehat · 2 bermasalah · 6 kedaluwarsa · 1 belum dikonfigurasi");
+      expect(overview.text).toContain("*SEHAT (1)*\n🟢 Shinigami");
+      expect(overview.text).toContain("🔴 WestManga · Diblokir upstream (HTTP 403) · 2j 54m lalu");
+      expect(overview.text).toContain("🔴 Komikindo · Server sumber down (HTTP 525) · 2j 54m lalu");
+      expect(overview.text).toContain("🟡 Komiku · Sehat terakhir · 2j 54m lalu");
+      expect(overview.text).toContain("*BELUM DIKONFIGURASI (1)*\n⚪ Doujindesu · Belum dikonfigurasi");
+      expect(overview.text).not.toContain("0 masalah aktif");
+      expect(overview.text).not.toContain("UPSTREAM_BLOCKED");
+      expect(overview.text).not.toContain("Meter billing");
       await sourceHealthStore.clear();
     });
   });
