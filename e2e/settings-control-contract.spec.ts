@@ -6,11 +6,14 @@ test("Settings controls persist preferences and expose honest, accessible states
   await page.goto("/settings");
   await expect(page.locator('[data-hydrated="true"]')).toBeVisible();
   await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0);
-  // Guests cannot enable restricted content; authenticated opt-in is a separate auth-gated flow.
-  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).not.toBeChecked();
-  await expect(page.getByText("Terkunci", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Masuk untuk mengatur preferensi konten.")).toBeVisible();
+  const readingPreference = page.getByRole("checkbox", { name: "Tampilkan kategori bacaan 18+", exact: true });
+  await expect(readingPreference).toBeEnabled();
+  await expect(readingPreference).not.toBeChecked();
+  await readingPreference.click();
+ await expect(page.getByRole("checkbox", { name: "Saya berusia 18 tahun ke atas", exact: true })).toBeVisible();
+  await page.getByText("Saya berusia 18 tahun ke atas", { exact: true }).click();
+  await page.getByRole("button", { name: "Aktifkan preferensi 18+", exact: true }).click();
+  await expect(readingPreference).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Hemat data", exact: true })).not.toBeChecked();
   await page.getByRole("checkbox", { name: "Hemat data", exact: true }).check();
   await expect(page.getByRole("checkbox", { name: "Hemat data", exact: true })).toBeChecked();
@@ -28,7 +31,7 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(page.getByRole("button", { name: "Jeda pengecekan: 6 Jam (Default)", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Bahasa utama: English", exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan tambahan", exact: true })).not.toBeChecked();
-  await expect(page.getByText("Terkunci", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan 18+", exact: true })).toBeChecked();
+  await page.getByRole("checkbox", { name: "Tampilkan kategori bacaan 18+", exact: true }).uncheck();
+  await expect(page.getByRole("checkbox", { name: "Tampilkan kategori bacaan 18+", exact: true })).not.toBeChecked();
 });
