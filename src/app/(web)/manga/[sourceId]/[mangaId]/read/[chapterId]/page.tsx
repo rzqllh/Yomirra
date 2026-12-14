@@ -1,7 +1,6 @@
 import { Metadata, Viewport } from "next";
 import { cache } from "react";
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { findMangaChapter, getServerReadOptions, loadSourceDetail, loadSourceChapters, loadSourcePages } from "@/server/lib/sources/content-access";
@@ -14,7 +13,6 @@ import { getMangaDetailHref, getSafeMangaDetailBackHref } from "@/shared/lib/rou
 import { getManifestUrlFromCookie } from "@/server/lib/sources/server-manifest";
 import { SourceError } from "@/server/lib/sources/error";
 import { DeadSourceRecovery } from "@/components/komik/dead-source-recovery";
-import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
 import { signChapterImages } from "@/server/lib/sign-proxy-url";
 import { classifyContent, sourceReadScope } from "@/shared/sources/content-policy";
 import { getVerifiedReaderFallback } from "@/server/lib/catalog/verified-reader-fallback";
@@ -134,8 +132,7 @@ export default async function ReaderPage({
       try {
         const pagesResult = await Promise.race([pages, deadline]);
         if (pagesResult) {
-          const session = readOptions.hideNsfw === false ? (await cookies()).get(ADULT_SESSION_COOKIE)?.value : undefined;
-          initialPages = signChapterImages(pagesResult, source.id, mangaId, source.baseUrl, readOptions, session).pages;
+          initialPages = signChapterImages(pagesResult, source.id, mangaId, source.baseUrl, readOptions).pages;
         }
         initialAttribution = pagesResult?.attribution;
       } finally {

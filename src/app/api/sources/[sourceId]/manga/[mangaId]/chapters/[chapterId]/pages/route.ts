@@ -1,6 +1,5 @@
 export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
-import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
 import { signChapterImages } from "@/server/lib/sign-proxy-url";
 import { loadReadableSourcePages } from "@/server/lib/sources/content-access";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
@@ -28,8 +27,7 @@ export async function GET(
         readOptions
       );
 
-      return signChapterImages(data, source.id, routeParams.mangaId, source.baseUrl,
-        readOptions, request.cookies?.get(ADULT_SESSION_COOKIE)?.value);
+      return signChapterImages(data, source.id, routeParams.mangaId, source.baseUrl, readOptions);
     },
   });
   if ((await params).sourceId.toLowerCase() === "mangadex") {

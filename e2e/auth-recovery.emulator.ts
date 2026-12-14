@@ -162,8 +162,6 @@ test("guest, account switching and reconnect preserve isolated reading scopes", 
   expect(cloudBefore[2]).toEqual({ libraryV2: [], library: [], history: [], preferences: [] });
   let firestoreOffline = false;
   let deniedFirestoreRequests = 0;
-  let closeSessionGate: Promise<void> | undefined;
-  let sawPausedDelete = false;
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === firestore && firestoreOffline) {
@@ -171,12 +169,7 @@ test("guest, account switching and reconnect preserve isolated reading scopes", 
       return route.abort("internetdisconnected");
     }
     if (url.origin === auth || url.origin === firestore) return route.continue();
-    if (url.origin === app && url.pathname === "/api/auth/adult-session" &&
-        route.request().method() === "DELETE" && closeSessionGate) {
-      sawPausedDelete = true;
-      await closeSessionGate;
-    }
-    if (url.origin === app && (["/account", "/bookmark", "/sources", "/api/sources", "/api/auth/adult-session"].includes(url.pathname) ||
+    if (url.origin === app && (["/account", "/bookmark", "/sources", "/api/sources"].includes(url.pathname) ||
         url.pathname.startsWith("/_next/"))) return route.continue();
     return route.abort();
   });
@@ -202,25 +195,7 @@ test("guest, account switching and reconnect preserve isolated reading scopes", 
     await tab.goto("/account", { waitUntil: "domcontentloaded" });
     await expect(tab.getByText(accountA.email, { exact: true })).toBeVisible();
     await expectScope(tab, accountA.uid, [guest, accountA.id]);
-    const logoutResponse = page.waitForResponse((response) => response.url() === `${app}/api/auth/adult-session` &&
-      response.request().method() === "DELETE");
-    let unblockDelete!: () => void;
-    closeSessionGate = new Promise<void>((resolve) => { unblockDelete = resolve; });
-    try {
-      await page.getByRole("button", { name: "Keluar", exact: true }).click();
-      await expect.poll(() => sawPausedDelete).toBe(true);
-      await expect(page.getByRole("button", { name: "Masuk dengan Google" })).toBeVisible();
-      await expectScope(page, null, [guest]);
-      await expect(tab.getByRole("heading", { name: "Akun berubah di tab lain" })).toBeVisible();
-      await expect(tab.getByRole("button", { name: "Muat ulang halaman" })).toBeVisible();
-      await expect(tab.getByRole("button", { name: "Masuk dengan Google" })).toHaveCount(0);
-      await expect(tab.getByText(accountA.email, { exact: true })).toHaveCount(0);
-    } finally {
-      closeSessionGate = undefined;
-      unblockDelete();
-    }
-    const logout = await logoutResponse;
-    expect(logout.status(), "Logout closes the local adult-session endpoint").toBe(200);
+    await page.getByRole("button", { name: "Keluar", exact: true }).click();
     await expect(page.getByRole("button", { name: "Masuk dengan Google" })).toBeVisible();
     await expectScope(page, null, [guest]);
     await expect(tab.getByRole("heading", { name: "Akun berubah di tab lain" })).toBeVisible();

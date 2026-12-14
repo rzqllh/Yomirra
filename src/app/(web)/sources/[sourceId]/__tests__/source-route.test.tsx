@@ -81,13 +81,6 @@ function installLocalProvider(id: string) {
   };
 }
 
-function mockVerifiedAccount() {
-  getUser.mockReturnValue({
-    uid: "verified-user",
-    getIdTokenResult: vi.fn().mockResolvedValue({ claims: { age_verified: true } }),
-  });
-}
-
 function expectSourceHeader(title: string) {
   expect(screen.getAllByRole("heading")).toEqual([
     screen.getByRole("heading", { level: 1, name: title }),
@@ -134,29 +127,24 @@ describe("source detail route", () => {
     expect(apiClient.getLatest).toHaveBeenCalledWith("source-a", 1, { manifestUrl: null });
   });
 
-  it("shows opted-in non-explicit titles only to the matching account, not from the warm guest cache", async () => {
-    const { hideNsfw, showNonExplicit, nonExplicitOptInUid } = useSettingsStore.getState();
+  it("shows opted-in non-explicit titles for guests without account-bound state", async () => {
+    const { hideNsfw, showNonExplicit } = useSettingsStore.getState();
     vi.mocked(apiClient.getSources).mockResolvedValue([{
       id: "source-a", name: "Source A", isEnabled: true, isInstalled: true,
       isNsfw: false, isDynamic: false, capabilities: DEFAULT_CAPABILITIES,
     }]);
     vi.mocked(apiClient.getLatest).mockResolvedValue({ hasNextPage: false, mangas: [
       { id: "fixture", title: "Ordinary preference fixture", coverUrl: "", contentRating: "suggestive", genres: ["Ecchi"] },
-      { id: "ambiguous", title: "Ambiguous rating fixture", coverUrl: "", contentRating: "suggestive", genres: ["Mature"] },
+      { id: "explicit", title: "Explicit fixture", coverUrl: "", contentRating: "erotica", genres: ["Adult"] },
     ] });
-    getUser.mockReturnValue({ uid: "fixture-user" });
-    useSettingsStore.setState({ hideNsfw: true, showNonExplicit: true, nonExplicitOptInUid: "fixture-user" });
+    useSettingsStore.setState({ hideNsfw: true, showNonExplicit: true });
     try {
-      const rerender = await renderSource("source-a");
+      await renderSource("source-a");
       await screen.findByText("Ordinary preference fixture");
-      expect(screen.queryByText("Ambiguous rating fixture")).toBeNull();
+      expect(screen.queryByText("Explicit fixture")).toBeNull();
 
-      getUser.mockReturnValue(null);
-      await act(async () => rerender());
-      await screen.findByText("Belum ada komik yang ditemukan.");
-      expect(screen.queryByText("Ordinary preference fixture")).toBeNull();
     } finally {
-      useSettingsStore.setState({ hideNsfw, showNonExplicit, nonExplicitOptInUid });
+      useSettingsStore.setState({ hideNsfw, showNonExplicit });
     }
   });
 
@@ -195,7 +183,6 @@ describe("source detail route", () => {
 
   it.each([
     ["opt-out", "filtered"],
-    ["sign-out", "filtered"],
     ["opt-out", "failed"],
   ])("hides a warm restricted catalog after %s and a %s registry refresh", async (change, refreshResult) => {
     const previousHideNsfw = useSettingsStore.getState().hideNsfw;
@@ -219,7 +206,6 @@ describe("source detail route", () => {
     client.setQueryData(optInKey, catalog);
     vi.mocked(apiClient.getSources).mockResolvedValue([source]);
     vi.mocked(apiClient.getLatest).mockResolvedValue(catalog);
-    mockVerifiedAccount();
     useSettingsStore.setState({ hideNsfw: false });
 
     try {
@@ -265,7 +251,7 @@ describe("source detail route", () => {
     }
   });
 
-  it.each(["opt-out", "sign-out"])("clears opt-in pagination placeholders from a mixed source after %s", async (change) => {
+  it.each(["opt-out"])("clears opt-in pagination placeholders from a mixed source after %s", async (change) => {
     const previousHideNsfw = useSettingsStore.getState().hideNsfw;
     const sourceId = "mixed";
     const client = makeQueryClient();
@@ -294,7 +280,6 @@ describe("source detail route", () => {
       if (page === 1) return safePage.promise;
       return new Promise(() => {});
     });
-    mockVerifiedAccount();
     useSettingsStore.setState({ hideNsfw: false });
 
     try {

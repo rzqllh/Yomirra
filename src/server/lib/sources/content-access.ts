@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { ADULT_SESSION_COOKIE, verifyVerifiedAdultSession } from "@/server/lib/auth/admin-auth";
 import type { NextRequest } from "next/server";
 import { CACHE_TTL, getSourceCacheKey, withCache } from "@/server/lib/cache/redis-cache";
 import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, isPreferenceContentVisible, isSourceContentVisible, shouldHideNsfw, sourceContentCacheScope } from "@/shared/sources/content-policy";
@@ -24,30 +23,26 @@ export function getRequestReadOptions(request: NextRequest): SourceReadOptions {
   };
 }
 
-/** Server-verifiable consent requires both opt-in and a signed age-verified session. */
+/** The 18+ preference is an explicit, non-authenticated browser declaration. */
 export async function getVerifiedRequestReadOptions(request: NextRequest): Promise<SourceReadOptions> {
   const safe = {
     ...getRequestReadOptions(request),
     ...(request.cookies?.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value === "true" &&
-      request.nextUrl.searchParams.get("showNonExplicit") === "true" ? { showNonExplicit: true } : {}),
+      [null, "true"].includes(request.nextUrl.searchParams.get("showNonExplicit")) ? { showNonExplicit: true } : {}),
   };
   const requested = !shouldHideNsfw(request.cookies?.get(CONTENT_PREFERENCE_COOKIE)?.value);
   const query = request.nextUrl.searchParams.get("hideNsfw");
   if (!requested || (query !== null && query !== "false")) return safe;
-  const session = request.cookies?.get(ADULT_SESSION_COOKIE)?.value;
-  const owner = await verifyVerifiedAdultSession(session, true);
-  return { ...safe, hideNsfw: !owner, ...(owner ? { allowRestrictedSources: true } : {}) };
+  return { ...safe, hideNsfw: false, allowRestrictedSources: true };
 }
 
 export async function getServerReadOptions(): Promise<SourceReadOptions> {
   const store = await cookies();
   const requested = !shouldHideNsfw(store.get(CONTENT_PREFERENCE_COOKIE)?.value);
-  const session = store.get(ADULT_SESSION_COOKIE)?.value;
-  const owner = requested && await verifyVerifiedAdultSession(session, true);
   return {
-    hideNsfw: !owner,
+    hideNsfw: requested ? false : true,
+    ...(requested ? { allowRestrictedSources: true } : {}),
     ...(store.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value === "true" ? { showNonExplicit: true } : {}),
-    ...(owner ? { allowRestrictedSources: true } : {}),
     preferredLanguages: parseLanguages(store.get(LANGUAGE_PREFERENCE_COOKIE)?.value),
     dataSaver: store.get(DATA_SAVER_COOKIE)?.value === "true",
   };

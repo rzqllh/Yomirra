@@ -4,16 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
 import {
   CONTENT_PREFERENCE_COOKIE,
   DATA_SAVER_COOKIE,
   LANGUAGE_PREFERENCE_COOKIE,
 } from "@/shared/sources/content-policy";
 
-const { mockCheckRateLimitPolicy, mockVerifyVerifiedAdultSession } = vi.hoisted(() => ({
+const { mockCheckRateLimitPolicy } = vi.hoisted(() => ({
   mockCheckRateLimitPolicy: vi.fn(),
-  mockVerifyVerifiedAdultSession: vi.fn(),
 }));
 
 vi.mock("@/server/lib/security/rate-limit", async (importOriginal) => {
@@ -24,13 +22,6 @@ vi.mock("@/server/lib/security/rate-limit", async (importOriginal) => {
   };
 });
 
-vi.mock("@/server/lib/auth/admin-auth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/lib/auth/admin-auth")>();
-  return {
-    ...actual,
-    verifyVerifiedAdultSession: mockVerifyVerifiedAdultSession,
-  };
-});
 
 import { GET } from "../route";
 import { GET as getPublicSiteConfig } from "../../../site/config/route";
@@ -149,7 +140,6 @@ describe("GET /api/catalog/query", () => {
       success: true,
       headers: { "X-RateLimit-Remaining": "119" },
     });
-    mockVerifyVerifiedAdultSession.mockResolvedValue(false);
   });
 
   afterEach(async () => {
@@ -240,12 +230,9 @@ describe("GET /api/catalog/query", () => {
     const unverifiedJson = await unverifiedAdult.json();
     expect(unverifiedJson.items.some((i: { workId: string }) => i.workId === "w-adult")).toBe(false);
 
-    // Verified adult session unlocks adult items with private, no-store
-    mockVerifyVerifiedAdultSession.mockResolvedValue(true);
+    // The standard 18+ preference cookie opts into adult catalog items.
     const verifiedReq = new NextRequest("https://yomirra.local/api/catalog/query?hideNsfw=false", {
-      headers: {
-        cookie: `${CONTENT_PREFERENCE_COOKIE}=false; ${ADULT_SESSION_COOKIE}=valid-token`,
-      },
+      headers: { cookie: `${CONTENT_PREFERENCE_COOKIE}=false` },
     });
     const verifiedAdult = await GET(verifiedReq);
     expect(verifiedAdult.status).toBe(200);

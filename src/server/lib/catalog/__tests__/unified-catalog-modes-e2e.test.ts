@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
 import {
   CONTENT_PREFERENCE_COOKIE,
   LANGUAGE_PREFERENCE_COOKIE,
@@ -22,9 +21,8 @@ import {
   resolvePopularUnifiedFeeds,
 } from "../unified-discovery";
 
-const { mockCheckRateLimitPolicy, mockVerifyVerifiedAdultSession } = vi.hoisted(() => ({
+const { mockCheckRateLimitPolicy } = vi.hoisted(() => ({
   mockCheckRateLimitPolicy: vi.fn(),
-  mockVerifyVerifiedAdultSession: vi.fn(),
 }));
 
 vi.mock("@/server/lib/security/rate-limit", async (importOriginal) => {
@@ -35,13 +33,6 @@ vi.mock("@/server/lib/security/rate-limit", async (importOriginal) => {
   };
 });
 
-vi.mock("@/server/lib/auth/admin-auth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/lib/auth/admin-auth")>();
-  return {
-    ...actual,
-    verifyVerifiedAdultSession: mockVerifyVerifiedAdultSession,
-  };
-});
 
 import { GET as queryCatalogGET } from "@/app/api/catalog/query/route";
 import { GET as siteConfigGET } from "@/app/api/site/config/route";
@@ -389,7 +380,6 @@ describe("Unified Catalog off / shadow / active E2E & Q1-Q15 contracts", () => {
       success: true,
       headers: { "X-RateLimit-Remaining": "119" },
     });
-    mockVerifyVerifiedAdultSession.mockResolvedValue(false);
   });
 
   afterEach(async () => {
@@ -642,23 +632,18 @@ describe("Unified Catalog off / shadow / active E2E & Q1-Q15 contracts", () => {
         (i: { workId: string }) => i.workId === "w-erotica" || i.workId === "w-porn",
       ),
     ).toBe(false);
-
-    // Verified adult session unlocks erotica/pornographic ONLY with private, no-store
-    mockVerifyVerifiedAdultSession.mockResolvedValue(true);
-    const verifiedAdultRes = await queryCatalogGET(
+    // The standard 18+ preference cookie opts into erotica/pornographic.
+    const optedInAdultRes = await queryCatalogGET(
       new NextRequest("https://yomirra.local/api/catalog/query?hideNsfw=false", {
-        headers: {
-          cookie: `${CONTENT_PREFERENCE_COOKIE}=false; ${ADULT_SESSION_COOKIE}=verified`,
-        },
+        headers: { cookie: `${CONTENT_PREFERENCE_COOKIE}=false` },
       }),
     );
-    expect(verifiedAdultRes.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(verifiedAdultRes.headers.get("CDN-Cache-Control")).toBeNull();
-    const verifiedAdultJson = await verifiedAdultRes.json();
-    const adultIds = verifiedAdultJson.items.map((i: { workId: string }) => i.workId);
+    expect(optedInAdultRes.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(optedInAdultRes.headers.get("CDN-Cache-Control")).toBeNull();
+    const optedInAdultJson = await optedInAdultRes.json();
+    const adultIds = optedInAdultJson.items.map((i: { workId: string }) => i.workId);
     expect(adultIds).toContain("w-erotica");
     expect(adultIds).toContain("w-porn");
-    mockVerifyVerifiedAdultSession.mockResolvedValue(false);
 
     // Unkeyed preference cookie forces private, no-store
     const unkeyedRes = await queryCatalogGET(

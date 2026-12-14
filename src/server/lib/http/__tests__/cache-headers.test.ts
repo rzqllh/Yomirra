@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { NextRequest } from "next/server";
-import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
 import {
   CONTENT_PREFERENCE_COOKIE,
+  NON_EXPLICIT_PREFERENCE_COOKIE,
   DATA_SAVER_COOKIE,
   LANGUAGE_PREFERENCE_COOKIE,
 } from "@/shared/sources/content-policy";
@@ -67,9 +67,9 @@ describe("http cache-headers", () => {
     expect(
       isPubliclyCacheableRequest(
         mockRequest("https://yomirra.local/api/sources/komiku/popular", {
-          [ADULT_SESSION_COOKIE]: "token",
+          [NON_EXPLICIT_PREFERENCE_COOKIE]: "true",
         }),
-        { hideNsfw: true },
+        { hideNsfw: true, showNonExplicit: true },
       ),
     ).toBe(false);
 
@@ -114,7 +114,6 @@ describe("http cache-headers", () => {
     applySourceCacheHeaders(
       adultEphemeral,
       mockRequest("https://yomirra.local/api/sources/mangadex/manga/1/chapters/2/pages", {
-        [ADULT_SESSION_COOKIE]: "1",
       }),
       { hideNsfw: false },
       { headers: { "X-RateLimit-Remaining": "58" } },

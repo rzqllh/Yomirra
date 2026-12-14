@@ -32,10 +32,6 @@ export function isContentVisible(
 ): boolean {
   if (!hideNsfw) return true;
   const classification = classifyContent(item);
-  if (sourceId === "kiryuu") return classification === "SAFE";
-  if (classification === "UNKNOWN" && (sourceId === "komikindo" || sourceId === "komiknesia")) {
-    return item.genres?.some((genre) => genre.trim().length > 0) ?? false;
-  }
   return classification !== "NSFW";
 }
 
@@ -43,7 +39,7 @@ export function isContentVisible(
 export function isNonExplicitSuggestive(item: Pick<MangaItem, "contentRating" | "isNsfw" | "genres">): boolean {
   if (item.contentRating === "erotica" || item.contentRating === "pornographic") return false;
   const tags = (Array.isArray(item.genres) ? item.genres : []).filter(tag => typeof tag === "string" && classifySensitiveGenreTag(tag) !== null);
-  if (tags.some(tag => normalizeProviderTagKey(tag) !== "ecchi")) return false;
+  if (tags.some(tag => !["ecchi", "mature"].includes(normalizeProviderTagKey(tag)))) return false;
   if (item.isNsfw === true && item.contentRating !== "suggestive") return false;
   return item.contentRating === "suggestive" || tags.length > 0;
 }
@@ -71,5 +67,5 @@ export function sourceReadScope(options: SourceReadOptions = {}): string {
 
 /** Shared Redis content namespace used by the server and disposable browser fixtures. */
 export function sourceContentCacheScope(options: SourceReadOptions = {}): string {
-  return `content-v3:${options.allowRestrictedSources === true ? "owner" : "public"}:${sourceReadScope(options)}`;
+  return `content-v3:${options.allowRestrictedSources === true ? "restricted-opt-in" : "public"}:${sourceReadScope(options)}`;
 }

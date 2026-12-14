@@ -5,7 +5,6 @@ on:
     paths:
       - 'firebase.emulator.json'
       - 'firestore.rules'
-      - 'src/app/api/auth/adult-session/**'
       - 'src/shared/lib/canonical-preference-cloud.ts'
       - 'src/shared/lib/__tests__/canonical-preference-emulator.test.ts'
       - 'src/shared/lib/__tests__/reading-recovery-emulator.test.ts'
@@ -56,4 +55,4 @@ jobs:
           FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099'
           YOMIRRA_DRILL_LOOPBACK_REDIS: '1'
           CI: 'true'
-        run: npx --yes firebase-tools@15.36.0 emulators:exec --non-interactive --config firebase.emulator.json --project demo-yomirra-release --only auth,firestore "pnpm exec vitest run src/shared/lib/__tests__/canonical-preference-emulator.test.ts src/shared/lib/__tests__/reading-recovery-emulator.test.ts src/app/api/auth/adult-session/__tests__/reader-emulator.test.ts src/shared/lib/__tests__/confirmed-reading-changes-emulator.test.ts"
+        run: npx --yes firebase-tools@15.36.0 emulators:exec --non-interactive --config firebase.emulator.json --project demo-yomirra-release --only auth,firestore "pnpm exec vitest run src/shared/lib/__tests__/canonical-preference-emulator.test.ts src/shared/lib/__tests__/reading-recovery-emulator.test.ts src/shared/lib/__tests__/confirmed-reading-changes-emulator.test.ts"

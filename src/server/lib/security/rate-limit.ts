@@ -57,12 +57,6 @@ export const RATE_LIMIT_POLICIES = {
     failClosed: true,
     namespace: "user-report",
   },
-  adultSession: {
-    limit: 10,
-    window: 60,
-    failClosed: true,
-    namespace: "adult-session",
-  },
 } as const;
 
 export type RateLimitPolicyName = keyof typeof RATE_LIMIT_POLICIES;

@@ -18,7 +18,7 @@ function source(overrides: Partial<MangaSource> = {}): MangaSource {
 }
 
 describe("read request policy boundaries", () => {
-  it("does not trust an NSFW cookie or URL parameter as proof of age", () => {
+  it("requires the non-authenticated 18+ cookie for the unrestricted preference", async () => {
     expect(getRequestReadOptions(new NextRequest("http://localhost/api"))).toMatchObject({ hideNsfw: true });
     expect(getRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=false"))).toMatchObject({ hideNsfw: true });
     expect(getRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=false", { headers: { cookie: "yomirra-hide-nsfw=true" } }))).toMatchObject({ hideNsfw: true });
@@ -26,6 +26,19 @@ describe("read request policy boundaries", () => {
     expect(getRequestReadOptions(new NextRequest("http://localhost/api", { headers: { cookie: "yomirra-hide-nsfw=false" } }))).toMatchObject({ hideNsfw: true });
     expect(getRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=true", { headers: { cookie: "yomirra-hide-nsfw=false" } }))).toMatchObject({ hideNsfw: true });
     expect(getRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=invalid", { headers: { cookie: "yomirra-hide-nsfw=false" } }))).toMatchObject({ hideNsfw: true });
+    expect((await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api", {
+      headers: { cookie: "yomirra-hide-nsfw=false" },
+    }))).hideNsfw).toBe(false);
+    expect((await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api", {
+      headers: { cookie: "yomirra-hide-nsfw=false" },
+    }))).allowRestrictedSources).toBe(true);
+    await expect(loadSourceCatalog(source({ isNsfw: true }), "popular", 1, await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api", {
+      headers: { cookie: "yomirra-hide-nsfw=false" },
+    })))).resolves.toHaveProperty("mangas");
+    expect((await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=false", {
+      headers: { cookie: "yomirra-hide-nsfw=false" },
+    }))).hideNsfw).toBe(false);
+    expect((await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=false"))).hideNsfw).toBe(true);
   });
   it("treats ordinary opt-in as a preference and not a restricted source entitlement", async () => {
     const request = new NextRequest("http://localhost/api?showNonExplicit=true", {
@@ -45,7 +58,16 @@ describe("read request policy boundaries", () => {
     const cookieOnly = await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api?hideNsfw=true", {
       headers: { cookie: "yomirra-show-nonexplicit=true" },
     }));
-    expect(cookieOnly.showNonExplicit).not.toBe(true);
+    expect(cookieOnly).toMatchObject({ hideNsfw: true, showNonExplicit: true });
+    expect(cookieOnly.allowRestrictedSources).not.toBe(true);
+    for (const value of ["false", "invalid"]) {
+      const denied = await getVerifiedRequestReadOptions(new NextRequest(`http://localhost/api?showNonExplicit=${value}`, {
+        headers: { cookie: "yomirra-show-nonexplicit=true" },
+      }));
+      expect(denied.showNonExplicit).not.toBe(true);
+    }
+    const queryOnly = await getVerifiedRequestReadOptions(new NextRequest("http://localhost/api?showNonExplicit=true"));
+    expect(queryOnly.showNonExplicit).not.toBe(true);
   });
 
   it("does not fetch disabled or adult-only sources by default", async () => {
@@ -60,16 +82,16 @@ describe("read request policy boundaries", () => {
   it("filters restricted catalog entries before returning them", async () => {
     expect((await loadSourceCatalog(source(), "popular", 1)).mangas.map((item) => item.id)).toEqual(["safe", "unknown", "unclassified"]);
   });
-  it("keeps unclassified Kiryuu titles out of safe-mode discovery and reading", async () => {
+  it("keeps unclassified Kiryuu titles available in safe-mode discovery and reading", async () => {
     const item = source({
       id: "kiryuu",
       getDetail: vi.fn(async () => ({ id: "work", title: "Unknown", coverUrl: "" }) as Awaited<ReturnType<MangaSource["getDetail"]>>),
       getChapters: vi.fn(async () => [{ id: "c", mangaId: "work", number: 1, title: "One", date: "" }]),
     });
 
-    expect((await loadSourceCatalog(item, "popular", 1)).mangas.map(({ id }) => id)).toEqual(["safe"]);
-    await expect(loadReadableSourcePages(item, "work", "c")).rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });
-    expect(item.getPages).not.toHaveBeenCalled();
+    expect((await loadSourceCatalog(item, "popular", 1)).mangas.map(({ id }) => id)).toEqual(["safe", "unknown", "unclassified"]);
+    await expect(loadReadableSourcePages(item, "work", "c")).resolves.toMatchObject({ chapterId: "c" });
+    expect(item.getPages).toHaveBeenCalled();
     await expect(loadReadableSourcePages(item, "work", "c", { hideNsfw: false })).resolves.toMatchObject({ chapterId: "c" });
   });
 

@@ -33,22 +33,22 @@ vi.mock("@/server/lib/sources/admin-source-service", () => ({
 }));
 
 describe("3-layer automatic NSFW classification", () => {
-  it("keeps mixed-source cards and reader pages with missing classification behind adult access", async () => {
+  it("keeps mixed-source cards and reader pages with missing classification available", async () => {
     const source = new KomikindoSource();
     const card = (id: string, genre: string) =>
       `<div class="animepost"><a itemprop="url" href="https://komikindo.ch/komik/${id}/"></a><h3><a>${id}</a></h3>${genre ? `<div class="genre-info"><a>${genre}</a></div>` : ""}</div>`;
     const listing = card("safe", "Action") + card("unknown", "") + card("restricted", "Ecchi");
     const getHtml = vi.fn().mockResolvedValueOnce(listing).mockResolvedValueOnce(listing).mockResolvedValue("<h1>Unknown work</h1>");
     (source as unknown as { client: unknown }).client = { getHtml };
-    vi.spyOn(source, "getChapters").mockResolvedValue([]);
+    vi.spyOn(source, "getChapters").mockResolvedValue([{ id: "chapter-1", mangaId: "unknown", number: 1, title: "Chapter 1", date: "" }]);
     const getPages = vi.spyOn(source, "getPages");
 
-    expect((await loadSourceCatalog(source, "popular", 1, { hideNsfw: true })).mangas.map(({ id }) => id)).toEqual(["safe"]);
+    expect((await loadSourceCatalog(source, "popular", 1, { hideNsfw: true })).mangas.map(({ id }) => id)).toEqual(["safe", "unknown"]);
     const search = await source.search("test", 1);
-    expect(search.mangas.filter((item) => isContentVisible(item, true, source.id)).map(({ id }) => id)).toEqual(["safe"]);
+    expect(search.mangas.filter((item) => isContentVisible(item, true, source.id)).map(({ id }) => id)).toEqual(["safe", "unknown"]);
     await expect(loadReadableSourcePages(source, "unknown", "chapter-1", { hideNsfw: true }))
-      .rejects.toMatchObject({ code: "CONTENT_RESTRICTED" });
-    expect(getPages).not.toHaveBeenCalled();
+      .resolves.toBeDefined();
+    expect(getPages).toHaveBeenCalled();
     await expect(loadSourceDetail(source, "unknown", { hideNsfw: false })).resolves.toMatchObject({ id: "unknown" });
   });
 
