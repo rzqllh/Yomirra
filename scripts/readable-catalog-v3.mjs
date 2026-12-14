@@ -8,6 +8,7 @@ import { applyV3Schema } from "../src/server/lib/catalog/schema-v3.mjs";
 import { hasPublicationClearance, READABLE_BASE_PUBLICATION_PROJECTION } from "../src/server/lib/catalog/publication-clearance.mjs";
 import {
   catalogFreshnessKey, catalogSlots, encodeReadableCatalogFreshness, isSnapshot,
+  MAX_CATALOG_FRESHNESS_MS, parseReadableCatalogFreshness, RENEW_INACTIVE_READABLE_CATALOG_LUA,
   RENEW_READABLE_CATALOG_LUA, resolveCatalogPointerKey, selectCatalogSlot, VALID_TURSO_NAMESPACE_RE,
 } from "../src/server/lib/metadata/catalog-slots.mjs";
 import { createDefaultHranaTransport } from "./sync-turso-catalog.mjs";
@@ -60,7 +61,7 @@ export async function collectReadableWorks(candidates, { attest, maxChecks }) {
         if (attempted >= maxChecks) throw new Error("Observation budget exhausted before all proposed bindings could be checked");
         const target = { sourceId, mangaId, chapterId: chapter.sourceChapterId };
         attempted++;
-        const result = await attest(target, AbortSignal.timeout(18_000)).catch(() => null);
+        const result = await attest(target, AbortSignal.timeout(18_000), candidate).catch(() => null);
         const checkedAt = normalizeDate(result?.checkedAt);
         const age = Date.now() - Date.parse(checkedAt);
         if (result?.sourceId !== sourceId || result.mangaId !== mangaId || result.chapterId !== target.chapterId ||
@@ -146,7 +147,8 @@ function assertPublicationRow(table, row, hasClearance) {
     if (!hasClearance(row.source_id, READABLE_BASE_PUBLICATION_PROJECTION)) {
       throw new Error("Publication clearance missing for a retained readable source");
     }
-  } else if (table !== "works" || row.format !== "unknown" || row.status !== "unknown" ||
+  } else if (table !== "works" || row.content_rating !== "safe" || row.is_nsfw !== 0 ||
+    row.format !== "unknown" || row.status !== "unknown" ||
     row.taxonomy_known !== 0 || row.synopsis_verified !== null || row.cover_url !== null ||
     row.popular_score !== 0 || row.external_id !== null || row.authors_json !== "[]" ||
     row.aliases_json !== JSON.stringify([row.title])) {
@@ -154,11 +156,14 @@ function assertPublicationRow(table, row, hasClearance) {
   }
 }
 
-async function materialFingerprint(transport, namespace, headroom, checkPublicationRow) {
+async function materialFingerprint(transport, namespace, headroom, checkPublicationRow, { collectIntegrity = false } = {}) {
   let rowsSeen = 0;
   let providerRowsRead = 0;
   const hash = createHash("sha256");
   const counts = {};
+  const workIds = collectIntegrity ? new Set() : null;
+  const confirmedBindings = collectIntegrity ? new Set() : null;
+  const chapterPairs = collectIntegrity ? new Set() : null;
   for (const [table, keys, projection] of MATERIAL_TABLES) {
     const keyColumns = keys.join(", ");
     let cursor = null;
@@ -178,10 +183,27 @@ async function materialFingerprint(transport, namespace, headroom, checkPublicat
       counts[table] += page.rows.length;
       for (const row of page.rows) {
         checkPublicationRow?.(table, row);
+        if (collectIntegrity) {
+          if (table === "works") workIds.add(row.work_id);
+          else if (table === "source_bindings" && row.is_available === 1 && row.confidence === "CONFIRMED") {
+            confirmedBindings.add(`${row.work_id}\0${row.source_id}`);
+          } else if (table === "chapters") {
+            chapterPairs.add(`${row.work_id}\0${row.source_id}`);
+          }
+        }
         hash.update(JSON.stringify([table, ...projection.split(", ").map((column) => row[column])]) + "\n");
       }
       if (page.rows.length < pageLimit) break;
       cursor = keys.map((key) => page.rows.at(-1)[key]);
+    }
+  }
+  if (collectIntegrity) {
+    const readableWorks = new Set();
+    for (const pair of confirmedBindings) {
+      if (chapterPairs.has(pair)) readableWorks.add(pair.slice(0, pair.indexOf("\0")));
+    }
+    if (readableWorks.size !== workIds.size) {
+      throw new Error("Hosted snapshot contains unreadable works");
     }
   }
   return { digest: hash.digest("hex"), counts, rowsSeen, providerRowsRead };
@@ -212,12 +234,56 @@ export async function writeReadableSnapshot(db, readable, { apply, plan, created
   return { snapshot, ...counts };
 }
 
+function validateRemoteManifest(remote, snapshot, allowExpiredOriginal) {
+  const age = Date.now() - Date.parse(remote?.created_at);
+  if (!remote || remote.snapshot_id !== snapshot || remote.schema_version !== 3 ||
+      remote.provider !== "yomirra" || remote.notes !== POLICY ||
+      !Number.isFinite(age) || age < 0 || (!allowExpiredOriginal && age > EVIDENCE_MAX_AGE_MS)) {
+    throw new Error("Missing or stale readable snapshot manifest");
+  }
+}
+
 export async function verifyReadableSnapshot(slot, options, transport, {
   allowExpiredOriginal = false, hasClearance = hasPublicationClearance,
 } = {}) {
   if (!VALID_TURSO_NAMESPACE_RE.test(slot.namespace ?? "")) throw new Error("Invalid readable slot namespace");
+  if (!Number.isSafeInteger(options?.readHeadroom) || options.readHeadroom < 1) {
+    throw new Error("Positive --read-headroom is required");
+  }
   const checkPublicationRow = (table, row) => assertPublicationRow(table, row, hasClearance);
-  const db = new DatabaseSync(options.stage, { readOnly: true });
+  const stagePath = typeof options?.stage === "string" && options.stage.trim() ? options.stage.trim() : "";
+
+  if (!stagePath) {
+    const [manifests] = await transport.execute([{
+      sql: `SELECT * FROM "${slot.namespace}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
+    }], { write: false });
+    const remote = manifests.rows[0];
+    validateRemoteManifest(remote, slot.snapshot, allowExpiredOriginal);
+    const { digest, counts, providerRowsRead } = await materialFingerprint(
+      transport, slot.namespace, options.readHeadroom - 1, checkPublicationRow, { collectIntegrity: true },
+    );
+    if (digest !== remote.source_sha256 || counts.works !== remote.works_count ||
+        counts.source_bindings !== remote.bindings_count || counts.chapters !== remote.chapters_count ||
+        sha256(JSON.stringify([POLICY, digest])) !== slot.snapshot || counts.works === 0) {
+      throw new Error("Hosted snapshot does not match the decoded reader evidence");
+    }
+    return {
+      status: "REMOTE_READABLE_CANDIDATE_VERIFIED",
+      snapshot: slot.snapshot,
+      namespace: slot.namespace,
+      activation: { YOMIRRA_TURSO_URL: slot.origin, YOMIRRA_TURSO_SNAPSHOT: slot.snapshot },
+      productionActivated: false,
+      readOnlyTokenVerifiedByOperator: true,
+      accepted: counts.works,
+      sampled: counts.chapters,
+      verifiedAt: new Date().toISOString(),
+      providerRowsRead,
+      digest,
+      createdAt: remote.created_at,
+    };
+  }
+
+  const db = new DatabaseSync(stagePath, { readOnly: true });
   try {
     const where = "WHERE snapshot_id = ? AND schema_version = 3 AND provider = 'yomirra' AND notes = ?";
     const local = db.prepare(`SELECT * FROM coverage_manifest ${where}`).get(slot.snapshot, POLICY);
@@ -266,44 +332,131 @@ export async function verifyReadableSnapshot(slot, options, transport, {
   }
 }
 
+function resolveRenewalTargetSlot(slots, options) {
+  const rawSlot = typeof options?.slot === "string" ? options.slot.trim().toLowerCase() : "";
+  if (rawSlot) {
+    const slot = (rawSlot === "a" || rawSlot === "primary")
+      ? slots.primary
+      : (rawSlot === "b" || rawSlot === "standby")
+        ? slots.standby
+        : null;
+    if (!slot) throw new Error("Requested readable slot is invalid or not configured");
+    if (options.expected !== undefined && options.expected !== "" &&
+        (!isSnapshot(options.expected) || slot.snapshot !== options.expected)) {
+      throw new Error("Configured slot snapshot does not match expected snapshot");
+    }
+    return slot;
+  }
+  if (!isSnapshot(options?.expected)) {
+    throw new Error("Expected readable snapshot or --slot is required");
+  }
+  if (slots.primary.snapshot === options.expected) return slots.primary;
+  if (slots.standby?.snapshot === options.expected) return slots.standby;
+  throw new Error("Expected readable snapshot does not match configured slots");
+}
+
+async function loadRenewalTuples(slot, options, upstream, expectedCount) {
+  const stagePath = typeof options?.stage === "string" && options.stage.trim() ? options.stage.trim() : "";
+  const sqlForPrefix = (prefix) => `SELECT w.work_id, w.provider, b.source_id, b.source_manga_id, c.source_chapter_id
+    FROM "${prefix}works" w JOIN "${prefix}source_bindings" b ON b.work_id = w.work_id
+    JOIN "${prefix}chapters" c ON c.work_id = w.work_id AND c.source_id = b.source_id
+    ORDER BY w.work_id, b.binding_id LIMIT ?`;
+  let tuples;
+  if (stagePath) {
+    const db = new DatabaseSync(stagePath, { readOnly: true });
+    try {
+      tuples = db.prepare(sqlForPrefix("")).all(options.maxChecks + 1);
+    } finally {
+      db.close();
+    }
+  } else {
+    const [res] = await upstream.execute([{
+      sql: sqlForPrefix(slot.namespace),
+      args: [options.maxChecks + 1],
+    }], { write: false });
+    tuples = res.rows;
+  }
+  if (tuples.length !== expectedCount || tuples.length > options.maxChecks) {
+    throw new Error("All published chapter requests must fit the renewal bound");
+  }
+  const candidates = new Map();
+  for (const row of tuples) {
+    const candidate = candidates.get(row.work_id) ?? {
+      work: { workId: row.work_id, provider: row.provider }, bindings: [], chapters: [],
+    };
+    candidate.bindings.push({
+      sourceId: row.source_id, sourceMangaId: row.source_manga_id, confidence: "CONFIRMED", isAvailable: true,
+    });
+    candidate.chapters.push({ sourceId: row.source_id, sourceChapterId: row.source_chapter_id });
+    candidates.set(row.work_id, candidate);
+  }
+  return candidates;
+}
+
 export async function renewReadableCatalog(env, options, { redis, transport, attest, apply, plan }) {
   if (env.YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED !== "yes" ||
-      env.YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED !== "yes" || !isSnapshot(options.expected) ||
-      !Number.isSafeInteger(options.readHeadroom) || options.readHeadroom < 1 ||
-      !Number.isSafeInteger(options.maxChecks) || options.maxChecks < 1) {
+      env.YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED !== "yes" ||
+      !Number.isSafeInteger(options?.readHeadroom) || options.readHeadroom < 1 ||
+      !Number.isSafeInteger(options?.maxChecks) || options.maxChecks < 1) {
     throw new Error("Explicit scoped operator confirmation and bounded verification are required");
   }
   const slots = catalogSlots(env);
   const pointer = resolveCatalogPointerKey(env);
-  const slot = pointer ? selectCatalogSlot(slots, await redis.get(pointer)) : null;
-  if (!slots?.pointer || !slot?.namespace?.startsWith("yv3read_") || slot.snapshot !== options.expected) {
-    throw new Error("Expected readable snapshot is not active");
+  if (!slots?.pointer || !pointer) {
+    throw new Error("Dual-slot readable catalog configuration is required");
   }
-  const upstream = transport ?? createDefaultHranaTransport({ originUrl: slot.origin, readToken: slot.token });
-  const current = await verifyReadableSnapshot(slot, options, upstream, { allowExpiredOriginal: true });
-  const db = new DatabaseSync(options.stage, { readOnly: true });
-  const candidates = new Map();
-  try {
-    const tuples = db.prepare(`SELECT w.work_id, w.provider, b.source_id, b.source_manga_id, c.source_chapter_id
-      FROM works w JOIN source_bindings b ON b.work_id = w.work_id
-      JOIN chapters c ON c.work_id = w.work_id AND c.source_id = b.source_id
-      ORDER BY w.work_id, b.binding_id LIMIT ?`).all(options.maxChecks + 1);
-    if (tuples.length !== current.sampled || tuples.length > options.maxChecks) {
-      throw new Error("All published chapter requests must fit the renewal bound");
-    }
-    for (const row of tuples) {
-      const candidate = candidates.get(row.work_id) ?? {
-        work: { workId: row.work_id, provider: row.provider }, bindings: [], chapters: [],
-      };
-      candidate.bindings.push({
-        sourceId: row.source_id, sourceMangaId: row.source_manga_id, confidence: "CONFIRMED", isAvailable: true,
-      });
-      candidate.chapters.push({ sourceId: row.source_id, sourceChapterId: row.source_chapter_id });
-      candidates.set(row.work_id, candidate);
-    }
-  } finally {
-    db.close();
+  const activeSlot = selectCatalogSlot(slots, await redis.get(pointer));
+  const targetSlot = resolveRenewalTargetSlot(slots, options);
+  if (!activeSlot || !targetSlot?.namespace?.startsWith("yv3read_")) {
+    throw new Error("Expected readable snapshot is not configured");
   }
+  const isActive = activeSlot.snapshot === targetSlot.snapshot;
+  const slotLabel = targetSlot.snapshot === slots.primary.snapshot ? "A" : "B";
+  const upstream = transport ?? createDefaultHranaTransport({ originUrl: targetSlot.origin, readToken: targetSlot.token });
+
+  if (Number.isFinite(options.minRemainingMs) && options.minRemainingMs > 0) {
+    const [rawReceipt, manifestRes] = await Promise.all([
+      redis.get(catalogFreshnessKey(targetSlot.snapshot)),
+      upstream.execute([{
+        sql: `SELECT snapshot_id, schema_version, created_at, source_sha256, provider, notes FROM "${targetSlot.namespace}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
+      }], { write: false }),
+    ]);
+    const manifest = manifestRes[0]?.rows?.[0];
+    validateRemoteManifest(manifest, targetSlot.snapshot, true);
+    const now = Date.now();
+    let verifiedAt = 0;
+    if (typeof rawReceipt === "string" && rawReceipt.trim()) {
+      try {
+        verifiedAt = parseReadableCatalogFreshness(rawReceipt, {
+          snapshot: targetSlot.snapshot, digest: manifest.source_sha256, createdAt: manifest.created_at, now,
+        });
+      } catch {
+        verifiedAt = 0;
+      }
+    } else {
+      const createdMs = Date.parse(manifest.created_at);
+      if (Number.isFinite(createdMs) && createdMs <= now && now - createdMs < MAX_CATALOG_FRESHNESS_MS) {
+        verifiedAt = createdMs;
+      }
+    }
+    if (verifiedAt > 0) {
+      const expiresAt = verifiedAt + MAX_CATALOG_FRESHNESS_MS;
+      const remainingMs = expiresAt - now;
+      if (remainingMs >= options.minRemainingMs) {
+        return {
+          status: "READABLE_FRESHNESS_STILL_FRESH",
+          slot: slotLabel,
+          snapshot: targetSlot.snapshot,
+          active: isActive,
+          remainingMs,
+          expiresAt: new Date(expiresAt).toISOString(),
+        };
+      }
+    }
+  }
+
+  const current = await verifyReadableSnapshot(targetSlot, options, upstream, { allowExpiredOriginal: true });
+  const candidates = await loadRenewalTuples(targetSlot, options, upstream, current.sampled);
   const { readable, failed, attempted } = await collectReadableWorks(candidates.values(), {
     attest, maxChecks: options.maxChecks,
   });
@@ -321,16 +474,137 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
   const { json, ttlMs } = encodeReadableCatalogFreshness({
     snapshot: current.snapshot, digest: current.digest, createdAt: current.createdAt, verifiedAt,
   });
-  const outcome = await redis.eval(RENEW_READABLE_CATALOG_LUA, 2, pointer, catalogFreshnessKey(current.snapshot),
-    current.snapshot, slots.primary.snapshot, current.digest, current.createdAt, String(verifiedAt), json, String(ttlMs));
+  const outcome = isActive
+    ? await redis.eval(RENEW_READABLE_CATALOG_LUA, 2, pointer, catalogFreshnessKey(current.snapshot),
+        current.snapshot, slots.primary.snapshot, current.digest, current.createdAt, String(verifiedAt), json, String(ttlMs))
+    : await redis.eval(RENEW_INACTIVE_READABLE_CATALOG_LUA, 2, pointer, catalogFreshnessKey(current.snapshot),
+        current.snapshot, slots.primary.snapshot, activeSlot.snapshot, current.digest, current.createdAt,
+        String(verifiedAt), json, String(ttlMs));
   if (Number(outcome) !== 1) throw new Error("Readable freshness renewal conflicted");
-  return { status: "READABLE_FRESHNESS_RENEWED", snapshot: current.snapshot, verifiedAt: new Date(verifiedAt).toISOString(), checked: attempted };
+  return {
+    status: "READABLE_FRESHNESS_RENEWED",
+    slot: slotLabel,
+    snapshot: current.snapshot,
+    active: isActive,
+    verifiedAt: new Date(verifiedAt).toISOString(),
+    checked: attempted,
+  };
+}
+
+async function createRedisClientFromEnv(env) {
+  const restUrl = String(env.UPSTASH_REDIS_REST_URL ?? "").trim();
+  const restToken = String(env.UPSTASH_REDIS_REST_TOKEN ?? "").trim();
+  const redisUrlRaw = String(env.REDIS_URL ?? "").trim();
+  if (redisUrlRaw) {
+    const url = new URL(redisUrlRaw);
+    const isLoopback = url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "::1";
+    if ((url.protocol !== "rediss:" && !(url.protocol === "redis:" && isLoopback)) || !url.hostname) {
+      throw new Error("TLS Redis credential or loopback Redis required");
+    }
+    const { default: Redis } = await import("ioredis");
+    const client = new Redis(url.toString(), {
+      lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 0,
+      autoResendUnfulfilledCommands: false, connectTimeout: 3000, commandTimeout: 3000, retryStrategy: () => null,
+    });
+    client.on("error", () => {});
+    await client.connect();
+    return {
+      get: (key) => client.get(key),
+      eval: (script, numKeys, ...args) => client.eval(script, numKeys, ...args),
+      close: () => client.disconnect(),
+    };
+  }
+  if (restUrl && restToken) {
+    const parsed = new URL(restUrl);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error("Invalid UPSTASH_REDIS_REST_URL");
+    }
+    const execRest = async (command) => {
+      const res = await fetch(parsed.origin, {
+        method: "POST",
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(8_000),
+        headers: { Authorization: `Bearer ${restToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new Error(`Upstash REST failed: HTTP_${res.status}`);
+      }
+      const data = await res.json();
+      if (!data || typeof data !== "object" || data.error || !("result" in data)) {
+        throw new Error(`Upstash REST command error: ${data?.error ?? "malformed"}`);
+      }
+      return data.result;
+    };
+    return {
+      get: (key) => execRest(["GET", key]),
+      eval: (script, numKeys, ...args) => execRest(["EVAL", script, String(numKeys), ...args.map(String)]),
+      close: () => {},
+    };
+  }
+  throw new Error("REDIS_URL or UPSTASH_REDIS_REST_URL/UPSTASH_REDIS_REST_TOKEN is required");
+}
+
+async function disconnectViteRedis(vite) {
+  try {
+    const mod = await vite.ssrLoadModule("/src/server/lib/cache/redis.ts");
+    mod?.redis?.disconnect?.();
+  } catch {
+    // Ignore when redis module was not initialized.
+  }
 }
 
 async function main() {
   const { values } = parseArgs({ options: {
-    cohort: { type: "string" }, out: { type: "string" }, "max-checks": { type: "string" },
+    renew: { type: "boolean", default: false },
+    slot: { type: "string" },
+    expected: { type: "string" },
+    stage: { type: "string" },
+    "read-headroom": { type: "string" },
+    "min-remaining-hours": { type: "string" },
+    cohort: { type: "string" },
+    out: { type: "string" },
+    "max-checks": { type: "string" },
   }, allowPositionals: false });
+  if (values.renew) {
+    const maxChecks = Number(values["max-checks"]);
+    const readHeadroom = Number(values["read-headroom"] ?? 2000);
+    const minRemainingHours = values["min-remaining-hours"] !== undefined ? Number(values["min-remaining-hours"]) : 0;
+    if (!Number.isSafeInteger(maxChecks) || maxChecks < 1) throw new Error("Positive --max-checks is required for --renew");
+    if (!Number.isFinite(minRemainingHours) || minRemainingHours < 0) throw new Error("Invalid --min-remaining-hours");
+    const { createServer } = await import("vite");
+    const vite = await createServer({
+      configFile: false, appType: "custom",
+      server: { middlewareMode: true, ws: false },
+      optimizeDeps: { noDiscovery: true }, resolve: { alias: { "@": resolve("src") } },
+    });
+    const redis = await createRedisClientFromEnv(process.env);
+    try {
+      const { attestReadableChapter } = await vite.ssrLoadModule("/src/server/lib/catalog/attest-readable-chapter.ts");
+      const { applyIncrementalSyncBatch, planIncrementalSync } = await vite.ssrLoadModule("/src/server/lib/catalog/incremental-sync.ts");
+      const result = await renewReadableCatalog(process.env, {
+        slot: values.slot,
+        expected: values.expected,
+        stage: values.stage,
+        readHeadroom,
+        maxChecks,
+        ...(minRemainingHours > 0 ? { minRemainingMs: minRemainingHours * 60 * 60 * 1000 } : {}),
+      }, {
+        redis,
+        attest: (target, signal) => attestReadableChapter(target, signal, { allowUnratedWhenSafeVerified: true }),
+        apply: applyIncrementalSyncBatch,
+        plan: planIncrementalSync,
+      });
+      console.log(JSON.stringify(result));
+    } finally {
+      redis.close();
+      await disconnectViteRedis(vite);
+      await vite.close();
+    }
+    return;
+  }
   if (!values.cohort || !values.out) throw new Error("Required: --cohort <json> --out <new.sqlite> --max-checks <number>");
   if ((await stat(values.cohort)).size > MAX_COHORT_BYTES) throw new Error("Cohort exceeds the bounded input size");
   const cohort = JSON.parse((await readFile(values.cohort, "utf8")).replace(/^\uFEFF/, ""));
@@ -351,7 +625,10 @@ async function main() {
     const { attestReadableChapter } = await vite.ssrLoadModule("/src/server/lib/catalog/attest-readable-chapter.ts");
     const { applyIncrementalSyncBatch, planIncrementalSync } = await vite.ssrLoadModule("/src/server/lib/catalog/incremental-sync.ts");
     const { readable, attempted, failed } = await collectReadableWorks(cohort.syncCandidates, {
-      attest: attestReadableChapter, maxChecks: Number(values["max-checks"]),
+      attest: (target, signal, candidate) => attestReadableChapter(target, signal, {
+        allowUnratedWhenSafeVerified: candidate?.work?.provider === "mangabaka" && candidate?.work?.contentRating === "safe",
+      }),
+      maxChecks: Number(values["max-checks"]),
     });
     const db = new DatabaseSync(path);
     let counts;
@@ -363,6 +640,7 @@ async function main() {
     await link(path, output);
     console.log(JSON.stringify({ ...counts, attempted, failed }));
   } finally {
+    await disconnectViteRedis(vite);
     await vite.close();
     await rm(path, { force: true });
     await rmdir(temporary);

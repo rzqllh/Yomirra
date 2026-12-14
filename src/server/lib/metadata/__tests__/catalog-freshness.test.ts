@@ -13,11 +13,15 @@ vi.mock("@/server/lib/cache/redis",()=>({
   redis:{get:redisState.get},
 }));
 
-import {resolveCatalogVerifiedAt,resetCatalogFreshnessForTests} from "../catalog-freshness";
+import {resolveCatalogVerifiedAt,resolveReadableCatalogVerifiedAt,resetCatalogFreshnessForTests} from "../catalog-freshness";
 import {
   catalogFreshnessKey,
   encodeCatalogFreshnessAttestation,
+  encodeReadableCatalogFreshness,
   MAX_CATALOG_FRESHNESS_MS,
+  parseReadableCatalogFreshness,
+  RENEW_INACTIVE_READABLE_CATALOG_LUA,
+  RENEW_READABLE_CATALOG_LUA,
 } from "../catalog-slots.mjs";
 
 const snapshot="c".repeat(64);
@@ -123,5 +127,22 @@ describe("INF-08 snapshot freshness attestation",()=>{
 
     redisState.get.mockRejectedValueOnce(new Error("redis timeout"));
     await expect(resolveCatalogVerifiedAt({snapshot,createdAt:oldCreated,now})).rejects.toThrow(/unavailable/);
+  });
+
+  it("verifies schema v2 readable freshness receipts and Lua guard exports for active and inactive slots",async()=>{
+    const created="2026-12-01T00:00:00.000Z";
+    const verifiedMs=Date.parse("2026-12-10T00:00:00.000Z");
+    const now=Date.parse("2026-12-12T00:00:00.000Z");
+    const digest="e".repeat(64);
+    const {json,ttlMs}=encodeReadableCatalogFreshness({snapshot,digest,createdAt:created,verifiedAt:verifiedMs,now});
+    expect(ttlMs).toBe(MAX_CATALOG_FRESHNESS_MS-(now-verifiedMs));
+    expect(parseReadableCatalogFreshness(json,{snapshot,digest,createdAt:created,now})).toBe(verifiedMs);
+
+    redisState.get.mockResolvedValueOnce(json);
+    expect(await resolveReadableCatalogVerifiedAt({snapshot,digest,createdAt:created,now})).toBe(verifiedMs);
+
+    expect(RENEW_READABLE_CATALOG_LUA).toContain("if current~=ARGV[1] then return 0 end");
+    expect(RENEW_INACTIVE_READABLE_CATALOG_LUA).toContain("if current==ARGV[1] or current~=ARGV[3] then return 0 end");
+    expect(RENEW_INACTIVE_READABLE_CATALOG_LUA).not.toContain("redis.call('SET',KEYS[1]");
   });
 });
