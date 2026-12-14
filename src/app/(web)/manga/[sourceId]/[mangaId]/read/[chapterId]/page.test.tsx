@@ -77,6 +77,30 @@ describe("Reader page prefetch", () => {
     expect(result.props.initialPages).toEqual([{ ...rawPage, url: `signed:${rawPage.url}` }]);
     expect(result.props.mangaId).toBe("work-1");
   });
+
+  it("decodes komiku-ii numericId::slug params on SSR reader", async () => {
+    const encodedParams = {
+      sourceId: "komiku-ii",
+      mangaId: "515214%3A%3Aore-no-vaccine-dake-ga-zombie-shita-sekai-wo-sukueru",
+      chapterId: "515214%3A%3A565688",
+    };
+    const decodedMangaId = "515214::ore-no-vaccine-dake-ga-zombie-shita-sekai-wo-sukueru";
+    const decodedChapterId = "515214::565688";
+    vi.mocked(loadSourceDetail).mockResolvedValue({
+      id: decodedMangaId,
+      title: "Ore no Vaccine",
+      isNsfw: true,
+      contentRating: "erotica",
+    } as MangaDetail);
+    vi.mocked(loadSourceChapters).mockResolvedValue([{ ...chapter, id: decodedChapterId, mangaId: decodedMangaId }]);
+    vi.mocked(loadSourcePages).mockResolvedValue({ chapterId: decodedChapterId, pages: [rawPage] });
+
+    const result = await renderReader({}, encodedParams);
+
+    expect(result.props.mangaId).toBe(decodedMangaId);
+    expect(result.props.chapterId).toBe(decodedChapterId);
+    expect(result.props.initialPages).toEqual([{ ...rawPage, url: `signed:${rawPage.url}` }]);
+  });
   it("waits for verified chapter metadata and signs a copy", async () => {
     const pages = [rawPage];
     vi.mocked(loadSourceChapters).mockImplementation(() =>
