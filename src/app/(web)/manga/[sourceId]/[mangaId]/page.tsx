@@ -26,13 +26,22 @@ const getCachedSourceDetail = cache(async (
   return loadSourceDetail(source, mangaId, readOptions);
 });
 
+function decodeRouteParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export async function generateMetadata({
   params
 }: {
   params: Promise<{ sourceId: string; mangaId: string }>
 }): Promise<Metadata> {
-  const { sourceId, mangaId } = await params;
-  const normalizedSourceId = sourceId.toLowerCase().trim();
+  const rawParams = await params;
+  const normalizedSourceId = decodeRouteParam(rawParams.sourceId).toLowerCase().trim();
+  const mangaId = decodeRouteParam(rawParams.mangaId);
   try {
     const [readOptions, manifestUrl] = await Promise.all([
       getCachedReadOptions(),
@@ -58,8 +67,9 @@ export default async function MangaDetailPage({
 }: {
   params: Promise<{ sourceId: string; mangaId: string }>;
 }) {
-  const { sourceId, mangaId } = await params;
-  const normalizedSourceId = sourceId.toLowerCase().trim();
+  const rawParams = await params;
+  const normalizedSourceId = decodeRouteParam(rawParams.sourceId).toLowerCase().trim();
+  const mangaId = decodeRouteParam(rawParams.mangaId);
 
   let detail;
   let chapters;

@@ -25,6 +25,7 @@ const mockEval = vi.fn(async (...args: any[]) => {
 
 vi.mock("@/server/lib/cache/redis", () => ({
   isRedisConfigured: true,
+  isRedisCommandAllowed: vi.fn().mockReturnValue(true),
   isRedisReady: vi.fn().mockReturnValue(true),
   ensureRedisReady: vi.fn().mockResolvedValue(undefined),
   redis: {
@@ -75,6 +76,32 @@ describe("Admin Source Service", () => {
     await expect(assertCoreSourceUpstreamAllowed("shinigami", "detail")).rejects.toMatchObject({ code: "SOURCE_DISABLED" });
     mockGet.mockResolvedValue(null);
     await expect(assertCoreSourceUpstreamAllowed("shinigami", "detail")).resolves.toBeUndefined();
+    mockGet.mockReset();
+    _resetAdminSourceServiceForTesting();
+  });
+
+  it("connects lazyConnect Redis on cold-start live miss instead of failing with SOURCE_DOWN", async () => {
+    const redisMod = await import("@/server/lib/cache/redis");
+    const { assertCoreSourceUpstreamAllowed, _resetAdminSourceServiceForTesting } = await import("../admin-source-service");
+    _resetAdminSourceServiceForTesting();
+
+    let connected = false;
+    vi.mocked(redisMod.isRedisReady).mockImplementation(() => connected);
+    vi.mocked(redisMod.ensureRedisReady).mockImplementationOnce(async () => {
+      connected = true;
+    });
+    mockGet.mockResolvedValueOnce(null);
+
+    await expect(assertCoreSourceUpstreamAllowed("komiku-ii", "detail")).resolves.toBeUndefined();
+    expect(redisMod.ensureRedisReady).toHaveBeenCalled();
+
+    // Still fails closed if Redis remains unreachable
+    connected = false;
+    vi.mocked(redisMod.ensureRedisReady).mockRejectedValue(new Error("connect timeout"));
+    await expect(assertCoreSourceUpstreamAllowed("komiku-ii", "detail")).rejects.toMatchObject({ code: "SOURCE_DOWN" });
+    vi.mocked(redisMod.ensureRedisReady).mockResolvedValue(undefined);
+
+    vi.mocked(redisMod.isRedisReady).mockReturnValue(true);
     mockGet.mockReset();
     _resetAdminSourceServiceForTesting();
   });

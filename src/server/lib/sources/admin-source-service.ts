@@ -5,7 +5,7 @@ import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { probeSourceHealth } from "@/server/lib/sources/health/probe";
 import { SourceError, type SourceHealthStage } from "@/server/lib/sources/error";
 import * as domainResolverModule from "@/server/lib/sources/domain-resolver";
-import { isRedisConfigured, isRedisReady, redis, ensureRedisReady } from "@/server/lib/cache/redis";
+import { isRedisConfigured, isRedisCommandAllowed, isRedisReady, redis, ensureRedisReady } from "@/server/lib/cache/redis";
 import { deleteMatchedRedisKeys } from "@/server/lib/sources/custom-source-service";
 import { logger } from "@/shared/logger";
 import type { SourceHealthMatrixItem } from "@/shared/types/admin";
@@ -126,9 +126,24 @@ export const getCoreSourceOverrides = cache(async () =>
 export async function assertCoreSourceUpstreamAllowed(sourceId: string, stage: SourceHealthStage): Promise<void> {
   // Keep the explicit no-Redis development/standalone contract unchanged.
   if (!isRedisConfigured) return;
-  const { overrides, verified } = await getCoreSourceOverrideObservation();
-  if (overrides[sourceId.toLowerCase().trim()]?.isEnabled === false) {
+  const normalizedId = sourceId.toLowerCase().trim();
+  const wasReady = isRedisReady();
+  let { overrides, verified } = await getCoreSourceOverrideObservation();
+  if (overrides[normalizedId]?.isEnabled === false) {
     throw new SourceError("Sumber dinonaktifkan oleh pengelola", { code: "SOURCE_DISABLED", sourceId, stage, statusCode: 503 });
+  }
+  // Cold-start lazyConnect Redis clients report !isRedisReady() before their first command;
+  // connect before failing closed on live cache misses.
+  if (!verified && !wasReady && isRedisCommandAllowed()) {
+    try {
+      await ensureRedisReady();
+      ({ overrides, verified } = await readCoreSourceOverrides());
+    } catch {
+      // Fail closed below when Redis remains unreachable.
+    }
+    if (overrides[normalizedId]?.isEnabled === false) {
+      throw new SourceError("Sumber dinonaktifkan oleh pengelola", { code: "SOURCE_DISABLED", sourceId, stage, statusCode: 503 });
+    }
   }
   if (!verified) {
     throw new SourceError("Konfigurasi sumber belum dapat diverifikasi. Gunakan cache yang tersedia.", {

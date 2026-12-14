@@ -170,8 +170,8 @@ export default function SourcesPage() {
                 )}
                 title="Kembali ke tampilan standar"
               >
-                <ShieldWarning size={16} weight={hideNsfw ? "regular" : "regular"} />
-                <span>Tampilan standar</span>
+                <ShieldWarning size={16} weight="regular" />
+                <span>Kembali ke tampilan standar</span>
               </button>
             ) : null}
           </div>
