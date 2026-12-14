@@ -1,4 +1,3 @@
-import { hasAdultSessionHint, hasPendingAdultSession, setAdultSessionAccount, closeAdultSession, openAdultSession } from "@/shared/lib/adult-session-client";
 import { useState, useEffect } from "react";
 import type { User } from "firebase/auth";
 import { initFirebase } from "@/shared/lib/firebase";
@@ -41,8 +40,6 @@ let currentProcessingUid: string | null = null;
 let authTransitionSeq = 0;
 let stopOwnerWatch: (() => void) | undefined;
 
-export { hasAdultSessionHint, setAdultSessionHint } from "@/shared/lib/adult-session-client";
-
 const subscribers = new Set<(user: User | null, loading: boolean, invalidated: boolean) => void>();
 
 function notifySubscribers() {
@@ -57,8 +54,6 @@ function hideUnboundReadingState(): void {
   authTransitionSeq++;
   bindReadingPersistence();
   clearUserScopedReadingState();
-  setAdultSessionAccount(null);
-  useSettingsStore.getState().setNonExplicitPreference(null);
   useGuestMergeStore.getState().cancelMergeReview();
   useSyncDiagnosticsStore.getState().handleUserSwitch(null);
   globalUser = null;
@@ -107,19 +102,10 @@ async function handleAuthStateTransition(currentUser: User | null) {
   }
   const seq = ++authTransitionSeq;
   useGuestMergeStore.getState().cancelMergeReview();
-  const shouldClearAdultCookie = Boolean(
-    globalUser ||
-      currentProcessingUid ||
-      !useSettingsStore.getState().hideNsfw ||
-      hasAdultSessionHint() || hasPendingAdultSession(),
-  );
   const switchingFromProcessed = Boolean(currentProcessingUid && currentProcessingUid !== newUid);
-  setAdultSessionAccount(newUid);
   currentProcessingUid = newUid;
   if (switchingFromProcessed || !newUid) {
     refreshUserSettingsFromStorage();
-    useSettingsStore.getState().setNonExplicitPreference(null);
-    void closeAdultSession(shouldClearAdultCookie);
   }
 
   await recoverInterruptedReadingScopeWithRetry(seq);
@@ -131,8 +117,6 @@ async function handleAuthStateTransition(currentUser: User | null) {
   watchReadingOwner();
   if (!switchingFromProcessed && newUid && shouldResetLocalDataForAccount(currentOwnerUid, newUid)) {
     refreshUserSettingsFromStorage();
-    useSettingsStore.getState().setNonExplicitPreference(null);
-    void closeAdultSession(shouldClearAdultCookie);
   }
 
   if (!newUid) {
@@ -214,21 +198,6 @@ async function handleAuthStateTransition(currentUser: User | null) {
     return;
   }
 
-  // Restore the ordinary preference independently of the server authorization.
-  const preference = useSettingsStore.getState();
-  if (currentUser && boundOwnerUid === newUid && preference.nonExplicitOptInUid === newUid) {
-    preference.setNonExplicitPreference(newUid);
-  }
-
-  // Restore a previously saved opt-in only for the same account. A persisted
-  // preference is not authorization: the existing server session must succeed.
-  if (currentUser && boundOwnerUid === newUid &&
-      (preference.adultOptInUid === newUid || preference.nonExplicitOptInUid === newUid) &&
-      typeof currentUser.getIdToken === "function") {
-    await openAdultSession(currentUser);
-    if (seq !== authTransitionSeq || isLocalReadingOwnerInvalidated()) return;
-  }
-
   globalUser = currentUser;
   globalLoading = false;
   notifySubscribers();
@@ -294,7 +263,6 @@ export function _resetGlobalAuthForTesting() {
   stopOwnerWatch = undefined;
   releaseLocalReadingTransition();
   bindLocalReadingOwner(undefined);
-  setAdultSessionAccount(null);
   authTransitionSeq++;
   subscribers.clear();
 }
@@ -344,13 +312,7 @@ export function useAuth() {
     const { signOut } = await import("firebase/auth");
     try {
       refreshUserSettingsFromStorage();
-      const shouldClearAdultCookie = Boolean(
-        globalUser || !useSettingsStore.getState().hideNsfw || hasAdultSessionHint() || hasPendingAdultSession(),
-      );
       ++authTransitionSeq;
-      setAdultSessionAccount(null);
-      useSettingsStore.getState().setNonExplicitPreference(null);
-      void closeAdultSession(shouldClearAdultCookie);
       await switchLocalReadingOwnerLocked(null);
       await signOut(auth);
       useGuestMergeStore.getState().cancelMergeReview();

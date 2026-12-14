@@ -59,19 +59,19 @@ describe("tri-state content classification", () => {
     expect(sourceReadScope()).not.toEqual(sourceReadScope({ hideNsfw: false }));
   });
 
-  it("isolates public and owner Redis content namespaces", () => {
+  it("isolates public and restricted opt-in Redis content namespaces", () => {
     const safe = sourceContentCacheScope();
     const optIn = sourceContentCacheScope({ hideNsfw: false });
-    const owner = sourceContentCacheScope({ hideNsfw: false, allowRestrictedSources: true });
+    const restrictedOptIn = sourceContentCacheScope({ hideNsfw: false, allowRestrictedSources: true });
     expect(safe).toBe(`content-v3:public:${sourceReadScope()}`);
     expect(optIn).toBe(`content-v3:public:${sourceReadScope({ hideNsfw: false })}`);
-    expect(owner).toBe(`content-v3:owner:${sourceReadScope({ hideNsfw: false })}`);
-    expect(new Set([safe, optIn, owner]).size).toBe(3);
+    expect(restrictedOptIn).toBe(`content-v3:restricted-opt-in:${sourceReadScope({ hideNsfw: false })}`);
+    expect(new Set([safe, optIn, restrictedOptIn]).size).toBe(3);
   });
 
-  it.each(["komikindo", "komiknesia"])("requires item evidence in safe mode for %s", (sourceId) => {
-    expect(isContentVisible({ contentRating: "unknown" }, true, sourceId)).toBe(false);
-    expect(isContentVisible({ genres: [" "] }, true, sourceId)).toBe(false);
+  it.each(["shinigami", "kiryuu", "asurascans", "westmanga", "komiku", "komiku-ii", "komikindo", "komiknesia", "mangadex"])("does not turn UNKNOWN into CONTENT_RESTRICTED for %s", (sourceId) => {
+    expect(isContentVisible({ contentRating: "unknown" }, true, sourceId)).toBe(true);
+    expect(isContentVisible({ genres: [" "] }, true, sourceId)).toBe(true);
     expect(isContentVisible({ genres: ["Action"] }, true, sourceId)).toBe(true);
     expect(isContentVisible({ contentRating: "safe" }, true, sourceId)).toBe(true);
     expect(isContentVisible({ genres: ["Action"], isNsfw: true }, true, sourceId)).toBe(false);

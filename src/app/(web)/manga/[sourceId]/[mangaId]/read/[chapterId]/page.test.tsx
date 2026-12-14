@@ -62,6 +62,21 @@ describe("Reader page prefetch", () => {
 
   afterEach(() => vi.useRealTimers());
 
+  it("keeps the komiku-ii SSR reader path aligned with chapter pages", async () => {
+    const komikuParams = { sourceId: "komiku-ii", mangaId: "work-1", chapterId: "ch-1" };
+    vi.mocked(loadSourceDetail).mockResolvedValue({
+      id: "work-1",
+      title: "Komiku II fixture",
+      contentRating: "unknown",
+    } as MangaDetail);
+    vi.mocked(loadSourceChapters).mockResolvedValue([{ ...chapter, id: "ch-1", mangaId: "work-1" }]);
+    vi.mocked(loadSourcePages).mockResolvedValue({ chapterId: "ch-1", pages: [rawPage] });
+
+    const result = await renderReader({}, komikuParams);
+
+    expect(result.props.initialPages).toEqual([{ ...rawPage, url: `signed:${rawPage.url}` }]);
+    expect(result.props.mangaId).toBe("work-1");
+  });
   it("waits for verified chapter metadata and signs a copy", async () => {
     const pages = [rawPage];
     vi.mocked(loadSourceChapters).mockImplementation(() =>

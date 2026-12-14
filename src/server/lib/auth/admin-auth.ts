@@ -352,62 +352,6 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthGuard> {
   }
 }
 
-
-// The claim is issued only by a trusted age-verification administrator.
-// Firebase login or email_verified alone does not prove the account holder's age.
-export const ADULT_SESSION_COOKIE = "yomirra_adult_session";
-const ADULT_SESSION_MS = 60 * 60 * 1000;
-
-export async function createVerifiedAdultSession(idToken: string): Promise<string | null> {
-  const ownerEmail = process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim().toLowerCase();
-  if (!idToken) return null;
-  if (!ownerEmail || !isFirebaseAdminConfigured()) {
-    logger.warn("reading-session configuration unavailable");
-    return null;
-  }
-  const auth = await getAdminAuth();
-  if (!auth) return null;
-  try {
-    const decoded = await auth.verifyIdToken(idToken, true);
-    if (!decoded.uid || decoded.email_verified !== true ||
-        decoded.email?.toLowerCase() !== ownerEmail) return null;
-    if (decoded.age_verified !== true) {
-      logger.warn("reading-session owner eligibility not verified");
-      return null;
-    }
-    const owner = await auth.getUserByEmail(ownerEmail);
-    if (owner.disabled || !owner.emailVerified || owner.uid !== decoded.uid ||
-        owner.email?.toLowerCase() !== ownerEmail) {
-      logger.warn("reading-session owner identity rejected");
-      return null;
-    }
-    const session = await auth.createSessionCookie(idToken, { expiresIn: ADULT_SESSION_MS });
-    logger.info("reading-session issued");
-    return session;
-  } catch {
-    logger.warn("reading-session issuance rejected");
-    return null;
-  }
-}
-
-export async function verifyVerifiedAdultSession(session: string | null | undefined, ownerOnly = false): Promise<boolean> {
-  const ownerEmail = ownerOnly ? process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim().toLowerCase() : undefined;
-  if (!session || (ownerOnly && !ownerEmail) || !isFirebaseAdminConfigured()) return false;
-  const auth = await getAdminAuth();
-  if (!auth) return false;
-  try {
-    const decoded = await auth.verifySessionCookie(session, true);
-    if (!decoded.uid || decoded.age_verified !== true) return false;
-    if (!ownerOnly) return true;
-    if (!ownerEmail || decoded.email_verified !== true || decoded.email?.toLowerCase() !== ownerEmail) return false;
-    const owner = await auth.getUserByEmail(ownerEmail);
-    return !owner.disabled && owner.emailVerified && owner.uid === decoded.uid &&
-      owner.email?.toLowerCase() === ownerEmail;
-  } catch {
-    return false;
-  }
-}
-
 /** Private beta is not admin access. No admin key, client email, cookie or
  * custom claim alone is sufficient. Resolve the configured owner to the
  * current Firebase UID and verify revocation on each request.

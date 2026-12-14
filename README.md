@@ -22,7 +22,7 @@ Yomirra dikembangkan secara aktif. Katalog, bahasa, kelengkapan chapter, dan ket
 | Melanjutkan bacaan | Progres halaman, navigator chapter, arah vertikal/LTR/RTL, preferensi per judul atau semua komik | Perbedaan penomoran chapter antar sumber dapat memerlukan pilihan manual |
 | Memulihkan sumber | Status layanan, penanda gangguan sementara, dan pencarian sumber alternatif | Tidak menjamin judul tersedia atau progres dapat dipetakan otomatis |
 | Membaca offline | Antrean unduhan pada PWA standalone dan pembacaan unduhan yang memenuhi klasifikasi aman | Browser biasa mengunduh ZIP; cache dapat dibuang perangkat |
-| Menjaga data | Penyimpanan lokal, ekspor/pulihkan JSON, dan sinkronisasi akun opsional | Gambar unduhan tidak masuk cadangan/cloud sync; status baca masih lokal |
+| Menjaga data | Penyimpanan lokal, ekspor/pulihkan JSON, dan sinkronisasi akun opsional | Gambar unduhan tidak masuk cadangan/cloud sync |
 
 Pilihan penjelajahan di **Sumber** berlaku untuk Beranda, Jelajah, dan Populer. Pencarian global tetap memakai sumber yang tersedia terlepas dari toggle penjelajahan. Status layanan berbeda dari preferensi tersebut.
 

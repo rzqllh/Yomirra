@@ -14,9 +14,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/shared/utils/cn";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
-import { useAuth } from "@/shared/hooks/use-auth";
 import { useCatalogBrowserReady } from "@/shared/hooks/use-catalog-browser-ready";
-import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
 import { isPreferenceContentVisible, isSourceContentVisible, sourceReadScope } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
@@ -41,14 +39,11 @@ export default function SourceBrowsePage({
   const pageStr = searchParams?.get("page") || "1";
   const currentPage = parseInt(pageStr, 10) || 1;
 
-  const { user } = useAuth();
-  const verifiedAge = useVerifiedAge(user);
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
-  const showNonExplicit = useSettingsStore((state) =>
-    state.showNonExplicit && Boolean(user) && state.nonExplicitOptInUid === user?.uid);
+  const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
   const preferredLanguages = useSettingsStore((state) => state.preferredLanguages);
   const dataSaver = useSettingsStore((state) => state.dataSaver);
-  const effectiveHideNsfw = hideNsfw || verifiedAge !== "verified";
+  const effectiveHideNsfw = hideNsfw;
   const browserReady = useCatalogBrowserReady();
   const [localSources, setLocalSources] = React.useState<SourceMetadata[] | null>(
     () => browserReady ? dynamicSourceRegistry.getAll() : null

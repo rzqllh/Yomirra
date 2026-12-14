@@ -21,8 +21,6 @@ import {
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
-import { closeAdultSession, hasAdultSessionHint, hasPendingAdultSession, openAdultSession } from "@/shared/lib/adult-session-client";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import Link from "next/link";
@@ -59,7 +57,6 @@ export interface SettingsViewProps {
 
 export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose }: SettingsViewProps) {
   const { user, logout } = useAuth();
-  const verifiedAge = useVerifiedAge(user);
   const clearHistory = useHistoryStore((state) => state.clearHistory);
   const clearLibrary = useLibraryStore((state) => state.clearLibrary);
   const clearDownloadsStore = useDownloadStore((state) => state.clearDownloads);
@@ -68,6 +65,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     dataSaver,
     setDataSaver,
     hideNsfw,
+    setHideNsfw,
     showNonExplicit,
     setNonExplicitPreference,
     keepScreenAwake,
@@ -84,9 +82,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
-  const [sessionAttempt, setSessionAttempt] = React.useState<{ uid: string; pending: boolean } | null>(null);
-  const readingPreferenceEnabled = mounted && Boolean(user) && (showNonExplicit || !hideNsfw);
-  const currentAttempt = sessionAttempt?.uid === user?.uid ? sessionAttempt : null;
+  const readingPreferenceEnabled = mounted && (showNonExplicit || !hideNsfw);
   const { triggerScan, isScanning: isCheckingUpdates } = useUpdateChecker();
   const readerBackground = useReaderStore((state) => state.preferences.background);
   const updateReaderPreferences = useReaderStore((state) => state.updatePreferences);
@@ -110,6 +106,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   }, [subView]);
   const [isClearDataDialogOpen, setIsClearDataDialogOpen] = React.useState(false);
   const [isClearDownloadsDialogOpen, setIsClearDownloadsDialogOpen] = React.useState(false);
+  const [isReadingPreferenceDialogOpen, setIsReadingPreferenceDialogOpen] = React.useState(false);
   const [isSharedDeviceDialogOpen, setIsSharedDeviceDialogOpen] = React.useState(false);
   const [isClearingCache, setIsClearingCache] = React.useState(false);
   const [isClearingDownloads, setIsClearingDownloads] = React.useState(false);
@@ -133,24 +130,19 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     }
   }, [mounted, refreshStorage]);
 
-  const verifyReadingSession = async () => {
-    if (!user) return;
-    const attempt = { uid: user.uid, pending: true };
-    setSessionAttempt(attempt);
-    const opened = await openAdultSession(user);
-    setSessionAttempt((current) => current === attempt ? (opened ? null : { ...attempt, pending: false }) : current);
-  };
-
-  const changeReadingPreference = async (enabled: boolean) => {
-    if (!user) return;
+  const changeReadingPreference = (enabled: boolean) => {
     if (!enabled) {
-      setSessionAttempt(null);
-      await closeAdultSession(!useSettingsStore.getState().hideNsfw || hasAdultSessionHint() || hasPendingAdultSession());
+      setNonExplicitPreference(false);
+      setHideNsfw(true);
       return;
     }
-    setNonExplicitPreference(user.uid);
-    // The server is the authority; a stale client claim must not suppress the request.
-    await verifyReadingSession();
+    setIsReadingPreferenceDialogOpen(true);
+  };
+
+  const confirmReadingPreference = () => {
+    setNonExplicitPreference(true);
+    setHideNsfw(false);
+    setIsReadingPreferenceDialogOpen(false);
   };
 
   const handleClearAutomaticCache = async () => {
@@ -516,31 +508,17 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
           <SettingsItem
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
             title="Preferensi bacaan"
-            description={!user ? <><Link href="/account" prefetch={true} className="font-semibold text-accent underline underline-offset-2">Masuk</Link> untuk mengatur preferensi konten.</>
-              : "Tampilkan kategori bacaan tambahan."}
+            description="Konfirmasi mandiri bahwa kamu berusia 18 tahun atau lebih untuk menampilkan kategori bacaan tambahan."
             right={
               <ToggleSwitch
                 id="nsfw-toggle"
                 checked={readingPreferenceEnabled}
-                disabled={!mounted || !user}
-                onCheckedChange={(enabled) => void changeReadingPreference(enabled)}
-                label="Tampilkan kategori bacaan tambahan"
+                disabled={!mounted}
+                onCheckedChange={changeReadingPreference}
+                label="Tampilkan kategori bacaan 18+"
               />
             }
           />
-          {readingPreferenceEnabled && (verifiedAge !== "unverified" || !hideNsfw || currentAttempt?.pending) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
-              <p role="status" className="text-xs text-text-secondary">
-                {currentAttempt?.pending ? "Memeriksa akses bacaan…" : currentAttempt
-                  ? "Preferensi tersimpan. Akses terbatas belum terverifikasi."
-                  : "Akses terbatas memerlukan sesi terverifikasi dan dapat kedaluwarsa."}
-              </p>
-              <Button type="button" variant="ghost" size="sm" disabled={currentAttempt?.pending}
-                onClick={() => void verifyReadingSession()}>
-                Verifikasi lagi
-              </Button>
-            </div>
-          )}
         </SettingsSection>
 
         {/* Kategori 4: Penyimpanan & Cadangan Data */}
@@ -767,6 +745,17 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
       </Surface>
 
       {/* Confirmation Dialogs */}
+      <ConfirmationModal
+        isOpen={isReadingPreferenceDialogOpen}
+        onOpenChange={setIsReadingPreferenceDialogOpen}
+        title="Tampilkan bacaan 18+?"
+        description="Aktifkan hanya jika kamu berusia 18 tahun atau lebih. Preferensi ini tersimpan di perangkat dan dapat dimatikan kapan saja."
+        confirmLabel="Aktifkan preferensi 18+"
+        cancelLabel="Batal"
+        variant="warning"
+        requireCheckbox="Saya berusia 18 tahun ke atas"
+        onConfirm={confirmReadingPreference}
+      />
       <ConfirmationModal
         isOpen={isClearDownloadsDialogOpen}
         onOpenChange={setIsClearDownloadsDialogOpen}

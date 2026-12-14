@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import { ADULT_SESSION_COOKIE } from "@/server/lib/auth/admin-auth";
 import { applyRateLimitHeaders, type RateLimitResult } from "@/server/lib/security/rate-limit";
 import {
   CONTENT_PREFERENCE_COOKIE,
@@ -24,7 +23,6 @@ export function isPubliclyCacheableRequest(
   if (readOptions.hideNsfw === false || readOptions.showNonExplicit === true ||
       request.cookies?.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value === "true" ||
       request.nextUrl.searchParams.get("showNonExplicit") === "true") return false;
-  if (request.cookies?.has(ADULT_SESSION_COOKIE)) return false;
   if (!shouldHideNsfw(request.cookies?.get(CONTENT_PREFERENCE_COOKIE)?.value)) return false;
   if (extra?.hasDynamicManifest || Boolean(request.nextUrl.searchParams.get("manifestUrl"))) return false;
 
@@ -52,7 +50,6 @@ export function applySourceCacheHeaders<T extends Response>(
       readOptions.hideNsfw !== false &&
       readOptions.showNonExplicit !== true &&
       request.cookies?.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value !== "true" &&
-      !request.cookies?.has(ADULT_SESSION_COOKIE) &&
       shouldHideNsfw(request.cookies?.get(CONTENT_PREFERENCE_COOKIE)?.value);
 
     response.headers.set("Cache-Control", canKeepPrivateEphemeral ? "private, max-age=120" : "private, no-store");

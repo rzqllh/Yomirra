@@ -17,7 +17,7 @@ describe("Utils: image signing", () => {
   ])("rejects unsafe chapter destinations before signing: %s", (url) => {
     const chapter = { chapterId: "fixture", pages: [{ index: 0, url }] };
     for (const hideNsfw of [true, false]) {
-      expect(() => signChapterImages(chapter, "fixture", "work", undefined, { hideNsfw }, "fixture-session"))
+      expect(() => signChapterImages(chapter, "fixture", "work", undefined, { hideNsfw }))
         .toThrow("URL gambar sumber tidak aman");
     }
   });

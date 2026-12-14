@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
-import { CONTENT_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE } from "@/shared/sources/content-policy";
+import { CONTENT_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
 import { clearAutomaticAppCaches } from "@/shared/lib/pwa-cache-policy";
 
 function expireAutomaticCachesAfterNsfwOptOut(): void {
@@ -15,14 +15,24 @@ function expireAutomaticCachesAfterNsfwOptOut(): void {
 
 function syncReadPreferenceCookie(hideNsfw: boolean): void {
   if (typeof document !== "undefined") {
-    document.cookie = `${CONTENT_PREFERENCE_COOKIE}=${hideNsfw ? "true" : "false"}; path=/; max-age=31536000; SameSite=Lax`;
+    document.cookie = hideNsfw
+      ? `${CONTENT_PREFERENCE_COOKIE}=; path=/; max-age=0; SameSite=Lax`
+      : `${CONTENT_PREFERENCE_COOKIE}=false; path=/; max-age=31536000; SameSite=Lax`;
   }
 }
 
 function syncNonExplicitCookie(enabled: boolean): void {
   if (typeof document !== "undefined") {
-    document.cookie = `${NON_EXPLICIT_PREFERENCE_COOKIE}=${enabled ? "true" : "false"}; path=/; max-age=31536000; SameSite=Lax`;
+    document.cookie = enabled
+      ? `${NON_EXPLICIT_PREFERENCE_COOKIE}=true; path=/; max-age=31536000; SameSite=Lax`
+      : `${NON_EXPLICIT_PREFERENCE_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
   }
+}
+
+function readPreferenceCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const value = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return value ? value.slice(name.length + 1) : null;
 }
 
 function syncOtherReadCookies(state: Pick<SettingsState, "dataSaver" | "preferredLanguages">): void {
@@ -51,11 +61,7 @@ interface SettingsState {
   hideNsfw: boolean;
   setHideNsfw: (enabled: boolean) => void;
   showNonExplicit: boolean;
-  nonExplicitOptInUid: string | null;
-  setNonExplicitPreference: (uid: string | null) => void;
-  /** Persist the opt-in intent, never the effective unlocked session. */
-  adultOptInUid: string | null;
-  setAdultOptInUid: (uid: string | null) => void;
+  setNonExplicitPreference: (enabled: boolean) => void;
   lastSyncedAt: string | null;
   setLastSyncedAt: (date: string | null) => void;
   keepScreenAwake: boolean;
@@ -104,20 +110,16 @@ export const useSettingsStore = create<SettingsState>()(
       setDataSaver: (enabled) => { set({ dataSaver: enabled }); syncOtherReadCookies(get()); },
       hideNsfw: true, // Default to true for safety
       showNonExplicit: false,
-      nonExplicitOptInUid: null,
-      setNonExplicitPreference: (uid) => {
-        const enabled = Boolean(uid);
+      setNonExplicitPreference: (enabled) => {
         const wasEnabled = get().showNonExplicit;
         syncNonExplicitCookie(enabled);
-        set({ showNonExplicit: enabled, nonExplicitOptInUid: uid });
+        set({ showNonExplicit: enabled });
         if (wasEnabled && !enabled) expireAutomaticCachesAfterNsfwOptOut();
       },
-      adultOptInUid: null,
-      setAdultOptInUid: (uid) => set({ adultOptInUid: uid }),
       setHideNsfw: (enabled) => {
         const wasHidden = get().hideNsfw;
         syncReadPreferenceCookie(enabled);
-        set({ hideNsfw: enabled, ...(enabled ? { adultOptInUid: null } : {}) });
+        set({ hideNsfw: enabled });
         if (enabled && !wasHidden) expireAutomaticCachesAfterNsfwOptOut();
       },
       lastSyncedAt: null,
@@ -236,11 +238,19 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "yomirra-settings",
       onRehydrateStorage: () => (state) => {
-        syncReadPreferenceCookie(state?.hideNsfw !== false);
-        syncNonExplicitCookie(false);
+        const cookieHideNsfw = readPreferenceCookie(CONTENT_PREFERENCE_COOKIE);
+        const cookieShowNonExplicit = readPreferenceCookie(NON_EXPLICIT_PREFERENCE_COOKIE);
+        if (state && (cookieHideNsfw !== null || cookieShowNonExplicit !== null)) {
+          useSettingsStore.setState({
+            ...(cookieHideNsfw !== null ? { hideNsfw: shouldHideNsfw(cookieHideNsfw) } : {}),
+            ...(cookieShowNonExplicit !== null ? { showNonExplicit: cookieShowNonExplicit === "true" } : {}),
+          });
+        }
+        syncReadPreferenceCookie(cookieHideNsfw !== null ? shouldHideNsfw(cookieHideNsfw) : state?.hideNsfw !== false);
+        syncNonExplicitCookie(cookieShowNonExplicit !== null ? cookieShowNonExplicit === "true" : state?.showNonExplicit === true);
         if (state) syncOtherReadCookies(state);
       },
-      version: 6,
+      version: 7,
       migrate: (persistedState: any, version: number) => {
         if (version === 0) {
           persistedState.checkOnAppStart = true;
@@ -263,18 +273,13 @@ export const useSettingsStore = create<SettingsState>()(
           // An older local preference is not proof of age; require a fresh opt-in.
           persistedState.hideNsfw = true;
         }
-        if (version < 5) persistedState.adultOptInUid = null;
-        if (version < 6) {
-          persistedState.showNonExplicit = false;
-          persistedState.nonExplicitOptInUid = null;
-        }
+        if (version < 5) delete persistedState.adultOptInUid;
+        if (version < 6) delete persistedState.nonExplicitOptInUid;
+        delete persistedState.adultOptInUid;
+        delete persistedState.nonExplicitOptInUid;
         return persistedState as SettingsState;
       },
-      partialize: (state) => {
-        // Rehydrate hidden. Auth restores the saved account-specific intent
-        // only after a fresh signed adult session succeeds.
-        return { ...state, hideNsfw: true, showNonExplicit: false };
-      },
+      partialize: (state) => ({ ...state }),
     }
   )
 );

@@ -1,19 +1,15 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 import { env } from "@/env";
 import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
 import { encodeMangaDexReadingScope, mangaDexReadingScope } from "./sources/adapters/mangadex/reading-policy";
 import type { ChapterPages, SourceReadOptions } from "@/shared/sources/source-types";
-import { SourceError } from "./sources/error";
 import { parseSafeOutboundUrl } from "./security/outbound-policy";
+import { SourceError } from "./sources/error";
 
 export function signChapterImages(
   chapter: ChapterPages, sourceId: string, mangaId: string, baseUrl: string | undefined,
-  verifiedReadOptions: SourceReadOptions, session: string | undefined,
+  _readOptions: SourceReadOptions,
 ): ChapterPages {
-  const restricted = verifiedReadOptions.hideNsfw === false;
-  if (restricted && !session) {
-    throw new SourceError("Sesi verifikasi usia diperlukan", { code: "CONTENT_RESTRICTED", sourceId, statusCode: 403 });
-  }
   const secret = env.IMAGE_PROXY_SECRET;
   if (!secret) throw new Error("SECURITY_CONFIG_ERROR: IMAGE_PROXY_SECRET is required for chapter images");
   const scope = sourceId === "mangadex" ? encodeMangaDexReadingScope(
@@ -31,43 +27,10 @@ export function signChapterImages(
 
     return {
       ...page,
-      url: restricted && session
-        ? sealRestrictedImage(secret, session, url, referer || baseUrl, scope)
-        : signImageUrl(url, referer || baseUrl, scope, true),
+      url: signImageUrl(url, referer || baseUrl, scope, true),
     };
   });
   return { ...chapter, pages };
-}
-
-function restrictedImageKey(secret: string, session: string): Buffer {
-  return createHmac("sha256", secret).update(`yomirra-restricted-image-v${IMAGE_PROXY_VERSION}:`).update(session).digest();
-}
-
-function sealRestrictedImage(secret: string, session: string, url: string, referer?: string, scope?: string): string {
-  if (!url) return "";
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", restrictedImageKey(secret, session), nonce);
-  const body = Buffer.concat([cipher.update(JSON.stringify([url, referer ?? null, scope ?? null]), "utf8"), cipher.final()]);
-  const ticket = Buffer.concat([nonce, cipher.getAuthTag(), body]).toString("base64url");
-  return `/api/proxy/image?${new URLSearchParams({ v: IMAGE_PROXY_VERSION, ticket })}`;
-}
-
-export function openRestrictedImage(ticket: string, session: string | undefined): { url: string; referer?: string; scope?: string } | null {
-  if (!session || !env.IMAGE_PROXY_SECRET || !/^[A-Za-z0-9_-]+$/.test(ticket)) return null;
-  try {
-    const bytes = Buffer.from(ticket, "base64url");
-    if (bytes.length <= 28) return null;
-    const decipher = createDecipheriv("aes-256-gcm", restrictedImageKey(env.IMAGE_PROXY_SECRET, session), bytes.subarray(0, 12));
-    decipher.setAuthTag(bytes.subarray(12, 28));
-    const payload: unknown = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"));
-    if (!Array.isArray(payload) || payload.length !== 3) return null;
-    const [url, referer, scope] = payload;
-    if (typeof url !== "string" || !url || (referer !== null && typeof referer !== "string") ||
-        (scope !== null && typeof scope !== "string")) return null;
-    return { url, referer: referer ?? undefined, scope: scope ?? undefined };
-  } catch {
-    return null;
-  }
 }
 
 export function signImageUrl(url: string, referer?: string, scope?: string, chapter = false): string {

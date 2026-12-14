@@ -18,7 +18,6 @@ import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { useVerifiedAge } from "@/shared/hooks/use-verified-age";
 import { cn } from "@/shared/utils/cn";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { isSourceActiveForDisplay, sortSourcesForDisplay } from "@/shared/sources/source-sort";
@@ -26,9 +25,9 @@ import { isSourceActiveForDisplay, sortSourcesForDisplay } from "@/shared/source
 export default function SourcesPage() {
   const isMounted = useMounted();
   const { user } = useAuth();
-  const verifiedAge = useVerifiedAge(user);
   const hideNsfw = useSettingsStore(state => state.hideNsfw);
   const setHideNsfw = useSettingsStore(state => state.setHideNsfw);
+  const setNonExplicitPreference = useSettingsStore(state => state.setNonExplicitPreference);
   const disabledSources = useSourcePreferencesStore(state => state.disabledSources);
   const disabledSourceIds = React.useMemo(() => new Set(disabledSources), [disabledSources]);
   const [filter, setFilter] = React.useState("");
@@ -111,7 +110,7 @@ export default function SourcesPage() {
 
   const filteredSources = React.useMemo(() => {
     let result = allSources;
-    if (!isMounted || hideNsfw || verifiedAge !== "verified") {
+    if (!isMounted || hideNsfw) {
       result = result.filter(s => !s.isNsfw);
     }
 
@@ -120,7 +119,7 @@ export default function SourcesPage() {
       result = result.filter(s => s.name.toLowerCase().includes(lower) || s.language?.toLowerCase().includes(lower));
     }
     return sortSourcesForDisplay(result, disabledSourceIds);
-  }, [allSources, filter, hideNsfw, verifiedAge, isMounted, disabledSourceIds]);
+  }, [allSources, filter, hideNsfw, isMounted, disabledSourceIds]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
@@ -156,12 +155,12 @@ export default function SourcesPage() {
               placeholder="Cari sumber…"
               containerClassName="rounded-xl max-w-md w-full"
             />
-            {isMounted && verifiedAge === "verified" && !hideNsfw && nsfwCount > 0 ? (
+            {isMounted && !hideNsfw && nsfwCount > 0 ? (
               <button
                 type="button"
                 onClick={() => {
                   setHideNsfw(true);
-                  void fetch("/api/auth/adult-session", { method: "DELETE" }).catch(() => undefined);
+                  setNonExplicitPreference(false);
                 }}
                 className={cn(
                   "inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border px-3 py-2 text-xs transition-colors shrink-0",

@@ -1,19 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { sourceManager } from "@/server/lib/sources/source-manager";
-import { openRestrictedImage, verifyImageUrl } from "@/server/lib/sign-proxy-url";
-import { verifyVerifiedAdultSession } from "@/server/lib/auth/admin-auth";
+import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
 import type { MangaSource } from "@/shared/sources/source-types";
 
 vi.mock("@/server/lib/cache/redis", () => ({
   isRedisConfigured: false,
   isRedisCommandAllowed: () => false,
   redis: null,
-}));
-
-vi.mock("@/server/lib/auth/admin-auth", () => ({
-  ADULT_SESSION_COOKIE: "yomirra_adult_session",
-  verifyVerifiedAdultSession: vi.fn(),
 }));
 
 vi.mock("@/server/lib/metadata/turso-catalog", () => ({ isTursoCatalogEnabled: () => false }));
@@ -120,34 +114,72 @@ describe("Refactored /api/sources/[sourceId]/* routes via SourceExecutionSeam", 
     expect((await response.json()).data.genres).toEqual([{ id: "action", name: "Action" }]);
   });
 
-  it("issues only private tickets for a verified restricted chapter and preserves its exact ID", async () => {
+  it("keeps an opted-in chapter private with an HMAC-signed image and exact ID", async () => {
     const chapterId = "Chapter-Exact";
     const source = createTestSource();
-    const getDetail = vi.fn(async (id: string) => ({ ...await source.getDetail(id), contentRating: "erotica" as const }));
     const getChapters = vi.fn(async (id: string) => (await source.getChapters(id)).map((chapter) => ({ ...chapter, id: chapterId })));
-    vi.spyOn(sourceManager, "getSource").mockResolvedValue({ ...source, getDetail, getChapters });
-    const pages = () => getChapterPages(
-      new NextRequest(`https://yomirra.example/api/sources/test-source/manga/restricted/chapters/${chapterId}/pages?hideNsfw=false`, {
-        headers: { cookie: "yomirra-hide-nsfw=false; yomirra_adult_session=fixture-session" },
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue({ ...source, getChapters });
+    const pages = (optedIn = false) => getChapterPages(
+      new NextRequest(`https://yomirra.example/api/sources/test-source/manga/restricted/chapters/${chapterId}/pages?hideNsfw=${optedIn ? "false" : "true"}`, {
+        ...(optedIn ? { headers: { cookie: "yomirra-hide-nsfw=false" } } : {}),
       }),
       { params: Promise.resolve({ sourceId: source.id, mangaId: "restricted", chapterId }) },
     );
 
-    vi.mocked(verifyVerifiedAdultSession).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    expect((await pages()).status).toBe(403);
-    expect(source.getPages).not.toHaveBeenCalled();
-    const allowed = await pages();
+    const safe = await pages();
+    expect(safe.status).toBe(200);
+    expect(source.getPages).toHaveBeenCalledWith(chapterId, expect.anything());
+    const allowed = await pages(true);
     expect(allowed.status).toBe(200);
     expect(allowed.headers.get("Cache-Control")).toBe("private, no-store");
     expect(allowed.headers.get("CDN-Cache-Control")).toBeNull();
     const { data } = await allowed.json();
     expect(data.chapterId).toBe(chapterId);
-    expect(source.getPages).toHaveBeenCalledWith(chapterId, expect.anything());
     const url = new URL(data.pages[0].url, "https://yomirra.example");
-    expect(url.searchParams.has("url")).toBe(false);
-    expect(openRestrictedImage(url.searchParams.get("ticket") ?? "", "fixture-session")?.url).toBe("https://cdn.example/p1.jpg");
+    expect(url.searchParams.get("url")).toBe("https://cdn.example/p1.jpg");
+    expect(verifyImageUrl(
+      "https://cdn.example/p1.jpg",
+      url.searchParams.get("sig") ?? "",
+      "https://provider.example",
+      undefined,
+      true,
+    )).toBe(true);
   });
+  it("keeps komiku-ii detail, chapter and reader-page API parity for UNKNOWN metadata", async () => {
+    const source = createTestSource({
+      id: "komiku-ii",
+      getDetail: vi.fn(async (id: string) => ({
+        id,
+        title: "Komiku II fixture",
+        coverUrl: "https://cdn.example/d.jpg",
+        description: "Unknown-rating fixture",
+        genres: [],
+        status: "UNKNOWN" as const,
+        contentRating: "unknown" as const,
+      })),
+    });
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue(source);
 
+    const detail = await getMangaDetail(
+      new NextRequest("https://yomirra.example/api/sources/komiku-ii/manga/work-1"),
+      { params: Promise.resolve({ sourceId: "komiku-ii", mangaId: "work-1" }) },
+    );
+    const chapter = await getMangaChapters(
+      new NextRequest("https://yomirra.example/api/sources/komiku-ii/manga/work-1/chapters"),
+      { params: Promise.resolve({ sourceId: "komiku-ii", mangaId: "work-1" }) },
+    );
+    const pages = await getChapterPages(
+      new NextRequest("https://yomirra.example/api/sources/komiku-ii/manga/work-1/chapters/ch-1/pages"),
+      { params: Promise.resolve({ sourceId: "komiku-ii", mangaId: "work-1", chapterId: "ch-1" }) },
+    );
+
+    expect(detail.status).toBe(200);
+    expect((await detail.json()).data.contentRating).toBe("unknown");
+    expect(chapter.status).toBe(200);
+    expect((await chapter.json()).data[0].id).toBe("ch-1");
+    expect(pages.status).toBe(200);
+    expect((await pages.json()).data.chapterId).toBe("ch-1");
+  });
   it("signs the original MangaDex cover only for a matching safe detail", async () => {
     const original = "https://uploads.mangadex.org/covers/manga-safe/cover-id.png";
     const base = createTestSource({ id: "mangadex" });

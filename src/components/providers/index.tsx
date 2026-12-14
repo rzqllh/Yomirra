@@ -6,7 +6,6 @@ import { useState, useEffect } from "react";
 
 import { MotionProvider } from "@/components/motion/motion-provider";
 import { useSettingsStore } from "@/shared/store/settings-store";
-import { ADULT_ACCESS_SCOPE_CHANGED, listenForAdultSessionInvalidation } from "@/shared/lib/adult-session-client";
 import { useRouter } from "next/navigation";
 
 function ThemeColorSync() {
@@ -62,12 +61,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const unsubscribe = useSettingsStore.subscribe((state, previous) => {
       if (state.hideNsfw !== previous.hideNsfw || state.showNonExplicit !== previous.showNonExplicit) refreshAccessScope();
     });
-    const stopListening = listenForAdultSessionInvalidation();
-    window.addEventListener(ADULT_ACCESS_SCOPE_CHANGED, refreshAccessScope);
     return () => {
-      stopListening();
       unsubscribe();
-      window.removeEventListener(ADULT_ACCESS_SCOPE_CHANGED, refreshAccessScope);
     };
   }, [queryClient, router]);
 
