@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/server/lib/cache/redis", () => ({
   isRedisConfigured: true,
   isRedisCommandAllowed: () => mocks.allowed,
+  ensureRedisReady: () => Promise.resolve(),
   redis: {
     get: mocks.get,
     setex: mocks.setex,

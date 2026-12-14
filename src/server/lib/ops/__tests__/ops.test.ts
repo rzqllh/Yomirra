@@ -531,4 +531,32 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
       expect(res.status).toBe(401);
     });
   });
+
+  describe("Operations Overview Formatting", () => {
+    it("wraps underscore error codes in backticks for Telegram Markdown safety", async () => {
+      const { sourceHealthStore } = await import("@/server/lib/sources/health/health-store");
+      const now = new Date("2026-12-14T05:00:00.000Z");
+      await sourceHealthStore.clear();
+      await sourceHealthStore.recordSnapshot({
+        sourceId: "shinigami",
+        status: "BROKEN",
+        stage: "detail",
+        latencyMs: 250,
+        resolvedHost: "https://api.shngm.io",
+        lastCheckedAt: now.toISOString(),
+        lastSuccessAt: null,
+        lastFailureAt: now.toISOString(),
+        consecutiveFailures: 3,
+        lastFailureCode: "SOURCE_DOWN",
+        lastFailureHttpStatus: 503,
+      });
+
+      const { formatOperationsOverview } = await import("@/server/lib/ops/operations-overview");
+      const report = await formatOperationsOverview(now);
+
+      expect(report).toContain("`SOURCE_DOWN`");
+      expect(report).not.toMatch(/[^`]SOURCE_DOWN[^`]/);
+      await sourceHealthStore.clear();
+    });
+  });
 });

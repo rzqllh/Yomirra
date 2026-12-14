@@ -17,6 +17,7 @@ vi.mock("@/server/lib/cache/redis", () => ({
   get isRedisConfigured() { return mocks.configured; },
   isRedisCircuitOpen: () => mocks.circuit !== "closed",
   isRedisCommandAllowed: () => mocks.circuit === "closed",
+  ensureRedisReady: () => Promise.resolve(),
   redis: { set: mocks.set, setex: mocks.setex, eval: mocks.eval },
 }));
 

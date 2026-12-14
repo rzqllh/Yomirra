@@ -19,11 +19,14 @@ vi.mock("next/server", async (importOriginal) => {
   };
 });
 
+const mockEnsureRedisReady = vi.fn().mockResolvedValue(undefined);
+
 vi.mock("@/server/lib/cache/redis", () => ({
   isRedisConfigured: true,
   isRedisCircuitOpen: () => false,
   isRedisCommandAllowed: () => true,
   isRedisReady: () => true,
+  ensureRedisReady: (...args: unknown[]) => mockEnsureRedisReady(...args),
   get redis() {
     return mockRedis;
   },
@@ -59,6 +62,8 @@ describe("GET /api/sources/health", () => {
     mockRedis.setex.mockReset();
     mockRedis.set.mockReset();
     mockRedis.eval.mockReset();
+    mockEnsureRedisReady.mockReset();
+    mockEnsureRedisReady.mockResolvedValue(undefined);
     mockProbeAllSourcesHealth.mockReset();
     await sourceHealthStore.clear();
     setInMemoryCachedPayload(null);
@@ -218,6 +223,8 @@ describe("GET /api/sources/health", () => {
   });
 
   it("survives Redis stream errors gracefully without failing", async () => {
+    clock += 20 * 60_000;
+    vi.setSystemTime(clock);
     mockRedis.get.mockRejectedValue(new Error("Stream isn't writeable and enableOfflineQueue options is false"));
     mockRedis.set.mockRejectedValue(new Error("Stream isn't writeable"));
 
@@ -225,5 +232,6 @@ describe("GET /api/sources/health", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.data).toBeDefined();
+    expect(mockEnsureRedisReady).toHaveBeenCalled();
   });
 });

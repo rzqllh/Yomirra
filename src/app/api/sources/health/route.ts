@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
+import { ensureRedisReady, isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import {
   toPublicSourceHealth,
@@ -49,6 +49,7 @@ async function loadHealthPayload(): Promise<CachedHealthPayload> {
   // 1. Try Redis cache first
   if (isRedisConfigured && isRedisCommandAllowed()) {
     try {
+      await ensureRedisReady?.();
       const cached = await redis.get(SOURCE_HEALTH_CACHE_KEY);
       if (cached) {
         const payload = JSON.parse(cached) as CachedHealthPayload;
