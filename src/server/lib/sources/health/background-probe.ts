@@ -1,4 +1,4 @@
-import { isRedisConfigured, isRedisCircuitOpen, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
+import { ensureRedisReady, isRedisConfigured, isRedisCircuitOpen, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
 import { probeAllSourcesHealth } from "./probe";
 import { sourceHealthStore } from "./health-store";
 import { toPublicSourceHealth, type PublicSourceHealth } from "./public-health";
@@ -81,6 +81,7 @@ export async function triggerBackgroundProbe(
       return false;
     }
     try {
+      await ensureRedisReady?.();
       const acquired = await redis.set(PROBE_LOCK_KEY, token, "EX", PROBE_LOCK_TTL_SECONDS, "NX");
       if (acquired !== "OK") {
         return false;

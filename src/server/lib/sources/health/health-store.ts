@@ -1,4 +1,4 @@
-import { isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
+import { ensureRedisReady, isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
 import { logger } from "@/shared/logger";
 import { hasReaderImageEvidence } from "./probe-coverage";
 import type {
@@ -130,6 +130,7 @@ export class SourceHealthStore {
       const serializedSnapshot = JSON.stringify(updatedSnapshot);
       const serializedSample = JSON.stringify(sample);
       try {
+        await ensureRedisReady?.();
         if (atomicRedis) {
           const saved = await redis.eval(
             RECORD_SNAPSHOT_LUA, 2, snapshotKey, historyKey,
@@ -210,6 +211,7 @@ export class SourceHealthStore {
 
     if (isRedisConfigured && isRedisCommandAllowed()) {
       try {
+        await ensureRedisReady?.();
         const raw = await redis.get(`${SNAPSHOT_KEY_PREFIX}${normalizedId}`);
         if (raw) {
           const persisted = (typeof raw === "string" ? JSON.parse(raw) : raw) as SourceHealthSnapshot;
@@ -234,6 +236,7 @@ export class SourceHealthStore {
     const sourceIds = knownSourceIds?.map((id) => id.toLowerCase().trim());
     if (isRedisConfigured && isRedisCommandAllowed() && sourceIds?.length) {
       try {
+        await ensureRedisReady?.();
         const raw = await redis.mget(sourceIds.map((id) => `${SNAPSHOT_KEY_PREFIX}${id}`));
         for (const [index, value] of raw.entries()) {
           if (!value) continue;
@@ -326,6 +329,7 @@ export class SourceHealthStore {
 
     if (isRedisConfigured && isRedisCommandAllowed()) {
       try {
+        await ensureRedisReady?.();
         const rawItems = await redis.lrange(`${HISTORY_KEY_PREFIX}${normalizedId}`, 0, MAX_HISTORY_SAMPLES - 1);
         samples = this.parseSamples(rawItems);
       } catch (err) {
@@ -354,6 +358,7 @@ export class SourceHealthStore {
     const samplesBySource = new Map<string, SourceProbeSample[]>();
     if (isRedisConfigured && isRedisCommandAllowed() && typeof redis.pipeline === "function") {
       try {
+        await ensureRedisReady?.();
         const pipeline = redis.pipeline();
         for (const id of normalizedIds) {
           pipeline.lrange(`${HISTORY_KEY_PREFIX}${id}`, 0, MAX_HISTORY_SAMPLES - 1);

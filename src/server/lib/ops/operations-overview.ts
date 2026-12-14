@@ -9,6 +9,10 @@ import { formatWibTime, sourceDisplayName } from "./message-format";
 const MANDATORY_IDS = ["shinigami", "kiryuu", "asurascans", "westmanga", "komiku", "komikindo"];
 const ADDITIONAL_IDS = ["mangadex", "komiku-ii", "komiknesia", "doujindesu"];
 
+function escapeTelegramMarkdown(value: string): string {
+  return value.replace(/([_*`[])/g, "\\$1");
+}
+
 export async function formatOperationsOverview(now = new Date()): Promise<string> {
   const ids = [...MANDATORY_IDS, ...ADDITIONAL_IDS];
   const [runtime, snapshots, stack] = await Promise.all([
@@ -23,11 +27,11 @@ export async function formatOperationsOverview(now = new Date()): Promise<string
     const evidence = describeHealthEvidence(snapshot, now.getTime());
     const status = !source ? "Not configured" : !isDiscoverySourceSystemEligible(source) ? "Disabled" : evidence.status;
     const failure = evidence.diagnostic;
-    const reason = failure ? ` · ${failure.httpStatus ? `HTTP ${failure.httpStatus} · ` : ""}${failure.code}` : "";
+    const reason = failure ? ` · ${failure.httpStatus ? `HTTP ${failure.httpStatus} · ` : ""}\`${failure.code}\`` : "";
     const pagesReferenced = status !== "Disabled" && evidence.listingFresh && snapshot &&
       hasReaderPageEvidence(snapshot) && !evidence.readerFresh;
     const readerEvidence = evidence.readerFresh ? " · gambar terdekode" : pagesReferenced ? " · referensi halaman" : "";
-    return [id, { line: `• ${sourceDisplayName(id)} · ${status}${reason}${readerEvidence}`, status, evidence }] as const;
+    return [id, { line: `• ${escapeTelegramMarkdown(sourceDisplayName(id))} · ${status}${reason}${readerEvidence}`, status, evidence }] as const;
   }));
   const groups = (group: string[]) => group.map(id => rows.get(id)?.line).join("\n");
   const rowValues = [...rows.values()];
