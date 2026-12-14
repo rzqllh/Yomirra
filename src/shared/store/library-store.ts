@@ -6,7 +6,8 @@ import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry"
 import { sourceRegistry } from "@/shared/sources/source-registry";
 import { toast } from "sonner";
 import { libraryItemKey, librarySourceProgress, reconcileLibraryItem, reconcileStoredLibrary, updateLibrarySourceProgress } from "@/shared/lib/library-identity";
-import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
+import { canonicalSourceKey, provenReferences, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
+import { areSameSourceMangaIds } from "@/shared/lib/source-identity";
 import { isOutboxPathEnabled, enqueueLibraryUpsert, enqueueLibraryDelete } from "@/shared/lib/outbox";
 
 /** A reference to a title on a specific manga provider. */
@@ -86,6 +87,32 @@ const itemReferencesSource = (item: LibraryItem, sourceId: string, mangaId: stri
   (item.primarySourceId === sourceId && item.primaryMangaId === mangaId) ||
   item.linkedSources?.some((ref) => ref.matchConfidence === "CONFIRMED" &&
     ref.sourceId === sourceId && ref.mangaId === mangaId) === true;
+
+function findLibraryEntry(
+  items: Record<string, LibraryItem>,
+  sourceId: string,
+  mangaId: string
+): [string, LibraryItem] | undefined {
+  const legacyId = getLibraryId(sourceId, mangaId);
+  if (items[legacyId]) return [legacyId, items[legacyId]];
+  const exact = Object.entries(items).find(([, item]) => itemReferencesSource(item, sourceId, mangaId));
+  if (exact) return exact;
+  if (sourceId !== "komiku-ii" || !mangaId) return undefined;
+
+  const contextIds = Object.values(items).flatMap((record) =>
+    provenReferences(record)
+      .filter((ref) => ref.sourceId === "komiku-ii")
+      .map((ref) => ref.mangaId)
+  );
+  const matches = Object.entries(items).filter(([, record]) =>
+    provenReferences(record).some(
+      (ref) =>
+        ref.sourceId === "komiku-ii" &&
+        areSameSourceMangaIds("komiku-ii", ref.mangaId, mangaId, contextIds)
+    )
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 // A user's Library is not an evictable cache. Never delete saved records
 // or issue remote tombstones merely because the library grew beyond 1,000 items.
@@ -178,9 +205,21 @@ export const useLibraryStore = create<LibraryState>()(
 
       addToLibrary: (item) => {
         const previousState = get().items;
-        const exact = get().getLibraryItem(item.sourceId, item.mangaId);
-        if (exact?.canonicalWorkId && item.canonicalWorkId && exact.canonicalWorkId !== item.canonicalWorkId) {
-          item = { ...item, canonicalWorkId: exact.canonicalWorkId, linkedSources: exact.linkedSources };
+        const exact = findLibraryEntry(previousState, item.sourceId, item.mangaId)?.[1];
+        if (exact) {
+          item = {
+            ...exact,
+            ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined && v !== null)),
+            id: exact.id,
+            sourceId: exact.sourceId,
+            mangaId: exact.mangaId,
+            primarySourceId: exact.primarySourceId ?? exact.sourceId,
+            primaryMangaId: exact.primaryMangaId ?? exact.mangaId,
+            addedAt: exact.addedAt || item.addedAt,
+            title: item.title?.trim() ? item.title : exact.title,
+            linkedSources: exact.linkedSources,
+            canonicalWorkId: exact.canonicalWorkId ?? item.canonicalWorkId,
+          };
         }
         const legacyId = getLibraryId(item.sourceId, item.mangaId);
         const source = dynamicSourceRegistry.get(item.sourceId) || sourceRegistry.find(s => s.id === item.sourceId);
@@ -217,20 +256,19 @@ export const useLibraryStore = create<LibraryState>()(
 
       removeFromLibrary: (sourceId, mangaId) => {
         const previousState = get().items;
+        const equiv = findLibraryEntry(previousState, sourceId, mangaId);
         const removedItems = Object.entries(previousState).filter(([key, item]) =>
           key === getLibraryId(sourceId, mangaId) ||
-          itemReferencesSource(item, sourceId, mangaId)
+          itemReferencesSource(item, sourceId, mangaId) ||
+          (equiv && key === equiv[0])
         );
         if (removedItems.length === 0) return;
+        const removedKeys = new Set(removedItems.map(([key]) => key));
         set((state) => {
-          const legacyId = getLibraryId(sourceId, mangaId);
           const newItems = { ...state.items };
           let changed = false;
           for (const [k, i] of Object.entries(newItems)) {
-            if (
-              k === legacyId ||
-              itemReferencesSource(i, sourceId, mangaId)
-            ) {
+            if (removedKeys.has(k) || itemReferencesSource(i, sourceId, mangaId)) {
               if (i.userRating !== undefined) {
                 newItems[k] = { ...i, isBookmarked: false, updatedAt: new Date().toISOString() };
               } else {
@@ -277,20 +315,12 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       isInLibrary: (sourceId, mangaId) => {
-        const id = getLibraryId(sourceId, mangaId);
-        const items = get().items;
-        const found = items[id] ?? Object.values(items).find(
-          (item) => itemReferencesSource(item, sourceId, mangaId)
-        );
+        const found = findLibraryEntry(get().items, sourceId, mangaId)?.[1];
         return Boolean(found && found.isBookmarked !== false);
       },
 
       getLibraryItem: (sourceId, mangaId) => {
-        const id = getLibraryId(sourceId, mangaId);
-        const items = get().items;
-        return items[id] ?? Object.values(items).find(
-          (item) => itemReferencesSource(item, sourceId, mangaId)
-        );
+        return findLibraryEntry(get().items, sourceId, mangaId)?.[1];
       },
 
       getLibraryItemById: (savedTitleId) => {
@@ -299,9 +329,7 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       resolveBySourceRef: (sourceId, mangaId) => {
-        return Object.values(get().items).find(
-          (item) => itemReferencesSource(item, sourceId, mangaId)
-        );
+        return findLibraryEntry(get().items, sourceId, mangaId)?.[1];
       },
 
       recordVerifiedCatalogIdentity: (workId, refs) => {
@@ -449,12 +477,7 @@ export const useLibraryStore = create<LibraryState>()(
         let updatedItem: LibraryItem | null = null;
 
         set((state) => {
-          const legacyId = getLibraryId(sourceId, mangaId);
-          const entry = Object.entries(state.items).find(
-            ([k, i]) =>
-              k === legacyId ||
-              itemReferencesSource(i, sourceId, mangaId)
-          );
+          const entry = findLibraryEntry(state.items, sourceId, mangaId);
           if (!entry) return state;
 
           const [itemKey, existing] = entry;
@@ -466,9 +489,15 @@ export const useLibraryStore = create<LibraryState>()(
             else isNsfw = false;
           }
 
+          const cleanPatch = Object.fromEntries(
+            Object.entries(patch).filter(([key, value]) =>
+              key === "highestMilestoneIndex" || (value !== undefined && value !== null)
+            )
+          ) as Partial<LibraryItem>;
+
           updatedItem = {
             ...existing,
-            ...updateLibrarySourceProgress(existing, sourceId, mangaId, patch),
+            ...updateLibrarySourceProgress(existing, sourceId, mangaId, cleanPatch),
             isNsfw: patch.isNsfw !== undefined ? patch.isNsfw === true : isNsfw === true,
             updatedAt: new Date().toISOString(),
           };

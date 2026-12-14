@@ -96,9 +96,12 @@ function ReaderContent({
     decodedChapterId = chapterId;
   }
 
-  const currentChapter = initialChapters?.find(
-    (c) => c.id === chapterId || c.id === decodedChapterId
+  const matchesCurrentChapter = useCallback(
+    (c: Chapter) => c.id === chapterId || c.id === decodedChapterId,
+    [chapterId, decodedChapterId]
   );
+  const currentChapter = initialChapters?.find(matchesCurrentChapter);
+  const resolvedChapterId = currentChapter?.id ?? decodedChapterId;
   const isLockedChapter = Boolean(currentChapter?.isLocked);
 
   useEffect(() => {
@@ -290,14 +293,14 @@ function ReaderContent({
     if (!initialDetail) return;
     
     // Prevent silently advancing reading progress for locked chapters
-    const currentChapterForHistory = initialChapters?.find((c) => c.id === chapterId);
+    const currentChapterForHistory = currentChapter ?? initialChapters?.find(matchesCurrentChapter);
     if (currentChapterForHistory?.isLocked) {
       return;
     }
 
     // Q52/Q75: opening a chapter is activity, not a verified milestone.
     // Chapter order alone must never manufacture reading progress.
-    const chapterIndex = initialChapters?.findIndex((c) => c.id === chapterId) ?? -1;
+    const chapterIndex = initialChapters?.findIndex(matchesCurrentChapter) ?? -1;
     const readCount = chapterIndex >= 0 && initialChapters
       ? initialChapters.length - chapterIndex
       : undefined;
@@ -310,7 +313,7 @@ function ReaderContent({
     upsertHistory({
       sourceId,
       mangaId,
-      chapterId,
+      chapterId: resolvedChapterId,
       mangaTitle: initialDetail.title,
       isNsfw: initialDetail.isNsfw,
       contentRating: initialDetail.contentRating,
@@ -331,12 +334,12 @@ function ReaderContent({
       // Preserve the latest visit independently; only verified reading may
       // advance the highest milestone via a separate completion/progress path.
       updateLibraryItem(sourceId, mangaId, {
-        lastReadChapterId: chapterId,
+        lastReadChapterId: resolvedChapterId,
         lastReadChapterTitle: chapterTitle,
         lastReadAt: new Date().toISOString(),
       });
     }
-  }, [initialDetail, chapterId, sourceId, mangaId, chapterTitle, initialChapters, upsertHistory, getLibraryItem, updateLibraryItem]);
+  }, [initialDetail, chapterId, decodedChapterId, resolvedChapterId, currentChapter, matchesCurrentChapter, sourceId, mangaId, chapterTitle, initialChapters, upsertHistory, getLibraryItem, updateLibraryItem]);
 
   if (isLoading) {
     return (
@@ -433,7 +436,7 @@ function ReaderContent({
     );
   }
 
-  const chapterIndex = initialChapters?.findIndex(c => c.id === chapterId) ?? -1;
+  const chapterIndex = initialChapters?.findIndex(matchesCurrentChapter) ?? -1;
   let prevChapterId: string | undefined;
   let nextChapterId: string | undefined;
   

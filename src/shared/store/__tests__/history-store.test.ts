@@ -169,6 +169,7 @@ describe('history-store', () => {
     useHistoryStore.getState().markChapterProgress('s', 'm', 'a', 2, 10);
     await Promise.resolve();
     await Promise.resolve();
+    useHistoryStore.getState().upsertHistory({ sourceId: 's', mangaId: 'm', chapterId: 'b', mangaTitle: 'M', readAt: 2 });
     useHistoryStore.getState().saveProgress('s', 'm', 'b', 7);
     rejectWrite(new Error('offline'));
     await Promise.resolve();
@@ -196,6 +197,7 @@ describe('history-store', () => {
     vi.mocked(deleteHistoryItem).mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectDelete = reject; }));
     useHistoryStore.setState({ items: { 's::m::a': { sourceId: 's', mangaId: 'm', chapterId: 'a', mangaTitle: 'M', readAt: 1 } } });
     useHistoryStore.getState().removeHistoryItem('s', 'm', 'a');
+    useHistoryStore.getState().upsertHistory({ sourceId: 's', mangaId: 'm', chapterId: 'b', mangaTitle: 'M', readAt: 2 });
     useHistoryStore.getState().saveProgress('s', 'm', 'b', 9);
     rejectDelete(new Error('offline'));
     await Promise.resolve();
@@ -214,7 +216,9 @@ describe('history-store', () => {
       's::m::reread': { ...original, chapterId: 'reread' },
     } });
     useHistoryStore.getState().removeMangaHistory('s', 'm');
+    useHistoryStore.getState().upsertHistory({ ...original, chapterId: 'reread', readAt: 2 });
     useHistoryStore.getState().saveProgress('s', 'm', 'reread', 8);
+    useHistoryStore.getState().upsertHistory({ sourceId: 's', mangaId: 'other', chapterId: 'new', mangaTitle: 'Other', readAt: 2 });
     useHistoryStore.getState().saveProgress('s', 'other', 'new', 9);
     rejectDelete(new PartialHistoryDeletionError(['committed']));
     await Promise.resolve();
@@ -305,6 +309,7 @@ describe('history-store', () => {
       vi.mocked(deleteFirst).mockReturnValueOnce(new Promise<void>((_, reject) => { rejectFirst = reject; }));
       useHistoryStore.setState({ items: { 's::m::a': original } });
       remove();
+      useHistoryStore.getState().upsertHistory({ ...original, readAt: 2 });
       useHistoryStore.getState().saveProgress('s', 'm', 'a', 9);
       vi.mocked(deleteHistoryItem).mockReturnValueOnce(new Promise<void>((_, reject) => { rejectSecond = reject; }));
       useHistoryStore.getState().removeHistoryItem('s', 'm', 'a');
@@ -371,6 +376,9 @@ describe('history-store', () => {
     });
 
     it('debounces saveProgress cloud writes to 15_000ms idle', async () => {
+      useHistoryStore.getState().upsertHistory({ sourceId: 's', mangaId: 'm', chapterId: 'ch1', mangaTitle: 'M', readAt: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.mocked(pushHistoryItem).mockClear();
       useHistoryStore.getState().saveProgress('s', 'm', 'ch1', 4, 120);
 
       await vi.advanceTimersByTimeAsync(14_999);
@@ -386,6 +394,9 @@ describe('history-store', () => {
 
     it('retains a retry marker after the ownership transition clears a pending debounce', async () => {
       const store = useHistoryStore.getState();
+      store.upsertHistory({ sourceId: 's', mangaId: 'history-retry', chapterId: 'ch1', mangaTitle: 'Retry', readAt: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.mocked(pushHistoryItem).mockClear();
       store.saveProgress('s', 'history-retry', 'ch1', 4);
       const saved = useHistoryStore.getState().items['s::history-retry::ch1'];
       store.clearHistory();
@@ -401,6 +412,9 @@ describe('history-store', () => {
 
     it('caps continuous saveProgress updates at 30_000ms maxWait', async () => {
       const store = useHistoryStore.getState();
+      store.upsertHistory({ sourceId: 's', mangaId: 'm', chapterId: 'ch1', mangaTitle: 'M', readAt: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.mocked(pushHistoryItem).mockClear();
       store.saveProgress('s', 'm', 'ch1', 1);
 
       await vi.advanceTimersByTimeAsync(10_000);
@@ -424,6 +438,9 @@ describe('history-store', () => {
 
     it('flushes pending progress immediately on pagehide, hidden visibilitychange, and flushPendingProgressWrites', async () => {
       const store = useHistoryStore.getState();
+      store.upsertHistory({ sourceId: 's', mangaId: 'm', chapterId: 'ch1', mangaTitle: 'M', readAt: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.mocked(pushHistoryItem).mockClear();
       store.saveProgress('s', 'm', 'ch1', 5);
       expect(pushHistoryItem).not.toHaveBeenCalled();
 
@@ -489,6 +506,9 @@ describe('history-store', () => {
 
     it('cancels pending debounced timer when removeHistoryItem runs', async () => {
       const store = useHistoryStore.getState();
+      store.upsertHistory({ sourceId: 's', mangaId: 'm', chapterId: 'ch1', mangaTitle: 'M', readAt: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.mocked(pushHistoryItem).mockClear();
       store.saveProgress('s', 'm', 'ch1', 6);
       expect(pushHistoryItem).not.toHaveBeenCalled();
 
@@ -497,6 +517,114 @@ describe('history-store', () => {
 
       expect(pushHistoryItem).not.toHaveBeenCalled();
       expect(deleteHistoryItem).toHaveBeenCalledWith('s', 'm', 'ch1', 'owner-A');
+    });
+  });
+
+  describe('Wave 2 integrity: saveProgress metadata guards, Komiku II equivalence, and NSFW partialize', () => {
+    it('prevents saveProgress from creating metadata-less history records and never overwrites valid metadata with undefined/null', () => {
+      const store = useHistoryStore.getState();
+      store.saveProgress('komiku-ii', '515214::solo-leveling', '515214::565688', 5, 120);
+      expect(useHistoryStore.getState().items).toEqual({});
+
+      store.upsertHistory({
+        sourceId: 'komiku-ii',
+        mangaId: '515214::solo-leveling',
+        chapterId: '515214::565688',
+        mangaTitle: 'Solo Leveling',
+        chapterTitle: 'Chapter 0',
+        chapterNumber: 0,
+        coverUrl: 'https://example.com/cover.jpg',
+        pageOffset: 240,
+        readAt: 1000,
+      });
+
+      store.upsertHistory({
+        sourceId: 'komiku-ii',
+        mangaId: '515214::solo-leveling',
+        chapterId: '515214::565688',
+        mangaTitle: '',
+        chapterTitle: undefined,
+        coverUrl: undefined,
+        chapterNumber: null as unknown as number,
+        readAt: 2000,
+      });
+      store.saveProgress('komiku-ii', '515214::solo-leveling', '515214::565688', 8);
+
+      const saved = useHistoryStore.getState().items['komiku-ii::515214::solo-leveling::515214::565688'];
+      expect(saved.mangaTitle).toBe('Solo Leveling');
+      expect(saved.chapterTitle).toBe('Chapter 0');
+      expect(saved.chapterNumber).toBe(0);
+      expect(saved.coverUrl).toBe('https://example.com/cover.jpg');
+      expect(saved.pageIndex).toBe(8);
+      expect(saved.pageOffset).toBe(240);
+    });
+
+    it('reuses existing equivalent Komiku II history record across numericId::slug, slug, and numericId while blocking ambiguous IDs', () => {
+      const store = useHistoryStore.getState();
+      store.upsertHistory({
+        sourceId: 'komiku-ii',
+        mangaId: '901::synthetic-work',
+        chapterId: '901::488541',
+        mangaTitle: 'Synthetic Work',
+        chapterTitle: 'Chapter 12',
+        readAt: 1000,
+      });
+      store.upsertHistory({
+        sourceId: 'komiku-ii',
+        mangaId: '901',
+        chapterId: '901%3A%3A488541',
+        mangaTitle: 'Synthetic Work',
+        chapterTitle: 'Chapter 12',
+        pageIndex: 4,
+        readAt: 2000,
+      });
+      store.saveProgress('komiku-ii', 'synthetic-work', '901::488541', 9, 300);
+
+      const keys = Object.keys(useHistoryStore.getState().items);
+      expect(keys).toEqual(['komiku-ii::901::synthetic-work::901::488541']);
+      expect(useHistoryStore.getState().items[keys[0]].pageIndex).toBe(9);
+      expect(useHistoryStore.getState().items[keys[0]].pageOffset).toBe(300);
+
+      // Ambiguous slug/numeric colliding across two compounds must not merge.
+      store.upsertHistory({
+        sourceId: 'komiku-ii',
+        mangaId: '902::synthetic-work',
+        chapterId: '902::1000',
+        mangaTitle: 'Different Synthetic Work',
+        chapterTitle: 'Chapter 1',
+        readAt: 3000,
+      });
+      store.upsertHistory({
+        sourceId: 'komiku-ii',
+        mangaId: 'synthetic-work',
+        chapterId: '901::488541',
+        mangaTitle: 'Ambiguous Entry',
+        chapterTitle: 'Chapter 12',
+        readAt: 4000,
+      });
+      expect(Object.keys(useHistoryStore.getState().items)).toHaveLength(3);
+    });
+
+    it('preserves isNsfw exclusion in localStorage partialize', () => {
+      const store = useHistoryStore.getState();
+      store.upsertHistory({
+        sourceId: 'shinigami',
+        mangaId: 'safe-1',
+        chapterId: 'ch-1',
+        mangaTitle: 'Safe',
+        isNsfw: false,
+        readAt: 1000,
+      });
+      store.upsertHistory({
+        sourceId: 'doujindesu',
+        mangaId: 'nsfw-1',
+        chapterId: 'ch-1',
+        mangaTitle: 'Restricted',
+        isNsfw: true,
+        readAt: 2000,
+      });
+      const persisted = JSON.parse(localStorage.getItem('yomirra-history') || '{}');
+      expect(Object.keys(persisted.state?.items ?? {})).toEqual(['shinigami::safe-1::ch-1']);
     });
   });
 

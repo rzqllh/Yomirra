@@ -1,5 +1,6 @@
 import { parseDate, normalizeSynopsis } from "@/shared/utils/normalize";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
+import { parseChapterNumber } from "@/shared/lib/chapter-parser";
 import type { Chapter, ChapterPages, MangaDetail, MangaItem } from "@/shared/types/source";
 import type {
   KomikuIIChapterItem,
@@ -159,7 +160,13 @@ export function normalizeKomikuIIChapter(
   comicId: number,
   mangaId: string
 ): Chapter {
-  const num = typeof chapter.n === "number" ? chapter.n : parseFloat(String(chapter.n)) || 0;
+  const rawNumber = chapter.n as unknown;
+  const num =
+    typeof rawNumber === "number"
+      ? (Number.isFinite(rawNumber) ? rawNumber : null)
+      : typeof rawNumber === "string"
+        ? parseChapterNumber(rawNumber)
+        : null;
   const chapterId = buildKomikuIIChapterId(comicId, chapter.id);
 
   let date = chapter.releasedLabel?.trim() || "";
@@ -167,11 +174,14 @@ export function normalizeKomikuIIChapter(
     date = parseDate(new Date(chapter.releasedAt).toISOString());
   }
 
+  const trimmedTitle = chapter.title?.trim();
+  const rawLabel = typeof rawNumber === "string" ? rawNumber.trim() : "";
+
   return {
     id: chapterId,
     mangaId,
     number: num,
-    title: chapter.title?.trim() || `Chapter ${chapter.n}`,
+    title: trimmedTitle || (num !== null ? `Chapter ${num}` : rawLabel || "Chapter"),
     date,
     isLocked: false,
   };

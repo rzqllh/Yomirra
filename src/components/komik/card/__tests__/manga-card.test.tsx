@@ -613,4 +613,73 @@ describe("MangaCard", () => {
     expect(screen.queryByText("Adult title")).toBeNull();
   });
 
+  it("renders Posisi baca belum tersedia when chapter metadata is missing and preserves % judul/% chapter & Chapter 0", async () => {
+    const { HistoryCard } = await import("../history-card");
+
+    const { rerender } = render(
+      <HistoryCard
+        clarifyProgress
+        item={{
+          sourceId: "komiku-ii",
+          mangaId: "515214::solo-leveling",
+          chapterId: "515214::565688",
+          mangaTitle: "Missing Meta Series",
+          totalChapters: 20,
+          readAt: 1000,
+        }}
+      />
+    );
+    expect(screen.getByText("Posisi baca belum tersedia")).toBeDefined();
+    expect(screen.queryByText(/Baru mulai/)).toBeNull();
+    expect(screen.queryByText(/515214::565688/)).toBeNull();
+
+    rerender(
+      <HistoryCard
+        clarifyProgress
+        item={{
+          sourceId: "komiku-ii",
+          mangaId: "515214::solo-leveling",
+          chapterId: "515214::100",
+          mangaTitle: "Chapter Zero Series",
+          chapterNumber: 0,
+          readAt: 2000,
+        }}
+      />
+    );
+    expect(screen.getByText("Chapter 0")).toBeDefined();
+    expect(screen.getByText("Baru mulai")).toBeDefined();
+
+    rerender(
+      <HistoryCard
+        clarifyProgress
+        item={{
+          sourceId: "shinigami",
+          mangaId: "s-1",
+          chapterId: "ch-5",
+          mangaTitle: "Series Progress",
+          chapterTitle: "Chapter 5",
+          seriesProgressPercent: 45,
+          readAt: 3000,
+        }}
+      />
+    );
+    expect(screen.getByText("45% judul")).toBeDefined();
+
+    rerender(
+      <HistoryCard
+        clarifyProgress
+        item={{
+          sourceId: "shinigami",
+          mangaId: "s-2",
+          chapterId: "ch-5",
+          mangaTitle: "Chapter Progress",
+          chapterTitle: "Chapter 5",
+          progressPercent: 60,
+          readAt: 4000,
+        }}
+      />
+    );
+    expect(screen.getByText("60% chapter")).toBeDefined();
+  });
+
 });

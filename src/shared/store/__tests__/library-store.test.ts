@@ -335,4 +335,49 @@ describe("library-store Phase 1 Identity & Relinking", () => {
     expect(item?.linkedSources?.some((source) => source.sourceId === "komiku" && source.mangaId === "frieren-id")).toBe(false);
   });
 
+  it("reuses equivalent Komiku II records idempotently while blocking ambiguous aliases", () => {
+    useLibraryStore.getState().addToLibrary({
+      id: "existing-komiku-doc",
+      sourceId: "komiku-ii",
+      mangaId: "901::synthetic-work",
+      title: "Synthetic Work",
+      coverUrl: "https://example.com/komiku.jpg",
+      addedAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+
+    expect(useLibraryStore.getState().isInLibrary("komiku-ii", "901")).toBe(true);
+    expect(useLibraryStore.getState().isInLibrary("komiku-ii", "synthetic-work")).toBe(true);
+
+    useLibraryStore.getState().addToLibrary({
+      sourceId: "komiku-ii",
+      mangaId: "901",
+      title: "Synthetic Work",
+      addedAt: "2026-02-01T00:00:00Z",
+      updatedAt: "2026-02-01T00:00:00Z",
+    });
+    useLibraryStore.getState().updateLibraryItem("komiku-ii", "synthetic-work", {
+      lastReadChapterId: "901::12",
+      lastReadChapterTitle: "Chapter 12",
+    });
+
+    const items = Object.values(useLibraryStore.getState().items);
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe("existing-komiku-doc");
+    expect(items[0].mangaId).toBe("901::synthetic-work");
+    expect(items[0].lastReadChapterId).toBe("901::12");
+
+    // Second compound sharing the same slug introduces ambiguity on slug lookup.
+    useLibraryStore.getState().addToLibrary({
+      id: "second-komiku-doc",
+      sourceId: "komiku-ii",
+      mangaId: "902::synthetic-work",
+      title: "Synthetic Work II",
+      addedAt: "2026-02-02T00:00:00Z",
+      updatedAt: "2026-02-02T00:00:00Z",
+    });
+    expect(useLibraryStore.getState().getLibraryItem("komiku-ii", "synthetic-work")).toBeUndefined();
+    expect(useLibraryStore.getState().getLibraryItem("komiku-ii", "901")?.id).toBe("existing-komiku-doc");
+  });
+
 });

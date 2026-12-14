@@ -40,6 +40,11 @@ export function parseChapterNumber(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
+  // Never extract comic IDs or opaque numeric PKs from compound chapter IDs ("{comicId}::{chapterId}").
+  if (/^\S+(?:::|%3A%3A)\S+$/i.test(trimmed)) {
+    return null;
+  }
+
   // Filter out pure non-numeric specials
   if (/^(?:extra|omake|special|prologue|epilogue|oneshot|side\s*story)/i.test(trimmed)) {
     return null;
