@@ -3,7 +3,8 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { idbStorage } from "../lib/idb-storage";
 import { getDownloadChapterId, supportsChapterDownloads } from "../utils/download-helpers";
 import { deleteDownloadCacheEntries } from "../lib/download-cache";
-import { EXPLICIT_DOWNLOADS_CACHE_NAME } from "../lib/pwa-cache-policy";
+import { isCurrentImageProxyUrl } from "../lib/image-proxy-version";
+import { EXPLICIT_DOWNLOADS_CACHE_NAME, PWA_CACHE_VERSION } from "../lib/pwa-cache-policy";
 
 export type DownloadStatus = 'queued' | 'downloading' | 'paused' | 'downloaded' | 'failed';
 export type DownloadPageStatus = 'pending' | 'downloading' | 'cached' | 'failed';
@@ -73,6 +74,43 @@ export function isQueueProcessingTimerActive(): boolean {
   return queueProcessTimer !== null;
 }
 
+export function isLegacyDownloadedChapter(chapter: DownloadChapter): boolean {
+  return chapter.pages.some(
+    (page) => page.originalUrl.startsWith("/api/proxy/image?") && !isCurrentImageProxyUrl(page.originalUrl)
+  );
+}
+
+function invalidateLegacyDownloads(
+  downloads: Record<string, DownloadChapter>,
+  forceInvalidateAll = false
+): Record<string, DownloadChapter> {
+  const next: Record<string, DownloadChapter> = {};
+  for (const [id, entry] of Object.entries(downloads)) {
+    if (!entry) continue;
+    const isLegacy = forceInvalidateAll || isLegacyDownloadedChapter(entry);
+    if (isLegacy && (entry.status === "downloaded" || entry.status === "downloading" || entry.status === "queued")) {
+      next[id] = {
+        ...entry,
+        status: "failed",
+        progress: 0,
+        downloadedPages: 0,
+        error: "Versi cache diperbarui. Unduh ulang chapter untuk membaca offline.",
+        pages: entry.pages.map((page) => ({
+          ...page,
+          status: "pending" as const,
+          contentType: undefined,
+          sizeBytes: undefined,
+        })),
+        updatedAt: Date.now(),
+      };
+    } else if (entry.status === "downloading" || entry.status === "queued") {
+      next[id] = { ...entry, status: "paused" };
+    } else {
+      next[id] = entry;
+    }
+  }
+  return next;
+}
 export const useDownloadStore = create<DownloadState>()(
   persist(
     (set, get) => ({
@@ -267,7 +305,8 @@ export const useDownloadStore = create<DownloadState>()(
       isDownloaded: (sourceId, mangaId, chapterId) => {
         if (!supportsChapterDownloads(sourceId)) return false;
         const id = getDownloadChapterId(sourceId, mangaId, chapterId);
-        return get().downloads[id]?.status === "downloaded";
+        const chapter = get().downloads[id];
+        return Boolean(chapter && chapter.status === "downloaded" && !isLegacyDownloadedChapter(chapter));
       },
 
       _processQueue: async () => {
@@ -297,16 +336,22 @@ export const useDownloadStore = create<DownloadState>()(
     }),
     {
       name: "yomirra-downloads",
+      version: PWA_CACHE_VERSION,
       storage: createJSONStorage(() => idbStorage),
       partialize: (state) => ({ downloads: state.downloads }), // persist only downloads mapping
+      migrate: (persistedState: unknown, version: number) => {
+        const state = (persistedState && typeof persistedState === "object" ? persistedState : {}) as {
+          downloads?: Record<string, DownloadChapter>;
+        };
+        const downloads = state.downloads ?? {};
+        return {
+          ...state,
+          downloads: invalidateLegacyDownloads(downloads, version < PWA_CACHE_VERSION),
+        };
+      },
       onRehydrateStorage: () => (state) => {
         if (state) {
-          // Reset any downloading states to paused on reload
-          Object.keys(state.downloads).forEach(id => {
-            if (state.downloads[id].status === "downloading" || state.downloads[id].status === "queued") {
-              state.downloads[id].status = "paused";
-            }
-          });
+          state.downloads = invalidateLegacyDownloads(state.downloads, false);
         }
       }
     }
