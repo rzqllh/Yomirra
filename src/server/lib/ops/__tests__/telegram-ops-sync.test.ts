@@ -159,10 +159,10 @@ describe("Telegram ops stack synchronization", () => {
     }
     expect(sentMessages.map(({ message }) => message).join("\n")).not.toContain(fixtureTursoJwt().split(".")[0]);
     const [status, catalog, infra, quota, issues] = sentMessages;
-    expect(status.message).toContain("YOMIRRA — OPERATIONS");
-    expect(status.message).toContain("MANDATORY SOURCES");
-    expect(status.message).toContain("Shinigami · Operational");
-    expect(status.message).toContain("ADDITIONAL SOURCES");
+    expect(status.message).toContain("*YOMIRRA — STATUS*");
+    expect(status.message).toContain("*SEHAT (1)*");
+    expect(status.message).toContain("🟢 Shinigami · gambar terdekode");
+    expect(status.message).toContain("*KEDALUWARSA (9)*");
     expect(catalog.message).toContain("Mode: `shadow`");
     expect(infra.message).toContain("Yomirra · Stack & Kuota");
     expect(quota.message).toContain("Meter billing");
@@ -180,7 +180,8 @@ describe("Telegram ops stack synchronization", () => {
     }
 
     const [status, issues, errors] = sentMessages;
-    expect(status.message).toContain("Shinigami · Unknown");
+    expect(status.message).toContain("🟢 Shinigami");
+    expect(status.message).toContain("🟡 Komiku · Sehat terakhir");
     expect(issues.message).toContain("Tidak ada error aktif pada bukti probe yang masih berlaku");
     expect(issues.message).toMatch(/Bukti operasional belum lengkap [^\n]*Shinigami/);
     expect(issues.message).toMatch(/Bukti probe kedaluwarsa [^\n]*Komiku/);
@@ -311,10 +312,9 @@ describe("Telegram ops stack synchronization", () => {
     vi.mocked(probeSourceHealth).mockClear();
 
     await POST(makeWebhookRequest("/status"));
-    expect(sentMessages.at(-1)?.message).toContain("Shinigami ·");
-    expect(sentMessages.at(-1)?.message).toContain("referensi halaman");
-    expect(sentMessages.at(-1)?.message).toContain("Komikindo · Stale");
-    expect(sentMessages.at(-1)?.message).toContain("0 sampel decode reader segar");
+    expect(sentMessages.at(-1)?.message).toContain("🟢 Shinigami · referensi halaman");
+    expect(sentMessages.at(-1)?.message).toContain("🔴 Komikindo · Waktu habis");
+    expect(sentMessages.at(-1)?.message).toContain("0 decode reader");
 
     await POST(makeWebhookRequest("/issues"));
     const issues = sentMessages.at(-1);
@@ -383,8 +383,9 @@ describe("Telegram ops stack synchronization", () => {
     expect(sourcesMsg).toContain("UNKNOWN · NOT_CONFIGURED");
 
     await POST(makeWebhookRequest("/status"));
-    expect(sentMessages.at(-1)?.message).toContain("*MANDATORY SOURCES*");
-    expect(sentMessages.at(-1)?.message).toContain("Kiryuu · Unknown");
+    expect(sentMessages.at(-1)?.message).toContain("*YOMIRRA — STATUS*");
+    expect(sentMessages.at(-1)?.message).toContain("⚪ Kiryuu · Belum diperiksa");
+    expect(sentMessages.at(-1)?.message).toContain("*BELUM DIKONFIGURASI (1)*");
 
     await POST(makeWebhookRequest("/errors"));
     const errorsMsg = sentMessages.at(-1)!.message;

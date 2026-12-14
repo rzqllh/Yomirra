@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { env } from "@/env";
 import { secretsEqual } from "@/server/lib/auth/admin-auth";
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
@@ -16,7 +16,8 @@ import { describeHealthEvidence } from "@/server/lib/sources/health/health-evide
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 import { notifySourceHealthTransition, sendHealthDigest } from "@/server/lib/ops/health-digest";
 import { collectOpsStackState, formatOpsStackReport, formatStackQuotaSection } from "@/server/lib/ops/ops-stack-state";
-import { formatOperationsOverview } from "@/server/lib/ops/operations-overview";
+import { buildOperationsOverview } from "@/server/lib/ops/operations-overview";
+import { triggerBackgroundProbe } from "@/server/lib/sources/health/background-probe";
 import { getUnifiedCatalogMode } from "@/server/lib/catalog/shadow-comparator";
 import {
   failureGuidance,
@@ -119,9 +120,20 @@ export async function POST(req: Request) {
         await sendHealthDigest(false, true);
         break;
 
-      case "/status":
-        await sendCommandReply(await formatOperationsOverview(), { severity: AlertSeverity.INFO });
+      case "/status": {
+        const overview = await buildOperationsOverview();
+        if (overview.hasStale) {
+          await triggerBackgroundProbe((task) => {
+            try {
+              after(() => task);
+            } catch {
+              void task;
+            }
+          }).catch(() => false);
+        }
+        await sendCommandReply(overview.text, { severity: AlertSeverity.INFO });
         break;
+      }
 
       case "/catalog":
       case "/quota": {
