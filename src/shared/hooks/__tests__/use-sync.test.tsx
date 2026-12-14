@@ -78,6 +78,18 @@ vi.mock("@/shared/lib/canonical-preference-cloud", () => ({
   decodeCanonicalPreferenceMap: vi.fn(() => ({})),
 }));
 
+vi.mock("@/shared/lib/library-identity-overlay", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/lib/library-identity-overlay")>(),
+  readLibraryIdentityOverlay: vi.fn(async () => ({
+    schemaVersion: 1,
+    revision: 0,
+    clusters: {},
+    notSamePairs: {},
+    splitPairs: {},
+    dismissedSuggestions: {},
+  })),
+}));
+
 vi.mock("@/shared/lib/firestore-runtime", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/shared/lib/firestore-runtime")>(),
   loadFirestore: vi.fn(async () => mocks.firestore),

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useLibraryStore, type LibraryItem } from "@/shared/store/library-store";
+import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { canonicalSourceKey, groupVerifiedCatalogEntries } from "@/shared/lib/canonical-identity";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
@@ -22,6 +23,7 @@ const ITEMS_PER_PAGE = 24;
 export function useBookmarkCollection() {
   const isMounted = useMounted();
   const libraryItemsMap = useLibraryStore((state) => state.items);
+  const identityOverlay = useLibraryIdentityStore((state) => state.overlay);
   const libraryItems = React.useMemo(() => Object.values(libraryItemsMap), [libraryItemsMap]);
   const explicitNsfwRefs = React.useMemo(() => new Set(
     libraryItems.filter(item => item.isNsfw === true)
@@ -76,15 +78,29 @@ export function useBookmarkCollection() {
       : result;
 
     // Presentation projection only: keep every original library record and
-    // aggregate only source bindings whose identity was explicitly confirmed.
-    return groupVerifiedCatalogEntries(eligible).map(group => {
+    // aggregate confirmed / user-overlay bindings without destructive compaction.
+    return groupVerifiedCatalogEntries(eligible, { overlay: identityOverlay }).map(group => {
       const coverUrl = group.representative.coverUrl || group.members.find(member => member.coverUrl)?.coverUrl;
-      return coverUrl && coverUrl !== group.representative.coverUrl
-        ? { ...group, representative: { ...group.representative, coverUrl } }
-        : group;
+      const primaryRef = group.preferredPrimary;
+      const repWithPrimary =
+        primaryRef &&
+        (group.representative.sourceId !== primaryRef.sourceId ||
+          group.representative.mangaId !== primaryRef.mangaId)
+          ? {
+              ...group.representative,
+              sourceId: primaryRef.sourceId,
+              mangaId: primaryRef.mangaId,
+              primarySourceId: primaryRef.sourceId,
+              primaryMangaId: primaryRef.mangaId,
+            }
+          : group.representative;
+      return coverUrl && coverUrl !== repWithPrimary.coverUrl
+        ? { ...group, representative: { ...repWithPrimary, coverUrl } }
+        : { ...group, representative: repWithPrimary };
     });
   }, [
     hideNsfw,
+    identityOverlay,
     isFromNsfwSource,
     isMounted,
     libraryItems,
@@ -305,6 +321,7 @@ export function useBookmarkCollection() {
     setCollectionPage,
     totalPages,
     visibleCatalogCount: visibleLibraryItems.length,
+    visibleCatalogGroups,
     totalLibraryItemsCount: scopedItems.length,
     scopedItems,
     filteredAndSortedLibraryItems,

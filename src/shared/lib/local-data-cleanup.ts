@@ -2,6 +2,8 @@ import { useCollectionStore } from "@/shared/store/collection-store";
 import { useDownloadStore } from "@/shared/store/download-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
+import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
+import { createEmptyLibraryIdentityOverlay, decodeLibraryIdentityOverlay } from "./library-identity-overlay";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useStatsStore } from "@/shared/store/stats-store";
@@ -49,6 +51,7 @@ export function bindReadingPersistence(): void {
   guardStorage(useUpdateStore.persist);
   guardStorage(useStatsStore.persist);
   guardStorage(useSettingsStore.persist);
+  guardStorage(useLibraryIdentityStore.persist);
 }
 
 type CapturedReadingState = ReturnType<typeof readLiveReadingState>;
@@ -67,6 +70,7 @@ function readLiveReadingState() {
     sourcePreferences: { disabledSources, hiddenFromHomeSources, sourcePreferencesDirty },
     settings: { lastSyncedAt, mutedMangaKeys, perTitleSourcePreferences, pendingCanonicalSourcePrefs,
       pendingCanonicalOwnerUid, guestBannerSnoozedUntil, guestBannerDismissCount },
+    libraryIdentity: useLibraryIdentityStore.getState().overlay,
   };
 }
 
@@ -120,6 +124,7 @@ function captureReadingState(): CapturedReadingState {
   const savedCollections = readPersistedStore<ReturnType<typeof useCollectionStore.getState>>("yomirra-collections");
   const savedSourcePrefs = readPersistedStore<ReturnType<typeof useSourcePreferencesStore.getState>>("yomirra-source-preferences");
   const savedSettings = readPersistedStore<ReturnType<typeof useSettingsStore.getState>>("yomirra-settings");
+  const savedLibraryIdentity = readPersistedStore<ReturnType<typeof useLibraryIdentityStore.getState>>("yomirra-library-identity");
 
   return {
     library: savedLibrary ? (savedLibrary.items ?? {}) : live.library,
@@ -144,6 +149,9 @@ function captureReadingState(): CapturedReadingState {
       sourcePreferencesDirty: Boolean(savedSourcePrefs.sourcePreferencesDirty),
     } : live.sourcePreferences,
     settings: savedSettings ? pickUserSettings(savedSettings) : live.settings,
+    libraryIdentity: savedLibraryIdentity?.overlay
+      ? decodeLibraryIdentityOverlay(savedLibraryIdentity.overlay)
+      : live.libraryIdentity,
   };
 }
 
@@ -302,11 +310,18 @@ function restoreReadingState(next: CapturedReadingState): void {
   );
   useSourcePreferencesStore.setState({ sourcePreferencesDirty: next.sourcePreferences.sourcePreferencesDirty ?? false });
   useSettingsStore.setState(next.settings);
+  useLibraryIdentityStore.setState({
+    overlay: next.libraryIdentity
+      ? decodeLibraryIdentityOverlay(next.libraryIdentity)
+      : createEmptyLibraryIdentityOverlay(),
+    lastUndo: null,
+  });
 }
 
 export function clearUserScopedReadingState(): void {
   useHistoryStore.getState().clearHistory();
   useLibraryStore.getState().clearLibrary();
+  useLibraryIdentityStore.getState().clearOverlay();
   useCollectionStore.getState().clearCollections();
   useUpdateStore.getState().clearUpdates();
   useStatsStore.getState().clearStats();

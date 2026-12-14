@@ -12,7 +12,13 @@ import { CollectionToolbar } from "./collection-toolbar";
 import { CollectionSelectionToolbar } from "./collection-selection-toolbar";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
 import { CreateCollectionModal, RenameCollectionModal } from "@/components/collection/collection-modals";
-import { getLibraryHref, getSearchHref, getCanonicalSavedDetailHref } from "@/shared/lib/routes";
+import { getLibraryHref, getSearchHref, getCanonicalSavedDetailHref, getMangaDetailHref } from "@/shared/lib/routes";
+import { DuplicateReviewBanner } from "./duplicate-review-banner";
+import { WorkIdentitySheets, type ManagedWorkTarget, type MergeSourceTarget } from "./work-identity-controls";
+import { getSourceDisplayName } from "@/shared/sources/source-registry";
+import type { VerifiedCatalogGroup, CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
+import type { LibraryItem } from "@/shared/store/library-store";
+import type { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-actions";
 import { toast } from "sonner";
 import {
   Pagination,
@@ -69,6 +75,8 @@ export interface CollectionTabProps {
   onCreateCollection?: (name: string) => void;
   onRenameCollection?: (id: string, name: string) => void;
   onDeleteCollection?: (id: string) => void;
+  visibleCatalogGroups?: VerifiedCatalogGroup<LibraryItem>[];
+  identityActions?: ReturnType<typeof useLibraryIdentityActions>;
 }
 
 export function CollectionTab({
@@ -106,8 +114,12 @@ export function CollectionTab({
   onCreateCollection,
   onRenameCollection,
   onDeleteCollection,
+  visibleCatalogGroups,
+  identityActions,
 }: CollectionTabProps) {
   const chapterUpdates = useUpdateStore((state) => state.items);
+  const [managingWork, setManagingWork] = React.useState<ManagedWorkTarget | null>(null);
+  const [mergingWork, setMergingWork] = React.useState<MergeSourceTarget | null>(null);
   // Dialog states for collection management
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [isRenameOpen, setIsRenameOpen] = React.useState(false);
@@ -386,6 +398,15 @@ export function CollectionTab({
         />
       )}
 
+      {identityActions && identityActions.duplicateSuggestions.length > 0 && (
+        <DuplicateReviewBanner
+          suggestions={identityActions.duplicateSuggestions}
+          onMerge={(s) => void identityActions.handleMergeSuggestion(s)}
+          onMarkNotSame={(s) => void identityActions.handleRejectSuggestion(s)}
+          onDismiss={(s) => void identityActions.handleDismissSuggestion(s)}
+        />
+      )}
+
       {totalItemsCount === 0 ? (
         <EmptyState
           icon={<BookBookmark size={48} className="text-text-muted" weight="duotone" />}
@@ -451,6 +472,61 @@ export function CollectionTab({
                 update.mangaId === manga.mangaId
               );
 
+              const group = visibleCatalogGroups?.find(
+                (g) => g.representative.sourceId === manga.sourceId && g.representative.mangaId === manga.mangaId
+              );
+              const allBindings: readonly CanonicalSourceIdentity[] =
+                group?.sourceBindings ??
+                (manga.sourceBindings?.length
+                  ? manga.sourceBindings
+                  : [{ sourceId: manga.sourceId, mangaId: manga.mangaId }]);
+
+              const workIdentityActions = identityActions
+                ? {
+                    sourceBindingsCount: allBindings.length,
+                    canUndoMerge: identityActions.canUndoMerge,
+                    onOpenManageSources: () =>
+                      setManagingWork({
+                        title: manga.title,
+                        sourceBindings: allBindings,
+                        canonicalWorkId: manga.canonicalWorkId,
+                        sources: allBindings.map((ref) => ({
+                          sourceId: ref.sourceId,
+                          mangaId: ref.mangaId,
+                          sourceName: getSourceDisplayName(ref.sourceId) || ref.sourceId,
+                          href: getMangaDetailHref(ref.sourceId, ref.mangaId, "/library?tab=collection"),
+                          isPrimary:
+                            ref.sourceId === (group?.preferredPrimary?.sourceId ?? manga.sourceId) &&
+                            ref.mangaId === (group?.preferredPrimary?.mangaId ?? manga.mangaId),
+                        })),
+                      }),
+                    onMakeCurrentPrimary:
+                      allBindings.length > 1
+                        ? () =>
+                            void identityActions.handleSetPrimary(allBindings, {
+                              sourceId: manga.sourceId,
+                              mangaId: manga.mangaId,
+                            })
+                        : undefined,
+                    onOpenMergePicker: () =>
+                      setMergingWork({
+                        title: manga.title,
+                        sourceBindings: allBindings,
+                        preferredPrimary: { sourceId: manga.sourceId, mangaId: manga.mangaId },
+                        canonicalWorkId: manga.canonicalWorkId,
+                      }),
+                    onSplitCurrentSource:
+                      allBindings.length > 1
+                        ? () =>
+                            void identityActions.handleSplitSource(allBindings, {
+                              sourceId: manga.sourceId,
+                              mangaId: manga.mangaId,
+                            })
+                        : undefined,
+                    onUndoMerge: identityActions.canUndoMerge ? () => void identityActions.handleUndo() : undefined,
+                  }
+                : undefined;
+
               return (
                 <div key={itemKey} className="relative group h-full flex flex-col">
                   <div inert={isSelectionMode ? true : undefined} className="h-full flex flex-col">
@@ -468,6 +544,7 @@ export function CollectionTab({
                       showSourceBadge={true}
                       savedLibraryCard
                       savedChapterUpdates={savedChapterUpdates}
+                      workIdentityActions={workIdentityActions}
                     />
                   </div>
 
@@ -583,6 +660,16 @@ export function CollectionTab({
         variant="danger"
         onConfirm={handleDelete}
       />
+
+      {identityActions && (
+        <WorkIdentitySheets
+          managingWork={managingWork}
+          onCloseManage={() => setManagingWork(null)}
+          mergingWork={mergingWork}
+          onCloseMerge={() => setMergingWork(null)}
+          actions={identityActions}
+        />
+      )}
     </div>
   );
 }

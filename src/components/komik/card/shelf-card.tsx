@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { MangaCard } from "./manga-card";
-import type { BaseCardProps } from "./types";
+import type { BaseCardProps, WorkIdentityMenuActions } from "./types";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import type { MangaUpdateItem } from "@/shared/types/update";
 
@@ -16,6 +16,7 @@ export interface ShelfCardProps extends BaseCardProps {
   index?: number;
   animateReveal?: boolean;
   className?: string;
+  workIdentityActions?: WorkIdentityMenuActions;
 }
 
 export function ShelfCard(props: ShelfCardProps) {
