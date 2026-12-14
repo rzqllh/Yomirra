@@ -771,4 +771,44 @@ describe("Unified Catalog off / shadow / active E2E & Q1-Q15 contracts", () => {
     expect(popular.feeds.every(feed => feed.loadFailed && feed.mangas.length === 0)).toBe(true);
     expect(legacyLoader).not.toHaveBeenCalled();
   });
+
+  it("supports active mode A -> B -> A snapshot rollout and rollback without stale bleed", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "yomirra-e2e-aba-"));
+    const dirA = await mkdtemp(join(tempDir, "slot-a-"));
+    const dirB = await mkdtemp(join(tempDir, "slot-b-"));
+    const dbA = await createE2EV3Database(dirA, 3);
+    const dbB = await createE2EV3Database(dirB, 3);
+
+    // Customize slot B manifest & title so A and B are distinguishable
+    const mod = (
+      process as NodeJS.Process & { getBuiltinModule?: (id: string) => unknown }
+    ).getBuiltinModule?.("node:sqlite") as BuiltinSqlite;
+    const connB = new mod.DatabaseSync(dbB);
+    connB.exec(`UPDATE manifest SET snapshot_id = '${"c".repeat(64)}', source_sha256 = '${"d".repeat(64)}'`);
+    connB.exec("UPDATE works SET title = 'Shadow Blade Slot B' WHERE work_id = 'w-confirmed-manhwa'");
+    connB.close();
+
+    vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "active");
+
+    // Step 1: Slot A active
+    vi.stubEnv("YOMIRRA_CATALOG_V3_PATH", dbA);
+    const resA1 = await queryCatalogGET(new NextRequest("https://yomirra.local/api/catalog/query?q=Shadow+Blade"));
+    expect(resA1.status).toBe(200);
+    const jsonA1 = await resA1.json();
+    expect(jsonA1.items[0]?.title).toBe("Shadow Blade Chronicles");
+
+    // Step 2: Rollout to Slot B
+    vi.stubEnv("YOMIRRA_CATALOG_V3_PATH", dbB);
+    const resB = await queryCatalogGET(new NextRequest("https://yomirra.local/api/catalog/query?q=Shadow+Blade"));
+    expect(resB.status).toBe(200);
+    const jsonB = await resB.json();
+    expect(jsonB.items[0]?.title).toBe("Shadow Blade Slot B");
+
+    // Step 3: Rollback to Slot A
+    vi.stubEnv("YOMIRRA_CATALOG_V3_PATH", dbA);
+    const resA2 = await queryCatalogGET(new NextRequest("https://yomirra.local/api/catalog/query?q=Shadow+Blade"));
+    expect(resA2.status).toBe(200);
+    const jsonA2 = await resA2.json();
+    expect(jsonA2.items[0]?.title).toBe("Shadow Blade Chronicles");
+  });
 });
