@@ -10,7 +10,7 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(readingPreference).toBeEnabled();
   await expect(readingPreference).not.toBeChecked();
   await readingPreference.click();
- await expect(page.getByRole("checkbox", { name: "Saya berusia 18 tahun ke atas", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Saya berusia 18 tahun ke atas", exact: true })).toBeVisible();
   await page.getByText("Saya berusia 18 tahun ke atas", { exact: true }).click();
   await page.getByRole("button", { name: "Aktifkan preferensi 18+", exact: true }).click();
   await expect(readingPreference).toBeChecked();
