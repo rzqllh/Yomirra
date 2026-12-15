@@ -49,12 +49,12 @@ describe("komikindo filter-cache", () => {
     const defaultFilters = await getKomikindoFilters();
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "https://komikindo.ch/daftar-manga/",
+      "https://komikindo.sh/daftar-manga/",
       expect.objectContaining({
         maxRedirects: 0,
         cache: "no-store",
         headers: expect.objectContaining({
-          Referer: "https://komikindo.ch/",
+          Referer: "https://komikindo.sh/",
         }),
       }),
     );

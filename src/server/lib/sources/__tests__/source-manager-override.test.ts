@@ -199,13 +199,13 @@ describe("SourceManager Kill-Switch", () => {
 
     vi.mocked(safeFetch).mockImplementation(async (url) => {
       const target = String(url);
-      if (target === "https://v1.westmanga.top/api/visit-token") {
+      if (target === "https://mirror.westmanga.example/api/visit-token") {
         return new Response(
           JSON.stringify({ token: "wm-tok", expires_at: Math.floor(Date.now() / 1000) + 3600 }),
           { status: 200 },
         );
       }
-      if (target.startsWith("https://v1.westmanga.top/api/contents")) {
+      if (target.startsWith("https://mirror.westmanga.example/api/contents")) {
         return new Response(
           JSON.stringify({
             data: [{ id: 1, title: "Mirror Work", slug: "mirror-work", cover: "/cover.jpg" }],
@@ -224,11 +224,12 @@ describe("SourceManager Kill-Switch", () => {
     });
 
     const scopedWm = await sourceManager.getSource("westmanga", null, {
-      baseUrlOverride: "https://v1.westmanga.top",
+      baseUrlOverride: "https://mirror.westmanga.example",
     });
-    expect(scopedWm.baseUrl).toBe("https://v1.westmanga.top");
+    expect(scopedWm.baseUrl).toBe("https://mirror.westmanga.example");
+    expect(scopedWm).not.toBe(westmanga);
     const wmRes = await scopedWm.getPopular(1);
-    expect(wmRes.mangas[0]?.coverUrl).toBe("https://v1.westmanga.top/cover.jpg");
+    expect(wmRes.mangas[0]?.coverUrl).toBe("https://mirror.westmanga.example/cover.jpg");
     expect(westmanga.baseUrl).toBe(origWm);
 
     const scopedKn = await sourceManager.getSource("komiknesia", null, {

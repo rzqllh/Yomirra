@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { KIRYUU_ORIGIN } from "@/shared/sources/source-origins";
 import type { Chapter, ChapterPages, MangaDetail, MangaItem, MangaPageResult, SourceReadOptions } from "@/shared/sources/source-types";
 import { readChapterNumberEvidence } from "@/shared/lib/alternate-chapter-mapping";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
@@ -26,7 +27,7 @@ export class KiryuuSource extends BaseEngine {
       id: "kiryuu",
       name: "Kiryuu",
       description: "Komik terjemahan bahasa Indonesia",
-      baseUrl: "https://v7.kiryuu.to",
+      baseUrl: KIRYUU_ORIGIN,
       language: "id",
       category: "MIXED",
       isNsfw: false,

@@ -129,7 +129,7 @@ describe("runtime-sources", () => {
       ["kiryuu", "kir-yuu"].map(id => CustomSourceSchema.parse({ id, name: "Custom fixture", baseUrl: "https://custom.example" })),
     );
 
-    expect(await getRuntimeSource("kiryuu")).toMatchObject({ baseUrl: "https://v7.kiryuu.to", isDynamic: false });
+    expect(await getRuntimeSource("kiryuu")).toMatchObject({ baseUrl: "https://v8.kiryuu.to", isDynamic: false });
     expect(await getRuntimeSource("kir-yuu")).toBeNull();
     expect(await isSourceEnabledServer("kiryuu")).toBe(true);
   });

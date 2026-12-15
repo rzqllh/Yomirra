@@ -10,7 +10,7 @@ describe("WestMangaSource", () => {
 
   beforeEach(() => {
     mockHttpClient = new HttpClient({
-      baseUrl: "https://v1.westmanga.my",
+      baseUrl: "https://v1.westmanga.top",
       timeoutMs: 5000,
     });
     source = new WestMangaSource(mockHttpClient);
@@ -47,7 +47,7 @@ describe("WestMangaSource", () => {
       expect(source.isNsfw).toBe(false);
       expect(source.isEnabled).toBe(true);
       expect(source.status).toBe("online");
-      expect(source.upstreamDomain).toBe("v1.westmanga.my");
+      expect(source.upstreamDomain).toBe("v1.westmanga.top");
       expect(source.language).toBe("id");
     });
 
@@ -124,7 +124,7 @@ describe("WestMangaSource", () => {
       });
       const result = await source.getPopular(1);
       expect(result.hasNextPage).toBe(true);
-      expect(result.mangas[0].coverUrl).toBe("https://v1.westmanga.my/covers/sample.webp");
+      expect(result.mangas[0].coverUrl).toBe("https://v1.westmanga.top/covers/sample.webp");
     });
 
     it("search sends query and returns results", async () => {
@@ -226,7 +226,7 @@ describe("WestMangaSource", () => {
       expect(res.pages[0]).toEqual({
         index: 0,
         url: "https://storage.westmanga.blog/img1.webp",
-        referer: "https://v1.westmanga.my/",
+        referer: "https://v1.westmanga.top/",
       });
       expect(res.pages[1].index).toBe(1);
     });

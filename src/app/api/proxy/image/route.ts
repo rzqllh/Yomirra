@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
 import { logger } from "@/shared/logger";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
+import { MAX_IMAGE_SIZE, readerImageHeaders } from "@/server/lib/reader-image-request";
 import { applyRateLimitHeaders, checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 
 import { rasterImageContentType } from "@/shared/lib/raster-image";
@@ -13,7 +14,6 @@ import { SourceError } from "@/server/lib/sources/error";
 
 const PUBLIC_QUERY_KEYS = new Set(["v", "url", "sig", "ref", "retry", "scope", "chapter"]);
 const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" };
-const MAX_IMAGE_SIZE = 15 * 1024 * 1024;
 const MAX_ACTIVE_IMAGES = 16;
 let activeImages = 0;
 
@@ -95,17 +95,8 @@ export async function GET(request: NextRequest) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
 
   try {
-    const headers: Record<string, string> = {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-    };
-
-    if (referer) {
-      headers.Referer = referer;
-      headers.Origin = new URL(referer).origin;
-    }
-
     const response = await safeFetch(url, {
-      headers,
+      headers: readerImageHeaders(referer),
       allowedOrigins: restrictOrigin && parsedImageUrl ? [parsedImageUrl.origin] : undefined,
       maxSize: MAX_IMAGE_SIZE,
       signal,

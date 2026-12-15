@@ -1,5 +1,6 @@
 import { isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
 import { logger } from "@/shared/logger";
+import { KIRYUU_ORIGIN, KOMIKINDO_ORIGIN, WESTMANGA_ORIGIN } from "@/shared/sources/source-origins";
 
 export type DomainRole = "frontend" | "api" | "cdn";
 
@@ -28,11 +29,15 @@ export interface SourceDomainConfig {
  * Unrestricted web search discovery is strictly prohibited.
  */
 export const SOURCE_DOMAINS: Record<string, SourceDomainConfig> = {
+  kiryuu: {
+    sourceId: "kiryuu",
+    frontend: { defaultDomain: KIRYUU_ORIGIN, mirrors: [] },
+  },
   komikindo: {
     sourceId: "komikindo",
     frontend: {
-      defaultDomain: "https://komikindo.ch",
-      mirrors: ["https://komikindo.cv"],
+      defaultDomain: KOMIKINDO_ORIGIN,
+      mirrors: [],
     },
   },
   shinigami: {
@@ -115,11 +120,11 @@ export const SOURCE_DOMAINS: Record<string, SourceDomainConfig> = {
   westmanga: {
     sourceId: "westmanga",
     frontend: {
-      defaultDomain: "https://v1.westmanga.my",
-      mirrors: ["https://v1.westmanga.top"],
+      defaultDomain: WESTMANGA_ORIGIN,
+      mirrors: [],
     },
     api: {
-      defaultDomain: "https://v1.westmanga.my",
+      defaultDomain: WESTMANGA_ORIGIN,
       mirrors: [],
     },
   },
@@ -191,10 +196,8 @@ export class DomainResolver {
 
     const cached = await this.getCachedDomain(normalizedId, role);
     if (cached && cached.status === "verified") {
-      // These two adapters migrated to new fixed upstream API contracts.
-      // Reject stale cached hosts from before the migration without touching
-      // unrelated source mirrors or administrator environment overrides.
-      const contractMigrated = normalizedId === "shinigami" || normalizedId === "westmanga";
+      // A previous deployment may have cached a retired host as verified.
+      const contractMigrated = ["shinigami", "westmanga", "kiryuu", "komikindo"].includes(normalizedId);
       const curatedHosts = [targetConfig.defaultDomain, ...targetConfig.mirrors]
         .map(host => host.replace(/\/+$/, "").toLowerCase());
       if (!contractMigrated || curatedHosts.includes(cached.currentHost.toLowerCase())) {

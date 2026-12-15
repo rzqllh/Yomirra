@@ -56,7 +56,7 @@ describe("KomikindoSource", () => {
     mockHttpClient.getHtml.mockResolvedValueOnce(`
       <ul id="chapter_list">
         <li><span class="lchx"><a href="/fixture-chapter-2/">Chapter 2</a></span><span class="dtx">Today</span></li>
-        <li><span class="lchx"><a href="https://www.komikindo.ch/fixture-chapter-1/?view=reader">Chapter 1</a></span></li>
+        <li><span class="lchx"><a href="https://www.komikindo.sh/fixture-chapter-1/?view=reader">Chapter 1</a></span></li>
         <li><span class="lchx"><a href="https://example.test/unrelated/">Chapter 3</a></span></li>
       </ul>
     `);

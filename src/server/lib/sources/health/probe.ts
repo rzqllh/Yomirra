@@ -1,5 +1,5 @@
 import { sourceManager } from "@/server/lib/sources/source-manager";
-import { domainResolver } from "../domain-resolver";
+import { domainResolver, SOURCE_DOMAINS } from "../domain-resolver";
 import { SourceError, type SourceHealthStage } from "../error";
 import { sourceHealthStore } from "./health-store";
 import type {
@@ -12,6 +12,13 @@ import { getRuntimeSource, getRuntimeSources } from "@/server/lib/sources/runtim
 import { isContentVisible } from "@/shared/sources/content-policy";
 import { logger } from "@/shared/logger";
 import { decodeProbeImage } from "./probe-image";
+
+// The first popular title may be restricted or exceed the chapter response limit.
+// Exercise live search for a known work, then recheck its visibility and chapter access.
+const readerSamples = new Map([
+  ["kiryuu", { query: "The Guardian Wants to Be Loved Too", id: "the-guardian-wants-to-be-loved-too" }],
+  ["westmanga", { query: "Haikyuu", id: "haikyuu" }],
+]);
 
 /**
  * Functional health probe runner.
@@ -42,13 +49,6 @@ export async function probeSourceHealth(
       }
       checkDeadline();
     }
-    resolvedHost = await domainResolver.resolveDomain(normalizedId, "api");
-    checkDeadline();
-    if (!resolvedHost) {
-      resolvedHost = await domainResolver.resolveDomain(normalizedId, "frontend");
-      checkDeadline();
-    }
-
     const adapter = await sourceManager.getSource(normalizedId, null, { allowDisabled: true });
     checkDeadline();
     if (!adapter) {
@@ -59,16 +59,21 @@ export async function probeSourceHealth(
       });
     }
 
+    const role = SOURCE_DOMAINS[normalizedId]?.api ? "api" : "frontend";
+    resolvedHost = role === "api" ? await domainResolver.resolveDomain(normalizedId, role) : (adapter.baseUrl ?? "");
+    checkDeadline();
     stage = "search";
-    const popularResult = !options.deep && adapter.getHealthSample
-      ? await adapter.getHealthSample()
-      : readOptions ? await adapter.getPopular(1, readOptions) : await adapter.getPopular(1);
+    const sample = options.deep && readOptions ? readerSamples.get(normalizedId) : undefined;
+    const listing = sample
+      ? await adapter.search(sample.query, 1, undefined, readOptions)
+      : !options.deep && adapter.getHealthSample
+        ? await adapter.getHealthSample()
+        : readOptions ? await adapter.getPopular(1, readOptions) : await adapter.getPopular(1);
     checkDeadline();
 
-    // Schema / Parser validation: popular page 1 MUST return at least 1 item
-    if (!popularResult || !Array.isArray(popularResult.mangas) || popularResult.mangas.length === 0) {
+    if (!Array.isArray(listing?.mangas) || (!sample && !listing.mangas.length)) {
       throw new SourceError(
-        `Adapter returned zero manga items on popular listing. Possible DOM structure or schema change.`,
+        "Adapter returned an invalid listing",
         {
           code: "PARSER_BROKEN",
           sourceId: normalizedId,
@@ -77,9 +82,12 @@ export async function probeSourceHealth(
       );
     }
 
-    const validMangas = popularResult.mangas.filter(manga => typeof manga.id === "string" && manga.id.trim() && typeof manga.title === "string" && manga.title.trim());
+    const validMangas = listing.mangas.filter(manga => typeof manga.id === "string" && manga.id.trim() && typeof manga.title === "string" && manga.title.trim());
+    if (sample && !listing.mangas.some(manga => manga.id === sample.id)) {
+      throw new SourceError("Reader sample unavailable", { code: "CONTENT_NOT_FOUND", sourceId: normalizedId, stage });
+    }
     const sampleManga = readOptions
-      ? validMangas.find(manga => isContentVisible(manga, true, normalizedId))
+      ? validMangas.find(manga => (!sample || manga.id === sample.id) && isContentVisible(manga, true, normalizedId))
       : validMangas[0];
     if (!sampleManga) throw new SourceError("Listing contains no eligible title", {
       code: validMangas.length ? "CONTENT_RESTRICTED" : "SCHEMA_CHANGED",
@@ -151,7 +159,8 @@ export async function probeSourceHealth(
           });
         }
         if (options.decodeImage) {
-          await decodeProbeImage(pagesResult.pages[0], normalizedId, options.signal);
+          const first = pagesResult.pages[0];
+          await decodeProbeImage({ ...first, referer: first.referer || adapter.baseUrl }, normalizedId, options.signal);
           checkDeadline();
           imageDecoded = true;
         }
@@ -163,8 +172,8 @@ export async function probeSourceHealth(
     const status: SourceHealthStatus = latencyMs > 4000 ? "DEGRADED" : "HEALTHY";
 
     // Record verified working domain
-    if (resolvedHost) {
-      await domainResolver.recordWorkingDomain(normalizedId, resolvedHost, "api");
+    if (resolvedHost && SOURCE_DOMAINS[normalizedId]) {
+      await domainResolver.recordWorkingDomain(normalizedId, resolvedHost, role);
       checkDeadline();
     }
 
@@ -180,7 +189,7 @@ export async function probeSourceHealth(
       consecutiveFailures: 0,
       ...(options.decodeImage ? { lastReaderProbeAt: new Date().toISOString() } : {}),
       metadata: {
-        totalParsed: popularResult.mangas.length,
+        totalParsed: listing.mangas.length,
         sampleMangaId: sampleManga.id,
         sampleChapterId,
         ...(pagesSkipped ? { pagesSkipped } : {}),

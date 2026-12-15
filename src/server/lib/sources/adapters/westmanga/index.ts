@@ -10,6 +10,7 @@ import type {
 } from "@/shared/sources/source-types";
 import type { SourceCapabilities } from "@/shared/sources/source-capabilities";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
+import { WESTMANGA_ORIGIN } from "@/shared/sources/source-origins";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import { HttpClient, UpstreamHttpError } from "../base/http-client";
 import { validateScopedBaseUrl } from "../base/scoped-base-url";
@@ -24,7 +25,7 @@ import type {
 
 function resolveMediaUrl(
   raw: string | undefined | null,
-  baseUrl = "https://v1.westmanga.my"
+  baseUrl = WESTMANGA_ORIGIN
 ): string {
   if (!raw?.trim()) return "";
   try {
@@ -51,7 +52,7 @@ function extractWestMangaGenreNames(genres?: WestMangaGenre[]): string[] {
 
 function normalizeMangaItem(
   item: WestMangaItem,
-  mediaBaseUrl = "https://v1.westmanga.my"
+  mediaBaseUrl = WESTMANGA_ORIGIN
 ): MangaItem {
   const statusLower = item.status?.toLowerCase();
   const rawGenres = extractWestMangaGenreNames((item as Partial<WestMangaDetail>).genres);
@@ -77,7 +78,7 @@ function normalizeMangaItem(
 
 function normalizeMangaDetail(
   item: WestMangaDetail,
-  mediaBaseUrl = "https://v1.westmanga.my"
+  mediaBaseUrl = WESTMANGA_ORIGIN
 ): MangaDetail {
   const genres = extractWestMangaGenreNames(item.genres);
 
@@ -106,12 +107,12 @@ export class WestMangaSource implements MangaSource {
   public readonly name = "WestManga";
   public readonly description = "Baca manga, manhwa & manhua online terlengkap bahasa Indonesia";
   public readonly language = "id";
-  public readonly baseUrl = "https://v1.westmanga.my";
-  public readonly upstreamDomain = "v1.westmanga.my";
+  public readonly baseUrl = WESTMANGA_ORIGIN;
+  public readonly upstreamDomain = new URL(WESTMANGA_ORIGIN).hostname;
   public readonly supportedLanguages = ["id"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
-  public readonly icon = "https://s2.googleusercontent.com/s2/favicons?domain=westmanga.me&sz=128";
+  public readonly icon = "https://s2.googleusercontent.com/s2/favicons?domain=v1.westmanga.top&sz=128";
   public readonly isEnabled = true;
   public readonly isInstalled = true;
   public readonly isNsfw = false;
@@ -135,14 +136,14 @@ export class WestMangaSource implements MangaSource {
   private client: HttpClient;
   private apiBaseUrl: string;
 
-  constructor(client?: HttpClient, apiBaseUrl = "https://v1.westmanga.my") {
+  constructor(client?: HttpClient, apiBaseUrl = WESTMANGA_ORIGIN) {
     this.apiBaseUrl = apiBaseUrl.replace(/\/+$/, "");
     this.client =
       client ??
       new HttpClient({
         baseUrl: this.apiBaseUrl,
         timeoutMs: 15000,
-        allowedHosts: ["v1.westmanga.my"],
+        allowedHosts: [this.upstreamDomain],
         defaultHeaders: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { withCache, invalidateNearCacheKey, clearNearCache, _resetNearCacheForTesting } from '../redis-cache';
+import { withCache, invalidateNearCacheKey, clearNearCache, _resetNearCacheForTesting, getSourceCacheKey } from '../redis-cache';
+import { getSourceMetadata } from "@/shared/sources/source-registry";
 
 const redisState = vi.hoisted(() => ({
   configured: true,
@@ -17,6 +18,14 @@ vi.mock("../redis", () => ({
     setex: vi.fn(),
   },
 }));
+
+it.each(["kiryuu", "komikindo", "westmanga"])("isolates %s reader cache by upstream URL", (id) => {
+  const source = getSourceMetadata(id)!;
+  const current = getSourceCacheKey(source, "pages", "work:c");
+  expect(current).not.toBe(`source:${id}:pages:work:c`);
+  expect(current).not.toBe(getSourceCacheKey({ ...source, baseUrl: "https://previous.example" }, "pages", "work:c"));
+  expect(getSourceCacheKey(getSourceMetadata("shinigami")!, "pages", "work:c")).toBe("source:shinigami:pages:work:c");
+});
 
 describe("Cache: withCache", () => {
   afterEach(() => { vi.useRealTimers(); });

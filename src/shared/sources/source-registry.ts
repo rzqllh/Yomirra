@@ -1,4 +1,5 @@
 import { SourceMetadata } from "./source-types";
+import { KIRYUU_ORIGIN, KOMIKINDO_ORIGIN, WESTMANGA_ORIGIN } from "./source-origins";
 import { KEIYOUSHI_CANDIDATES, keiyoushiNeedsRestrictedOptIn } from "./keiyoushi-candidates";
 
 // This is the shared representation of the registry.
@@ -48,8 +49,8 @@ export const sourceRegistry: SourceMetadata[] = [
     description: "Komik terjemahan bahasa Indonesia",
     language: "id",
     supportedLanguages: ["id"],
-    baseUrl: "https://v7.kiryuu.to",
-    icon: "https://s2.googleusercontent.com/s2/favicons?domain=v7.kiryuu.to&sz=64",
+    baseUrl: KIRYUU_ORIGIN,
+    icon: "https://s2.googleusercontent.com/s2/favicons?domain=v8.kiryuu.to&sz=64",
     version: "1.0.0",
     isEnabled: true,
     isInstalled: true,
@@ -66,8 +67,8 @@ export const sourceRegistry: SourceMetadata[] = [
     name: "Komikindo",
     description: "Baca Komik Bahasa Indonesia",
     language: "id",
-    baseUrl: "https://komikindo.ch",
-    icon: "https://s2.googleusercontent.com/s2/favicons?domain=komikindo.ch&sz=128",
+    baseUrl: KOMIKINDO_ORIGIN,
+    icon: "https://s2.googleusercontent.com/s2/favicons?domain=komikindo.sh&sz=128",
     version: "1.0.0",
     isEnabled: true,
     isInstalled: true,
@@ -345,10 +346,10 @@ export const sourceRegistry: SourceMetadata[] = [
     name: "WestManga",
     description: "Baca manga, manhwa & manhua online terlengkap bahasa Indonesia",
     language: "id",
-    baseUrl: "https://v1.westmanga.my",
-    upstreamDomain: "v1.westmanga.my",
-    healthCheckUrl: "https://v1.westmanga.my/api/visit-token",
-    icon: "https://s2.googleusercontent.com/s2/favicons?domain=westmanga.me&sz=128",
+    baseUrl: WESTMANGA_ORIGIN,
+    upstreamDomain: new URL(WESTMANGA_ORIGIN).hostname,
+    healthCheckUrl: `${WESTMANGA_ORIGIN}/api/visit-token`,
+    icon: "https://s2.googleusercontent.com/s2/favicons?domain=v1.westmanga.top&sz=128",
     version: "1.0.0",
     adapterVersion: "1.0.0",
     isEnabled: true,

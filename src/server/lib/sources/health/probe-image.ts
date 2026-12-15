@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { rasterImageContentType } from "@/shared/lib/raster-image";
 import type { PageItem } from "@/shared/sources/source-types";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
+import { MAX_IMAGE_SIZE, readerImageHeaders } from "@/server/lib/reader-image-request";
 import { SourceError } from "../error";
 
 export async function decodeProbeImage(
@@ -10,18 +11,11 @@ export async function decodeProbeImage(
   batchSignal?: AbortSignal,
 ): Promise<void> {
   const signal = AbortSignal.any([AbortSignal.timeout(6000), ...(batchSignal ? [batchSignal] : [])]);
-  const headers: Record<string, string> = { Accept: "image/avif,image/webp,image/*" };
-  if (page.referer) {
-    const referer = new URL(page.referer);
-    if (referer.protocol === "https:" && !referer.username && !referer.password) {
-      headers.Referer = referer.href;
-      headers.Origin = referer.origin;
-    }
-  }
   const response = await safeFetch(page.url.trim(), {
-    headers,
+    headers: readerImageHeaders(page.referer),
+    allowedOrigins: [new URL(page.url).origin],
     signal,
-    maxSize: 15 * 1024 * 1024,
+    maxSize: MAX_IMAGE_SIZE,
     maxRedirects: 2,
   });
   if (!response.ok || !rasterImageContentType(response)) {

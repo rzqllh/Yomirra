@@ -17,7 +17,7 @@ describe("Kiryuu", () => {
       '<a href="https://elsewhere.example/manga/sample/"><img alt="Unrelated"></a>',
     );
     await expect(source.search("Sample", 3)).resolves.toMatchObject({
-      mangas: [{ id: "sample", title: "Sample", coverUrl: "https://v7.kiryuu.to/cover.webp" }],
+      mangas: [{ id: "sample", title: "Sample", coverUrl: "https://v8.kiryuu.to/cover.webp" }],
     });
     expect(Object.fromEntries(new URLSearchParams(search.mock.calls[0]?.[2]?.body as string)))
       .toMatchObject({ nonce: "fixture", query: "Sample", page: "3" });

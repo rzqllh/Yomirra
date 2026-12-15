@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { probeSourceHealth } from "../probe";
 import { sourceManager } from "@/server/lib/sources/source-manager";
+import { sourceMap } from "../../adapters";
 import { domainResolver } from "../../domain-resolver";
 import { sourceHealthStore } from "../health-store";
 import { SourceError } from "../../error";
@@ -40,7 +41,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
   it("evaluates a healthy HTML parser source successfully", async () => {
     const mockAdapter: any = {
       id: "komikindo",
-      baseUrl: "https://komikindo.ch",
+      baseUrl: "https://komikindo.sh",
       getPopular: vi.fn().mockResolvedValue({
         mangas: [
           { id: "naruto", title: "Naruto", coverUrl: "https://img.com/naruto.jpg" },
@@ -56,6 +57,39 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
     expect(snapshot.status).toBe("HEALTHY");
     expect(snapshot.stage).toBe("search");
     expect(snapshot.metadata?.totalParsed).toBe(2);
+    expect(snapshot.resolvedHost).toBe("https://komikindo.sh");
+    expect(await domainResolver.getCachedDomain("komikindo", "frontend")).toMatchObject({ currentHost: snapshot.resolvedHost });
+    expect(await domainResolver.getCachedDomain("komikindo", "api")).toBeNull();
+  });
+
+  it.each([
+    ["kiryuu", "The Guardian Wants to Be Loved Too", "the-guardian-wants-to-be-loved-too"],
+    ["westmanga", "Haikyuu", "haikyuu"],
+  ])("checks the exact live %s reader sample and stops on restricted detail", async (id, query, workId) => {
+    const adapter = sourceMap.get(id)!;
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue(adapter);
+    const popular = vi.spyOn(adapter, "getPopular").mockResolvedValue({ mangas: [], hasNextPage: false });
+    const search = vi.spyOn(adapter, "search").mockResolvedValue({
+      mangas: [{ id: "other", title: "Other", coverUrl: "" }, { id: workId, title: query, coverUrl: "" }],
+      hasNextPage: false,
+    });
+    const detail = vi.spyOn(adapter, "getDetail").mockResolvedValue({
+      id: workId, title: query, coverUrl: "", genres: [], description: "", status: "ONGOING", isNsfw: true,
+    });
+    const chapters = vi.spyOn(adapter, "getChapters").mockResolvedValue([]);
+    const snapshot = await probeSourceHealth(id, { deep: true, decodeImage: true });
+    expect(search).toHaveBeenCalledWith(query, 1, undefined, { hideNsfw: true });
+    expect(detail).toHaveBeenCalledWith(workId, { hideNsfw: true });
+    expect(chapters).not.toHaveBeenCalled();
+    expect(popular).not.toHaveBeenCalled();
+    expect(snapshot).toMatchObject({ status: "UNKNOWN", stage: "detail", lastFailureCode: "CONTENT_RESTRICTED" });
+
+    search.mockResolvedValueOnce({ mangas: [], hasNextPage: false });
+    const missing = await probeSourceHealth(id, { deep: true, decodeImage: true });
+    expect(missing).toMatchObject({ status: "UNKNOWN", lastFailureCode: "CONTENT_NOT_FOUND" });
+    expect(detail).toHaveBeenCalledTimes(1);
+    await probeSourceHealth(id);
+    expect(popular).toHaveBeenCalledWith(1);
   });
 
   it("uses the lightweight adapter health sample when available", async () => {

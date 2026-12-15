@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { KOMIKINDO_ORIGIN } from "@/shared/sources/source-origins";
 import type {
   Chapter,
   ChapterPages,
@@ -23,9 +24,9 @@ export class KomikindoSource implements MangaSource {
   name = "Komikindo";
   description = "Baca Komik Bahasa Indonesia";
   language = "id";
-  baseUrl = "https://komikindo.ch";
+  baseUrl = KOMIKINDO_ORIGIN;
   version = "1.0.0";
-  icon = "https://s2.googleusercontent.com/s2/favicons?domain=komikindo.ch&sz=64";
+  icon = "https://s2.googleusercontent.com/s2/favicons?domain=komikindo.sh&sz=64";
   isEnabled = true;
   isInstalled = true;
   status = "online" as const;

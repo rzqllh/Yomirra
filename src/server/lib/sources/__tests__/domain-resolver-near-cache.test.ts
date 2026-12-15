@@ -27,8 +27,8 @@ describe("Domain resolver short-lived Redis read deduplication", () => {
 
   it("caches a missing default-domain key for ten seconds", async () => {
     vi.mocked(redis.get).mockResolvedValue(null);
-    expect(await domainResolver.resolveDomain("komikindo")).toBe("https://komikindo.ch");
-    expect(await domainResolver.resolveDomain("komikindo")).toBe("https://komikindo.ch");
+    expect(await domainResolver.resolveDomain("komikindo")).toBe("https://komikindo.sh");
+    expect(await domainResolver.resolveDomain("komikindo")).toBe("https://komikindo.sh");
     expect(redis.get).toHaveBeenCalledOnce();
     vi.useFakeTimers();
     await vi.advanceTimersByTimeAsync(10_001);
@@ -38,17 +38,17 @@ describe("Domain resolver short-lived Redis read deduplication", () => {
 
   it("immediately sees a domain written by the current isolate", async () => {
     vi.mocked(redis.get).mockResolvedValue(null);
-    await domainResolver.resolveDomain("komikindo");
-    await domainResolver.recordWorkingDomain("komikindo", "https://komikindo.cv");
-    expect(await domainResolver.resolveDomain("komikindo")).toBe("https://komikindo.cv");
+    await domainResolver.resolveDomain("komiku");
+    await domainResolver.recordWorkingDomain("komiku", "https://mirror.example");
+    expect(await domainResolver.resolveDomain("komiku")).toBe("https://mirror.example");
     expect(redis.get).toHaveBeenCalledOnce();
     expect(redis.setex).toHaveBeenCalledOnce();
   });
 
   it("does not touch Redis when the quota circuit is open", async () => {
     redisState.allowed = false;
-    await domainResolver.recordWorkingDomain("komikindo", "https://komikindo.cv");
-    expect(await domainResolver.resolveDomain("komikindo")).toBe("https://komikindo.cv");
+    await domainResolver.recordWorkingDomain("komiku", "https://mirror.example");
+    expect(await domainResolver.resolveDomain("komiku")).toBe("https://mirror.example");
     expect(redis.get).not.toHaveBeenCalled();
   });
 

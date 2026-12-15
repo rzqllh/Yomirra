@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { KOMIKINDO_ORIGIN } from "@/shared/sources/source-origins";
 import type { SourceFilter, FilterList } from "@/shared/sources/source-types";
 import { withCache } from "@/server/lib/cache/redis-cache";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
@@ -6,7 +7,6 @@ import { readBoundedText } from "@/server/lib/security/read-bounded-json";
 import { domainResolver } from "@/server/lib/sources/domain-resolver";
 import { validateScopedBaseUrl } from "../base/scoped-base-url";
 
-const DEFAULT_KOMIKINDO_BASE_URL = "https://komikindo.ch";
 const KOMIKINDO_FILTER_CACHE_PREFIX = "komikindo:filters:v2";
 const FILTER_CACHE_TTL = 86400; // 24 hours
 const MAX_FILTER_HTML_BYTES = 2 * 1024 * 1024;
@@ -96,7 +96,7 @@ export async function getKomikindoFilters(baseUrl?: string): Promise<FilterList>
   const resolved =
     baseUrl?.trim() ||
     (await domainResolver.resolveBaseUrl("komikindo", true).catch(() => "")) ||
-    DEFAULT_KOMIKINDO_BASE_URL;
+    KOMIKINDO_ORIGIN;
   const validated = validateScopedBaseUrl(resolved);
   const existing = cachedFiltersByHost.get(validated.hostname);
   if (existing) return existing;
