@@ -47,12 +47,8 @@ import { getMangaTransitionNames } from "@/shared/lib/motion/transition-identity
 import { normalizePublicationStatus } from "@/shared/lib/schedule-policy";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 
-function formatComicFormat(value?: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  return trimmed.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
-}
+import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
+
 import { toast } from "sonner";
 import {
   MangaCardCoverFrame,
@@ -69,14 +65,6 @@ import {
 } from "./manga-card-parts";
 
 export { CollapsibleBadgeRow, type CollapsibleBadgeRowProps };
-
-const publicationStatusLabels = {
-  ongoing: "Sedang terbit",
-  completed: "Tamat",
-  hiatus: "Hiatus",
-  cancelled: "Dibatalkan",
-  unknown: null,
-};
 
 export type MangaCardVariant = "discovery" | "rank" | "progress";
 
@@ -182,7 +170,7 @@ export function MangaCard({
     </>
   );
   const publicationStatus = normalizePublicationStatus(manga.status);
-  const publicationStatusLabel = publicationStatusLabels[publicationStatus];
+  const publicationStatusLabel = formatDisplayStatus(publicationStatus);
   const pathname = usePathname() || "";
   const searchParams = useSearchParams();
   const reducedMotion = useReducedMotion();
@@ -623,9 +611,9 @@ export function MangaCard({
                     {publicationStatusLabel}
                   </span>
                 ) : null,
-                formatComicFormat(manga.format) ? (
+                formatDisplayFormat(manga.format) ? (
                   <span key="format" className="text-3xs font-bold uppercase text-text-secondary bg-surface-base px-2 py-0.5 rounded-md shrink-0">
-                    {formatComicFormat(manga.format)}
+                    {formatDisplayFormat(manga.format)}
                   </span>
                 ) : null,
               ]}
@@ -686,7 +674,7 @@ export function MangaCard({
 
   // Discovery variant for compact and list view
   if (viewMode === "compact") {
-    const mangaFormat = formatComicFormat(manga.format || (manga as any).type);
+    const mangaFormat = formatDisplayFormat(manga.format || (manga as any).type);
     const isOngoing = publicationStatus === "ongoing";
     const isCompleted = publicationStatus === "completed";
 
@@ -1006,9 +994,9 @@ export function MangaCard({
             maxVisible={2}
             className="mb-1.5"
             badges={[
-              formatComicFormat(manga.format) ? (
+              formatDisplayFormat(manga.format) ? (
                 <MangaCardMeta key="format" className="shrink-0 font-semibold">
-                  {formatComicFormat(manga.format)}
+                  {formatDisplayFormat(manga.format)}
                 </MangaCardMeta>
               ) : null,
               showSourceBadge && (sourceName || isMultiSource || noEligibleSource) ? (

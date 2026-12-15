@@ -142,6 +142,8 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: 
           <MangaCardCoverFrame className="w-full bg-surface-base shadow-xs">
             <MangaCover
               src={item.coverUrl}
+              sourceId={item.sourceId}
+              mangaId={item.mangaId}
               alt={item.mangaTitle}
               iconSize={18}
               imageClassName={cn("object-cover w-full h-full", mangaCardInteraction.coverImage)}

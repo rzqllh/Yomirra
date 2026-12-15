@@ -1158,3 +1158,20 @@ body.reader-active section[aria-label*="Notifications" i] {
   }
 }
 
+.home-spotlight-grid {
+  display: grid;
+  min-width: 0;
+  align-items: stretch;
+  gap: 1rem;
+}
+@media (min-width: 640px) {
+  .home-spotlight-grid {
+    gap: 1.25rem;
+  }
+}
+@media (min-width: 1024px) {
+  .home-spotlight-grid {
+    grid-template-columns: minmax(0, 1.38fr) minmax(290px, 0.82fr);
+  }
+}
+

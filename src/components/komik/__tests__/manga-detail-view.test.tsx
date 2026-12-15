@@ -228,4 +228,29 @@ describe("MangaDetailView - Scroll Position Reset", () => {
     expect(queryByText("unknown")).toBeNull();
     expect(queryByText("Unknown")).toBeNull();
   });
+
+  it("renders a single active h1 and hides unknown format/status enums while localizing ongoing status", () => {
+    const { container, getAllByText, queryByText } = render(
+      <MangaDetailView
+        sourceId="shinigami"
+        mangaId="test-manga-single-h1"
+        detail={{
+          contentRating: "safe",
+          id: "test-manga-single-h1",
+          title: "Single Heading Work",
+          coverUrl: "https://example.com/cover.jpg",
+          description: "Synopsis",
+          format: "UNKNOWN",
+          status: "ONGOING",
+          genres: [],
+        }}
+        chapters={[]}
+      />
+    );
+
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(queryByText("UNKNOWN")).toBeNull();
+    expect(queryByText("Unknown")).toBeNull();
+    expect(getAllByText("Berlanjut").length).toBeGreaterThanOrEqual(1);
+  });
 });

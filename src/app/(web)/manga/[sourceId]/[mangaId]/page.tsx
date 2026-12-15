@@ -48,15 +48,20 @@ export async function generateMetadata({
       getCachedManifestUrl(normalizedSourceId),
     ]);
     const detail = await getCachedSourceDetail(normalizedSourceId, mangaId, manifestUrl, readOptions);
+    const cleanedDescription = detail.description?.replace(/\s+/g, " ").trim();
     return {
       title: `${detail.title} - Yomirra`,
-      description: detail.description?.slice(0, 150) + "...",
+      description: cleanedDescription
+        ? cleanedDescription.length > 150
+          ? `${cleanedDescription.slice(0, 150)}...`
+          : cleanedDescription
+        : `Baca ${detail.title} di Yomirra.`,
       openGraph: {
         images: detail.coverUrl ? [detail.coverUrl] : []
       }
     };
   } catch {
-    return { title: "Manga tidak ditemukan - Yomirra" };
+    return { title: "Komik tidak ditemukan - Yomirra" };
   }
 }
 

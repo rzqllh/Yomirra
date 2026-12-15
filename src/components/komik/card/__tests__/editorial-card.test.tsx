@@ -19,7 +19,7 @@ describe("EditorialCard", () => {
   });
 
   it.each([
-    ["ONGOING", "Sedang terbit"],
+    ["ONGOING", "Berlanjut"],
     ["COMPLETED", "Tamat"],
     ["UNKNOWN", null],
   ])("renders the publication label for %s", (status, label) => {

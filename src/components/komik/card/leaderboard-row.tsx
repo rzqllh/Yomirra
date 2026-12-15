@@ -96,6 +96,8 @@ export function LeaderboardRow({
       <MangaCardCoverFrame className={coverGeometry}>
         <MangaCover
           src={manga.coverUrl}
+          sourceId={sourceId}
+          mangaId={manga.id}
           alt={manga.title}
           fallbackTitle={manga.title}
           iconSize={20}

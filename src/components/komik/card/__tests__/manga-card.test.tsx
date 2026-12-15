@@ -258,7 +258,7 @@ describe("MangaCard", () => {
     expect(screen.getByText("Sampul tidak tersedia")).toBeTruthy();
     expect(screen.getByText("Bab terbaru belum tersedia")).toBeTruthy();
     expect(screen.getByText("Sumber tidak tersedia")).toBeTruthy();
-    expect(screen.getByText("Sedang terbit")).toBeTruthy();
+    expect(screen.getByText("Berlanjut")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cari sumber lain" }));
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByText(/Pilih sumber lain di bagian Sumber pencarian/)).toBeTruthy();

@@ -2,6 +2,7 @@ import Link from "next/link";
 import {notFound} from "next/navigation";
 import {getPublicMetadataWork} from "@/server/lib/metadata/mangabaka";
 import { CatalogBackButton } from "@/components/komik/catalog-back-button";
+import { formatDisplayFormat } from "@/shared/lib/comic-display-labels";
 export const dynamic="force-dynamic";
 export const metadata={title:"Katalog metadata - Yomirra",robots:{index:false,follow:false}};
 export default async function MetadataWorkPage({params}:{params:Promise<{workId:string}>}){
@@ -14,7 +15,12 @@ export default async function MetadataWorkPage({params}:{params:Promise<{workId:
     <CatalogBackButton fallback="/search" />
     <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-5">
       <h1 className="text-2xl font-bold text-text-primary">{work.title}</h1>
-      <p className="text-sm text-text-secondary">{work.format}{work.authors?.length?` · ${work.authors.join(", ")}`:""}</p>
+      {(() => {
+        const formatLabel = formatDisplayFormat(work.format);
+        const authorsLabel = work.authors?.length ? work.authors.join(", ") : "";
+        const subtitle = [formatLabel, authorsLabel].filter(Boolean).join(" · ");
+        return subtitle ? <p className="text-sm text-text-secondary">{subtitle}</p> : null;
+      })()}
       {hasVerifiedDescription&&work.description
         ?<p className="whitespace-pre-wrap text-sm text-text-secondary">{work.description}</p>
         :<p className="text-sm text-text-secondary">Sinopsis belum tersedia dari sumber terverifikasi.</p>}

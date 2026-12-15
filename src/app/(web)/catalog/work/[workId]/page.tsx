@@ -16,6 +16,7 @@ import {ReviewedWorkBookmark} from "@/components/komik/reviewed-work-bookmark";
 import { CanonicalChapterList } from "@/components/komik/canonical-chapter-list";
 import { BookmarkButton } from "@/components/komik/bookmark-button";
 import { CatalogBackButton } from "@/components/komik/catalog-back-button";
+import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 import type {MangaDetail} from "@/shared/sources/source-types";
 
 export const dynamic="force-dynamic";
@@ -78,7 +79,11 @@ function buildCatalogWorkDescription(item:{
     const lastSpace=cut.lastIndexOf(" ");
     return `${(lastSpace>100?cut.slice(0,lastSpace):cut).trimEnd()}...`;
   }
-  const metaParts=[item.format,item.status,item.authors.slice(0,3).join(", ")].filter(Boolean);
+  const metaParts=[
+    formatDisplayFormat(item.format),
+    formatDisplayStatus(item.status),
+    item.authors.slice(0,3).join(", "),
+  ].filter(Boolean);
   return metaParts.length>0
     ? `${item.title} (${metaParts.join(" · ")}) di katalog Yomirra.`
     : `${item.title} di katalog komik Yomirra.`;
@@ -153,7 +158,11 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
 
   const {item,sourceById,verifiedBindings,snapshotId}=loaded;
 
-  const metaParts=[item.format,item.status,item.authors.slice(0,3).join(", ")].filter(Boolean);
+  const metaParts=[
+    formatDisplayFormat(item.format),
+    formatDisplayStatus(item.status),
+    item.authors.slice(0,3).join(", "),
+  ].filter(Boolean);
   const returnTo="/catalog/work/"+encodeURIComponent(workId);
   const confirmed = verifiedBindings.filter(binding => binding.confidence === "CONFIRMED");
   const chapterSources = confirmed.map(binding => ({

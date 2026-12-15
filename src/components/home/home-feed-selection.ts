@@ -111,11 +111,12 @@ export function selectRecentlyUpdatedItems(
 function uniqueEligibleItems(
   items: HomeFeedManga[],
   verifiedIndex?: ReadonlyMap<string, string>,
+  allowMissingCover = false,
 ): HomeFeedManga[] {
   const unique: HomeFeedManga[] = [];
 
   for (const item of items) {
-    if (!item.coverUrl || !item.title) continue;
+    if (!item.title || (!allowMissingCover && !item.coverUrl)) continue;
     if (unique.some(existing => verifiedIndex
       ? isVerifiedHomeDuplicate(existing, item, verifiedIndex)
       : isConfidentHomeDuplicate(existing, item)
@@ -133,7 +134,11 @@ export function selectSpotlightItems(
   limit = 5,
   verifiedIndex?: ReadonlyMap<string, string>,
 ): HomeFeedManga[] {
-  const unique = uniqueEligibleItems(items, verifiedIndex);
+  const coverEligible = uniqueEligibleItems(items, verifiedIndex, false);
+  const unique =
+    coverEligible.length > 0
+      ? coverEligible
+      : uniqueEligibleItems(items, verifiedIndex, true);
   const selected: HomeFeedManga[] = [];
   const selectedSources = new Set<string>();
 

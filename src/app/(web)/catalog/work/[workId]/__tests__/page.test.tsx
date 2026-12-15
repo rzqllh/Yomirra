@@ -325,7 +325,7 @@ describe("/catalog/work/[workId] page", () => {
       });
 
       expect(meta.title).toBe("Solo Leveling - Yomirra");
-      expect(meta.description).toBe("Solo Leveling (manhwa · completed · Chu-Gong, DUBU) di katalog Yomirra.");
+      expect(meta.description).toBe("Solo Leveling (Manhwa · Tamat · Chu-Gong, DUBU) di katalog Yomirra.");
       expect(meta.description).not.toContain("UNVERIFIED EXTERNAL DESCRIPTION");
       expect(meta.alternates).toEqual({ canonical: "/catalog/work/mangabaka%3A200" });
       expect(meta.robots).toEqual({ index: true, follow: true });
@@ -367,7 +367,7 @@ describe("/catalog/work/[workId] page", () => {
       });
 
       expect(meta.title).toBe("Metadata Only Work - Yomirra");
-      expect(meta.description).toBe("Metadata Only Work (manga · ongoing · Author Three) di katalog Yomirra.");
+      expect(meta.description).toBe("Metadata Only Work (Manga · Berlanjut · Author Three) di katalog Yomirra.");
       expect(meta.alternates).toEqual({ canonical: "/catalog/work/mangabaka%3A300" });
       expect(meta.robots).toEqual({ index: false, follow: true });
     });

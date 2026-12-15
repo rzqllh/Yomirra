@@ -5,6 +5,8 @@ import { Play, SortAscending, SortDescending, Book } from "@phosphor-icons/react
 import { MangaCover } from "@/components/komik/manga-cover";
 import Link from "next/link";
 import { useMounted } from "@/shared/hooks/use-mounted";
+import { useMediaQuery } from "@/shared/hooks/use-media-query";
+import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 import { getReaderHref, getSafeMangaDetailBackHref } from "@/shared/lib/routes";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
 import { MangaActions } from "@/components/komik/manga-actions";
@@ -96,6 +98,11 @@ function MangaDetailContent({
   const [isExpanded, setIsExpanded] = useState(false);
   const [mobileTab, setMobileTab] = useState<"chapters" | "info">("chapters");
   const isMounted = useMounted();
+  const isDesktop = useMediaQuery("(min-width: 768px)");
+  const MobileTitleTag = isDesktop ? "p" : "h1";
+  const DesktopTitleTag = isDesktop ? "h1" : "p";
+  const displayFormat = formatDisplayFormat(detail.format);
+  const displayStatus = formatDisplayStatus(detail.status);
   const reducedMotion = useReducedMotion();
 
   const metadataHref = metadataReference && mangaUpdatesReferenceHref(metadataReference.id);
@@ -349,9 +356,9 @@ function MangaDetailContent({
         mobileMeta={
           <>
             <div className="mb-2">
-              <h1 id="manga-detail-title-mobile" className="text-base min-[360px]:text-lg sm:text-2xl font-black tracking-tight text-text-primary leading-tight wrap-break-word drop-shadow-xs vt-title-mobile pb-1.5">
+              <MobileTitleTag id="manga-detail-title-mobile" className="text-base min-[360px]:text-lg sm:text-2xl font-black tracking-tight text-text-primary leading-tight wrap-break-word drop-shadow-xs vt-title-mobile pb-1.5">
                 {detail.title}
-              </h1>
+              </MobileTitleTag>
               {detail.originalTitle && (
                 <p className="text-xs font-medium text-text-secondary mt-1 truncate">
                   {detail.originalTitle}
@@ -360,9 +367,9 @@ function MangaDetailContent({
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
-              {detail.format && (
+              {displayFormat && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-bold uppercase tracking-wider backdrop-blur-md border border-border-default/80 bg-surface-raised/85 text-text-secondary shadow-xs">
-                  {detail.format}
+                  {displayFormat}
                 </span>
               )}
               {Number(displayScore) > 0 ? (
@@ -375,9 +382,9 @@ function MangaDetailContent({
                   <span>Belum dinilai</span>
                 </span>
               )}
-              {detail.status && detail.status !== "UNKNOWN" && (
+              {displayStatus && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-bold uppercase tracking-wider backdrop-blur-md border border-border-default/80 bg-surface-raised/85 text-text-secondary shadow-xs">
-                  {detail.status}
+                  {displayStatus}
                 </span>
               )}
               <MangaSourceSelector
@@ -403,9 +410,9 @@ function MangaDetailContent({
         desktopMeta={
           <>
             <div className="min-w-0">
-              <h1 id="manga-detail-title-desktop" className="text-2xl lg:text-3xl font-bold tracking-tight leading-tight text-text-primary wrap-break-word vt-title-desktop max-w-4xl">
+              <DesktopTitleTag id="manga-detail-title-desktop" className="text-2xl lg:text-3xl font-bold tracking-tight leading-tight text-text-primary wrap-break-word vt-title-desktop max-w-4xl">
                 {detail.title}
-              </h1>
+              </DesktopTitleTag>
               {detail.originalTitle && detail.originalTitle !== detail.title && (
                 <p className="mt-1 text-sm text-text-secondary wrap-break-word">
                   {detail.originalTitle}
@@ -415,9 +422,9 @@ function MangaDetailContent({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {detail.format && (
+              {displayFormat && (
                 <span className="text-xs font-medium text-text-secondary">
-                  {detail.format}
+                  {displayFormat}
                 </span>
               )}
               {Number(displayScore) > 0 && (
@@ -426,9 +433,9 @@ function MangaDetailContent({
                   <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
                 </span>
               )}
-              {detail.status && detail.status !== "UNKNOWN" && (
+              {displayStatus && (
                 <span className="text-xs font-medium text-text-secondary">
-                  {detail.status}
+                  {displayStatus}
                 </span>
               )}
               <MangaSourceSelector

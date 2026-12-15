@@ -20,6 +20,7 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { isContentVisible } from "@/shared/sources/content-policy";
 import { useMounted } from "@/shared/hooks/use-mounted";
+import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 
 const noop = () => {};
 
@@ -30,8 +31,8 @@ function SpotlightMetadataFallback({
   manga: MangaItem;
   sourceName: string;
 }) {
-  const hasStatus = Boolean(manga.status);
-  const hasFormat = Boolean(manga.format);
+  const statusLabel = formatDisplayStatus(manga.status);
+  const formatLabel = formatDisplayFormat(manga.format);
   const hasChapter = Boolean(manga.latestChapter);
   const hasScore = Number(manga.score) > 0;
   const genres = Array.isArray((manga as any).genres) ? (manga as any).genres.slice(0, 3) : [];
@@ -41,14 +42,14 @@ function SpotlightMetadataFallback({
       className="mt-2.5 flex flex-wrap items-center gap-1.5"
       data-spotlight-slot="synopsis-absent"
     >
-      {hasStatus && (
+      {statusLabel && (
         <span className="inline-flex items-center rounded-md bg-accent/10 px-2 py-0.5 text-2xs sm:text-xs font-bold uppercase text-accent border border-accent/20">
-          {manga.status}
+          {statusLabel}
         </span>
       )}
-      {hasFormat && (
+      {formatLabel && (
         <span className="inline-flex items-center rounded-md bg-surface-base px-2 py-0.5 text-2xs sm:text-xs font-bold uppercase text-text-secondary border border-border-subtle">
-          {manga.format}
+          {formatLabel}
         </span>
       )}
       {hasChapter && (
@@ -182,6 +183,7 @@ export function EditorialSpotlight({
   const href = getCatalogWorkHref(manga.catalogWorkId) ?? getMangaDetailHref(sourceId, manga.id, "/");
   const rawDesc = manga.description || (manga as any)?.synopsis || (manga as any)?.summary || (manga as any)?.excerpt;
   const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)).trim() : "";
+  const formatLabel = formatDisplayFormat(manga.format);
 
   if (restricted) {
     return (
@@ -225,6 +227,8 @@ export function EditorialSpotlight({
           <div className="aspect-[2/3] w-full max-w-[100px] overflow-hidden rounded-xl border border-border-subtle bg-surface-muted sm:max-w-[126px] lg:max-w-[176px]">
             <MangaCover
               src={manga.coverUrl}
+              sourceId={sourceId}
+              mangaId={manga.id}
               alt={manga.title}
               fallbackTitle={manga.title}
               className="size-full"
@@ -277,10 +281,10 @@ export function EditorialSpotlight({
                 </>
               )}
               <span className="font-bold text-accent">{sourceName}</span>
-              {manga.format && (
+              {formatLabel && (
                 <>
                   <span aria-hidden="true" className="text-border-default/80">&bull;</span>
-                  <span className="uppercase text-2xs tracking-wider text-text-muted">{manga.format}</span>
+                  <span className="uppercase text-2xs tracking-wider text-text-muted">{formatLabel}</span>
                 </>
               )}
             </div>

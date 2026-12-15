@@ -270,44 +270,44 @@ export function HomeFeedClient({
           </h2>
         </div>
 
-        <div className="grid min-w-0 items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.38fr)_minmax(290px,0.82fr)]">
-          <div
-            data-testid="spotlight-carousel"
-            className="min-w-0"
-            onMouseEnter={() => setIsHoveringSpotlight(true)}
-            onMouseLeave={() => setIsHoveringSpotlight(false)}
-            onFocusCapture={() => setIsFocusInsideSpotlight(true)}
-            onBlurCapture={(event) => {
-              const nextTarget = event.relatedTarget;
-              if (
-                !(nextTarget instanceof Node) ||
-                !event.currentTarget.contains(nextTarget)
-              ) {
-                setIsFocusInsideSpotlight(false);
-              }
-            }}
-            onTouchStart={(event) => {
-              touchStartX.current = event.touches[0]?.clientX ?? null;
-              setIsTouchingSpotlight(true);
-            }}
-            onTouchEnd={(event) => {
-              const startX = touchStartX.current;
-              const endX = event.changedTouches[0]?.clientX;
-              touchStartX.current = null;
-              setIsTouchingSpotlight(false);
+        {currentSpotlight ? (
+          <div className="home-spotlight-grid">
+            <div
+              data-testid="spotlight-carousel"
+              className="min-w-0"
+              onMouseEnter={() => setIsHoveringSpotlight(true)}
+              onMouseLeave={() => setIsHoveringSpotlight(false)}
+              onFocusCapture={() => setIsFocusInsideSpotlight(true)}
+              onBlurCapture={(event) => {
+                const nextTarget = event.relatedTarget;
+                if (
+                  !(nextTarget instanceof Node) ||
+                  !event.currentTarget.contains(nextTarget)
+                ) {
+                  setIsFocusInsideSpotlight(false);
+                }
+              }}
+              onTouchStart={(event) => {
+                touchStartX.current = event.touches[0]?.clientX ?? null;
+                setIsTouchingSpotlight(true);
+              }}
+              onTouchEnd={(event) => {
+                const startX = touchStartX.current;
+                const endX = event.changedTouches[0]?.clientX;
+                touchStartX.current = null;
+                setIsTouchingSpotlight(false);
 
-              if (startX === null || endX === undefined) return;
-              const delta = startX - endX;
+                if (startX === null || endX === undefined) return;
+                const delta = startX - endX;
 
-              if (Math.abs(delta) < SWIPE_THRESHOLD_PX) return;
-              moveSpotlight(delta > 0 ? 1 : -1);
-            }}
-            onTouchCancel={() => {
-              touchStartX.current = null;
-              setIsTouchingSpotlight(false);
-            }}
-          >
-            {currentSpotlight ? (
+                if (Math.abs(delta) < SWIPE_THRESHOLD_PX) return;
+                moveSpotlight(delta > 0 ? 1 : -1);
+              }}
+              onTouchCancel={() => {
+                touchStartX.current = null;
+                setIsTouchingSpotlight(false);
+              }}
+            >
               <EditorialSpotlight
                 manga={currentSpotlight}
                 sourceId={currentSpotlight.sourceId}
@@ -318,16 +318,15 @@ export function HomeFeedClient({
                 onNext={() => moveSpotlight(1)}
                 onPrev={() => moveSpotlight(-1)}
               />
-            ) : (
-              <div
-                className="ink-panel h-[268px] sm:h-[310px] lg:h-[340px]"
-                aria-hidden="true"
-              />
-            )}
-          </div>
+            </div>
 
-          <HomeLeaderboardPanel items={filteredPopular} />
-        </div>
+            <HomeLeaderboardPanel items={filteredPopular} />
+          </div>
+        ) : (
+          <div className="grid min-w-0 grid-cols-1">
+            <HomeLeaderboardPanel items={filteredPopular} />
+          </div>
+        )}
       </section>}
 
       {updateHariIni.length > 0 && (

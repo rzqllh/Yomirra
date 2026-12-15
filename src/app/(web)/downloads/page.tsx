@@ -235,6 +235,8 @@ export default function DownloadsPage() {
                       <MangaCardCoverFrame className="w-14 sm:w-16 rounded-xl">
                         <MangaCover
                           src={item.coverUrl}
+                          sourceId={item.sourceId}
+                          mangaId={item.mangaId}
                           alt={item.mangaTitle}
                           fallbackTitle={item.mangaTitle}
                           className="h-full w-full"
@@ -361,6 +363,8 @@ export default function DownloadsPage() {
                       <MangaCardCoverFrame className="w-12 sm:w-14 rounded-xl">
                         <MangaCover
                           src={item.coverUrl}
+                          sourceId={item.sourceId}
+                          mangaId={item.mangaId}
                           alt={item.mangaTitle}
                           fallbackTitle={item.mangaTitle}
                           className="h-full w-full"

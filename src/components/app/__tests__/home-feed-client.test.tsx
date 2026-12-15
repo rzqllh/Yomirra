@@ -895,5 +895,29 @@ describe("Yomirra Editorial Home Components", () => {
       // A title match alone does not prove the entries represent one work.
       expect(items.length).toBe(2);
     });
+
+    it("renders spotlight titles for coverless items and omits any blank spotlight box when no candidate exists", () => {
+      const { container, rerender } = render(
+        <HomeFeedClient
+          unifiedPopular={samplePopular.map((item) => ({ ...item, coverUrl: "" }))}
+          unifiedLatest={[]}
+        />
+      );
+
+      expect(screen.getByText("Populer di sumber")).toBeTruthy();
+      expect(screen.getByTestId("spotlight-carousel")).toBeTruthy();
+      expect(container.querySelector('.ink-panel[aria-hidden="true"]')).toBeNull();
+
+      rerender(
+        <HomeFeedClient
+          unifiedPopular={samplePopular.map((item) => ({ ...item, title: "", coverUrl: "" }))}
+          unifiedLatest={[]}
+        />
+      );
+
+      expect(screen.getByText("Populer di sumber")).toBeTruthy();
+      expect(screen.queryByTestId("spotlight-carousel")).toBeNull();
+      expect(container.querySelector('.ink-panel[aria-hidden="true"]')).toBeNull();
+    });
   });
 });
