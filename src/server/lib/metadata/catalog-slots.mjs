@@ -198,3 +198,20 @@ if not ttl or ttl<=0 or ttl>604800000 then return 0 end
 redis.call('SET',KEYS[2],ARGV[6],'PX',ttl)
 return 1
 `;
+export const RENEW_INACTIVE_READABLE_CATALOG_LUA=`
+local current=redis.call('GET',KEYS[1])
+if not current then current=ARGV[2] end
+if current==ARGV[1] or current~=ARGV[3] then return 0 end
+local existing=redis.call('GET',KEYS[2])
+if existing then
+  local ok,prev=pcall(cjson.decode,existing)
+  if not ok or type(prev)~='table' or prev.schema_version~=2 or prev.provider~='yomirra' or
+    prev.snapshot~=ARGV[1] or prev.source_sha256~=ARGV[4] or prev.created_at~=ARGV[5] then return 0 end
+  local prev_ms=tonumber(prev.verified_epoch_ms)
+  if not prev_ms or prev_ms>=tonumber(ARGV[6]) then return 0 end
+end
+local ttl=tonumber(ARGV[8])
+if not ttl or ttl<=0 or ttl>604800000 then return 0 end
+redis.call('SET',KEYS[2],ARGV[7],'PX',ttl)
+return 1
+`;

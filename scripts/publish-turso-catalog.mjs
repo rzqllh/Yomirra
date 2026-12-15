@@ -1,5 +1,13 @@
 // Explicit operator command. No deployment, secret storage, or database mutation.
-import {catalogSlots,selectCatalogSlot,isSnapshot,CATALOG_POINTER_KEY,SWITCH_CATALOG_LUA} from "../src/server/lib/metadata/catalog-slots.mjs";
+import {
+  catalogFreshnessKey,
+  catalogSlots,
+  CATALOG_POINTER_KEY,
+  isSnapshot,
+  parseReadableCatalogFreshness,
+  selectCatalogSlot,
+  SWITCH_CATALOG_LUA,
+} from "../src/server/lib/metadata/catalog-slots.mjs";
 import {spawnSync} from "node:child_process";
 import {mkdtemp,readFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -16,19 +24,39 @@ export function publicationPlan(env,options){
     throw Error("Explicit production operator and scoped read-only confirmation required");
   const slots=catalogSlots(env);
   if(!slots?.pointer||!slots.standby)throw Error("Two verified configured slots required");
+  const target=selectCatalogSlot(slots,options.target);
+  const stageOptional=Boolean(target?.namespace?.startsWith("yv3read_"));
   if(!isSnapshot(options.expected)||!isSnapshot(options.target)||options.expected===options.target||
      ![slots.primary.snapshot,slots.standby.snapshot].includes(options.expected)||
      ![slots.primary.snapshot,slots.standby.snapshot].includes(options.target)||
      !Number.isSafeInteger(options.readHeadroom)||options.readHeadroom<=0||
-     typeof options.stage!=="string"||!options.stage.trim())
+     (!stageOptional&&(typeof options.stage!=="string"||!options.stage.trim())))
     throw Error("Invalid publication plan");
-  return {slots,target:selectCatalogSlot(slots,options.target)};
+  return {slots,target};
 }
 
-export async function verifyTarget(slot,options){
+export async function verifyTarget(slot,options,{redis}={}){
   if(slot.namespace){
     const transport=createDefaultHranaTransport({originUrl:slot.origin,readToken:slot.token});
-    return verifyReadableSnapshot(slot,options,transport);
+    try{
+      return await verifyReadableSnapshot(slot,options,transport);
+    }catch(err){
+      const msg=err instanceof Error?err.message:"";
+      if(msg!=="Missing or stale readable snapshot manifest"||typeof redis?.get!=="function"){
+        throw err;
+      }
+      const rawReceipt=await redis.get(catalogFreshnessKey(slot.snapshot));
+      if(typeof rawReceipt!=="string"||!rawReceipt.trim()){
+        throw err;
+      }
+      const verified=await verifyReadableSnapshot(slot,options,transport,{allowExpiredOriginal:true});
+      parseReadableCatalogFreshness(rawReceipt,{
+        snapshot:slot.snapshot,
+        digest:verified.digest,
+        createdAt:verified.createdAt,
+      });
+      return verified;
+    }
   }
   const root=await mkdtemp(join(tmpdir(),"yomirra-publication-"));
   try{
@@ -54,7 +82,7 @@ export async function publishCatalog(env,options,{redis,verify=verifyTarget}){
     throw Error("Publication clearance missing for the legacy metadata projection");
   const before=selectCatalogSlot(slots,await redis.get(CATALOG_POINTER_KEY));
   if(before?.snapshot!==options.expected)throw Error("Active snapshot differs; inspect before retrying");
-  const evidence=await verify(target,options);
+  const evidence=await verify(target,options,{redis});
   const checked=Date.parse(evidence?.verifiedAt??"");
   const expectedStatus=target.namespace?"REMOTE_READABLE_CANDIDATE_VERIFIED":"REMOTE_CANDIDATE_VERIFIED";
   if(evidence?.status!==expectedStatus||evidence.snapshot!==target.snapshot||

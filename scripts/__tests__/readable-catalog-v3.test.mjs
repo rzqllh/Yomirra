@@ -7,6 +7,10 @@ import test from "node:test";
 import { createServer } from "vite";
 import { collectReadableWorks, renewReadableCatalog, verifyReadableSnapshot, writeReadableSnapshot } from "../readable-catalog-v3.mjs";
 import { publishCatalog } from "../publish-turso-catalog.mjs";
+import {
+  CATALOG_POINTER_KEY, catalogFreshnessKey, encodeReadableCatalogFreshness,
+  RENEW_INACTIVE_READABLE_CATALOG_LUA, RENEW_READABLE_CATALOG_LUA,
+} from "../../src/server/lib/metadata/catalog-slots.mjs";
 import { fixtureTursoJwt } from "./turso-jwt-fixture.mjs";
 
 
@@ -170,4 +174,162 @@ test("rejects conflicting canonical ownership of one source title even if the wo
     proposed("mangabaka:2", [["komiku", "same-title"]]),
   ];
   await assert.rejects(collectReadableWorks(rows, { maxChecks: 2, attest: async () => null }), /conflicting work identities/);
+});
+
+test("supports remote-only verification, active and inactive slot renewal, and threshold skip without mutating pointer", async (t) => {
+  const vite = await createServer({
+    configFile: false, appType: "custom",
+    server: { middlewareMode: true, ws: false },
+    optimizeDeps: { noDiscovery: true }, resolve: { alias: { "@": resolve("src") } },
+  });
+  t.after(() => vite.close());
+  const { applyIncrementalSyncBatch, planIncrementalSync } = await vite.ssrLoadModule("/src/server/lib/catalog/incremental-sync.ts");
+
+  const checkedNow = new Date(Date.now() - 60_000).toISOString();
+  const buildReadable = (workId, mangaId, chapterId) => [{
+    work: {
+      workId, provider: "mangabaka", title: "Remote Safe", format: "unknown", contentRating: "safe",
+      updatedAt: checkedNow, latestChapterAt: checkedNow, latestChapterNum: 1, taxonomyKnown: false,
+    },
+    bindings: [{ sourceId: "shinigami", sourceMangaId: mangaId, confidence: "CONFIRMED", lastSyncedAt: null, isAvailable: true }],
+    chapters: [{ sourceId: "shinigami", sourceChapterId: chapterId, language: "id", chapterNumber: 1, chapterLabel: "Ch 1", publishedAt: checkedNow, updatedAt: checkedNow }],
+    taxonomyTerms: [],
+  }];
+
+  const dbA = new DatabaseSync(":memory:");
+  const dbB = new DatabaseSync(":memory:");
+  t.after(() => { dbA.close(); dbB.close(); });
+  const createdOld = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+  const snapA = (await writeReadableSnapshot(dbA, buildReadable("mangabaka:10", "sh-10", "ch-10"), {
+    apply: applyIncrementalSyncBatch, plan: planIncrementalSync, createdAt: createdOld,
+  })).snapshot;
+  const snapB = (await writeReadableSnapshot(dbB, buildReadable("mangabaka:20", "sh-20", "ch-20"), {
+    apply: applyIncrementalSyncBatch, plan: planIncrementalSync, createdAt: checkedNow,
+  })).snapshot;
+  assert.notEqual(snapA, snapB);
+
+  const nsA = `yv3read_${snapA.slice(0, 12)}_a_`;
+  const nsB = `yv3read_${snapB.slice(0, 12)}_b_`;
+  const makeTransport = (db, ns) => ({
+    async execute(specs, options) {
+      assert.equal(options?.write, false);
+      return specs.map(({ sql, args = [] }) => {
+        const rows = db.prepare(sql.replaceAll(ns, "")).all(...args);
+        return { rows, rowsRead: rows.length };
+      });
+    },
+  });
+  const transportA = makeTransport(dbA, nsA);
+  const transportB = makeTransport(dbB, nsB);
+
+  // Remote-only verification without --stage rejects >7d manifest unless allowExpiredOriginal is true
+  const slotA = { snapshot: snapA, namespace: nsA, origin: "https://a.turso.io" };
+  await assert.rejects(verifyReadableSnapshot(slotA, { readHeadroom: 20 }, transportA), /Missing or stale/);
+  const verifiedRemote = await verifyReadableSnapshot(slotA, { readHeadroom: 20 }, transportA, { allowExpiredOriginal: true });
+  assert.equal(verifiedRemote.accepted, 1);
+  assert.equal(verifiedRemote.sampled, 1);
+
+  const env = {
+    YOMIRRA_TURSO_FREE_CONFIRMED: "yes",
+    YOMIRRA_TURSO_POINTER_ENABLED: "yes",
+    YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED: "yes",
+    YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED: "yes",
+    YOMIRRA_TURSO_URL: "https://a.turso.io",
+    YOMIRRA_TURSO_READ_TOKEN: fixtureTursoJwt({ a: "ro", id: "a" }),
+    YOMIRRA_TURSO_SNAPSHOT: snapA,
+    YOMIRRA_TURSO_NAMESPACE: nsA,
+    YOMIRRA_TURSO_STANDBY_URL: "https://b.turso.io",
+    YOMIRRA_TURSO_STANDBY_READ_TOKEN: fixtureTursoJwt({ a: "ro", id: "b" }),
+    YOMIRRA_TURSO_STANDBY_SNAPSHOT: snapB,
+    YOMIRRA_TURSO_STANDBY_NAMESPACE: nsB,
+  };
+
+  // Active pointer is A (pointer key === null defaults to primary A).
+  const store = new Map();
+  const evalCalls = [];
+  const redis = {
+    async get(key) { return store.has(key) ? store.get(key) : null; },
+    async eval(lua, count, key1, key2, ...args) {
+      evalCalls.push({ lua, count, key1, key2, args });
+      assert.equal(count, 2);
+      assert.equal(key1, CATALOG_POINTER_KEY);
+      const current = store.get(key1) ?? (lua === RENEW_READABLE_CATALOG_LUA ? args[1] : args[1]);
+      if (lua === RENEW_READABLE_CATALOG_LUA) {
+        if (current !== args[0]) return 0;
+        const ttl = Number(args[6]);
+        if (!Number.isFinite(ttl) || ttl <= 0 || ttl > 604800000) return 0;
+        store.set(key2, args[5]);
+        return 1;
+      }
+      if (lua === RENEW_INACTIVE_READABLE_CATALOG_LUA) {
+        if (current === args[0] || current !== args[2]) return 0;
+        const ttl = Number(args[7]);
+        if (!Number.isFinite(ttl) || ttl <= 0 || ttl > 604800000) return 0;
+        store.set(key2, args[6]);
+        return 1;
+      }
+      throw new Error("Unexpected Lua");
+    },
+  };
+
+  const freshAttest = async (target) => ({
+    ...target,
+    language: "id",
+    title: "Remote Safe",
+    chapterNumber: 1,
+    chapterLabel: "Ch 1",
+    publishedAt: checkedNow,
+    checkedAt: new Date().toISOString(),
+  });
+
+  // 1. Renew inactive Slot B while A is active (pointer stays null / A).
+  const renewB = await renewReadableCatalog(env, { slot: "B", readHeadroom: 20, maxChecks: 5 }, {
+    redis, transport: transportB, attest: freshAttest, apply: applyIncrementalSyncBatch, plan: planIncrementalSync,
+  });
+  assert.equal(renewB.status, "READABLE_FRESHNESS_RENEWED");
+  assert.equal(renewB.slot, "B");
+  assert.equal(renewB.active, false);
+  assert.equal(store.get(CATALOG_POINTER_KEY), undefined);
+  assert.ok(store.has(catalogFreshnessKey(snapB)));
+  assert.equal(evalCalls.at(-1).lua, RENEW_INACTIVE_READABLE_CATALOG_LUA);
+
+  // 2. Min-remaining threshold skips Slot B when still fresh (>48h left).
+  const skipB = await renewReadableCatalog(env, {
+    slot: "B", readHeadroom: 20, maxChecks: 5, minRemainingMs: 48 * 60 * 60 * 1000,
+  }, {
+    redis,
+    transport: transportB,
+    attest: async () => assert.fail("Should not attest while still fresh"),
+    apply: applyIncrementalSyncBatch,
+    plan: planIncrementalSync,
+  });
+  assert.equal(skipB.status, "READABLE_FRESHNESS_STILL_FRESH");
+  assert.equal(skipB.slot, "B");
+
+  // 3. Renew active Slot A via --expected (expired >7d original manifest, no receipt yet).
+  const renewA = await renewReadableCatalog(env, { expected: snapA, readHeadroom: 20, maxChecks: 5 }, {
+    redis, transport: transportA, attest: freshAttest, apply: applyIncrementalSyncBatch, plan: planIncrementalSync,
+  });
+  assert.equal(renewA.status, "READABLE_FRESHNESS_RENEWED");
+  assert.equal(renewA.slot, "A");
+  assert.equal(renewA.active, true);
+  assert.equal(evalCalls.at(-1).lua, RENEW_READABLE_CATALOG_LUA);
+  assert.ok(store.has(catalogFreshnessKey(snapA)));
+
+  // 4. Rejects inactive renewal conflict if pointer switched mid-flight.
+  const staleSnapReceipt = encodeReadableCatalogFreshness({
+    snapshot: snapB, digest: verifiedRemote.digest, createdAt: createdOld, verifiedAt: Date.now() - 10_000,
+  });
+  assert.ok(staleSnapReceipt.ttlMs > 0);
+  await assert.rejects(renewReadableCatalog(env, { slot: "B", readHeadroom: 20, maxChecks: 5 }, {
+    redis: {
+      get: async (k) => (k === CATALOG_POINTER_KEY ? snapA : null),
+      eval: async () => 0,
+    },
+    transport: transportB, attest: freshAttest, apply: applyIncrementalSyncBatch, plan: planIncrementalSync,
+  }), /conflicted/);
+
+  // 5. Remote-only verification rejects tampered content_rating.
+  dbA.exec("UPDATE works SET content_rating = 'suggestive'");
+  await assert.rejects(verifyReadableSnapshot(slotA, { readHeadroom: 20 }, transportA, { allowExpiredOriginal: true }), /non-base readable projection/);
 });

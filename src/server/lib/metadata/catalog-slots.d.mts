@@ -20,6 +20,7 @@ export const VALID_TURSO_NAMESPACE_RE:RegExp;
 export const SWITCH_CATALOG_LUA:string;
 export const RENEW_CATALOG_FRESHNESS_LUA:string;
 export const RENEW_READABLE_CATALOG_LUA:string;
+export const RENEW_INACTIVE_READABLE_CATALOG_LUA:string;
 export function resolveCatalogPointerKey(env?:Record<string,string|undefined>):string|null;
 /** Checks token structure and the declared claim only; does not verify signature or permissions. */
 export function isReadOnlyTursoJwt(token:unknown):boolean;

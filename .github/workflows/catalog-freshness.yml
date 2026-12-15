@@ -1,0 +1,163 @@
+name: Readable Catalog Freshness Renewal
+
+on:
+  pull_request:
+    branches: ['main']
+    paths:
+      - '.github/workflows/catalog-freshness.yml'
+      - 'scripts/readable-catalog-v3.mjs'
+      - 'scripts/publish-turso-catalog.mjs'
+      - 'scripts/__tests__/readable-catalog-v3.test.mjs'
+      - 'scripts/__tests__/publish-turso-catalog.test.mjs'
+      - 'src/server/lib/metadata/catalog-slots.mjs'
+      - 'src/server/lib/metadata/catalog-slots.d.mts'
+      - 'src/server/lib/catalog/attest-readable-chapter.ts'
+  schedule:
+    # Daily check; renews Slot A/B only when remaining freshness TTL < 48 hours.
+    - cron: '25 2 * * *'
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: 'Configured readable slot to renew'
+        required: true
+        type: choice
+        options:
+          - 'both'
+          - 'A'
+          - 'B'
+        default: 'both'
+      force:
+        description: 'Force renewal even when remaining TTL >= 48h'
+        required: true
+        type: boolean
+        default: false
+      mode:
+        description: 'Workflow execution mode'
+        required: true
+        type: choice
+        options:
+          - 'renew'
+          - 'offline-verify'
+        default: 'renew'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readable-catalog-freshness
+  cancel-in-progress: false
+
+jobs:
+  freshness-renewal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TARGET_SLOT: ${{ inputs.slot || 'both' }}
+      MIN_REMAINING_HOURS: ${{ inputs.force && '0' || '48' }}
+      RUN_MODE: ${{ github.event_name == 'pull_request' && 'offline-verify' || inputs.mode || 'renew' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify readable freshness & rollback contract (offline unit tests)
+        run: node --test scripts/__tests__/readable-catalog-v3.test.mjs scripts/__tests__/publish-turso-catalog.test.mjs
+
+      - name: Validate read-only Turso & Upstash configuration
+        if: env.RUN_MODE == 'renew'
+        env:
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_SNAPSHOT: ${{ vars.YOMIRRA_TURSO_SNAPSHOT || secrets.YOMIRRA_TURSO_SNAPSHOT }}
+          YOMIRRA_TURSO_NAMESPACE: ${{ vars.YOMIRRA_TURSO_NAMESPACE || secrets.YOMIRRA_TURSO_NAMESPACE }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_SNAPSHOT: ${{ vars.YOMIRRA_TURSO_STANDBY_SNAPSHOT || secrets.YOMIRRA_TURSO_STANDBY_SNAPSHOT }}
+          YOMIRRA_TURSO_STANDBY_NAMESPACE: ${{ vars.YOMIRRA_TURSO_STANDBY_NAMESPACE || secrets.YOMIRRA_TURSO_STANDBY_NAMESPACE }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+        run: |
+          node -e '
+            const req = [
+              "YOMIRRA_TURSO_URL", "YOMIRRA_TURSO_READ_TOKEN", "YOMIRRA_TURSO_SNAPSHOT", "YOMIRRA_TURSO_NAMESPACE",
+              "YOMIRRA_TURSO_STANDBY_URL", "YOMIRRA_TURSO_STANDBY_READ_TOKEN", "YOMIRRA_TURSO_STANDBY_SNAPSHOT", "YOMIRRA_TURSO_STANDBY_NAMESPACE",
+              "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"
+            ];
+            for (const k of req) {
+              if (!process.env[k] || !process.env[k].trim()) throw new Error("Missing required credential/config: " + k);
+            }
+            const decodeA = (tok) => JSON.parse(Buffer.from(tok.split(".")[1], "base64url").toString("utf8")).a;
+            if (decodeA(process.env.YOMIRRA_TURSO_READ_TOKEN) !== "ro" || decodeA(process.env.YOMIRRA_TURSO_STANDBY_READ_TOKEN) !== "ro") {
+              throw new Error("Only read-only (a=ro) Turso tokens are allowed");
+            }
+            if (!process.env.YOMIRRA_TURSO_NAMESPACE.startsWith("yv3read_") || !process.env.YOMIRRA_TURSO_STANDBY_NAMESPACE.startsWith("yv3read_")) {
+              throw new Error("Freshness renewal applies only to yv3read_ namespaces");
+            }
+            if (process.env.YOMIRRA_TURSO_SNAPSHOT === process.env.YOMIRRA_TURSO_STANDBY_SNAPSHOT) {
+              throw new Error("Slot A and Slot B snapshots must be distinct");
+            }
+          '
+
+      - uses: pnpm/action-setup@v4
+        if: env.RUN_MODE == 'renew'
+        with:
+          version: 10.20.0
+
+      - run: pnpm install --frozen-lockfile
+        if: env.RUN_MODE == 'renew'
+
+      - name: Renew Slot A freshness (if remaining TTL < threshold)
+        if: env.RUN_MODE == 'renew' && (env.TARGET_SLOT == 'both' || env.TARGET_SLOT == 'A')
+        env:
+          YOMIRRA_TURSO_FREE_CONFIRMED: 'yes'
+          YOMIRRA_TURSO_POINTER_ENABLED: 'yes'
+          YOMIRRA_CATALOG_POINTER_KEY: ${{ vars.YOMIRRA_CATALOG_POINTER_KEY || 'yomirra:catalog:active-snapshot:v1' }}
+          YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED: 'yes'
+          YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED: 'yes'
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_SNAPSHOT: ${{ vars.YOMIRRA_TURSO_SNAPSHOT || secrets.YOMIRRA_TURSO_SNAPSHOT }}
+          YOMIRRA_TURSO_NAMESPACE: ${{ vars.YOMIRRA_TURSO_NAMESPACE || secrets.YOMIRRA_TURSO_NAMESPACE }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_SNAPSHOT: ${{ vars.YOMIRRA_TURSO_STANDBY_SNAPSHOT || secrets.YOMIRRA_TURSO_STANDBY_SNAPSHOT }}
+          YOMIRRA_TURSO_STANDBY_NAMESPACE: ${{ vars.YOMIRRA_TURSO_STANDBY_NAMESPACE || secrets.YOMIRRA_TURSO_STANDBY_NAMESPACE }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+        run: |
+          node scripts/readable-catalog-v3.mjs \
+            --renew \
+            --slot A \
+            --max-checks 256 \
+            --read-headroom 2000 \
+            --min-remaining-hours "$MIN_REMAINING_HOURS"
+
+      - name: Renew Slot B freshness (if remaining TTL < threshold)
+        if: env.RUN_MODE == 'renew' && (env.TARGET_SLOT == 'both' || env.TARGET_SLOT == 'B')
+        env:
+          YOMIRRA_TURSO_FREE_CONFIRMED: 'yes'
+          YOMIRRA_TURSO_POINTER_ENABLED: 'yes'
+          YOMIRRA_CATALOG_POINTER_KEY: ${{ vars.YOMIRRA_CATALOG_POINTER_KEY || 'yomirra:catalog:active-snapshot:v1' }}
+          YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED: 'yes'
+          YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED: 'yes'
+          YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
+          YOMIRRA_TURSO_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_READ_TOKEN }}
+          YOMIRRA_TURSO_SNAPSHOT: ${{ vars.YOMIRRA_TURSO_SNAPSHOT || secrets.YOMIRRA_TURSO_SNAPSHOT }}
+          YOMIRRA_TURSO_NAMESPACE: ${{ vars.YOMIRRA_TURSO_NAMESPACE || secrets.YOMIRRA_TURSO_NAMESPACE }}
+          YOMIRRA_TURSO_STANDBY_URL: ${{ secrets.YOMIRRA_TURSO_STANDBY_URL }}
+          YOMIRRA_TURSO_STANDBY_READ_TOKEN: ${{ secrets.YOMIRRA_TURSO_STANDBY_READ_TOKEN }}
+          YOMIRRA_TURSO_STANDBY_SNAPSHOT: ${{ vars.YOMIRRA_TURSO_STANDBY_SNAPSHOT || secrets.YOMIRRA_TURSO_STANDBY_SNAPSHOT }}
+          YOMIRRA_TURSO_STANDBY_NAMESPACE: ${{ vars.YOMIRRA_TURSO_STANDBY_NAMESPACE || secrets.YOMIRRA_TURSO_STANDBY_NAMESPACE }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+        run: |
+          node scripts/readable-catalog-v3.mjs \
+            --renew \
+            --slot B \
+            --max-checks 256 \
+            --read-headroom 2000 \
+            --min-remaining-hours "$MIN_REMAINING_HOURS"

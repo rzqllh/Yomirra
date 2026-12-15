@@ -9,9 +9,7 @@ on:
       - 'scripts/collect-multi-source-cohort.mjs'
       - 'scripts/sync-turso-catalog.mjs'
       - 'scripts/__tests__/sync-turso-catalog.test.mjs'
-  schedule:
-    # Twice daily (01:15 & 13:15 UTC): ~60 runs/month, keeping well within Turso free writes & Actions minutes.
-    - cron: '15 1,13 * * *'
+  # Scheduled legacy yv3stage_* sync disabled; use manual workflow_dispatch when staging sync is needed.
   workflow_dispatch:
     inputs:
       namespace:

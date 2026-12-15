@@ -12,9 +12,19 @@ import { comicFormat } from "@/shared/lib/metadata-catalog";
 // Provider discovery or an available adapter does not confer publication rights.
 const facetClearance = new Map<string, { reference: string; fields: readonly ("genre" | "format" | "status")[] }>();
 
+export interface AttestReadableChapterOptions {
+  /**
+   * Permitted ONLY when the work was already corroborated as safe (e.g. offline canonical
+   * safe classification during cohort build, or renewing an already-verified readable-only-v1
+   * snapshot) and live upstream detail has no NSFW rating or sensitive genre tags.
+   */
+  allowUnratedWhenSafeVerified?: boolean;
+}
+
 export async function attestReadableChapter(
   target: { sourceId: string; mangaId: string; chapterId: string },
   signal: AbortSignal,
+  attestOptions?: AttestReadableChapterOptions,
 ) {
   const { sourceId, mangaId, chapterId } = target;
   const source = await getRuntimeSource(sourceId);
@@ -24,13 +34,20 @@ export async function attestReadableChapter(
   assertSourceAccess(adapter, options);
   signal.throwIfAborted();
   const detail = await loadSourceDetail(adapter, mangaId, options);
-  if (detail.id !== mangaId || classifyContent(detail) !== "SAFE" || !detail.title.trim()) return null;
+  const classification = classifyContent(detail);
+  const contentOk = classification === "SAFE" ||
+    (attestOptions?.allowUnratedWhenSafeVerified === true && classification === "UNKNOWN");
+  if (detail.id !== mangaId || !contentOk || !detail.title.trim()) return null;
   signal.throwIfAborted();
   const chapters = await loadSourceUpstream(sourceId, "chapters", null, () => adapter.getChapters(mangaId, options), adapter.cacheFingerprint);
   const chapter = chapters.find((row) => row.id === chapterId && row.mangaId === mangaId && row.isLocked !== true);
   if (!chapter) return null;
+  const adapterLangs = "supportedLanguages" in adapter && Array.isArray((adapter as { supportedLanguages?: unknown }).supportedLanguages)
+    ? (adapter as { supportedLanguages: string[] }).supportedLanguages
+    : source.supportedLanguages;
+  const sourceLang = source.language && /^[a-z]{2}(?:-[a-zA-Z]{2})?$/.test(source.language) ? source.language : undefined;
   const language = chapter.language ?? detail.language ??
-    (source.supportedLanguages?.length === 1 ? source.supportedLanguages[0] : undefined);
+    (adapterLangs?.length === 1 ? adapterLangs[0] : undefined) ?? sourceLang;
   if (!language || !/^[a-z]{2}(?:-[a-zA-Z]{2})?$/.test(language)) return null;
   signal.throwIfAborted();
   const result = await loadSourceUpstream(sourceId, "pages", null, () => adapter.getPages(chapterId, { ...options, mangaId }), adapter.cacheFingerprint);
