@@ -13,13 +13,19 @@ import { useSourcePreferencesStore } from "@/shared/store/source-preferences-sto
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { resolveCanonicalResume } from "@/shared/lib/canonical-resume";
-import { canonicalSourceKey } from "@/shared/lib/canonical-identity";
+import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
+import { areSameSourceMangaIds } from "@/shared/lib/source-identity";
+import { getSourceDisplayName } from "@/shared/sources/source-registry";
+import { DuplicateReviewBanner } from "./duplicate-review-banner";
+import { WorkIdentitySheets, type ManagedWorkTarget, type MergeSourceTarget } from "./work-identity-controls";
+import type { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-actions";
 import { getRelativeTime } from "@/shared/utils/date";
 
 export { getRelativeTime };
 
 export interface ReadingTabProps {
   groupedHistory: Array<{
+    groupKey?: string;
     sourceId: string;
     mangaId: string;
     mangaTitle: string;
@@ -27,18 +33,24 @@ export interface ReadingTabProps {
     sourceName?: string;
     latestReadAt: number;
     chapters: Array<any>;
+    sourceBindings?: CanonicalSourceIdentity[];
+    preferredPrimary?: CanonicalSourceIdentity;
     preferenceKey?: string;
     preferenceAliases?: string[];
   }>;
   pendingDeletions: Set<string>;
   onRemoveHistory: (sourceId: string, mangaId: string, mangaTitle: string) => void;
+  identityActions?: ReturnType<typeof useLibraryIdentityActions>;
 }
 
 export function ReadingTab({
   groupedHistory,
   pendingDeletions,
   onRemoveHistory,
+  identityActions,
 }: ReadingTabProps) {
+  const [managingWork, setManagingWork] = React.useState<ManagedWorkTarget | null>(null);
+  const [mergingWork, setMergingWork] = React.useState<MergeSourceTarget | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
   const perTitlePrefs = useSettingsStore(state => state.perTitleSourcePreferences);
   const disabledSources = useSourcePreferencesStore(state => state.disabledSources);
@@ -115,6 +127,15 @@ export function ReadingTab({
         <span className="text-xs text-text-muted">Terakhir dibaca</span>
       </div>
 
+      {identityActions && identityActions.duplicateSuggestions.length > 0 && (
+        <DuplicateReviewBanner
+          suggestions={identityActions.duplicateSuggestions}
+          onMerge={(s) => void identityActions.handleMergeSuggestion(s)}
+          onMarkNotSame={(s) => void identityActions.handleRejectSuggestion(s)}
+          onDismiss={(s) => void identityActions.handleDismissSuggestion(s)}
+        />
+      )}
+
       {filteredHistory.length === 0 ? (
         <EmptyState
           icon={<MagnifyingGlass size={48} className="text-text-muted" weight="duotone" />}
@@ -141,18 +162,11 @@ export function ReadingTab({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {filteredHistory.map((group) => {
-            const chapter = group.chapters[0] || {};
-            const item = {
-              ...chapter,
-              sourceId: chapter.sourceId || group.sourceId,
-              mangaId: chapter.mangaId || group.mangaId,
-              mangaTitle: chapter.mangaTitle || group.mangaTitle,
-              coverUrl: chapter.coverUrl || group.coverUrl,
-            };
+            const fallbackChapter = group.chapters[0] || {};
             // Use the verified saved-title identity when available. A source pair
             // is only a fallback for history-only works with no saved identity.
             const canonicalHref = getCanonicalSavedDetailHref(
-              group.preferenceKey ?? `${item.sourceId}::${item.mangaId}`
+              group.preferenceKey ?? `${fallbackChapter.sourceId || group.sourceId}::${fallbackChapter.mangaId || group.mangaId}`
             );
             // Older single-provider history records inherit the group identity.
             // A mixed group without chapter provenance must never guess a cursor.
@@ -167,15 +181,20 @@ export function ReadingTab({
               const mangaId = ch.sourceId && ch.mangaId ? ch.mangaId : singleProvider && !ch.sourceId && !ch.mangaId ? group.mangaId : undefined;
               return sourceId && mangaId ? [{ sourceId: String(sourceId), mangaId: String(mangaId), chapterId: String(ch.chapterId ?? ""), readAt: Number(ch.readAt) || 0 }] : [];
             });
-            const bindings = Array.from(new Map(positions.map(ch => [
-              canonicalSourceKey(ch.sourceId, ch.mangaId),
-              { sourceId: ch.sourceId, mangaId: ch.mangaId },
-            ])).values());
+            const bindingMap = new Map<string, CanonicalSourceIdentity>();
+            for (const b of group.sourceBindings ?? []) {
+              bindingMap.set(canonicalSourceKey(b.sourceId, b.mangaId), b);
+            }
+            for (const pos of positions) {
+              const key = canonicalSourceKey(pos.sourceId, pos.mangaId);
+              if (!bindingMap.has(key)) bindingMap.set(key, { sourceId: pos.sourceId, mangaId: pos.mangaId });
+            }
+            const bindings = Array.from(bindingMap.values());
             const aliases = group.preferenceAliases ?? positions.map(ch => `${ch.sourceId}::${ch.mangaId}`);
             const observed = aliases.map(key => perTitlePrefs[key]).filter(Boolean);
-            const preferredSourceId = group.preferenceKey ? perTitlePrefs[group.preferenceKey]
-              ?? observed[0] : observed[0];
-            const hasPreferenceConflict = !(
+            const preferredSourceId = group.preferredPrimary?.sourceId ?? (group.preferenceKey ? perTitlePrefs[group.preferenceKey]
+              ?? observed[0] : observed[0]);
+            const hasPreferenceConflict = !group.preferredPrimary && !(
               group.preferenceKey && perTitlePrefs[group.preferenceKey]
             ) && new Set(observed).size > 1;
             const staleSources = bindings.filter(ref => {
@@ -200,19 +219,129 @@ export function ReadingTab({
                 ? getReaderHref(decision.source.sourceId, decision.source.mangaId, decision.chapterId, "/library")
                 : getMangaDetailHref(decision.source.sourceId, decision.source.mangaId, "/library")
               : canonicalHref;
+
+            // Keep displayed source label, chapter, %, and resumeHref bound to the exact same source binding.
+            const contextIds = bindings.filter(b => b.sourceId === "komiku-ii").map(b => b.mangaId);
+            const selectedChapter = decision.action === "resume"
+              ? group.chapters.find((ch) => {
+                  const chSrc = ch.sourceId || group.sourceId;
+                  const chMid = ch.mangaId || group.mangaId;
+                  if (chSrc !== decision.source.sourceId) return false;
+                  const sameMid = chMid === decision.source.mangaId || areSameSourceMangaIds(chSrc, chMid, decision.source.mangaId, contextIds);
+                  return sameMid && (!decision.chapterId || ch.chapterId === decision.chapterId);
+                }) ?? group.chapters.find((ch) => {
+                  const chSrc = ch.sourceId || group.sourceId;
+                  const chMid = ch.mangaId || group.mangaId;
+                  return chSrc === decision.source.sourceId &&
+                    (chMid === decision.source.mangaId || areSameSourceMangaIds(chSrc, chMid, decision.source.mangaId, contextIds));
+                })
+              : fallbackChapter;
+
+            const item = selectedChapter
+              ? {
+                  ...selectedChapter,
+                  sourceId: decision.action === "resume" ? decision.source.sourceId : (selectedChapter.sourceId || group.sourceId),
+                  mangaId: decision.action === "resume" ? decision.source.mangaId : (selectedChapter.mangaId || group.mangaId),
+                  mangaTitle: selectedChapter.mangaTitle || group.mangaTitle,
+                  coverUrl: selectedChapter.coverUrl || group.coverUrl,
+                }
+              : {
+                  sourceId: decision.action === "resume" ? decision.source.sourceId : group.sourceId,
+                  mangaId: decision.action === "resume" ? decision.source.mangaId : group.mangaId,
+                  chapterId: "",
+                  mangaTitle: group.mangaTitle,
+                  coverUrl: group.coverUrl,
+                  readAt: group.latestReadAt,
+                };
+
+            const sourceBindingsForCard = bindings.map((ref) => ({
+              sourceId: ref.sourceId,
+              mangaId: ref.mangaId,
+              title: group.mangaTitle,
+            }));
+
+            const workIdentityActions = identityActions
+              ? {
+                  sourceBindingsCount: bindings.length,
+                  canUndoMerge: identityActions.canUndoMerge,
+                  onOpenManageSources: () =>
+                    setManagingWork({
+                      title: group.mangaTitle,
+                      sourceBindings: bindings,
+                      sources: bindings.map((ref) => {
+                        const refIds = bindings.filter(b => b.sourceId === "komiku-ii").map(b => b.mangaId);
+                        const refCh = group.chapters.find(
+                          (c) =>
+                            (c.sourceId || group.sourceId) === ref.sourceId &&
+                            ((c.mangaId || group.mangaId) === ref.mangaId ||
+                              areSameSourceMangaIds(ref.sourceId, c.mangaId || group.mangaId, ref.mangaId, refIds))
+                        );
+                        return {
+                          sourceId: ref.sourceId,
+                          mangaId: ref.mangaId,
+                          sourceName: getSourceDisplayName(ref.sourceId) || ref.sourceId,
+                          chapterLabel: refCh?.chapterTitle,
+                          progressPercent: refCh?.seriesProgressPercent ?? refCh?.progressPercent,
+                          href: refCh?.chapterId
+                            ? getReaderHref(ref.sourceId, ref.mangaId, refCh.chapterId, "/library")
+                            : getMangaDetailHref(ref.sourceId, ref.mangaId, "/library"),
+                          isPrimary:
+                            (group.preferredPrimary?.sourceId ?? item.sourceId) === ref.sourceId &&
+                            (group.preferredPrimary?.mangaId ?? item.mangaId) === ref.mangaId,
+                        };
+                      }),
+                    }),
+                  onMakeCurrentPrimary:
+                    bindings.length > 1
+                      ? () =>
+                          void identityActions.handleSetPrimary(bindings, {
+                            sourceId: item.sourceId,
+                            mangaId: item.mangaId,
+                          })
+                      : undefined,
+                  onOpenMergePicker: () =>
+                    setMergingWork({
+                      title: group.mangaTitle,
+                      sourceBindings: bindings,
+                      preferredPrimary: { sourceId: item.sourceId, mangaId: item.mangaId },
+                    }),
+                  onSplitCurrentSource:
+                    bindings.length > 1
+                      ? () =>
+                          void identityActions.handleSplitSource(bindings, {
+                            sourceId: item.sourceId,
+                            mangaId: item.mangaId,
+                          })
+                      : undefined,
+                  onUndoMerge: identityActions.canUndoMerge ? () => void identityActions.handleUndo() : undefined,
+                }
+              : undefined;
+
             return (
               <HistoryCard
-                key={`${group.sourceId}::${group.mangaId}`}
+                key={group.groupKey ?? `${group.sourceId}::${group.mangaId}`}
                 item={item}
+                sourceBindings={sourceBindingsForCard}
                 canonicalDetailHref={canonicalHref}
                 resumeHref={resumeHref}
                 clarifyProgress
                 className="bg-surface-raised border border-border-subtle hover:border-border-default shadow-xs w-full max-w-none snap-none"
                 onDeleteOverride={(sourceId, mangaId, title) => onRemoveHistory(sourceId, mangaId, title)}
+                workIdentityActions={workIdentityActions}
               />
             );
           })}
         </div>
+      )}
+
+      {identityActions && (
+        <WorkIdentitySheets
+          managingWork={managingWork}
+          onCloseManage={() => setManagingWork(null)}
+          mergingWork={mergingWork}
+          onCloseMerge={() => setMergingWork(null)}
+          actions={identityActions}
+        />
       )}
     </div>
   );

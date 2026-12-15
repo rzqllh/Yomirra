@@ -11,6 +11,11 @@ import {
   BookOpen,
   Trash,
   Eye,
+  Stack,
+  GitMerge,
+  CheckCircle,
+  SplitHorizontal,
+  ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
@@ -29,12 +34,13 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { CanonicalSourceDialog } from "../canonical-source-dialog";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import type { MangaKey } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
-import type { BaseCardProps } from "./types";
+import type { BaseCardProps, WorkIdentityMenuActions } from "./types";
 import { cn } from "@/shared/utils/cn";
 import { getRelativeTime } from "@/shared/utils/date";
 import { getMangaTransitionNames } from "@/shared/lib/motion/transition-identity";
@@ -92,6 +98,7 @@ export interface MangaCardProps extends BaseCardProps {
   chapterTitle?: string;
   chapterId?: string;
   onDeleteOverride?: (sourceId: string, mangaId: string, title: string) => void;
+  workIdentityActions?: WorkIdentityMenuActions;
   animateReveal?: boolean;
   index?: number;
   className?: string;
@@ -120,10 +127,60 @@ export function MangaCard({
   chapterTitle,
   chapterId,
   onDeleteOverride,
+  workIdentityActions,
   animateReveal,
   index,
   className,
 }: MangaCardProps) {
+  const renderIdentityMenuItems = (actions: WorkIdentityMenuActions) => (
+    <>
+      {actions.onOpenManageSources && (
+        <DropdownMenuItem
+          onClick={actions.onOpenManageSources}
+          className="flex items-center gap-2 cursor-pointer text-xs"
+        >
+          <Stack size={14} />
+          <span>Kelola sumber</span>
+        </DropdownMenuItem>
+      )}
+      {actions.sourceBindingsCount > 1 && actions.onMakeCurrentPrimary && (
+        <DropdownMenuItem
+          onClick={actions.onMakeCurrentPrimary}
+          className="flex items-center gap-2 cursor-pointer text-xs"
+        >
+          <CheckCircle size={14} />
+          <span>Jadikan sumber utama</span>
+        </DropdownMenuItem>
+      )}
+      {actions.onOpenMergePicker && (
+        <DropdownMenuItem
+          onClick={actions.onOpenMergePicker}
+          className="flex items-center gap-2 cursor-pointer text-xs"
+        >
+          <GitMerge size={14} />
+          <span>Gabungkan judul</span>
+        </DropdownMenuItem>
+      )}
+      {actions.sourceBindingsCount > 1 && actions.onSplitCurrentSource && (
+        <DropdownMenuItem
+          onClick={actions.onSplitCurrentSource}
+          className="flex items-center gap-2 cursor-pointer text-xs"
+        >
+          <SplitHorizontal size={14} />
+          <span>Pisahkan sumber</span>
+        </DropdownMenuItem>
+      )}
+      {actions.canUndoMerge && actions.onUndoMerge && (
+        <DropdownMenuItem
+          onClick={actions.onUndoMerge}
+          className="flex items-center gap-2 cursor-pointer text-xs"
+        >
+          <ArrowCounterClockwise size={14} />
+          <span>Batalkan penggabungan</span>
+        </DropdownMenuItem>
+      )}
+    </>
+  );
   const publicationStatus = normalizePublicationStatus(manga.status);
   const publicationStatusLabel = publicationStatusLabels[publicationStatus];
   const pathname = usePathname() || "";
@@ -300,6 +357,12 @@ export function MangaCard({
       }
     };
 
+    const sourceBadgeCount = Math.max(
+      sourceBindings?.length ?? 0,
+      availableBindings.length,
+      workIdentityActions?.sourceBindingsCount ?? 1
+    );
+
     return (
       <article
         className={cn(
@@ -337,8 +400,10 @@ export function MangaCard({
             {/* Top Tier: Source Badge & Primary Title */}
             <div className="min-w-0 pr-8">
               <div className="flex items-center gap-1.5 mb-1">
-                <span className="text-2xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-base text-text-muted border border-border-subtle/80">
-                  {sourceDisplayName}
+                <span className="text-2xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-base text-text-muted border border-border-subtle/80 truncate">
+                  {sourceBadgeCount > 1
+                    ? `${sourceDisplayName} · +${sourceBadgeCount - 1} sumber`
+                    : sourceDisplayName}
                 </span>
                 {showNewBadge && (
                   <span className="text-2xs font-bold px-1.5 py-0.5 rounded bg-status-info-bg text-status-info-fg border border-status-info-fg/30">
@@ -435,7 +500,7 @@ export function MangaCard({
                 <DotsThreeVertical size={18} weight="bold" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48 z-50">
+            <DropdownMenuContent align="end" className="w-52 z-50">
               <DropdownMenuItem asChild className="cursor-pointer text-xs">
                 <Link
                   href={readerHref}
@@ -456,6 +521,13 @@ export function MangaCard({
                   <span>Buka detail komik</span>
                 </Link>
               </DropdownMenuItem>
+              {workIdentityActions && (
+                <>
+                  <DropdownMenuSeparator />
+                  {renderIdentityMenuItems(workIdentityActions)}
+                </>
+              )}
+              <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={handleDeleteHistory}
                 className="flex items-center gap-2 cursor-pointer text-xs text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error"
@@ -946,7 +1018,9 @@ export function MangaCard({
                   </MangaCardMeta>
                 ) : isMultiSource ? (
                   <MangaCardMeta key="source" className="truncate font-semibold text-accent">
-                    {availableBindings.length} Sumber
+                    {savedLibraryCard && availableBindings.length > 1
+                      ? `${sourceDisplayName} · +${availableBindings.length - 1} sumber`
+                      : `${availableBindings.length} Sumber`}
                   </MangaCardMeta>
                 ) : sourceName ? (
                   <MangaCardMeta key="source" className="truncate font-semibold text-accent">
@@ -990,8 +1064,24 @@ export function MangaCard({
         </div>
       </Link>
 
-      <div className="absolute right-2 top-2 z-20 flex items-center justify-center">
+      <div className="absolute right-2 top-2 z-20 flex items-center justify-center gap-1">
         {showBookmarkAction && <BookmarkButton sourceId={cardSourceId} manga={cardManga} className="size-8.5 sm:size-9 rounded-lg" />}
+        {workIdentityActions && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Opsi untuk ${manga.title}`}
+                className="flex size-11 sm:size-8 items-center justify-center rounded-lg bg-surface-overlay/90 text-text-muted border border-border-subtle/70 shadow-xs hover:text-text-primary hover:bg-surface-hover transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
+              >
+                <DotsThreeVertical size={18} weight="bold" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52 z-50">
+              {renderIdentityMenuItems(workIdentityActions)}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
 
       {opensSourcePicker && (

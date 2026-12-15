@@ -3,7 +3,8 @@
 import * as React from "react";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
-import { canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups, canonicalGroupPreferenceAliases } from "@/shared/lib/canonical-identity";
+import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
+import { canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups, canonicalGroupPreferenceAliases, type CanonicalEvidenceEntry, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
@@ -19,6 +20,7 @@ export function useBookmarkReading() {
   const historyItemsState = useHistoryStore((state) => state.items);
   const getHistoryList = useHistoryStore((state) => state.getHistoryList);
   const savedLibraryItems = useLibraryStore((state) => state.items);
+  const identityOverlay = useLibraryIdentityStore((state) => state.overlay);
   const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
   const explicitNsfwRefs = React.useMemo(() => collectExplicitNsfwRefs([
     ...Object.values(savedLibraryItems), ...Object.values(historyItemsState),
@@ -57,9 +59,22 @@ export function useBookmarkReading() {
 
   const verifiedGroups = React.useMemo(() => {
     // Original source-specific cursor rows remain unmodified.
-    return groupVerifiedCatalogEntries(Object.values(savedLibraryItems)
-      .filter(item => item.isBookmarked !== false));
-  }, [savedLibraryItems]);
+    const savedEntries: CanonicalEvidenceEntry[] = Object.values(savedLibraryItems)
+      .filter(item => item.isBookmarked !== false);
+    const historyOnlyEntries: CanonicalEvidenceEntry[] = historyItems.map(item => ({
+      sourceId: item.sourceId,
+      mangaId: item.mangaId,
+      ...(item.savedTitleId ? { savedTitleAliases: [item.savedTitleId] } : {}),
+    }));
+    return groupVerifiedCatalogEntries(savedEntries, {
+      historyEntries: historyOnlyEntries,
+      overlay: identityOverlay,
+    });
+  }, [savedLibraryItems, historyItems, identityOverlay]);
+  const verifiedGroupByKey = React.useMemo(
+    () => new Map(verifiedGroups.map((group) => [group.displayKey, group])),
+    [verifiedGroups]
+  );
   const verifiedIndex = React.useMemo(() => indexVerifiedGroups(verifiedGroups), [verifiedGroups]);
   const preferenceAliasesByGroup = React.useMemo(() =>
     new Map(verifiedGroups.map(group => [
@@ -83,6 +98,7 @@ export function useBookmarkReading() {
     const groups: Record<
       string,
       {
+        groupKey: string;
         sourceId: string;
         mangaId: string;
         mangaTitle: string;
@@ -90,6 +106,8 @@ export function useBookmarkReading() {
         sourceName?: string;
         latestReadAt: number;
         chapters: typeof historyItems;
+        sourceBindings?: CanonicalSourceIdentity[];
+        preferredPrimary?: CanonicalSourceIdentity;
         preferenceKey?: string;
         preferenceAliases?: string[];
       }
@@ -102,9 +120,11 @@ export function useBookmarkReading() {
       const key = canonicalKey ?? anchorKey;
       const itemTimestamp = getTimestamp(item.readAt);
       const normalizedItem = { ...item, readAt: itemTimestamp };
+      const verifiedGroup = canonicalKey ? verifiedGroupByKey.get(canonicalKey) : undefined;
 
       if (!groups[key]) {
         groups[key] = {
+          groupKey: key,
           sourceId: item.sourceId,
           mangaId: item.mangaId,
           mangaTitle: item.mangaTitle,
@@ -112,6 +132,10 @@ export function useBookmarkReading() {
           sourceName: item.sourceName,
           latestReadAt: itemTimestamp,
           chapters: [],
+          ...(verifiedGroup ? {
+            sourceBindings: [...verifiedGroup.sourceBindings],
+            preferredPrimary: verifiedGroup.preferredPrimary,
+          } : {}),
           preferenceKey: canonicalKey
             ? preferenceAliasesByGroup.get(canonicalKey)?.[0]
             : `${item.sourceId}::${anchorId}`,
@@ -141,7 +165,7 @@ export function useBookmarkReading() {
     });
 
     return Object.values(groups).sort((a, b) => b.latestReadAt - a.latestReadAt);
-  }, [historyItems, komikuIIAliases, verifiedIndex, preferenceAliasesByGroup]);
+  }, [historyItems, komikuIIAliases, verifiedIndex, verifiedGroupByKey, preferenceAliasesByGroup]);
 
   // Undo / delete state
   const [pendingDeletions, setPendingDeletions] = React.useState<Set<string>>(new Set());

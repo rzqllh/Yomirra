@@ -423,6 +423,17 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
 
       try {
         if (!isCurrentUser()) return;
+        const { readLibraryIdentityOverlay } = await import("@/shared/lib/library-identity-overlay");
+        const { useLibraryIdentityStore } = await import("@/shared/store/library-identity-store");
+        const remoteIdentity = await readLibraryIdentityOverlay(uid);
+        if (!isCurrentUser()) return;
+        useLibraryIdentityStore.getState().syncWithCloud(remoteIdentity);
+      } catch (error) {
+        console.error("Failed to pull library identity overlay during sync", error);
+      }
+
+      try {
+        if (!isCurrentUser()) return;
         const collectionsStore = useCollectionStore.getState();
         const cloudCollections = await pullCustomCollections(uid); cloudCollectionsResult = cloudCollections;
         if (isCurrentUser() && cloudCollections) {

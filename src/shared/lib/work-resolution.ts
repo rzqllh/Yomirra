@@ -24,6 +24,8 @@ import {
   resolveCanonicalGroupPreference,
   type CanonicalEvidenceEntry,
   type CanonicalSourceIdentity,
+  type GroupVerifiedCatalogOptions,
+  type LibraryIdentityOverlayView,
   type VerifiedCatalogGroup,
 } from "./canonical-identity";
 import {
@@ -326,13 +328,14 @@ export function buildHistoryCatalogEntries(
  * Rule 3b: Build verified canonical work groups and lookup indices from library + optional history items.
  */
 export function buildVerifiedSavedWorkGroups<T extends CanonicalEvidenceEntry>(
-  entries: readonly T[]
+  entries: readonly T[],
+  options?: GroupVerifiedCatalogOptions<T>,
 ): {
   groups: VerifiedCatalogGroup<T>[];
   groupByKey: Map<string, VerifiedCatalogGroup<T>>;
   groupKeyByRef: ReadonlyMap<string, string>;
 } {
-  const groups = groupVerifiedCatalogEntries(entries);
+  const groups = groupVerifiedCatalogEntries(entries, options);
   const groupKeyByRef = indexVerifiedGroups(groups);
   const groupByKey = new Map(
     groups.map((group) => [group.displayKey, group])
@@ -777,6 +780,7 @@ export interface ResolveContinueReadingWorksOptions {
   nsfwStatus: NsfwClassificationStatus;
   nsfwSourceIds: ReadonlySet<string>;
   limit?: number;
+  identityOverlay?: LibraryIdentityOverlayView;
 }
 
 /**
@@ -794,6 +798,7 @@ export function resolveContinueReadingWorks({
   nsfwSourceIds,
   showNonExplicit = false,
   limit = 10,
+  identityOverlay,
 }: ResolveContinueReadingWorksOptions): ContinueReadingWorkCard[] {
   const explicitNsfwRefs = collectExplicitNsfwRefs([
     ...Object.values(savedLibraryMap),
@@ -820,7 +825,15 @@ export function resolveContinueReadingWorks({
   };
 
   const { groups, groupByKey, groupKeyByRef } = buildVerifiedSavedWorkGroups(
-    Object.values(savedLibraryMap).filter((item) => item.isBookmarked !== false)
+    Object.values(savedLibraryMap).filter((item) => item.isBookmarked !== false),
+    {
+      historyEntries: rawHistoryItems.map((item) => ({
+        sourceId: item.sourceId,
+        mangaId: item.mangaId,
+        ...(item.savedTitleId ? { savedTitleAliases: [item.savedTitleId] } : {}),
+      })) as unknown as LibraryItem[],
+      overlay: identityOverlay,
+    }
   );
   const aliases = indexKomikuIIHistoryAliases([
     ...Object.values(historyItemsMap), ...rawHistoryItems, ...groups.flatMap(group => group.sourceBindings),

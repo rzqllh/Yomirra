@@ -3,17 +3,30 @@
 import * as React from "react";
 import { MangaCard } from "./manga-card";
 import type { HistoryItem } from "@/shared/store/history-store";
+import type { SourceBinding } from "@/shared/lib/canonical-search";
+import type { WorkIdentityMenuActions } from "./types";
 
 export interface HistoryCardProps {
   item: HistoryItem;
   className?: string;
   canonicalDetailHref?: string;
   resumeHref?: string;
+  sourceBindings?: SourceBinding[];
   clarifyProgress?: boolean;
   onDeleteOverride?: (sourceId: string, mangaId: string, title: string) => void;
+  workIdentityActions?: WorkIdentityMenuActions;
 }
 
-export function HistoryCard({ item, className, canonicalDetailHref, resumeHref, clarifyProgress = false, onDeleteOverride }: HistoryCardProps) {
+export function HistoryCard({
+  item,
+  className,
+  canonicalDetailHref,
+  resumeHref,
+  sourceBindings,
+  clarifyProgress = false,
+  onDeleteOverride,
+  workIdentityActions,
+}: HistoryCardProps) {
   const knownSeriesPosition = item.chapterIndex ?? item.chapterNumber;
   const calculatedSeriesProgress =
     item.seriesProgressPercent ??
@@ -50,10 +63,12 @@ export function HistoryCard({ item, className, canonicalDetailHref, resumeHref, 
       progressKind={clarifyProgress ? (calculatedSeriesProgress !== undefined ? "series" : "chapter") : undefined}
       chapterTitle={chapterLabel}
       chapterId={item.chapterId}
+      sourceBindings={sourceBindings}
       canonicalDetailHref={canonicalDetailHref}
       resumeHref={resumeHref}
       className={className}
       onDeleteOverride={onDeleteOverride}
+      workIdentityActions={workIdentityActions}
     />
   );
 }

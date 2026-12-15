@@ -7,7 +7,8 @@ import { historySyncId, readImportedRows, stageHistoryWrite } from "@/shared/lib
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceRegistry } from "@/shared/sources/source-registry";
 import { toast } from "sonner";
-import { useLibraryStore } from "@/shared/store/library-store";
+import { useLibraryStore, type LibraryItem } from "@/shared/store/library-store";
+import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { parseChapterNumber } from "@/shared/lib/chapter-parser";
 import { compareMilestone, retainHistory } from "@/shared/lib/history-retention";
 import { getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
@@ -555,7 +556,15 @@ export const useHistoryStore = create<HistoryState>()(
       getContinueReading: (limit) => {
         const allItems = Object.values(get().items);
         const { groups, groupKeyByRef } = buildVerifiedSavedWorkGroups(
-          Object.values(useLibraryStore.getState().items).filter(item => item.isBookmarked !== false)
+          Object.values(useLibraryStore.getState().items).filter(item => item.isBookmarked !== false),
+          {
+            historyEntries: allItems.map(item => ({
+              sourceId: item.sourceId,
+              mangaId: item.mangaId,
+              ...(item.savedTitleId ? { savedTitleAliases: [item.savedTitleId] } : {}),
+            })) as unknown as LibraryItem[],
+            overlay: useLibraryIdentityStore.getState().overlay,
+          }
         );
         const aliases = indexKomikuIIHistoryAliases([...allItems, ...groups.flatMap(group => group.sourceBindings)]);
         
