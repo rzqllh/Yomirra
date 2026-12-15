@@ -7,6 +7,7 @@ import { applyRateLimitHeaders, checkRateLimitPolicy, createRateLimitRejection }
 
 import { rasterImageContentType } from "@/shared/lib/raster-image";
 import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
+import { SAFE_CHAPTER_IMAGE_HEADER, SAFE_CHAPTER_IMAGE_SCOPE } from "@/shared/lib/pwa-cache-policy";
 import { assertMangaDexReadingAllowed, decodeMangaDexReadingScope } from "@/server/lib/sources/adapters/mangadex/reading-policy";
 import { SourceError } from "@/server/lib/sources/error";
 
@@ -61,8 +62,11 @@ export async function GET(request: NextRequest) {
   const isEphemeralHost = hostname === "mangadex.network" || hostname.endsWith(".mangadex.network");
   const isMangaDexReader = Boolean(scope) || referer === "https://mangadex.org" || isEphemeralHost ||
     (hostname === "uploads.mangadex.org" && /^\/data(?:-saver)?\//.test(parsedImageUrl?.pathname ?? ""));
+  const isMangaDexCover =
+    hostname === "uploads.mangadex.org" &&
+    /^\/covers\//.test(parsedImageUrl?.pathname ?? "");
   const isPrivateResponse = isMangaDexReader || chapter === "1" || Boolean(referer);
-  const restrictOrigin = chapter === "1" || isPrivateResponse || Boolean(referer);
+  const restrictOrigin = chapter === "1" || isPrivateResponse || isMangaDexCover || Boolean(referer);
   if (restrictOrigin && parsedImageUrl?.protocol !== "https:") {
     return limited(new NextResponse("Forbidden: Unsafe image URL", { status: 403, headers: PRIVATE_HEADERS }));
   }
@@ -119,7 +123,7 @@ export async function GET(request: NextRequest) {
     if (!contentType) {
       await response.body?.cancel();
       return limited(new NextResponse("Invalid content type", {
-        status: 400,
+        status: isMangaDexCover ? 502 : 400,
         headers: { "Cache-Control": "private, no-store" },
       }));
     }
@@ -132,6 +136,9 @@ export async function GET(request: NextRequest) {
         ? "private, no-store"
         : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
     });
+    if (chapter === "1" && !isMangaDexReader) {
+      responseHeaders.set(SAFE_CHAPTER_IMAGE_HEADER, SAFE_CHAPTER_IMAGE_SCOPE);
+    }
     if (!isPrivateResponse) {
       responseHeaders.set("CDN-Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
     }

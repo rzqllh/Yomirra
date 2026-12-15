@@ -1,14 +1,16 @@
 // Rotates unsafe legacy automatic caches after Issue #101 content-policy update.
 // The separately named explicit-download cache retains durable user downloads.
-export const PWA_CACHE_VERSION = 4;
+export const PWA_CACHE_VERSION = 5;
 
 export const EXPLICIT_DOWNLOADS_CACHE_NAME = "yomirra-chapter-cache-v1";
 export const READING_BUFFER_CACHE_NAME = `yomirra-reading-buffer-v${PWA_CACHE_VERSION}`;
-export const MANGA_IMAGES_CACHE_NAME = "yomirra-manga-images-v4";
-export const MANGA_METADATA_CACHE_NAME = "yomirra-manga-metadata-v4";
-export const PAGES_CACHE_NAME = "yomirra-pages-v4";
+export const MANGA_IMAGES_CACHE_NAME = `yomirra-manga-images-v${PWA_CACHE_VERSION}`;
+export const MANGA_METADATA_CACHE_NAME = `yomirra-manga-metadata-v${PWA_CACHE_VERSION}`;
+export const PAGES_CACHE_NAME = `yomirra-pages-v${PWA_CACHE_VERSION}`;
 export const SAFE_OFFLINE_PAGE_HEADER = "x-yomirra-offline-cache";
 export const SAFE_OFFLINE_PAGE_SCOPE = "safe-v1";
+export const SAFE_CHAPTER_IMAGE_HEADER = "x-yomirra-safe-chapter-image";
+export const SAFE_CHAPTER_IMAGE_SCOPE = "v1";
 
 export const RETIRED_SERWIST_CACHES = new Set(["pages", "pages-rsc", "pages-rsc-prefetch", "others"]);
 

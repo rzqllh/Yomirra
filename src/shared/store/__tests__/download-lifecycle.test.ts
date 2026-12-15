@@ -508,5 +508,71 @@ describe("W1: Download Engine Lifecycle & URL Verification (F02 + F12)", () => {
       expect(item.pages[0].originalUrl).toBe(freshSignedUrl);
       expect(item.pages[0].status).toBe("cached");
     });
+
+    it("invalidates legacy v3 downloaded chapters during migration/runtime reads without removing v4 chapters", async () => {
+      const legacyId = "komiku::manga-legacy::ch-1";
+      const currentId = "komiku::manga-current::ch-2";
+
+      useDownloadStore.setState({
+        downloads: {
+          [legacyId]: {
+            id: legacyId,
+            sourceId: "komiku",
+            mangaId: "manga-legacy",
+            mangaTitle: "Legacy Manga",
+            chapterId: "ch-1",
+            chapterTitle: "Chapter 1",
+            status: "downloaded",
+            progress: 100,
+            downloadedPages: 1,
+            totalPages: 1,
+            pages: [
+              {
+                index: 0,
+                originalUrl: "/api/proxy/image?v=3&url=https%3A%2F%2Fcdn.test%2F1.jpg&sig=old",
+                offlineUrl: `/offline-images/${legacyId}/0`,
+                status: "cached",
+              },
+            ],
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          [currentId]: {
+            id: currentId,
+            sourceId: "komiku",
+            mangaId: "manga-current",
+            mangaTitle: "Current Manga",
+            chapterId: "ch-2",
+            chapterTitle: "Chapter 2",
+            status: "downloaded",
+            progress: 100,
+            downloadedPages: 1,
+            totalPages: 1,
+            pages: [
+              {
+                index: 0,
+                originalUrl: `/api/proxy/image?v=${IMAGE_PROXY_VERSION}&url=https%3A%2F%2Fcdn.test%2F2.jpg&sig=new`,
+                offlineUrl: `/offline-images/${currentId}/0`,
+                status: "cached",
+              },
+            ],
+            createdAt: 2,
+            updatedAt: 2,
+          },
+        },
+      });
+
+      expect(useDownloadStore.getState().isDownloaded("komiku", "manga-legacy", "ch-1")).toBe(false);
+      expect(useDownloadStore.getState().isDownloaded("komiku", "manga-current", "ch-2")).toBe(true);
+
+      const migrateFn = useDownloadStore.persist.getOptions().migrate;
+      const migrated = migrateFn?.({ downloads: useDownloadStore.getState().downloads }, 4) as {
+        downloads: Record<string, { status: string; progress: number; downloadedPages: number; pages: Array<{ status: string }> }>;
+      };
+      expect(migrated.downloads[legacyId].status).toBe("failed");
+      expect(migrated.downloads[legacyId].progress).toBe(0);
+      expect(migrated.downloads[legacyId].downloadedPages).toBe(0);
+      expect(migrated.downloads[legacyId].pages[0].status).toBe("pending");
+    });
   });
 });

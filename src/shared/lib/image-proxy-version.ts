@@ -1,4 +1,4 @@
-export const IMAGE_PROXY_VERSION = "3";
+export const IMAGE_PROXY_VERSION = "4";
 
 export function isCurrentImageProxyUrl(url: string): boolean {
   const prefix = "/api/proxy/image?";

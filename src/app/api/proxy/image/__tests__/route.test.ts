@@ -103,6 +103,7 @@ it("binds the signed public chapter to its initial HTTPS origin without changing
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(response.headers.get("CDN-Cache-Control")).toBeNull();
+  expect(response.headers.get("x-yomirra-safe-chapter-image")).toBe("v1");
   expect(safeFetch).toHaveBeenCalledWith(url, expect.objectContaining({ allowedOrigins: ["https://example.test"] }));
   await response.text();
 });
@@ -172,6 +173,37 @@ it("marks 500 error responses private no-store", async () => {
   expect(response.status).toBe(500);
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(response.headers.get("CDN-Cache-Control")).toBeNull();
+});
+
+it("pins origin and returns 502 on non-image upstream responses for isMangaDexCover, while omitting safe-chapter header on private reader images", async () => {
+  const coverUrl = "https://uploads.mangadex.org/covers/work-1/cover.jpg";
+  vi.mocked(safeFetch).mockResolvedValueOnce(new Response("<html>bad</html>", {
+    status: 200,
+    headers: { "Content-Type": "text/html" },
+  }));
+  const badCover = await GET(requestFor(publicImage(coverUrl)));
+  expect(badCover.status).toBe(502);
+  expect(safeFetch).toHaveBeenCalledWith(coverUrl, expect.objectContaining({
+    allowedOrigins: ["https://uploads.mangadex.org"],
+  }));
+
+  vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", {
+    headers: { "Content-Type": "image/jpeg" },
+  }));
+  const goodCover = await GET(requestFor(publicImage(coverUrl)));
+  expect(goodCover.status).toBe(200);
+  expect(goodCover.headers.get("x-yomirra-safe-chapter-image")).toBeNull();
+  expect(goodCover.headers.get("Cache-Control")).toContain("public");
+  await goodCover.text();
+
+  // Private MangaDex chapter images must NOT emit x-yomirra-safe-chapter-image
+  vi.mocked(safeFetch).mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/jpeg" } }));
+  const scope = encodeMangaDexReadingScope({ mangaId: "work", chapterId: "chapter", groupIds: ["group"] });
+  const privateUrl = new URL(signImageUrl("https://uploads.mangadex.org/data/hash/1.jpg", undefined, scope, true), fixtureOrigin);
+  const privateResp = await GET(requestFor(privateUrl));
+  expect(privateResp.status).toBe(200);
+  expect(privateResp.headers.get("x-yomirra-safe-chapter-image")).toBeNull();
+  await privateResp.text();
 });
 
 it("maps SSRF SECURITY_REJECTED errors to HTTP 403 private no-store", async () => {

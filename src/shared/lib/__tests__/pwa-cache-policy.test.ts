@@ -26,10 +26,10 @@ function createCacheStorage(cacheNames: string[]) {
 describe("PWA cache policy", () => {
   it("keeps explicit downloads durable while automatic caches use the current version", () => {
     expect(EXPLICIT_DOWNLOADS_CACHE_NAME).toBe("yomirra-chapter-cache-v1");
-    expect(READING_BUFFER_CACHE_NAME).toBe("yomirra-reading-buffer-v4");
-    expect(MANGA_IMAGES_CACHE_NAME).toBe("yomirra-manga-images-v4");
-    expect(MANGA_METADATA_CACHE_NAME).toBe("yomirra-manga-metadata-v4");
-    expect(PAGES_CACHE_NAME).toBe("yomirra-pages-v4");
+    expect(READING_BUFFER_CACHE_NAME).toBe("yomirra-reading-buffer-v5");
+    expect(MANGA_IMAGES_CACHE_NAME).toBe("yomirra-manga-images-v5");
+    expect(MANGA_METADATA_CACHE_NAME).toBe("yomirra-manga-metadata-v5");
+    expect(PAGES_CACHE_NAME).toBe("yomirra-pages-v5");
   });
 
   it("treats account, admin, and auth surfaces as session-sensitive without overmatching siblings", () => {
@@ -84,10 +84,13 @@ describe("PWA cache policy", () => {
       "yomirra-reading-buffer-v2",
       "yomirra-manga-images-v2",
       "yomirra-manga-images-v3",
+      "yomirra-manga-images-v4",
       "yomirra-manga-metadata-v2",
       "yomirra-manga-metadata-v3",
+      "yomirra-manga-metadata-v4",
       "yomirra-pages-v2",
       "yomirra-pages-v3",
+      "yomirra-pages-v4",
       READING_BUFFER_CACHE_NAME,
       MANGA_IMAGES_CACHE_NAME,
       MANGA_METADATA_CACHE_NAME,
@@ -108,16 +111,19 @@ describe("PWA cache policy", () => {
         "yomirra-reading-buffer-v1",
         "yomirra-manga-images",
         "yomirra-manga-images-v3",
+        "yomirra-manga-images-v4",
         "yomirra-manga-metadata",
         "yomirra-pages",
         "yomirra-pages-v2",
         "yomirra-pages-v3",
+        "yomirra-pages-v4",
         "pages",
         "pages-rsc",
         "pages-rsc-prefetch",
         "others",
         "yomirra-manga-metadata-v2",
         "yomirra-manga-metadata-v3",
+        "yomirra-manga-metadata-v4",
       ])
     );
     expect(cacheStorage.has(EXPLICIT_DOWNLOADS_CACHE_NAME)).toBe(true);
