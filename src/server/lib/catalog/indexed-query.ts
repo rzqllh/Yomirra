@@ -18,6 +18,7 @@ import {
   type CatalogSourceStatus,
   type CatalogWorkRecord,
 } from "@/shared/catalog/catalog-query-engine";
+import type { CatalogCoverageSummary } from "@/shared/catalog/project-catalog-item";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import { isSnapshot, MAX_CATALOG_FRESHNESS_MS } from "@/server/lib/metadata/catalog-slots.mjs";
@@ -57,6 +58,7 @@ export type IndexedCatalogQueryResponse =
       source: "sqlite-v3" | "turso-v3";
       snapshotId: string;
       result: CatalogQueryResult;
+      coverage?: CatalogCoverageSummary;
     }
   | {
       available: false;
@@ -150,6 +152,8 @@ interface SqlFragment {
 
 interface DiscoveredSchema {
   snapshotId: string;
+  manifestNotes?: string;
+  manifestWorksCount?: number;
   readableExpiresAt: number;
   verifiedExpectedSnapshotIds: Set<string>;
   worksTable: string;
@@ -213,6 +217,8 @@ interface DiscoveredSchema {
   hasUnboundSafeLatest: boolean;
   sourceStatus: Record<string, CatalogSourceStatus>;
   downSourceIds: string[];
+  knownSourceIds: string[];
+  hasKnownTaxonomyTerms: boolean;
 }
 
 function quoteIdent(name: string): string {
@@ -944,6 +950,10 @@ async function discoverSchemaUncached(
 
   const schema: DiscoveredSchema = {
       snapshotId,
+      manifestNotes: typeof manifest.notes === "string" ? manifest.notes.trim() : undefined,
+      manifestWorksCount: Number.isSafeInteger(Number(manifest.works_count))
+        ? Number(manifest.works_count)
+        : undefined,
       readableExpiresAt,
       verifiedExpectedSnapshotIds,
       worksTable,
@@ -1011,6 +1021,9 @@ async function discoverSchemaUncached(
       hasUnboundSafeLatest,
       sourceStatus,
       downSourceIds,
+      knownSourceIds: Object.keys(sourceStatus),
+      hasKnownTaxonomyTerms:
+        taxonomyMode === "normalized" ? taxonomyTermsMap.size > 0 : taxonomyMode !== "none",
   };
   setCachedDiscoveredSchema(ctx.cacheKey, schema);
   return { ok: true, schema };
@@ -3563,10 +3576,58 @@ async function executeIndexedCatalogQueryUncaught(
     },
   };
 
+  const coveredSourcesSet = new Set<string>(schema.knownSourceIds);
+  for (const item of items) {
+    for (const binding of item.bindings) {
+      if (binding.sourceId) coveredSourcesSet.add(binding.sourceId.trim().toLowerCase());
+    }
+  }
+  const hasCovers = items.some((item) =>
+    Boolean(item.primaryBinding?.coverUrl?.trim() || item.bindings.some((b) => Boolean(b.coverUrl?.trim()))),
+  );
+  const hasFacets =
+    facets.genres.length > 0 || facets.formats.length > 0 || facets.statuses.length > 0;
+  const hasRichItemMeta = items.some(
+    (item) =>
+      (Boolean(item.format) && item.format!.trim().toLowerCase() !== "unknown") ||
+      (Boolean(item.status) && item.status!.trim().toLowerCase() !== "unknown") ||
+      Boolean(item.synopsisVerified) ||
+      (typeof item.popularScore === "number" && item.popularScore > 0) ||
+      (Array.isArray(item.genres) && item.genres.length > 0),
+  );
+  const hasRichMetadata = hasFacets || hasRichItemMeta;
+  const isEmptyUncoveredSourceRequest =
+    !q &&
+    includeGenreIds.length === 0 &&
+    excludeGenreIds.length === 0 &&
+    formatIds.length === 0 &&
+    statusIds.length === 0 &&
+    requestedSources.length > 0 &&
+    totalMatched === 0 &&
+    emptyReason === "no-matches" &&
+    requestedSources.some((sourceId) => !coveredSourcesSet.has(sourceId.trim().toLowerCase()));
+  const isPartialProjection =
+    (schema.manifestNotes === "readable-only-v1" &&
+      !hasCovers &&
+      !hasRichMetadata &&
+      !schema.hasKnownTaxonomyTerms) ||
+    isEmptyUncoveredSourceRequest;
+
+  const coverage: CatalogCoverageSummary = {
+    coveredSources: [...coveredSourcesSet],
+    hasCovers,
+    hasFacets,
+    hasRichMetadata,
+    isPartialProjection,
+    ...(schema.manifestNotes ? { manifestNotes: schema.manifestNotes } : {}),
+    ...(schema.manifestWorksCount !== undefined ? { worksCount: schema.manifestWorksCount } : {}),
+  };
+
   return {
     available: true,
     source: ctx.source,
     snapshotId: schema.snapshotId,
     result,
+    coverage,
   };
 }

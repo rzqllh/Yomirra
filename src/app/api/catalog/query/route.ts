@@ -315,6 +315,7 @@ export async function GET(request: NextRequest) {
       available: true,
       source: indexResult.source,
       intent: intentDiagnostics,
+      ...(indexResult.coverage ? { coverage: indexResult.coverage } : {}),
       ...(semanticDiagnostics ? { semantic: semanticDiagnostics } : {}),
       ...finalResult,
     }),

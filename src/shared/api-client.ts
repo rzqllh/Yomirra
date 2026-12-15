@@ -12,6 +12,7 @@ import type {
   CatalogSort,
 } from "@/shared/catalog/catalog-query-engine";
 import type { UnifiedCatalogMode } from "@/shared/catalog/discovery-adapter";
+import type { CatalogCoverageSummary } from "@/shared/catalog/project-catalog-item";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourceQualityStore } from "@/shared/store/source-quality-store";
 
@@ -39,6 +40,7 @@ export interface UnifiedCatalogApiResponse {
   hasNextPage: boolean;
   degradedSources?: string[];
   emptyReason: CatalogEmptyReason | null;
+  coverage?: CatalogCoverageSummary;
   appliedQuery?: CatalogQueryResult["appliedQuery"];
   intent?: {
     applied: boolean;

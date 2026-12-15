@@ -867,10 +867,20 @@ export function resolveContinueReadingWorks({
       continue;
     }
 
+    const resolvedHistoryMap =
+      Object.keys(historyItemsMap).length > 0
+        ? historyItemsMap
+        : Object.fromEntries(
+            rawHistoryItems.map((entry) => [
+              `${entry.sourceId}::${entry.mangaId}::${entry.chapterId}`,
+              entry,
+            ]),
+          );
+
     const resume = resolveVerifiedWorkResume({
       group,
       perTitlePrefs,
-      historyItems: historyItemsMap,
+      historyItems: resolvedHistoryMap,
       disabledSources: disabledSourceIds,
       hideNsfw,
       nsfwStatus,

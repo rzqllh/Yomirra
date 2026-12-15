@@ -45,6 +45,7 @@ export interface HomeFeedClientProps {
 
 export const SPOTLIGHT_AUTOPLAY_MS = 8_000;
 const SWIPE_THRESHOLD_PX = 40;
+const EMPTY_PER_TITLE_PREFS: Record<string, string> = {};
 
 export function HomeFeedClient({
   unifiedPopular,
@@ -58,7 +59,9 @@ export function HomeFeedClient({
   const historyItemsMap = useHistoryStore((state) => state.items);
   const getContinueReadingBySource = useHistoryStore((state) => state.getContinueReadingBySource);
   const savedLibraryMap = useLibraryStore((state) => state.items);
-  const perTitlePrefs = useSettingsStore((state) => state.perTitleSourcePreferences);
+  const perTitlePrefs = useSettingsStore(
+    (state) => state.perTitleSourcePreferences ?? EMPTY_PER_TITLE_PREFS,
+  );
 
   const disabledSourceIds = useSourcePreferencesStore((state) => state.disabledSources);
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);

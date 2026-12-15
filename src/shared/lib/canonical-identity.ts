@@ -335,12 +335,17 @@ export function canonicalGroupPreferenceAliases<T extends CanonicalEvidenceEntry
 
 export function resolveCanonicalGroupPreference<T extends CanonicalEvidenceEntry>(
   group: VerifiedCatalogGroup<T>,
-  preferences: Readonly<Record<string, string>>,
+  preferences?: Readonly<Record<string, string>>,
 ) {
+  const resolvedPrefs = preferences ?? {};
   const key = canonicalGroupPreferenceKey(group);
-  const explicit = preferences[key];
+  const explicit = resolvedPrefs[key];
   if (explicit) return { key, sourceId: explicit, conflict: false };
 
-  const choices = new Set(canonicalGroupPreferenceAliases(group).map(alias => preferences[alias]).filter(Boolean));
+  const choices = new Set(
+    canonicalGroupPreferenceAliases(group)
+      .map((alias) => resolvedPrefs[alias])
+      .filter(Boolean),
+  );
   return { key, sourceId: choices.size === 1 ? choices.values().next().value : undefined, conflict: choices.size > 1 };
 }

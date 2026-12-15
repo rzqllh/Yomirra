@@ -11,7 +11,6 @@ import {
   type BindingConfidence,
   type CatalogContentRating,
   type CatalogParityReport,
-  type CatalogQueryItem,
   type CatalogQueryRequest,
   type CatalogQueryResult,
   type CatalogSnapshot,
@@ -22,6 +21,13 @@ import {
   type CatalogWorkRecord,
   type LegacyComparisonItem,
 } from "./catalog-query-engine";
+import {
+  projectCatalogItemToLegacyShape,
+  type AdaptedActiveItem,
+} from "./project-catalog-item";
+
+export type { AdaptedActiveItem };
+export { projectCatalogItemToLegacyShape };
 
 export type UnifiedCatalogMode = "off" | "shadow" | "active";
 
@@ -92,17 +98,6 @@ export interface DiscoveryFlagInput {
   legacyItems: readonly LegacyComparisonItem[];
   legacyHasNextPage?: boolean;
 }
-
-export type AdaptedActiveItem = MangaItem & {
-  workId: string;
-  sourceId: string;
-  bindingConfidence: BindingConfidence | null;
-  primaryBinding: CatalogSourceBinding | null;
-  bindings: CatalogSourceBinding[];
-  isAvailable: boolean;
-  availability: "available" | "unavailable";
-  synopsisVerified?: string;
-};
 
 export interface DiscoveryFlagResolution {
   mode: UnifiedCatalogMode;
@@ -515,49 +510,6 @@ export function adaptSearchFiltersToCatalogQuery(
         ? { preferAvailable: true }
         : {}),
     ...(input.unsupportedFilters?.length ? { unsupportedFilters: [...input.unsupportedFilters] } : {}),
-  };
-}
-
-function projectCatalogItemToLegacyShape(item: CatalogQueryItem): AdaptedActiveItem {
-  const sourceId = item.primaryBinding?.sourceId ?? item.bindings[0]?.sourceId ?? "catalog";
-  const mangaId = item.primaryBinding?.sourceMangaId ?? item.bindings[0]?.sourceMangaId ?? item.workId;
-  return {
-    id: mangaId,
-    workId: item.workId,
-    catalogWorkId: item.workId,
-    sourceId,
-    title: item.title,
-    coverUrl: item.primaryBinding?.coverUrl ?? "",
-    ...(item.status ? { status: item.status } : {}),
-    ...(item.format ? { format: item.format } : {}),
-    ...(Array.isArray(item.genres) ? { genres: item.genres } : {}),
-    ...(item.primaryBinding?.latestChapterLabel
-      ? { latestChapter: item.primaryBinding.latestChapterLabel }
-      : {}),
-    ...(item.latestChapterAt !== undefined && item.latestChapterAt !== null
-      ? { latestChapterTime: String(item.latestChapterAt) }
-      : {}),
-    ...(item.popularScore !== undefined ? { score: item.popularScore } : {}),
-    ...(item.authors[0] ? { author: item.authors[0] } : {}),
-    ...(item.aliases.length > 0 ? { alternativeTitles: item.aliases } : {}),
-    ...(item.externalWorkIds ? { externalWorkIds: item.externalWorkIds } : {}),
-    ...(item.primaryBinding?.language ? { language: item.primaryBinding.language } : {}),
-    contentRating: item.contentRating,
-    isNsfw: item.isNsfw,
-    ...(item.synopsisVerified ? { synopsisVerified: item.synopsisVerified } : {}),
-    primaryBinding: item.primaryBinding,
-    bindingConfidence: item.bindingConfidence,
-    bindings: item.bindings,
-    isAvailable: item.isAvailable,
-    availability: item.availability,
-    ...(item.bindings.length > 0
-      ? {
-          verifiedCatalogIdentity: {
-            workId: item.workId,
-            refs: item.bindings.map((b) => ({ sourceId: b.sourceId, mangaId: b.sourceMangaId })),
-          },
-        }
-      : {}),
   };
 }
 

@@ -76,6 +76,7 @@ const mockSettingsState = {
   mutedMangaKeys: [],
   hideNsfw: false,
   listingViewMode: "compact",
+  perTitleSourcePreferences: {},
 };
 
 vi.mock("@/shared/store/settings-store", () => ({

@@ -15,6 +15,7 @@ import {
   type CatalogSourceStatus,
   type CatalogWorkRecord,
 } from "@/shared/catalog/catalog-query-engine";
+import type { CatalogCoverageSummary } from "@/shared/catalog/project-catalog-item";
 import {
   executeIndexedCatalogQuery,
   inspectIndexedCatalogStatus,
@@ -85,6 +86,7 @@ export type CatalogIndexResponse =
       snapshotId: string;
       sourceSha256?: string;
       result: CatalogQueryResult;
+      coverage?: CatalogCoverageSummary;
     }
   | {
       available: false;

@@ -29,8 +29,13 @@ import {
 import {
   adaptSearchFiltersToCatalogQuery,
   normalizeUnifiedCatalogMode,
-  type AdaptedActiveItem,
 } from "@/shared/catalog/discovery-adapter";
+import {
+  buildCatalogIdentityLookup,
+  isCatalogCoveragePartial,
+  overlayCatalogIdentityOnManga,
+  projectCatalogItemToLegacyShape,
+} from "@/shared/catalog/project-catalog-item";
 import { CATALOG_LANGUAGE_LABELS, orderCatalogLanguages } from "@/shared/catalog/languages";
 import {
   buildPayloadForSource,
@@ -55,69 +60,6 @@ type CatalogManga = MangaItem & {
   availability?: CatalogQueryItem["availability"];
 };
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
-
-function projectCatalogItemToLegacyShape(item: CatalogQueryItem): AdaptedActiveItem & { sourceBindings?: SourceBinding[] } {
-  const sourceId = item.primaryBinding?.sourceId ?? item.bindings[0]?.sourceId ?? "catalog";
-  const mangaId =
-    item.primaryBinding?.sourceMangaId ?? item.bindings[0]?.sourceMangaId ?? item.workId;
-  const sourceBindings: SourceBinding[] = item.bindings
-    .filter((binding) => binding.isAvailable)
-    .map((binding) => ({
-      sourceId: binding.sourceId,
-      mangaId: binding.sourceMangaId,
-      title: item.title,
-      coverUrl: binding.coverUrl,
-      latestChapter: binding.latestChapterLabel,
-      language: binding.language,
-      format: item.format,
-      score: item.popularScore,
-      isNsfw: item.isNsfw,
-      contentRating: item.contentRating,
-    }));
-
-  return {
-    id: mangaId,
-    workId: item.workId,
-    catalogWorkId: item.workId,
-    sourceId,
-    title: item.title,
-    coverUrl: item.primaryBinding?.coverUrl ?? "",
-    ...(item.status ? { status: item.status } : {}),
-    ...(item.format ? { format: item.format } : {}),
-    ...(Array.isArray(item.genres) ? { genres: item.genres } : {}),
-    ...(item.primaryBinding?.latestChapterLabel
-      ? { latestChapter: item.primaryBinding.latestChapterLabel }
-      : {}),
-    ...(item.latestChapterAt !== undefined && item.latestChapterAt !== null
-      ? { latestChapterTime: String(item.latestChapterAt) }
-      : {}),
-    ...(item.popularScore !== undefined ? { score: item.popularScore } : {}),
-    ...(item.authors[0] ? { author: item.authors[0] } : {}),
-    ...(item.aliases.length > 0 ? { alternativeTitles: item.aliases } : {}),
-    ...(item.externalWorkIds ? { externalWorkIds: item.externalWorkIds } : {}),
-    ...(item.primaryBinding?.language ? { language: item.primaryBinding.language } : {}),
-    contentRating: item.contentRating,
-    isNsfw: item.isNsfw,
-    ...(item.synopsisVerified ? { synopsisVerified: item.synopsisVerified } : {}),
-    primaryBinding: item.primaryBinding,
-    bindingConfidence: item.bindingConfidence,
-    bindings: item.bindings,
-    isAvailable: item.isAvailable,
-    availability: item.availability,
-    ...(sourceBindings.length > 0 ? { sourceBindings } : {}),
-    ...(item.bindings.length > 0
-      ? {
-          verifiedCatalogIdentity: {
-            workId: item.workId,
-            refs: item.bindings.map((b) => ({
-              sourceId: b.sourceId,
-              mangaId: b.sourceMangaId,
-            })),
-          },
-        }
-      : {}),
-  };
-}
 
 export function useLibraryCatalog() {
   const isMounted = useCatalogBrowserReady();
@@ -282,7 +224,9 @@ export function useLibraryCatalog() {
       ? siteConfigQuery.data?.unifiedCatalogMode
       : "off",
   );
-  const hasLanguageFilter = unifiedCatalogMode === "active" && selectedLanguages.length > 0;
+  const [isHybridLiveActive, setIsHybridLiveActive] = React.useState(false);
+  const hasLanguageFilter =
+    unifiedCatalogMode === "active" && !isHybridLiveActive && selectedLanguages.length > 0;
   const languageKey = selectedLanguages.join(",");
 
   const deferredSearchInput = React.useDeferredValue(searchInput);
@@ -362,8 +306,20 @@ export function useLibraryCatalog() {
     unifiedCatalogMode === "active" &&
     (activeUnifiedQuery.isError ||
       (activeUnifiedQuery.isSuccess && activeUnifiedQuery.data?.available !== true));
+  const requestedLibrarySourceIds = React.useMemo(
+    () => (isAllSources ? eligibleSources.map((source) => source.id) : activeSourceId ? [activeSourceId] : []),
+    [isAllSources, eligibleSources, activeSourceId],
+  );
+  const isHybridCatalogPartial =
+    unifiedCatalogReady &&
+    isCatalogCoveragePartial(activeUnifiedQuery.data?.coverage, requestedLibrarySourceIds);
+  const usePureUnifiedCatalog = unifiedCatalogReady && !isHybridCatalogPartial;
+  const isPureUnifiedActive = unifiedCatalogMode === "active" && !isHybridCatalogPartial;
+  React.useEffect(() => {
+    setIsHybridLiveActive(isHybridCatalogPartial);
+  }, [isHybridCatalogPartial]);
   const shouldRunLegacyCatalog =
-    !siteConfigPending && unifiedCatalogMode !== "active";
+    (!siteConfigPending && unifiedCatalogMode !== "active") || isHybridCatalogPartial;
 
   const filtersQuery = useQuery({
     queryKey: ["sourceFilters", activeSourceId, isNsfwFiltered],
@@ -812,17 +768,45 @@ export function useLibraryCatalog() {
   });
 
   const effectiveData = React.useMemo(() => {
-    if (unifiedCatalogReady && activeUnifiedQuery.data) {
+    if (usePureUnifiedCatalog && activeUnifiedQuery.data) {
       return {
         mangas: activeUnifiedQuery.data.items.map(projectCatalogItemToLegacyShape),
         hasNextPage: Boolean(activeUnifiedQuery.data.hasNextPage),
         degradedCatalogSources: activeUnifiedQuery.data.degradedSources ?? [],
       };
     }
-    return unifiedCatalogMode === "active" ? undefined : data;
-  }, [unifiedCatalogMode, unifiedCatalogReady, activeUnifiedQuery.data, data]);
+    if (isHybridCatalogPartial && activeUnifiedQuery.data) {
+      const identityLookup = buildCatalogIdentityLookup(activeUnifiedQuery.data.items);
+      if (data) {
+        const enrichedMangas = data.mangas.map((manga) =>
+          overlayCatalogIdentityOnManga(manga, manga.sourceId ?? activeSourceId, identityLookup),
+        );
+        return {
+          ...data,
+          mangas: enrichedMangas,
+        };
+      }
+      if (isError && activeUnifiedQuery.data.items.length > 0) {
+        return {
+          mangas: activeUnifiedQuery.data.items.map(projectCatalogItemToLegacyShape),
+          hasNextPage: Boolean(activeUnifiedQuery.data.hasNextPage),
+          degradedCatalogSources: [],
+        };
+      }
+      return undefined;
+    }
+    return isPureUnifiedActive ? undefined : data;
+  }, [
+    usePureUnifiedCatalog,
+    isHybridCatalogPartial,
+    isPureUnifiedActive,
+    activeUnifiedQuery.data,
+    data,
+    isError,
+    activeSourceId,
+  ]);
 
-  const catalogFacets: CatalogFacets | null = unifiedCatalogReady
+  const catalogFacets: CatalogFacets | null = usePureUnifiedCatalog
     ? activeUnifiedQuery.data?.facets ?? null
     : null;
 
@@ -895,7 +879,7 @@ export function useLibraryCatalog() {
       const sourceId = activeSourceId === "all" ? manga.sourceId : activeSourceId;
       return sourceId ? [{ manga, sourceId }] : [];
     });
-    if (unifiedCatalogReady) {
+    if (usePureUnifiedCatalog) {
       return rawMangas.map((manga) => ({
         ...manga,
         sourceId: manga.sourceId ?? activeSourceId,
@@ -907,7 +891,7 @@ export function useLibraryCatalog() {
       }));
     }
     return Array.from(new Map(rows.map(({ manga, sourceId }) => [canonicalSourceKey(sourceId, manga.id), { ...manga, sourceId }])).values());
-  }, [rawMangas, activeSourceId, verifiedIndex, unifiedCatalogReady]);
+  }, [rawMangas, activeSourceId, verifiedIndex, usePureUnifiedCatalog]);
 
   const mangas = React.useMemo(() => {
     let result = uniqueMangas.filter((item) => isPreferenceContentVisible(item, { hideNsfw: isNsfwFiltered, showNonExplicit }));
@@ -1018,13 +1002,15 @@ export function useLibraryCatalog() {
     !isDisabled &&
     ((!isAllSources && supportsProviderFilters && isFiltersLoading) ||
       (isAllSources && hasCatalogFacets && allSourceFilterQueries.some((q) => q.isLoading || q.isFetching)));
-  const isUsingUnifiedActivePending = unifiedCatalogMode === "active";
+  const isUsingUnifiedActivePending = isPureUnifiedActive;
   const effectiveIsLoading = siteConfigPending || (
     isUsingUnifiedActivePending
       ? activeUnifiedQuery.isLoading
       : isLoading || isWaitingForFilters
   );
-  const effectiveIsError = isUsingUnifiedActivePending ? unifiedCatalogFailed && !unifiedCatalogReady : isError;
+  const effectiveIsError = isUsingUnifiedActivePending
+    ? unifiedCatalogFailed && !unifiedCatalogReady
+    : isError && !(isHybridCatalogPartial && Boolean(activeUnifiedQuery.data?.items.length));
   const effectiveError = effectiveIsError && isUsingUnifiedActivePending ? new Error("Katalog belum dapat dimuat.") : error;
   const effectiveIsFetching = isUsingUnifiedActivePending
     ? siteConfigQuery.isFetching || activeUnifiedQuery.isFetching
@@ -1130,11 +1116,11 @@ export function useLibraryCatalog() {
       : effectiveIsError
         ? "error"
         : isDisabled ||
-            (!unifiedCatalogReady &&
+            (!usePureUnifiedCatalog &&
               (effectiveData?.unsupportedCatalog ||
                 (!isAllSources && hasCatalogFacets && !supportsProviderFilters)))
           ? "unsupported"
-          : (!unifiedCatalogReady && degradedFilterSources.length > 0) ||
+          : (!usePureUnifiedCatalog && degradedFilterSources.length > 0) ||
               degradedCatalogSources.length > 0 || Boolean(effectiveData?.partial)
             ? "partial"
             : "ready";
@@ -1177,13 +1163,13 @@ export function useLibraryCatalog() {
     isLoading: effectiveIsLoading,
     isError: effectiveIsError,
     error: effectiveError,
-    isFiltersError: unifiedCatalogReady
+    isFiltersError: usePureUnifiedCatalog
       ? false
       : isAllSources
         ? degradedFilterSources.length > 0
         : isFiltersError,
-    filtersError: unifiedCatalogReady ? undefined : isAllSources ? undefined : filtersError,
-    degradedFilterSources: unifiedCatalogReady ? [] : degradedFilterSources,
+    filtersError: usePureUnifiedCatalog ? undefined : isAllSources ? undefined : filtersError,
+    degradedFilterSources: usePureUnifiedCatalog ? [] : degradedFilterSources,
     degradedCatalogSources,
     catalogState,
     filterSupport,
@@ -1194,10 +1180,10 @@ export function useLibraryCatalog() {
     unifiedCatalogMode,
     unifiedCatalogShadowReport,
     facets: catalogFacets,
-    catalogSnapshotId: unifiedCatalogReady ? activeUnifiedQuery.data?.snapshotId ?? null : null,
+    catalogSnapshotId: usePureUnifiedCatalog ? activeUnifiedQuery.data?.snapshotId ?? null : null,
     isCatalogFacetsLoading:
       siteConfigPending ||
-      (unifiedCatalogMode === "active" &&
+      (isPureUnifiedActive &&
         !unifiedCatalogFailed &&
         !isDisabled &&
         !unifiedCatalogReady),

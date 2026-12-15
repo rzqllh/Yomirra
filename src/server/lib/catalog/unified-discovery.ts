@@ -13,8 +13,15 @@ import type {
 import {
   adaptMangaItemsToCatalogSnapshot,
   resolveDiscoveryWithCatalogFlag,
-  type AdaptedActiveItem,
 } from "@/shared/catalog/discovery-adapter";
+import {
+  buildCatalogIdentityLookup,
+  isCatalogCoveragePartial,
+  overlayCatalogIdentityOnManga,
+  projectCatalogItemToLegacyShape,
+} from "@/shared/catalog/project-catalog-item";
+
+export { projectCatalogItemToLegacyShape };
 import type { PopularSourceFeed } from "@/shared/lib/popular-ranking";
 import type { MangaItem, SourceReadOptions } from "@/shared/sources/source-types";
 
@@ -56,58 +63,6 @@ export interface ResolvePopularUnifiedFeedsResult {
   mode: UnifiedCatalogMode;
   shadowReport?: CatalogParityReport | null;
   fallbackUsed?: boolean;
-}
-
-/**
- * Projects a grounded `CatalogQueryItem` into the legacy discovery card shape
- * without leaking unverified fields.
- */
-export function projectCatalogItemToLegacyShape(item: CatalogQueryItem): AdaptedActiveItem {
-  const sourceId = item.primaryBinding?.sourceId ?? item.bindings[0]?.sourceId ?? "catalog";
-  const mangaId =
-    item.primaryBinding?.sourceMangaId ?? item.bindings[0]?.sourceMangaId ?? item.workId;
-
-  return {
-    id: mangaId,
-    workId: item.workId,
-    catalogWorkId: item.workId,
-    sourceId,
-    title: item.title,
-    coverUrl: item.primaryBinding?.coverUrl ?? "",
-    ...(item.status ? { status: item.status } : {}),
-    ...(item.format ? { format: item.format } : {}),
-    ...(Array.isArray(item.genres) ? { genres: item.genres } : {}),
-    ...(item.primaryBinding?.latestChapterLabel
-      ? { latestChapter: item.primaryBinding.latestChapterLabel }
-      : {}),
-    ...(item.latestChapterAt !== undefined && item.latestChapterAt !== null
-      ? { latestChapterTime: String(item.latestChapterAt) }
-      : {}),
-    ...(item.popularScore !== undefined ? { score: item.popularScore } : {}),
-    ...(item.authors[0] ? { author: item.authors[0] } : {}),
-    ...(item.aliases.length > 0 ? { alternativeTitles: item.aliases } : {}),
-    ...(item.externalWorkIds ? { externalWorkIds: item.externalWorkIds } : {}),
-    ...(item.primaryBinding?.language ? { language: item.primaryBinding.language } : {}),
-    contentRating: item.contentRating,
-    isNsfw: item.isNsfw,
-    ...(item.synopsisVerified ? { synopsisVerified: item.synopsisVerified } : {}),
-    primaryBinding: item.primaryBinding,
-    bindingConfidence: item.bindingConfidence,
-    bindings: item.bindings,
-    isAvailable: item.isAvailable,
-    availability: item.availability,
-    ...(item.bindings.length > 0
-      ? {
-          verifiedCatalogIdentity: {
-            workId: item.workId,
-            refs: item.bindings.map((b) => ({
-              sourceId: b.sourceId,
-              mangaId: b.sourceMangaId,
-            })),
-          },
-        }
-      : {}),
-  };
 }
 
 function toHomeFeedManga(
@@ -203,6 +158,48 @@ export async function resolveHomeUnifiedFeed(
       const sourceNameById = new Map(
         activeSources.map((source) => [source.id.toLowerCase(), source.name]),
       );
+      const needsHybridLive =
+        isCatalogCoveragePartial(popularRes.coverage, sourceIds) ||
+        isCatalogCoveragePartial(latestRes.coverage, sourceIds);
+
+      if (needsHybridLive) {
+        const legacy = await legacyLoader();
+        const identityLookup = buildCatalogIdentityLookup([
+          ...popularRes.result.items,
+          ...latestRes.result.items,
+        ]);
+        const popularPresent = new Set(legacy.unifiedPopular.map((m) => m.sourceId.toLowerCase()));
+        const latestPresent = new Set(legacy.unifiedLatest.map((m) => m.sourceId.toLowerCase()));
+
+        const enrichedPopular = legacy.unifiedPopular.map((manga) =>
+          overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup),
+        );
+        for (const item of popularRes.result.items) {
+          const projected = toHomeFeedManga(item, sourceNameById);
+          if (!popularPresent.has(projected.sourceId.toLowerCase())) {
+            enrichedPopular.push(projected);
+          }
+        }
+
+        const enrichedLatest = legacy.unifiedLatest.map((manga) =>
+          overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup),
+        );
+        for (const item of latestRes.result.items) {
+          const projected = toHomeFeedManga(item, sourceNameById);
+          if (!latestPresent.has(projected.sourceId.toLowerCase())) {
+            enrichedLatest.push(projected);
+          }
+        }
+
+        return {
+          ...legacy,
+          unifiedPopular: enrichedPopular,
+          unifiedLatest: enrichedLatest,
+          mode: "active",
+          fallbackUsed: false,
+        };
+      }
+
       const unifiedPopular = popularRes.result.items.map((item) =>
         toHomeFeedManga(item, sourceNameById),
       );
@@ -327,6 +324,34 @@ export async function resolvePopularUnifiedFeeds(
             ...(binding.language ? { language: binding.language } : {}),
           });
         }
+      }
+
+      if (isCatalogCoveragePartial(indexRes.coverage, request.sources)) {
+        const legacyFeeds = await legacyLoader();
+        const identityLookup = buildCatalogIdentityLookup(indexRes.result.items);
+        const feeds: PopularSourceFeed[] = legacyFeeds.map((feed) => {
+          const sid = feed.sourceId.toLowerCase();
+          if (feed.loadFailed && feed.mangas.length === 0) {
+            const rescued = mangasBySource.get(sid) ?? [];
+            if (rescued.length > 0) {
+              return {
+                sourceId: feed.sourceId,
+                sourceName: feed.sourceName,
+                mangas: rescued,
+                loadFailed: false,
+              };
+            }
+            return feed;
+          }
+          return {
+            ...feed,
+            mangas: feed.mangas.map((manga) =>
+              overlayCatalogIdentityOnManga(manga, feed.sourceId, identityLookup),
+            ),
+          };
+        });
+
+        return { feeds, mode: "active", fallbackUsed: false };
       }
 
       const feeds: PopularSourceFeed[] = activeSources.map((source) => {
