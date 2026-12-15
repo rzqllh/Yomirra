@@ -14,21 +14,24 @@ export interface HistoryCardProps {
 }
 
 export function HistoryCard({ item, className, canonicalDetailHref, resumeHref, clarifyProgress = false, onDeleteOverride }: HistoryCardProps) {
+  const knownSeriesPosition = item.chapterIndex ?? item.chapterNumber;
   const calculatedSeriesProgress =
     item.seriesProgressPercent ??
-    (item.totalChapters && item.totalChapters > 0
+    (item.totalChapters &&
+    item.totalChapters > 0 &&
+    knownSeriesPosition != null &&
+    knownSeriesPosition > 0
       ? Math.min(
           100,
-          Math.max(
-            1,
-            Math.round(
-              ((item.chapterIndex ?? item.chapterNumber ?? 0) /
-                item.totalChapters) *
-                100
-            )
-          )
+          Math.max(1, Math.round((knownSeriesPosition / item.totalChapters) * 100))
         )
       : undefined);
+
+  const chapterLabel = item.chapterTitle?.trim()
+    ? item.chapterTitle.trim()
+    : item.chapterNumber != null && Number.isFinite(item.chapterNumber)
+      ? `Chapter ${item.chapterNumber}`
+      : undefined;
 
   return (
     <MangaCard
@@ -45,7 +48,7 @@ export function HistoryCard({ item, className, canonicalDetailHref, resumeHref, 
       historyItem={item}
       progressPercent={calculatedSeriesProgress ?? item.progressPercent ?? 0}
       progressKind={clarifyProgress ? (calculatedSeriesProgress !== undefined ? "series" : "chapter") : undefined}
-      chapterTitle={item.chapterTitle || `Ch. ${item.chapterId}`}
+      chapterTitle={chapterLabel}
       chapterId={item.chapterId}
       canonicalDetailHref={canonicalDetailHref}
       resumeHref={resumeHref}

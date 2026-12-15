@@ -233,7 +233,18 @@ export function MangaCard({
   // Progress variant for bookmarks and history
   if (variant === "progress") {
     const effChapterId = chapterId || historyItem?.chapterId || "";
-    const effChapterTitle = chapterTitle || historyItem?.chapterTitle || (effChapterId ? "Chapter" : "Detail");
+    const rawChapterTitle = (chapterTitle || historyItem?.chapterTitle || "").trim();
+    const resolvedChapterNumber =
+      historyItem?.chapterNumber != null && Number.isFinite(historyItem.chapterNumber)
+        ? historyItem.chapterNumber
+        : null;
+    const resolvedChapterTitle =
+      rawChapterTitle && rawChapterTitle.toLowerCase() !== "chapter"
+        ? rawChapterTitle
+        : resolvedChapterNumber !== null
+          ? `Chapter ${resolvedChapterNumber}`
+          : null;
+    const effChapterTitle = resolvedChapterTitle ?? (effChapterId ? "Chapter" : "Detail");
     const readerHref = resumeHref ?? (effChapterId ? getReaderHref(sourceId, manga.id, effChapterId, fullPath) : getMangaDetailHref(sourceId, manga.id, fullPath));
     const detailHref = canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
 
@@ -274,6 +285,7 @@ export function MangaCard({
     }
 
     const isCompleted = progress === 100 && !hasFreshUpdate && !isOngoingStatus;
+    const hasMissingPosition = progress === 0 && !resolvedChapterTitle;
     const progressStyle = {
       "--progress-width": `${progress}%`,
     } as React.CSSProperties;
@@ -350,21 +362,29 @@ export function MangaCard({
             <div className="mt-2.5 flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0 text-xs">
-                  <span className="font-semibold text-text-muted truncate text-2xs sm:text-xs">
-                    {effChapterTitle}
-                  </span>
-                  <span className="text-text-muted/40 font-normal select-none">&bull;</span>
-                  <span
-                    className={cn(
-                      "text-2xs font-mono font-bold tracking-tight",
-                      isCompleted
-                        ? "text-status-success-fg status-success"
-                        : "text-accent"
-                    )}
-                    title={progressKind === "series" ? "Perkiraan progres seluruh judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
-                  >
-                    {progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "judul" : "chapter"}` : ""}` : "Baru mulai"}
-                  </span>
+                  {hasMissingPosition ? (
+                    <span className="font-semibold text-text-muted truncate text-2xs sm:text-xs">
+                      Posisi baca belum tersedia
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-text-muted truncate text-2xs sm:text-xs">
+                        {effChapterTitle}
+                      </span>
+                      <span className="text-text-muted/40 font-normal select-none">&bull;</span>
+                      <span
+                        className={cn(
+                          "text-2xs font-mono font-bold tracking-tight",
+                          isCompleted
+                            ? "text-status-success-fg status-success"
+                            : "text-accent"
+                        )}
+                        title={progressKind === "series" ? "Perkiraan progres seluruh judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
+                      >
+                        {progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "judul" : "chapter"}` : ""}` : "Baru mulai"}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {/* Squircle CTA Button (< xl, rounded-lg, 10px, non-pill) */}
@@ -372,7 +392,7 @@ export function MangaCard({
                   href={readerHref}
                   prefetch={false}
                   onClick={() => beginNavigationIntent(readerHref)}
-                  aria-label={resumeHref ? `Lanjut baca ${manga.title}` : `Lanjut baca ${manga.title}, ${effChapterTitle}`}
+                  aria-label={resumeHref || hasMissingPosition ? `Lanjut baca ${manga.title}` : `Lanjut baca ${manga.title}, ${effChapterTitle}`}
                   className={cn(
                     "shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shadow-2xs",
                     "bg-accent text-accent-on hover:bg-accent-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-accent",

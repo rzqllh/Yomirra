@@ -1,6 +1,27 @@
 import { canonicalSourceKey, provenReferences } from "./canonical-identity";
 import { getReviewedCatalogIndex, getReviewedCatalogWork } from "./reviewed-catalog";
+import { areSameSourceMangaIds } from "./source-identity";
 import type { LibraryItem, LibrarySourceProgress, SourceRef } from "@/shared/store/library-store";
+
+function collectKomikuIds(records: Iterable<LibraryItem>): string[] {
+  const ids: string[] = [];
+  for (const record of records) {
+    for (const ref of provenReferences(record)) {
+      if (ref.sourceId === "komiku-ii" && ref.mangaId) ids.push(ref.mangaId);
+    }
+  }
+  return ids;
+}
+
+function matchesSameSource(
+  aSourceId: string,
+  aMangaId: string,
+  bSourceId: string,
+  bMangaId: string,
+  contextKomikuIds: Iterable<string> = []
+): boolean {
+  return aSourceId === bSourceId && areSameSourceMangaIds(aSourceId, aMangaId, bMangaId, contextKomikuIds);
+}
 
 export function librarySourceProgress(item: LibrarySourceProgress): LibrarySourceProgress {
   return {
@@ -14,19 +35,48 @@ export function librarySourceProgress(item: LibrarySourceProgress): LibrarySourc
 }
 
 export function getLibrarySourceProgress(item: LibraryItem, sourceId: string, mangaId: string): LibrarySourceProgress {
-  return sourceId === (item.primarySourceId ?? item.sourceId) && mangaId === (item.primaryMangaId ?? item.mangaId)
-    ? librarySourceProgress(item)
-    : item.progressBySource?.[canonicalSourceKey(sourceId, mangaId)] ?? {};
+  const primarySourceId = item.primarySourceId ?? item.sourceId;
+  const primaryMangaId = item.primaryMangaId ?? item.mangaId;
+  const contextIds = collectKomikuIds([item]);
+  if (matchesSameSource(sourceId, mangaId, primarySourceId, primaryMangaId, contextIds)) {
+    return librarySourceProgress(item);
+  }
+  const exact = item.progressBySource?.[canonicalSourceKey(sourceId, mangaId)];
+  if (exact) return exact;
+  if (sourceId === "komiku-ii" && item.progressBySource) {
+    for (const [key, progress] of Object.entries(item.progressBySource)) {
+      const sep = key.indexOf("::");
+      if (sep === -1) continue;
+      const keySourceId = key.slice(0, sep);
+      const keyMangaId = key.slice(sep + 2);
+      if (matchesSameSource(sourceId, mangaId, keySourceId, keyMangaId, contextIds)) {
+        return progress;
+      }
+    }
+  }
+  return {};
 }
 
 export function updateLibrarySourceProgress(item: LibraryItem, sourceId: string, mangaId: string, patch: Partial<LibraryItem>) {
-  if (sourceId === (item.primarySourceId ?? item.sourceId) && mangaId === (item.primaryMangaId ?? item.mangaId)) return patch;
+  const primarySourceId = item.primarySourceId ?? item.sourceId;
+  const primaryMangaId = item.primaryMangaId ?? item.mangaId;
+  const contextIds = collectKomikuIds([item]);
+  if (matchesSameSource(sourceId, mangaId, primarySourceId, primaryMangaId, contextIds)) return patch;
   const progressFields = Object.keys(librarySourceProgress(item)) as (keyof LibrarySourceProgress)[];
   const progress = Object.fromEntries(progressFields.filter(key => key in patch).map(key => [key, patch[key]]));
   if (!Object.keys(progress).length) return patch;
   const next = { ...patch };
   for (const field of progressFields) delete next[field];
-  const key = canonicalSourceKey(sourceId, mangaId);
+  let key = canonicalSourceKey(sourceId, mangaId);
+  if (sourceId === "komiku-ii" && item.progressBySource && !item.progressBySource[key]) {
+    for (const existingKey of Object.keys(item.progressBySource)) {
+      const sep = existingKey.indexOf("::");
+      if (sep !== -1 && matchesSameSource(sourceId, mangaId, existingKey.slice(0, sep), existingKey.slice(sep + 2), contextIds)) {
+        key = existingKey;
+        break;
+      }
+    }
+  }
   const fields = { ...item.progressBySource?.[key], ...progress };
   next.progressBySource = {
     ...item.progressBySource,
@@ -60,21 +110,36 @@ export function withReviewedIdentity(item: LibraryItem): LibraryItem {
 
 export function reconcileStoredLibrary(items: Record<string, LibraryItem>): Record<string, LibraryItem> {
   const enriched = Object.fromEntries(Object.entries(items).map(([key, item]) => [key, withReviewedIdentity(item)]));
+  const komikuIds = collectKomikuIds(Object.values(enriched));
   const seen = new Set<string>();
-  for (const item of Object.values(enriched)) {
+  let needsReconcile = false;
+  const entries = Object.values(enriched);
+  for (let i = 0; i < entries.length; i++) {
+    const item = entries[i];
     const keys = new Set([
       ...provenReferences(item).map(ref => canonicalSourceKey(ref.sourceId, ref.mangaId)),
       ...[libraryItemKey(item), ...(item.savedTitleAliases ?? [])].map(id => `saved:${id}`),
       ...(item.canonicalWorkId ? [`work:${item.canonicalWorkId}`] : []),
     ]);
     if ([...keys].some(key => seen.has(key))) {
-      let reconciled: Record<string, LibraryItem> = {};
-      for (const record of Object.values(enriched)) {
-        reconciled = reconcileLibraryItem(reconciled, record, "sync").items;
-      }
-      return reconciled;
+      needsReconcile = true;
+      break;
     }
+    for (let j = 0; j < i; j++) {
+      if (sameSavedWork(entries[j], item, komikuIds)) {
+        needsReconcile = true;
+        break;
+      }
+    }
+    if (needsReconcile) break;
     keys.forEach(key => seen.add(key));
+  }
+  if (needsReconcile) {
+    let reconciled: Record<string, LibraryItem> = {};
+    for (const record of entries) {
+      reconciled = reconcileLibraryItem(reconciled, record, "sync", komikuIds).items;
+    }
+    return reconciled;
   }
   return enriched;
 }
@@ -95,7 +160,7 @@ function mergeLinks(...lists: (readonly SourceRef[] | undefined)[]): SourceRef[]
   return [...links.values()];
 }
 
-export function sameSavedWork(a: LibraryItem, b: LibraryItem): boolean {
+export function sameSavedWork(a: LibraryItem, b: LibraryItem, contextKomikuIds: Iterable<string> = []): boolean {
   if (a.id && a.id === b.id) return true;
   if (Boolean(a.isNsfw) !== Boolean(b.isNsfw)) return false;
   if (a.canonicalWorkId && b.canonicalWorkId && a.canonicalWorkId !== b.canonicalWorkId) return false;
@@ -104,10 +169,14 @@ export function sameSavedWork(a: LibraryItem, b: LibraryItem): boolean {
   if (aId === bId || a.savedTitleAliases?.includes(bId) || b.savedTitleAliases?.includes(aId)) return true;
   const aRefs = provenReferences(a);
   const bRefs = provenReferences(b);
-  const sharesRef = aRefs.some(ref => bRefs.some(other => ref.sourceId === other.sourceId && ref.mangaId === other.mangaId));
+  const sharesRef = aRefs.some(ref =>
+    bRefs.some(other => matchesSameSource(ref.sourceId, ref.mangaId, other.sourceId, other.mangaId, contextKomikuIds))
+  );
   if (sharesRef) return true;
   return Boolean(a.canonicalWorkId && a.canonicalWorkId === b.canonicalWorkId &&
-    !aRefs.some(ref => bRefs.some(other => ref.sourceId === other.sourceId && ref.mangaId !== other.mangaId)));
+    !aRefs.some(ref => bRefs.some(other =>
+      ref.sourceId === other.sourceId && !matchesSameSource(ref.sourceId, ref.mangaId, other.sourceId, other.mangaId, contextKomikuIds)
+    )));
 }
 
 function mergeSourceProgress(
@@ -142,9 +211,11 @@ export function reconcileLibraryItem(
   items: Record<string, LibraryItem>,
   incoming: LibraryItem,
   mode: "save" | "sync" | "attach",
+  extraKomikuIds: Iterable<string> = [],
 ): { items: Record<string, LibraryItem>; item: LibraryItem } {
   incoming = withReviewedIdentity(incoming);
-  const matches = Object.entries(items).filter(([, item]) => sameSavedWork(withReviewedIdentity(item), incoming));
+  const contextKomikuIds = [...collectKomikuIds([...Object.values(items), incoming]), ...extraKomikuIds];
+  const matches = Object.entries(items).filter(([, item]) => sameSavedWork(withReviewedIdentity(item), incoming, contextKomikuIds));
   if (mode === "sync" && !matches.length && !incoming.canonicalWorkId) {
     return { items: { ...items, [libraryItemKey(incoming)]: incoming }, item: incoming };
   }
@@ -182,16 +253,21 @@ export function reconcileLibraryItem(
     ...(record.savedTitleAliases ?? []),
   ]))]
     .filter(alias => alias !== key).sort();
+  const primarySourceId = active.primarySourceId ?? active.sourceId;
+  const primaryMangaId = active.primaryMangaId ?? active.mangaId;
   const linkedSources = mergeLinks(...records.map(record => record.linkedSources), refs)
-    .filter(ref => ref.sourceId !== (active.primarySourceId ?? active.sourceId) ||
-      ref.mangaId !== (active.primaryMangaId ?? active.mangaId))
+    .filter(ref => !matchesSameSource(ref.sourceId, ref.mangaId, primarySourceId, primaryMangaId, contextKomikuIds))
     .sort((a, b) => canonicalSourceKey(a.sourceId, a.mangaId).localeCompare(canonicalSourceKey(b.sourceId, b.mangaId)));
   const item: LibraryItem = {
     ...active,
     id: key,
     schemaVersion: 2,
-    primarySourceId: active.primarySourceId ?? active.sourceId,
-    primaryMangaId: active.primaryMangaId ?? active.mangaId,
+    primarySourceId,
+    primaryMangaId,
+    title: active.title || records.find(record => record.title)?.title || "",
+    coverUrl: active.coverUrl ?? records.find(record => record.coverUrl)?.coverUrl,
+    author: active.author ?? records.find(record => record.author)?.author,
+    status: active.status ?? records.find(record => record.status)?.status,
     canonicalWorkId: records.find(record => record.canonicalWorkId)?.canonicalWorkId,
     ...(aliases.length ? { savedTitleAliases: aliases } : {}),
     linkedSources,

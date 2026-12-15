@@ -11,6 +11,7 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { parseChapterNumber } from "@/shared/lib/chapter-parser";
 import { compareMilestone, retainHistory } from "@/shared/lib/history-retention";
 import { getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
+import { areSameSourceMangaIds, decodeMangaIdOnce } from "@/shared/lib/source-identity";
 import { isOutboxPathEnabled, enqueueHistoryUpsert, enqueueHistoryDelete, enqueueMangaHistoryBatchDelete } from "@/shared/lib/outbox";
 
 export type HistoryItem = {
@@ -61,6 +62,94 @@ interface HistoryState {
 }
 
 const getHistoryId = (sourceId: string, mangaId: string, chapterId: string) => `${sourceId}::${mangaId}::${chapterId}`;
+
+function collectKomikuIIHistoryIds(items: Record<string, HistoryItem>, extraMangaId?: string): string[] {
+  const ids: string[] = [];
+  for (const entry of Object.values(items)) {
+    if (entry.sourceId === "komiku-ii" && entry.mangaId) ids.push(entry.mangaId);
+  }
+  if (extraMangaId) ids.push(extraMangaId);
+  return ids;
+}
+
+function findEquivalentHistoryEntry(
+  items: Record<string, HistoryItem>,
+  sourceId: string,
+  mangaId: string,
+  chapterId: string
+): [string, HistoryItem] | undefined {
+  const exactId = getHistoryId(sourceId, mangaId, chapterId);
+  if (items[exactId]) return [exactId, items[exactId]];
+
+  const decodedMangaId = decodeMangaIdOnce(mangaId);
+  const decodedChapterId = decodeMangaIdOnce(chapterId);
+  const exactDecoded = Object.entries(items).find(
+    ([, item]) =>
+      item.sourceId === sourceId &&
+      decodeMangaIdOnce(item.mangaId) === decodedMangaId &&
+      decodeMangaIdOnce(item.chapterId) === decodedChapterId
+  );
+  if (exactDecoded) return exactDecoded;
+
+  if (sourceId !== "komiku-ii") return undefined;
+  const contextIds = collectKomikuIIHistoryIds(items, mangaId);
+  const matches = Object.entries(items).filter(
+    ([, item]) =>
+      item.sourceId === "komiku-ii" &&
+      decodeMangaIdOnce(item.chapterId) === decodedChapterId &&
+      areSameSourceMangaIds("komiku-ii", item.mangaId, mangaId, contextIds)
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function listHistoryForManga(
+  items: Record<string, HistoryItem>,
+  sourceId: string,
+  mangaId: string
+): HistoryItem[] {
+  const contextIds = sourceId === "komiku-ii" ? collectKomikuIIHistoryIds(items, mangaId) : [];
+  return Object.values(items).filter((item) =>
+    item.sourceId === sourceId &&
+    (item.mangaId === mangaId || areSameSourceMangaIds(sourceId, item.mangaId, mangaId, contextIds))
+  );
+}
+
+function mergeDefinedHistoryMetadata(existing: HistoryItem, incoming: HistoryItem, savedTitleId?: string): HistoryItem {
+  const cleanIncoming = Object.fromEntries(
+    Object.entries(incoming).filter(([, value]) => value !== undefined && value !== null)
+  ) as Partial<HistoryItem>;
+
+  const hasSpecificExistingTitle = Boolean(existing.mangaTitle?.trim()) && existing.mangaTitle !== existing.mangaId;
+  const incomingMangaTitle = incoming.mangaTitle?.trim();
+  const hasSpecificIncomingTitle = Boolean(incomingMangaTitle) && incomingMangaTitle !== incoming.mangaId;
+  const mangaTitle = hasSpecificIncomingTitle
+    ? incomingMangaTitle!
+    : hasSpecificExistingTitle
+      ? existing.mangaTitle
+      : incomingMangaTitle || existing.mangaTitle || existing.mangaId;
+
+  const existingChapterTitle = existing.chapterTitle?.trim();
+  const incomingChapterTitle = incoming.chapterTitle?.trim();
+  const chapterTitle =
+    incomingChapterTitle && incomingChapterTitle.toLowerCase() !== "chapter"
+      ? incomingChapterTitle
+      : existingChapterTitle && existingChapterTitle.toLowerCase() !== "chapter"
+        ? existingChapterTitle
+        : incomingChapterTitle || existingChapterTitle;
+
+  return {
+    ...existing,
+    ...cleanIncoming,
+    sourceId: existing.sourceId,
+    mangaId: existing.mangaId,
+    chapterId: existing.chapterId,
+    mangaTitle,
+    chapterTitle,
+    seriesProgressPercent: incoming.seriesProgressPercent ?? existing.seriesProgressPercent,
+    savedTitleId: savedTitleId ?? existing.savedTitleId,
+    readAt: incoming.readAt,
+  };
+}
 
 const pendingWrites = new Map<string, Promise<void>>();
 let resetVersion = 0;
@@ -241,30 +330,47 @@ export const useHistoryStore = create<HistoryState>()(
       setHasHydrated: (state) => set({ _hasHydrated: state }),
 
       upsertHistory: (item) => set((state) => {
-        if (item.isNsfw === undefined) {
-          const source = dynamicSourceRegistry.get(item.sourceId) || sourceRegistry.find(s => s.id === item.sourceId);
-          if (source) item.isNsfw = source.isNsfw === true;
-          else item.isNsfw = false;
+        const matched = findEquivalentHistoryEntry(state.items, item.sourceId, item.mangaId, item.chapterId);
+        const existing = matched?.[1];
+        const targetSourceId = existing?.sourceId ?? item.sourceId;
+        const targetMangaId = existing?.mangaId ?? item.mangaId;
+        const targetChapterId = existing?.chapterId ?? item.chapterId;
+        const id = matched?.[0] ?? getHistoryId(targetSourceId, targetMangaId, targetChapterId);
+
+        let isNsfw = item.isNsfw ?? existing?.isNsfw;
+        if (isNsfw === undefined) {
+          const source = dynamicSourceRegistry.get(targetSourceId) || sourceRegistry.find(s => s.id === targetSourceId);
+          isNsfw = source ? source.isNsfw === true : false;
         }
-        const id = getHistoryId(item.sourceId, item.mangaId, item.chapterId);
         clearPendingProgressTimer(id);
         bumpHistoryRevision(id);
-        const existing = state.items[id];
-        const savedTitleId = item.savedTitleId ?? get().resolveSavedTitleId(item.sourceId, item.mangaId) ?? undefined;
-        if (item.chapterNumber === undefined) {
-          const parsedNum = item.chapterTitle ? parseChapterNumber(item.chapterTitle) : (item.chapterId ? parseChapterNumber(item.chapterId) : null);
-          if (parsedNum !== null) item.chapterNumber = parsedNum;
+
+        const savedTitleId = item.savedTitleId ?? get().resolveSavedTitleId(targetSourceId, targetMangaId) ?? undefined;
+        let chapterNumber = item.chapterNumber ?? existing?.chapterNumber;
+        if (chapterNumber === undefined || chapterNumber === null) {
+          const parsedNum = item.chapterTitle
+            ? parseChapterNumber(item.chapterTitle)
+            : existing?.chapterTitle
+              ? parseChapterNumber(existing.chapterTitle)
+              : parseChapterNumber(targetChapterId);
+          if (parsedNum !== null) chapterNumber = parsedNum;
         }
-        if (item.seriesProgressPercent === undefined && item.totalChapters && item.totalChapters > 0) {
-          const count = item.chapterIndex ?? item.chapterNumber;
+        let seriesProgressPercent = item.seriesProgressPercent;
+        if (seriesProgressPercent === undefined && item.totalChapters && item.totalChapters > 0) {
+          const count = item.chapterIndex ?? chapterNumber;
           if (count !== undefined && count > 0) {
-            item.seriesProgressPercent = Math.min(100, Math.max(1, Math.round((count / item.totalChapters) * 100)));
+            seriesProgressPercent = Math.min(100, Math.max(1, Math.round((count / item.totalChapters) * 100)));
           }
         }
-        const finalSeriesProgress = item.seriesProgressPercent ?? existing?.seriesProgressPercent;
+        const normalizedIncoming: HistoryItem = {
+          ...item,
+          isNsfw,
+          ...(chapterNumber != null ? { chapterNumber } : {}),
+          ...(seriesProgressPercent !== undefined ? { seriesProgressPercent } : {}),
+        };
         const finalItem = existing
-          ? { ...existing, ...item, seriesProgressPercent: finalSeriesProgress, savedTitleId: savedTitleId ?? existing.savedTitleId, readAt: item.readAt }
-          : { ...item, savedTitleId };
+          ? mergeDefinedHistoryMetadata(existing, normalizedIncoming, savedTitleId)
+          : { ...normalizedIncoming, savedTitleId };
 
         if (isOutboxPathEnabled()) {
           void enqueueHistoryUpsert(finalItem);
@@ -414,13 +520,13 @@ export const useHistoryStore = create<HistoryState>()(
       },
 
       getLatestForManga: (sourceId, mangaId) => {
-        const allItems = Object.values(get().items);
-        let mangaHistory = allItems.filter(i => i.sourceId === sourceId && i.mangaId === mangaId);
+        const items = get().items;
+        let mangaHistory = listHistoryForManga(items, sourceId, mangaId);
         
         if (mangaHistory.length === 0) {
           const savedTitleId = get().resolveSavedTitleId(sourceId, mangaId);
           if (savedTitleId) {
-            mangaHistory = allItems.filter(i => i.savedTitleId === savedTitleId || get().resolveSavedTitleId(i.sourceId, i.mangaId) === savedTitleId);
+            mangaHistory = Object.values(items).filter(i => i.savedTitleId === savedTitleId || get().resolveSavedTitleId(i.sourceId, i.mangaId) === savedTitleId);
           }
         }
 
@@ -431,13 +537,13 @@ export const useHistoryStore = create<HistoryState>()(
       },
 
       getHighestMilestoneForManga: (sourceId, mangaId) => {
-        const allItems = Object.values(get().items);
-        let mangaHistory = allItems.filter(i => i.sourceId === sourceId && i.mangaId === mangaId);
+        const items = get().items;
+        let mangaHistory = listHistoryForManga(items, sourceId, mangaId);
         
         if (mangaHistory.length === 0) {
           const savedTitleId = get().resolveSavedTitleId(sourceId, mangaId);
           if (savedTitleId) {
-            mangaHistory = allItems.filter(i => i.savedTitleId === savedTitleId || get().resolveSavedTitleId(i.sourceId, i.mangaId) === savedTitleId);
+            mangaHistory = Object.values(items).filter(i => i.savedTitleId === savedTitleId || get().resolveSavedTitleId(i.sourceId, i.mangaId) === savedTitleId);
           }
         }
 
@@ -517,8 +623,9 @@ export const useHistoryStore = create<HistoryState>()(
 
       markChapterProgress: (sourceId, mangaId, chapterId, pageIndex, totalPages, scrollPercent) => {
         const previousState = get().items;
-        const existing = previousState[getHistoryId(sourceId, mangaId, chapterId)];
-        if (!existing) return;
+        const matched = findEquivalentHistoryEntry(previousState, sourceId, mangaId, chapterId);
+        if (!matched) return;
+        const [id, existing] = matched;
 
         let progressPercent = totalPages > 0 ? Math.round((pageIndex / totalPages) * 100) : 0;
         
@@ -528,7 +635,7 @@ export const useHistoryStore = create<HistoryState>()(
         
         let isNsfw = existing.isNsfw;
         if (isNsfw === undefined) {
-          const source = dynamicSourceRegistry.get(sourceId) || sourceRegistry.find(s => s.id === sourceId);
+          const source = dynamicSourceRegistry.get(existing.sourceId) || sourceRegistry.find(s => s.id === existing.sourceId);
           if (source) isNsfw = source.isNsfw === true;
           else isNsfw = false;
         }
@@ -543,7 +650,6 @@ export const useHistoryStore = create<HistoryState>()(
           isNsfw,
         };
         
-        const id = getHistoryId(sourceId, mangaId, chapterId);
         clearPendingProgressTimer(id);
         bumpHistoryRevision(id);
         set({
@@ -557,54 +663,38 @@ export const useHistoryStore = create<HistoryState>()(
       },
 
       saveProgress: (sourceId, mangaId, chapterId, pageIndex, pageOffset) => {
+        let updatedId: string | null = null;
         set((state) => {
-        const id = getHistoryId(sourceId, mangaId, chapterId);
-        bumpHistoryRevision(id);
-        const existing = state.items[id];
-        
-        let updatedItem: HistoryItem;
-        if (existing) {
-          updatedItem = {
+          const matched = findEquivalentHistoryEntry(state.items, sourceId, mangaId, chapterId);
+          if (!matched) return state;
+
+          const [id, existing] = matched;
+          updatedId = id;
+          bumpHistoryRevision(id);
+
+          const updatedItem: HistoryItem = {
             ...existing,
             pageIndex,
-            pageOffset,
+            ...(pageOffset !== undefined && pageOffset !== null ? { pageOffset } : {}),
             readAt: Date.now(),
           };
-        } else {
-          const anyMangaItem = Object.values(state.items).find(
-            (i) => i.sourceId === sourceId && i.mangaId === mangaId
-          );
-          updatedItem = {
-            sourceId,
-            mangaId,
-            chapterId,
-            mangaTitle: anyMangaItem?.mangaTitle || mangaId,
-            coverUrl: anyMangaItem?.coverUrl,
-            sourceName: anyMangaItem?.sourceName || sourceId,
-            savedTitleId: get().resolveSavedTitleId(sourceId, mangaId) ?? undefined,
-            pageIndex,
-            pageOffset,
-            readAt: Date.now(),
-          };
-        }
 
-        scheduleProgressWrite(updatedItem);
-        
-        return {
-          items: retainHistory({
-            ...state.items,
-            [id]: { ...updatedItem, isCompact: false }
-          })
-        };
+          scheduleProgressWrite(updatedItem);
+
+          return {
+            items: retainHistory({
+              ...state.items,
+              [id]: { ...updatedItem, isCompact: false }
+            })
+          };
         });
-        const saved = get().items[getHistoryId(sourceId, mangaId, chapterId)];
+        if (!updatedId) return;
+        const saved = get().items[updatedId];
         if (saved) promoteVerifiedLibraryMilestone(saved);
       },
 
       resolveSavedTitleId: (sourceId, mangaId) => {
-        const anyItem = Object.values(get().items).find(
-          (i) => i.sourceId === sourceId && i.mangaId === mangaId
-        );
+        const anyItem = listHistoryForManga(get().items, sourceId, mangaId)[0];
         if (typeof useLibraryStore.persist?.hasHydrated === "function" && !useLibraryStore.persist.hasHydrated()) {
           return anyItem?.savedTitleId ?? null;
         }

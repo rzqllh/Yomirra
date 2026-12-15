@@ -127,5 +127,12 @@ describe("mapChapterProgress", () => {
       expect(result.targetChapterId).toBe("v2-c14");
     }
   });
+
+  it("ignores comic IDs inside compound {comicId}::{chapterId} tokens", () => {
+    expect(extractChapterNumber("515214::565688")).toBeNull();
+    expect(extractChapterNumber("45959%3A%3A488541")).toBeNull();
+    expect(extractChapterNumber("komiku-ii::515214::565688")).toBeNull();
+    expect(extractChapterNumber("Part 1 :: Chapter 5")).toBe(5);
+  });
 });
 

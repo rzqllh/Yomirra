@@ -3,6 +3,7 @@ import { KomikuIISource, MAX_SCAN_PAGES } from "../index";
 import {
   buildKomikuIIChapterId,
   buildKomikuIIMangaId,
+  normalizeKomikuIIChapter,
   normalizeKomikuIIMangaItem,
   normalizeKomikuIIStatus,
   parseKomikuIIChapterId,
@@ -629,6 +630,28 @@ describe("KomikuIISource", () => {
         { id: "Manhua", name: "Manhua" },
         { id: "Manga", name: "Manga" },
       ]);
+    });
+
+    it("distinguishes genuine Chapter 0 from unknown metadata in normalizeKomikuIIChapter", () => {
+      const chZero = normalizeKomikuIIChapter({ id: 100, n: 0, title: "" }, 45959, "45959::slug");
+      expect(chZero.number).toBe(0);
+      expect(chZero.title).toBe("Chapter 0");
+
+      const chZeroStr = normalizeKomikuIIChapter({ id: 101, n: "0", title: "" }, 45959, "45959::slug");
+      expect(chZeroStr.number).toBe(0);
+      expect(chZeroStr.title).toBe("Chapter 0");
+
+      const chPrologue = normalizeKomikuIIChapter({ id: 102, n: "Prologue", title: "" }, 45959, "45959::slug");
+      expect(chPrologue.number).toBeNull();
+      expect(chPrologue.title).toBe("Prologue");
+
+      const chUnknown = normalizeKomikuIIChapter(
+        { id: 103, n: undefined as unknown as string, title: "" },
+        45959,
+        "45959::slug"
+      );
+      expect(chUnknown.number).toBeNull();
+      expect(chUnknown.title).toBe("Chapter");
     });
   });
 });

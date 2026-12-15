@@ -311,6 +311,14 @@ describe("Reading Continuity Q52 (Highest Milestone) & Q63 (Independent Cursor) 
     const store = useHistoryStore.getState();
 
     // Guest saves reading progress on multiple chapters
+    store.upsertHistory({
+      sourceId: "src", mangaId: "guest-manga", chapterId: "ch-1",
+      mangaTitle: "Guest Manga", chapterTitle: "Chapter 1", readAt: 1000,
+    });
+    store.upsertHistory({
+      sourceId: "src", mangaId: "guest-manga", chapterId: "ch-2",
+      mangaTitle: "Guest Manga", chapterTitle: "Chapter 2", readAt: 1100,
+    });
     store.saveProgress("src", "guest-manga", "ch-1", 5, 200);
     store.saveProgress("src", "guest-manga", "ch-2", 12, 450);
 

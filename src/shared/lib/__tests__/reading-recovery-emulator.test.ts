@@ -143,6 +143,10 @@ describe.skipIf(!enabled)("reading recovery on loopback Firestore", () => {
     switchLocalReadingOwner(uid);
     const key = "fixture-source::cloud-comic::pending-progress";
     const remote = doc(owner.db, `users/${uid}/history`, key);
+    useHistoryStore.getState().upsertHistory({
+      sourceId: "fixture-source", mangaId: "cloud-comic", chapterId: "pending-progress",
+      mangaTitle: "Cloud Comic", chapterTitle: "Chapter 1", readAt: Date.now(),
+    });
     useHistoryStore.getState().saveProgress("fixture-source", "cloud-comic", "pending-progress", 12);
     switchLocalReadingOwner(null);
     await retryPendingHistoryWrites(uid, () => useHistoryStore.getState().items);
