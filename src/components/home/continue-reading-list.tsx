@@ -34,12 +34,11 @@ export function ContinueReadingList({
       {/* Editorial Header */}
       <div className="flex items-center justify-between gap-3">
         <h2 id="continue-reading-title" className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2 tracking-tight">
-          <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
           <span>Lanjut Baca</span>
         </h2>
         <Link
           href="/bookmark"
-          className="group inline-flex items-center gap-1 text-xs text-text-muted font-medium hover:text-accent transition-colors"
+          className="group inline-flex min-h-11 items-center gap-1 text-xs text-text-muted font-medium hover:text-accent transition-colors"
         >
           <span>{items.length} judul</span>
           <span className="hidden sm:inline">&bull; Lihat Library</span>

@@ -531,5 +531,49 @@ describe("work-resolution consolidation", () => {
         "/catalog/saved/shinigami%3A%3Areading-1"
       );
     });
+
+    it("keeps chooseReadingMilestone cursor in resumeHref instead of a newer lower-chapter cursor in historyItemsMap", () => {
+      const ch100: HistoryItem = {
+        sourceId: "komiku",
+        mangaId: "solo-leveling",
+        mangaTitle: "Solo Leveling",
+        chapterId: "ch-100",
+        chapterTitle: "Chapter 100",
+        chapterNumber: 100,
+        readAt: 1000,
+        progressPercent: 48,
+      };
+      const ch12: HistoryItem = {
+        sourceId: "komiku",
+        mangaId: "solo-leveling",
+        mangaTitle: "Solo Leveling",
+        chapterId: "ch-12",
+        chapterTitle: "Chapter 12",
+        chapterNumber: 12,
+        readAt: 2000,
+        progressPercent: 20,
+      };
+
+      const cards = resolveContinueReadingWorks({
+        rawHistoryItems: [ch100],
+        historyItemsMap: {
+          "komiku::solo-leveling::ch-100": ch100,
+          "komiku::solo-leveling::ch-12": ch12,
+        },
+        savedLibraryMap: {},
+        perTitlePrefs: {},
+        readingStatusByManga: {},
+        disabledSourceIds: [],
+        hideNsfw: true,
+        nsfwStatus: "KNOWN",
+        nsfwSourceIds: new Set(),
+      });
+
+      expect(cards).toHaveLength(1);
+      expect(cards[0]?.chapterId).toBe("ch-100");
+      expect(cards[0]?.resumeHref).toBe(
+        "/manga/komiku/solo-leveling/read/ch-100?returnTo=%2F"
+      );
+    });
   });
 });

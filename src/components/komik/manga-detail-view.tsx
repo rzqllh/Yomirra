@@ -347,7 +347,7 @@ function MangaDetailContent({
         mobileMeta={
           <>
             <div className="mb-2">
-              <MobileTitleTag id="manga-detail-title-mobile" className="text-base min-[360px]:text-lg sm:text-2xl font-black tracking-tight text-text-primary leading-tight wrap-break-word drop-shadow-xs vt-title-mobile pb-1.5">
+              <MobileTitleTag id="manga-detail-title-mobile" className="text-lg sm:text-2xl font-black tracking-tight text-text-primary leading-tight wrap-break-word drop-shadow-xs vt-title-mobile pb-1.5">
                 {detail.title}
               </MobileTitleTag>
               {detail.originalTitle && (

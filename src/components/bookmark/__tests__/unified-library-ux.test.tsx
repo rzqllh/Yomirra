@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { ReadingTab } from "../reading-tab";
 import { DuplicateReviewBanner } from "../duplicate-review-banner";
 import { WorkSourceSheet } from "../work-source-sheet";
@@ -230,5 +231,94 @@ describe("Wave 3 Unified Library UX & Binding Alignment", () => {
     expect(onSetPrimary).toHaveBeenCalledWith(expect.objectContaining({ sourceId: "komiku", mangaId: "nm-2" }));
     fireEvent.click(within(sheet).getAllByRole("button", { name: /Pisahkan sumber/i })[0]);
     expect(onSplitSource).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides a merged multi-source history group immediately on Undo removal even when preferredPrimary differs from latest group source", async () => {
+    const toastSpy = vi.spyOn(toast, "info").mockImplementation(() => "");
+    try {
+      useLibraryStore.getState().addToLibrary({
+        id: "saved-solo",
+        sourceId: "shinigami",
+        mangaId: "solo-s",
+        title: "Solo Leveling",
+        coverUrl: "https://example.com/s.jpg",
+        addedAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      });
+      useLibraryStore.getState().addToLibrary({
+        id: "saved-komiku",
+        sourceId: "komiku",
+        mangaId: "solo-k",
+        title: "Solo Leveling",
+        coverUrl: "https://example.com/k.jpg",
+        addedAt: "2026-01-02T00:00:00Z",
+        updatedAt: "2026-01-02T00:00:00Z",
+      });
+      useHistoryStore.getState().upsertHistory({
+        sourceId: "shinigami",
+        mangaId: "solo-s",
+        chapterId: "s-ch-20",
+        mangaTitle: "Solo Leveling",
+        chapterTitle: "Chapter 20",
+        progressPercent: 50,
+        readAt: 2000,
+      });
+      useHistoryStore.getState().upsertHistory({
+        sourceId: "komiku",
+        mangaId: "solo-k",
+        chapterId: "k-ch-12",
+        mangaTitle: "Solo Leveling",
+        chapterTitle: "Chapter 12",
+        progressPercent: 25,
+        readAt: 1000,
+      });
+      await useLibraryIdentityStore.getState().mergeWorks(
+        [{ sourceId: "shinigami", mangaId: "solo-s" }],
+        [{ sourceId: "komiku", mangaId: "solo-k" }],
+        { sourceId: "komiku", mangaId: "solo-k" }
+      );
+
+      const { result } = renderHook(() => useBookmarkReading());
+      const { rerender } = render(
+        <ReadingTab
+          groupedHistory={result.current.groupedHistory}
+          pendingDeletions={result.current.pendingDeletions}
+          onRemoveHistory={result.current.handleRemoveHistory}
+        />
+      );
+
+      expect(screen.getByRole("heading", { name: "Solo Leveling" })).toBeDefined();
+
+      // ReadingTab passes preferredPrimary ("komiku", "solo-k") even though group.sourceId is "shinigami"
+      act(() => {
+        result.current.handleRemoveHistory("komiku", "solo-k");
+      });
+
+      rerender(
+        <ReadingTab
+          groupedHistory={result.current.groupedHistory}
+          pendingDeletions={result.current.pendingDeletions}
+          onRemoveHistory={result.current.handleRemoveHistory}
+        />
+      );
+      expect(screen.queryByRole("heading", { name: "Solo Leveling" })).toBeNull();
+
+      const toastOptions = toastSpy.mock.calls.at(-1)?.[1] as { action?: { onClick?: () => void } } | undefined;
+      expect(toastOptions?.action?.onClick).toBeTypeOf("function");
+      act(() => {
+        toastOptions?.action?.onClick?.();
+      });
+
+      rerender(
+        <ReadingTab
+          groupedHistory={result.current.groupedHistory}
+          pendingDeletions={result.current.pendingDeletions}
+          onRemoveHistory={result.current.handleRemoveHistory}
+        />
+      );
+      expect(screen.getByRole("heading", { name: "Solo Leveling" })).toBeDefined();
+    } finally {
+      toastSpy.mockRestore();
+    }
   });
 });

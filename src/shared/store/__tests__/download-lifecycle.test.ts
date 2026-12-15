@@ -573,6 +573,16 @@ describe("W1: Download Engine Lifecycle & URL Verification (F02 + F12)", () => {
       expect(migrated.downloads[legacyId].progress).toBe(0);
       expect(migrated.downloads[legacyId].downloadedPages).toBe(0);
       expect(migrated.downloads[legacyId].pages[0].status).toBe("pending");
+      expect(migrated.downloads[currentId].status).toBe("downloaded");
+
+      const durableFixture = {
+        ...useDownloadStore.getState().downloads[currentId],
+        pages: [{ index: 0, offlineUrl: `/offline-images/${currentId}/0`, status: "cached" }],
+      };
+      const durableMigrated = migrateFn?.({ downloads: { [currentId]: durableFixture } }, 0) as {
+        downloads: Record<string, { status: string }>;
+      };
+      expect(durableMigrated.downloads[currentId].status).toBe("downloaded");
     });
   });
 });

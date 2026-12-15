@@ -197,7 +197,7 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
       mockHistoryItems = { "source-a::title-a": { chapterId: "1" } };
       render(<HomeHero />);
       expect(screen.getByRole("link", { name: /populer/i }).getAttribute("href")).toBe("/popular");
-      expect(screen.getByRole("link", { name: /koleksi/i }).getAttribute("href")).toBe("/bookmark");
+      expect(screen.getByRole("link", { name: /library/i }).getAttribute("href")).toBe("/bookmark");
     });
   });
 

@@ -84,7 +84,6 @@ export function SourceFeedSkeleton() {
         className="mt-5 sm:mt-6"
       >
         <div className="mb-3.5 flex items-center gap-2">
-          <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
           <Skeleton className="h-5 w-28 rounded-xs" />
         </div>
         <div className="flex w-full gap-3.5 overflow-hidden sm:grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
@@ -104,10 +103,9 @@ export function SourceFeedSkeleton() {
         className="mt-8 flex min-w-0 flex-col gap-3.5 sm:gap-4"
       >
         <div className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
           <Skeleton className="h-5 w-44 rounded-xs" />
         </div>
-        <div className="grid min-w-0 items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.38fr)_minmax(290px,0.82fr)]">
+        <div className="home-spotlight-grid">
           <SpotlightSkeleton />
           <RankingSkeleton />
         </div>
@@ -119,7 +117,6 @@ export function SourceFeedSkeleton() {
       >
         <div className="mb-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
             <Skeleton className="h-5 w-36 rounded-xs" />
           </div>
           <div className="flex items-center gap-2.5">

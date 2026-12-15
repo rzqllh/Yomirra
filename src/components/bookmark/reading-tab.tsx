@@ -69,7 +69,12 @@ export function ReadingTab({
   const visibleHistory = React.useMemo(
     () =>
       groupedHistory.filter(
-        (g) => !pendingDeletions.has(`${g.sourceId}::${g.mangaId}`)
+        (g) =>
+          !pendingDeletions.has(`${g.sourceId}::${g.mangaId}`) &&
+          !g.chapters.some((c) =>
+            pendingDeletions.has(`${c.sourceId || g.sourceId}::${c.mangaId || g.mangaId}`)
+          ) &&
+          !g.sourceBindings?.some((b) => pendingDeletions.has(`${b.sourceId}::${b.mangaId}`))
       ),
     [groupedHistory, pendingDeletions]
   );

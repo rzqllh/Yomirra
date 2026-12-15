@@ -843,6 +843,32 @@ export function resolveContinueReadingWorks({
     const mangaId = aliases.get(item.mangaId);
     if (mangaId) return { sourceId: item.sourceId, mangaId };
   };
+  const milestoneBySource = new Map<string, HistoryItem>();
+  for (const entry of rawHistoryItems) {
+    const key = canonicalSourceKey(entry.sourceId, entry.mangaId);
+    if (!milestoneBySource.has(key)) {
+      milestoneBySource.set(key, entry);
+    }
+  }
+  for (const entry of Object.values(historyItemsMap)) {
+    const key = canonicalSourceKey(entry.sourceId, entry.mangaId);
+    if (rawHistoryItems.some((raw) => canonicalSourceKey(raw.sourceId, raw.mangaId) === key)) {
+      continue;
+    }
+    const existing = milestoneBySource.get(key);
+    const entryReadAt = typeof entry.readAt === "number" ? entry.readAt : new Date(String(entry.readAt)).getTime() || 0;
+    const existingReadAt = existing ? (typeof existing.readAt === "number" ? existing.readAt : new Date(String(existing.readAt)).getTime() || 0) : -1;
+    if (!existing || entryReadAt > existingReadAt) {
+      milestoneBySource.set(key, entry);
+    }
+  }
+  const resolvedHistoryMap: Record<string, HistoryItem> = Object.fromEntries(
+    Array.from(milestoneBySource.values()).map((entry) => [
+      `${entry.sourceId}::${entry.mangaId}::${entry.chapterId}`,
+      entry,
+    ])
+  );
+
   const seen = new Set<string>();
   const cards: ContinueReadingWorkCard[] = [];
 
@@ -866,16 +892,6 @@ export function resolveContinueReadingWorks({
       });
       continue;
     }
-
-    const resolvedHistoryMap =
-      Object.keys(historyItemsMap).length > 0
-        ? historyItemsMap
-        : Object.fromEntries(
-            rawHistoryItems.map((entry) => [
-              `${entry.sourceId}::${entry.mangaId}::${entry.chapterId}`,
-              entry,
-            ]),
-          );
 
     const resume = resolveVerifiedWorkResume({
       group,

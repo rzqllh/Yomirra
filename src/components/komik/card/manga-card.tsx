@@ -445,7 +445,11 @@ export function MangaCard({
                   href={readerHref}
                   prefetch={false}
                   onClick={() => beginNavigationIntent(readerHref)}
-                  aria-label={resumeHref || hasMissingPosition ? `Lanjut baca ${manga.title}` : `Lanjut baca ${manga.title}, ${effChapterTitle}`}
+                  aria-label={
+                    hasMissingPosition || !effChapterTitle || (resumeHref && !resumeHref.includes("/read/"))
+                      ? `Lanjut baca ${manga.title}`
+                      : `Lanjut baca ${manga.title}, ${effChapterTitle}`
+                  }
                   className={cn(
                     "shrink-0 inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all shadow-2xs",
                     "bg-accent text-accent-on hover:bg-accent-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-accent"

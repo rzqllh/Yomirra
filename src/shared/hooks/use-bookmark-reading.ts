@@ -178,20 +178,55 @@ export function useBookmarkReading() {
 
   const handleRemoveHistory = (sourceId: string, mangaId: string) => {
     const itemKey = `${sourceId}::${mangaId}`;
-    setPendingDeletions((prev) => new Set(prev).add(itemKey));
+    // A grouped History card represents all verified source sessions of a work.
+    // Match across primary, chapter entries, or bindings because preferredPrimary can differ from group.sourceId.
+    const group = groupedHistory.find(
+      (g) =>
+        (g.sourceId === sourceId && g.mangaId === mangaId) ||
+        g.chapters.some((c) => c.sourceId === sourceId && c.mangaId === mangaId) ||
+        g.sourceBindings?.some((b) => b.sourceId === sourceId && b.mangaId === mangaId)
+    );
+    const sourceRefs = group
+      ? [
+          ...new Map(
+            [
+              ...group.chapters.map((chapter) => ({
+                sourceId: chapter.sourceId || group.sourceId,
+                mangaId: chapter.mangaId || group.mangaId,
+              })),
+              ...(group.sourceBindings ?? []),
+              { sourceId: group.sourceId, mangaId: group.mangaId },
+            ].map((ref) => [canonicalSourceKey(ref.sourceId, ref.mangaId), ref])
+          ).values(),
+        ]
+      : [{ sourceId, mangaId }];
+    const pendingKeys = Array.from(
+      new Set([
+        itemKey,
+        ...(group ? [`${group.sourceId}::${group.mangaId}`] : []),
+        ...sourceRefs.map((ref) => `${ref.sourceId}::${ref.mangaId}`),
+      ])
+    );
+    const timeoutKey = group?.groupKey ?? itemKey;
+
+    setPendingDeletions((prev) => {
+      const next = new Set(prev);
+      for (const key of pendingKeys) next.add(key);
+      return next;
+    });
 
     toast.info("Dihapus dari riwayat", {
       className: "history-undo-toast",
       action: {
         label: "Urungkan",
         onClick: () => {
-          if (deleteTimeouts.current[itemKey]) {
-            clearTimeout(deleteTimeouts.current[itemKey]);
-            delete deleteTimeouts.current[itemKey];
+          if (deleteTimeouts.current[timeoutKey]) {
+            clearTimeout(deleteTimeouts.current[timeoutKey]);
+            delete deleteTimeouts.current[timeoutKey];
           }
           setPendingDeletions((prev) => {
             const next = new Set(prev);
-            next.delete(itemKey);
+            for (const key of pendingKeys) next.delete(key);
             return next;
           });
           toast.info("Penghapusan dibatalkan");
@@ -200,23 +235,14 @@ export function useBookmarkReading() {
       duration: 4500,
     });
 
-    // A grouped History card represents all verified source sessions of a work.
-    // Delete those session records only; bookmarks and downloads are untouched.
-    const group = groupedHistory.find(g => g.sourceId === sourceId && g.mangaId === mangaId);
-    const sourceRefs = group
-      ? [...new Map(group.chapters.map(chapter => [
-          canonicalSourceKey(chapter.sourceId, chapter.mangaId),
-          { sourceId: chapter.sourceId, mangaId: chapter.mangaId },
-        ])).values()]
-      : [{ sourceId, mangaId }];
-    deleteTimeouts.current[itemKey] = setTimeout(() => {
+    deleteTimeouts.current[timeoutKey] = setTimeout(() => {
       for (const ref of sourceRefs) removeMangaHistory(ref.sourceId, ref.mangaId);
       setPendingDeletions((prev) => {
         const next = new Set(prev);
-        next.delete(itemKey);
+        for (const key of pendingKeys) next.delete(key);
         return next;
       });
-      delete deleteTimeouts.current[itemKey];
+      delete deleteTimeouts.current[timeoutKey];
     }, 4500);
   };
 

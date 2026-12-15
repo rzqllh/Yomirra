@@ -76,7 +76,10 @@ export function isQueueProcessingTimerActive(): boolean {
 
 export function isLegacyDownloadedChapter(chapter: DownloadChapter): boolean {
   return chapter.pages.some(
-    (page) => page.originalUrl.startsWith("/api/proxy/image?") && !isCurrentImageProxyUrl(page.originalUrl)
+    (page) =>
+      typeof page.originalUrl === "string" &&
+      page.originalUrl.startsWith("/api/proxy/image?") &&
+      !isCurrentImageProxyUrl(page.originalUrl)
   );
 }
 
@@ -339,14 +342,14 @@ export const useDownloadStore = create<DownloadState>()(
       version: PWA_CACHE_VERSION,
       storage: createJSONStorage(() => idbStorage),
       partialize: (state) => ({ downloads: state.downloads }), // persist only downloads mapping
-      migrate: (persistedState: unknown, version: number) => {
+      migrate: (persistedState: unknown) => {
         const state = (persistedState && typeof persistedState === "object" ? persistedState : {}) as {
           downloads?: Record<string, DownloadChapter>;
         };
         const downloads = state.downloads ?? {};
         return {
           ...state,
-          downloads: invalidateLegacyDownloads(downloads, version < PWA_CACHE_VERSION),
+          downloads: invalidateLegacyDownloads(downloads, false),
         };
       },
       onRehydrateStorage: () => (state) => {

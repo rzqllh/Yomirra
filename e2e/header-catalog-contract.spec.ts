@@ -194,20 +194,16 @@ test("Downloads keeps its mobile action and supports desktop keyboard tabs and c
   await expect(completed).toBeFocused();
   await expect(completed).toHaveAttribute("aria-selected", "true");
 
-  const confirmation = page.waitForEvent("dialog").then(async dialog => {
-    const type = dialog.type();
-    await dialog.dismiss();
-    return type;
-  });
   await clear.press("Enter");
-  expect(await confirmation).toBe("confirm");
+  const confirmDialog = page.getByRole("dialog");
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "Batal", exact: true }).click();
+  await expect(confirmDialog).toHaveCount(0);
   await expect(completed).toBeVisible();
 
-  const accepted = page.waitForEvent("dialog").then(async (dialog) => {
-    await dialog.accept();
-  });
-  await clear.press("Enter");
-  await accepted;
+  await clear.click();
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "Hapus semua unduhan", exact: true }).click();
   await expect(page.getByText("Belum ada unduhan", { exact: true })).toBeVisible();
   await expect(clear).toHaveCount(0);
 });
