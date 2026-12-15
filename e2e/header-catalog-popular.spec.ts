@@ -145,9 +145,9 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
       expect(refs.sort()).toEqual(sourceIds.map(sourceId => [sourceId, mangaId(sourceId, slug)]).sort());
       await expect(card).not.toContainText(new RegExp(status, "i"));
       if (slug === "ongoing") {
-        await expect(card.getByText("Sedang terbit", { exact: true })).toBeVisible();
+        await expect(card.getByText("Berlanjut", { exact: true })).toBeVisible();
       } else {
-        await expect(card.getByText(/^(Sedang terbit|Tamat|Hiatus|Dibatalkan|Tidak diketahui|Unknown)$/i)).toHaveCount(0);
+        await expect(card.getByText(/^(Berlanjut|Tamat|Hiatus|Dibatalkan|Tidak diketahui|Unknown)$/i)).toHaveCount(0);
       }
     }
 
