@@ -55,7 +55,7 @@ interface HistoryState {
   getContinueReadingBySource: (limit?: number) => HistoryItem[];
   getHistoryList: () => HistoryItem[];
   markChapterProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, totalPages: number, scrollPercent?: number) => void;
-  saveProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, pageOffset?: number) => void;
+  saveProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, pageOffset?: number | null) => void;
   _hasHydrated: boolean;
   setHasHydrated: (state: boolean) => void;
   resolveSavedTitleId: (sourceId: string, mangaId: string) => string | null;
@@ -681,10 +681,18 @@ export const useHistoryStore = create<HistoryState>()(
           updatedId = id;
           bumpHistoryRevision(id);
 
+          const { pageOffset: existingOffset, ...restExisting } = existing;
+          const nextPageOffset =
+            pageOffset === null
+              ? undefined
+              : pageOffset !== undefined
+                ? pageOffset
+                : existingOffset;
+
           const updatedItem: HistoryItem = {
-            ...existing,
+            ...restExisting,
             pageIndex,
-            ...(pageOffset !== undefined && pageOffset !== null ? { pageOffset } : {}),
+            ...(nextPageOffset !== undefined ? { pageOffset: nextPageOffset } : {}),
             readAt: Date.now(),
           };
 

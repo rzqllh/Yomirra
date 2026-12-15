@@ -189,12 +189,29 @@ export function useLibraryIdentityActions() {
   );
 
   const handleMergeSuggestion = React.useCallback(
-    async (suggestion: DuplicateReviewSuggestion) => {
+    async (
+      suggestion: DuplicateReviewSuggestion,
+      preferredPrimary?: CanonicalSourceIdentity
+    ) => {
+      const targetPrimary = preferredPrimary ?? suggestion.left.sourceBindings[0];
+      const allCandidateRefs = [
+        ...suggestion.left.sourceBindings,
+        ...suggestion.right.sourceBindings,
+      ];
+      const isRightPrimary = suggestion.right.sourceBindings.some(
+        (b) =>
+          targetPrimary &&
+          b.sourceId === targetPrimary.sourceId &&
+          b.mangaId === targetPrimary.mangaId
+      );
+      const primaryTitle = isRightPrimary
+        ? suggestion.right.title
+        : suggestion.left.title;
       return handleMergeWorks(
         suggestion.left.sourceBindings,
         suggestion.right.sourceBindings,
-        suggestion.left.sourceBindings[0],
-        `Gabungkan ${suggestion.left.title}`
+        targetPrimary ?? allCandidateRefs[0],
+        `Gabungkan ${primaryTitle}`
       );
     },
     [handleMergeWorks]

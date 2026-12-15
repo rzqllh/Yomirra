@@ -259,7 +259,7 @@ export function useReaderSession({
   );
 
   const savePageProgress = React.useCallback(
-    (pageIndex: number, pageOffset?: number) => {
+    (pageIndex: number, pageOffset?: number | null) => {
       saveProgress(sourceId, mangaId, chapterId, pageIndex, pageOffset);
     },
     [saveProgress, sourceId, mangaId, chapterId]

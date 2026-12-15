@@ -147,8 +147,8 @@ export function PagedReader({
   // Persist page progress only after initialization
   const flushProgress = React.useCallback(() => {
     if (totalPages > 0 && hasInitialized) {
-      // In paged mode, totalPages is NOT a pixel/page offset (Q63).
-      savePageProgress(activePageIndex);
+      // Clear any previous continuous-scroll offset when persisting paged reading.
+      savePageProgress(activePageIndex, null);
     }
   }, [activePageIndex, totalPages, savePageProgress, hasInitialized]);
 

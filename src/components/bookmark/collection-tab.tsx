@@ -401,9 +401,8 @@ export function CollectionTab({
       {identityActions && identityActions.duplicateSuggestions.length > 0 && (
         <DuplicateReviewBanner
           suggestions={identityActions.duplicateSuggestions}
-          onMerge={(s) => void identityActions.handleMergeSuggestion(s)}
+          onMerge={(s, primary) => void identityActions.handleMergeSuggestion(s, primary)}
           onMarkNotSame={(s) => void identityActions.handleRejectSuggestion(s)}
-          onDismiss={(s) => void identityActions.handleDismissSuggestion(s)}
         />
       )}
 
@@ -494,7 +493,7 @@ export function CollectionTab({
                           sourceId: ref.sourceId,
                           mangaId: ref.mangaId,
                           sourceName: getSourceDisplayName(ref.sourceId) || ref.sourceId,
-                          href: getMangaDetailHref(ref.sourceId, ref.mangaId, "/library?tab=collection"),
+                          href: getMangaDetailHref(ref.sourceId, ref.mangaId, "/bookmark?tab=collection"),
                           isPrimary:
                             ref.sourceId === (group?.preferredPrimary?.sourceId ?? manga.sourceId) &&
                             ref.mangaId === (group?.preferredPrimary?.mangaId ?? manga.mangaId),

@@ -130,9 +130,8 @@ export function ReadingTab({
       {identityActions && identityActions.duplicateSuggestions.length > 0 && (
         <DuplicateReviewBanner
           suggestions={identityActions.duplicateSuggestions}
-          onMerge={(s) => void identityActions.handleMergeSuggestion(s)}
+          onMerge={(s, primary) => void identityActions.handleMergeSuggestion(s, primary)}
           onMarkNotSame={(s) => void identityActions.handleRejectSuggestion(s)}
-          onDismiss={(s) => void identityActions.handleDismissSuggestion(s)}
         />
       )}
 
@@ -216,8 +215,8 @@ export function ReadingTab({
             // safely (offline, unavailable, multiple candidates, conflicts).
             const resumeHref = decision.action === "resume"
               ? decision.chapterId
-                ? getReaderHref(decision.source.sourceId, decision.source.mangaId, decision.chapterId, "/library")
-                : getMangaDetailHref(decision.source.sourceId, decision.source.mangaId, "/library")
+                ? getReaderHref(decision.source.sourceId, decision.source.mangaId, decision.chapterId, "/bookmark")
+                : getMangaDetailHref(decision.source.sourceId, decision.source.mangaId, "/bookmark")
               : canonicalHref;
 
             // Keep displayed source label, chapter, %, and resumeHref bound to the exact same source binding.
@@ -283,8 +282,8 @@ export function ReadingTab({
                           chapterLabel: refCh?.chapterTitle,
                           progressPercent: refCh?.seriesProgressPercent ?? refCh?.progressPercent,
                           href: refCh?.chapterId
-                            ? getReaderHref(ref.sourceId, ref.mangaId, refCh.chapterId, "/library")
-                            : getMangaDetailHref(ref.sourceId, ref.mangaId, "/library"),
+                            ? getReaderHref(ref.sourceId, ref.mangaId, refCh.chapterId, "/bookmark")
+                            : getMangaDetailHref(ref.sourceId, ref.mangaId, "/bookmark"),
                           isPrimary:
                             (group.preferredPrimary?.sourceId ?? item.sourceId) === ref.sourceId &&
                             (group.preferredPrimary?.mangaId ?? item.mangaId) === ref.mangaId,

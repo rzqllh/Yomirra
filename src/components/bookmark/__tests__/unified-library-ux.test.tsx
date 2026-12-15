@@ -106,46 +106,91 @@ describe("Wave 3 Unified Library UX & Binding Alignment", () => {
     expect(screen.queryByText("Chapter 20")).toBeNull();
 
     const resumeLink = screen.getByRole("link", { name: /lanjut (?:baca|membaca) solo leveling/i });
-    expect(resumeLink.getAttribute("href")).toBe("/manga/komiku/solo-k/read/k-ch-12?returnTo=%2Flibrary");
+    expect(resumeLink.getAttribute("href")).toBe("/manga/komiku/solo-k/read/k-ch-12?returnTo=%2Fbookmark");
   });
 
-  it("renders DuplicateReviewBanner actions and WorkSourceSheet switcher controls", () => {
+  it("steps across duplicate suggestions, skips in-session without persistence, marks not-same, and picks primary source on review", () => {
     const onMerge = vi.fn();
     const onMarkNotSame = vi.fn();
     const onDismiss = vi.fn();
 
+    const suggestions = [
+      {
+        pairKey: "a||b",
+        left: {
+          groupKey: "g1",
+          title: "Nano Machine",
+          sourceBindings: [{ sourceId: "shinigami", mangaId: "nm-1" }],
+        },
+        right: {
+          groupKey: "g2",
+          title: "Nano Machine",
+          sourceBindings: [{ sourceId: "komiku", mangaId: "nm-2" }],
+        },
+        score: 1,
+        reason: "exact-title" as const,
+        corroboratingSignals: [],
+      },
+      {
+        pairKey: "c||d",
+        left: {
+          groupKey: "g3",
+          title: "The Regressor And The Blind Saintess",
+          sourceBindings: [{ sourceId: "shinigami", mangaId: "rbs-1" }],
+        },
+        right: {
+          groupKey: "g4",
+          title: "The Regressor and the Blind Saint",
+          sourceBindings: [{ sourceId: "asura", mangaId: "rbs-2" }],
+        },
+        score: 0.92,
+        reason: "high-similarity" as const,
+        corroboratingSignals: [],
+      },
+    ];
+
     render(
       <DuplicateReviewBanner
-        suggestions={[
-          {
-            pairKey: "a||b",
-            left: {
-              groupKey: "g1",
-              title: "Nano Machine",
-              sourceBindings: [{ sourceId: "shinigami", mangaId: "nm-1" }],
-            },
-            right: {
-              groupKey: "g2",
-              title: "Nano Machine",
-              sourceBindings: [{ sourceId: "komiku", mangaId: "nm-2" }],
-            },
-            score: 1,
-            reason: "exact-title",
-            corroboratingSignals: [],
-          },
-        ]}
+        suggestions={suggestions}
         onMerge={onMerge}
         onMarkNotSame={onMarkNotSame}
         onDismiss={onDismiss}
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Tinjau & Gabungkan/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Bukan seri yang sama/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Lewati/i }));
+    expect(screen.getByText("1 / 2")).toBeDefined();
+    expect(screen.getAllByText(/Nano Machine/)).toHaveLength(2);
+
+    // Step 1 -> 2 locally
+    fireEvent.click(screen.getByRole("button", { name: "Saran berikutnya" }));
+    expect(screen.getByText("2 / 2")).toBeDefined();
+    expect(screen.getByText("The Regressor And The Blind Saintess")).toBeDefined();
+    expect(screen.getByText("The Regressor and the Blind Saint")).toBeDefined();
+
+    // Open review dialog on #2, select right-hand binding (asura / rbs-2) as primary, and confirm merge
+    fireEvent.click(screen.getByRole("button", { name: /^Tinjau$/i }));
+    const reviewDialog = screen.getByRole("dialog");
+    const radioOptions = within(reviewDialog).getAllByRole("radio");
+    expect(radioOptions).toHaveLength(2);
+    fireEvent.click(radioOptions[1]);
+    fireEvent.click(within(reviewDialog).getByRole("button", { name: "Gabungkan" }));
     expect(onMerge).toHaveBeenCalledTimes(1);
+    expect(onMerge).toHaveBeenCalledWith(
+      expect.objectContaining({ pairKey: "c||d" }),
+      { sourceId: "asura", mangaId: "rbs-2" }
+    );
+
+    // Mark not-same fires persistent rejection callback
+    fireEvent.click(screen.getByRole("button", { name: /Bukan seri yang sama/i }));
     expect(onMarkNotSame).toHaveBeenCalledTimes(1);
-    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onMarkNotSame).toHaveBeenCalledWith(expect.objectContaining({ pairKey: "c||d" }));
+
+    // Step back to #1 and skip in-session without calling dismiss callback
+    fireEvent.click(screen.getByRole("button", { name: "Saran sebelumnya" }));
+    fireEvent.click(screen.getByRole("button", { name: /Lewati/i }));
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Nano Machine/)).toBeNull();
+    expect(screen.getByText("The Regressor And The Blind Saintess")).toBeDefined();
 
     const onSetPrimary = vi.fn();
     const onSplitSource = vi.fn();
