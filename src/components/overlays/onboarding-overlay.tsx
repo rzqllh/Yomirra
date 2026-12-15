@@ -33,7 +33,7 @@ const STEPS: OnboardingStep[] = [
   {
     eyebrow: "KUSTOMISASI & KENYAMANAN",
     title: "Baca komik dengan caramu",
-    desc: "Dukungan mode gulir vertikal panjang atau balik halaman per halaman. Riwayat dan posisi bab terakhir selalu tersimpan otomatis.",
+    desc: "Dukungan mode gulir vertikal panjang atau balik halaman per halaman. Riwayat dan posisi chapter terakhir selalu tersimpan otomatis.",
     artwork: "/covers/cover-2.webp",
     series: "Nano Machine",
     creator: "Gugwo / Jeol-Moo Hyeon",
@@ -43,7 +43,7 @@ const STEPS: OnboardingStep[] = [
   {
     eyebrow: "SIAP MEMBACA",
     title: "Temukan bacaan berikutnya",
-    desc: "Simpan serial favorit ke rak buku pribadi, pantau rilis bab terbaru, atau langsung mulai membaca rekomendasi terpopuler hari ini.",
+    desc: "Simpan serial favorit ke rak komik pribadi, pantau rilis chapter terbaru, atau langsung mulai membaca rekomendasi terpopuler hari ini.",
     artwork: "/covers/cover-3.webp",
     series: "Omniscient Reader",
     creator: "Sleepy-C / sing N song",

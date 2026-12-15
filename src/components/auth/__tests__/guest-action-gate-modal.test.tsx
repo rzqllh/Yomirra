@@ -38,10 +38,10 @@ describe("GuestActionGateModal", () => {
     );
 
     expect(screen.getByText("Rating Personal")).toBeDefined();
-    expect(screen.getByText(/Biar rating 9\/10 kamu nggak hilang pas ganti device/i)).toBeDefined();
-    expect(screen.getByText(/Rating ini baru nempel di browser ini doang/i)).toBeDefined();
+    expect(screen.getByText(/Simpan rating 9\/10 lintas perangkat/i)).toBeDefined();
+    expect(screen.getByText(/Rating ini baru tersimpan di browser ini/i)).toBeDefined();
     expect(screen.getByRole("button", { name: /Simpan ke Akun \(Google\)/i })).toBeDefined();
-    expect(screen.getByRole("button", { name: /Lanjut di Device Ini Aja/i })).toBeDefined();
+    expect(screen.getByRole("button", { name: /Lanjut tanpa akun/i })).toBeDefined();
   });
 
   it("renders collection copy correctly", () => {
@@ -55,13 +55,13 @@ describe("GuestActionGateModal", () => {
     );
 
     expect(screen.getByText("Koleksi Kustom")).toBeDefined();
-    expect(screen.getByText(/Bikin playlist komikmu aman di cloud/i)).toBeDefined();
-    expect(screen.getByText(/Udah rapihin folder bacaan, jangan sampai hilang pas ganti HP/i)).toBeDefined();
-    expect(screen.getByRole("button", { name: /Amankan Pake Google/i })).toBeDefined();
-    expect(screen.getByRole("button", { name: /Bikin di Device Ini Dulu/i })).toBeDefined();
+    expect(screen.getByText(/Simpan koleksi bacaan lintas perangkat/i)).toBeDefined();
+    expect(screen.getByText(/Daftar koleksimu baru tersimpan di perangkat ini/i)).toBeDefined();
+    expect(screen.getByRole("button", { name: /Sinkronkan dengan Google/i })).toBeDefined();
+    expect(screen.getByRole("button", { name: /Lanjut tanpa akun/i })).toBeDefined();
   });
 
-  it("calls onProceedAsGuest when clicking guest proceed button", () => {
+  it("calls onProceedAsGuest when clicking guest proceed button and does not proceed when dismissed", () => {
     const onProceedAsGuest = vi.fn();
     const onOpenChange = vi.fn();
 
@@ -74,7 +74,11 @@ describe("GuestActionGateModal", () => {
       />
     );
 
-    const guestBtn = screen.getByRole("button", { name: /Bikin di Device Ini Dulu/i });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onProceedAsGuest).not.toHaveBeenCalled();
+
+    const guestBtn = screen.getByRole("button", { name: /Lanjut tanpa akun/i });
     fireEvent.click(guestBtn);
 
     expect(onOpenChange).toHaveBeenCalledWith(false);

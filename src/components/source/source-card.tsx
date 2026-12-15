@@ -26,6 +26,7 @@ import {
 } from "@/shared/sources/discovery-source-policy"
 import { cn } from "@/shared/utils/cn"
 import { DEFAULT_DISABLED_SOURCE_IDS } from "@/shared/sources/source-defaults"
+import { ConfirmationModal } from "@/components/ui/confirmation-modal"
 
 interface SourceCardProps {
   source: SourceMetadata
@@ -52,6 +53,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   const router = useRouter()
   const { isSourceDisabled, toggleSource } = useSourcePreferencesStore()
   const [reportOpen, setReportOpen] = React.useState(false)
+  const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [failedIconUrl, setFailedIconUrl] = React.useState<string | undefined>()
 
   // Trust functional server health, not old browser-local request failures.
@@ -90,8 +92,8 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   const isCustom = Boolean(source.manifestUrl)
 
   const handleDelete = async () => {
-    if (!confirm(`Hapus sumber ${source.name}?`)) return
     await dynamicSourceRegistry.uninstall(source.id)
+    setDeleteOpen(false)
     toast.info("Sumber dihapus", {
       description: `${source.name} dihapus dari perangkat ini.`,
     })
@@ -187,7 +189,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
                     Perbarui
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    onClick={handleDelete}
+                    onClick={() => setDeleteOpen(true)}
                     className="text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error"
                   >
                     <Trash size={16} className="mr-2" />
@@ -285,6 +287,17 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
         source={source}
         open={reportOpen}
         onOpenChange={setReportOpen}
+      />
+
+      <ConfirmationModal
+        isOpen={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Hapus sumber ${source.name}?`}
+        description="Sumber kustom ini akan dihapus dari daftar perangkatmu. Kamu tetap bisa menambahkannya kembali kapan saja lewat URL manifes."
+        confirmLabel="Hapus sumber"
+        cancelLabel="Batal"
+        variant="danger"
+        onConfirm={handleDelete}
       />
     </article>
   )

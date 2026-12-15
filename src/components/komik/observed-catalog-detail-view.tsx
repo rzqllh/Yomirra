@@ -110,7 +110,7 @@ export function ObservedCatalogDetailView({refs,returnTo}:{refs:CanonicalSourceI
           className="block rounded-lg border border-border-subtle p-3 text-text-primary hover:bg-surface-hover">
           {getSourceMetadata(row.sourceId)?.name??row.sourceId}
           <span className="block text-sm text-text-secondary">{row.detail.title}</span>
-          <span className="block text-xs text-text-muted">{quality.score===null?"SQS: Belum cukup data":`SQS ${quality.score}/100 · bukti ${quality.coverage}% · ${scope==="title"?"judul":scope==="monitor"?"monitor":"perangkat"}`}</span>
+          <span className="block text-xs text-text-muted">{quality.score===null?"Kualitas sumber: Belum cukup data":`Kualitas sumber ${quality.score}/100 · bukti ${quality.coverage}% · ${scope==="title"?"judul":scope==="monitor"?"monitor":"perangkat"}`}</span>
         </Link>)}
         {result.visible.length<refs.length && <p className="text-xs text-text-muted">Sebagian sumber belum dapat diverifikasi atau dinonaktifkan.</p>}
       </section>

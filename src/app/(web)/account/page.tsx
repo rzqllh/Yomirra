@@ -148,7 +148,7 @@ export default function AccountPage() {
                 </p>
               </div>
 
-              {/* Guest Session Notice (Q64 Protected) */}
+              {/* Guest Session Notice */}
               {(bookmarkCount > 0 || historyCount > 0) && (
                 <div className="rounded-xl border border-border-subtle bg-surface-base/80 p-4 text-left space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -157,11 +157,11 @@ export default function AccountPage() {
                       Data Sesi Tamu Tersedia
                     </span>
                     <span className="text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-status-success-bg text-status-success-fg border border-status-success-fg/30">
-                      Q64 Terlindungi
+                      Data lokal aman
                     </span>
                   </div>
                   <p className="text-xs text-text-secondary leading-relaxed">
-                    Kamu memiliki <strong className="text-text-primary">{bookmarkCount} judul</strong> di Library dan <strong className="text-text-primary">{historyCount} riwayat</strong> baca lokal. Saat kamu masuk, kamu dapat meninjau diff dan memilih strategi penggabungan tanpa risiko data tertimpa atau hilang.
+                    Kamu memiliki <strong className="text-text-primary">{bookmarkCount} judul</strong> di Library dan <strong className="text-text-primary">{historyCount} riwayat</strong> baca lokal. Saat kamu masuk, kamu dapat meninjau perbedaannya dan memilih strategi penggabungan tanpa risiko data tertimpa atau hilang.
                   </p>
                 </div>
               )}
@@ -250,7 +250,7 @@ export default function AccountPage() {
                         <CheckCircle size={14} weight="fill" className="text-status-success-fg" />
                         <span>
                           {libRecord.successfulWriteCount > 0
-                            ? `${libRecord.successfulWriteCount} item baru di-commit (${libRecord.verifiedReadCount} terverifikasi)`
+                            ? `${libRecord.successfulWriteCount} bookmark tersimpan (${libRecord.verifiedReadCount} terverifikasi)`
                             : `${libRecord.verifiedReadCount} item terverifikasi di cloud`}
                         </span>
                       </>
@@ -265,14 +265,14 @@ export default function AccountPage() {
 
                 {/* Domain: History */}
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-text-muted">Riwayat Baca (Milestone Q52 &amp; Q63)</span>
+                  <span className="text-text-muted">Riwayat Baca</span>
                   <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
                     {histRecord && histRecord.status === "synced" ? (
                       <>
                         <CheckCircle size={14} weight="fill" className="text-status-success-fg" />
                         <span>
                           {histRecord.successfulWriteCount > 0
-                            ? `${histRecord.successfulWriteCount} riwayat baru di-commit (${histRecord.verifiedReadCount} terverifikasi)`
+                            ? `${histRecord.successfulWriteCount} riwayat tersimpan (${histRecord.verifiedReadCount} terverifikasi)`
                             : `${histRecord.verifiedReadCount} riwayat terverifikasi di cloud`}
                         </span>
                       </>
@@ -287,17 +287,17 @@ export default function AccountPage() {
 
                 {/* Connection Channel: Network Connectivity vs Firebase Reachability */}
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-text-muted">Kanal Jaringan (Network)</span>
+                  <span className="text-text-muted">Kanal Jaringan</span>
                   <span className="font-semibold text-text-primary">
                     {networkOnline ? "Koneksi Internet Aktif" : "Perangkat Offline"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-text-muted">Akses Cloud (Firebase)</span>
+                  <span className="text-text-muted">Koneksi Cloud</span>
                   <span className="font-semibold text-text-primary">
                     {cloudReachable === true
-                      ? "Terhubung ke Firebase Cloud"
+                      ? "Terhubung ke server sinkronisasi"
                       : cloudReachable === false
                       ? "Tidak Dapat Menjangkau Server"
                       : "Menunggu Operasi Pertama"}
@@ -341,7 +341,7 @@ export default function AccountPage() {
                   Penyimpanan Lokal Perangkat
                 </h3>
                 <p className="text-xs text-text-muted">
-                  Data tersimpan aman di IndexedDB perangkat ini ({bookmarkCount} buku, {historyCount} riwayat)
+                  Data tersimpan aman di perangkat ini ({bookmarkCount} komik, {historyCount} riwayat)
                 </p>
               </div>
             </div>

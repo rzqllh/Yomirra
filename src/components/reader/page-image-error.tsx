@@ -22,7 +22,7 @@ export function PageImageError({ index, onRetry, onReport, onSwitchSource, offli
 
         <div className="flex flex-col gap-2 w-full">
           <div className="flex gap-2 w-full">
-            <Button variant="outline" size="sm" onClick={onRetry} className="flex-1 rounded-xl h-10 text-xs font-bold border-border-default bg-surface-raised hover:bg-surface-hover text-text-primary shadow-sm">
+            <Button variant="outline" size="sm" onClick={onRetry} className="flex-1 rounded-xl min-h-11 text-xs font-bold border-border-default bg-surface-raised hover:bg-surface-hover text-text-primary shadow-sm">
               Coba lagi
             </Button>
             {onReport && (
@@ -42,7 +42,7 @@ export function PageImageError({ index, onRetry, onReport, onSwitchSource, offli
               variant="outline"
               size="sm"
               onClick={onSwitchSource}
-              className="w-full rounded-xl h-9 text-xs font-semibold border-semantic-warning/40 text-semantic-warning bg-semantic-warning/10 hover:bg-semantic-warning/20 shadow-sm"
+              className="w-full rounded-xl min-h-11 text-xs font-semibold border-semantic-warning/40 text-semantic-warning bg-semantic-warning/10 hover:bg-semantic-warning/20 shadow-sm"
             >
               Baca dari sumber lain
             </Button>

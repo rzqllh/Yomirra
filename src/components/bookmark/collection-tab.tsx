@@ -236,7 +236,7 @@ export function CollectionTab({
               <span className="text-2xs font-bold uppercase tracking-wider text-text-muted">
                 Otomatis
               </span>
-              <span className="text-2xs text-text-muted/70">
+              <span className="text-2xs text-text-muted">
                 Dari aktivitas bacamu
               </span>
             </div>
@@ -347,10 +347,10 @@ export function CollectionTab({
                             setNewName(collection.name);
                             setIsRenameOpen(true);
                           }}
-                          className="w-7 h-7 rounded-lg bg-surface-raised border border-border-subtle hover:text-text-primary text-text-muted flex items-center justify-center transition-colors"
+                          className="size-11 rounded-lg bg-surface-raised border border-border-subtle hover:text-text-primary text-text-muted flex items-center justify-center transition-colors"
                           aria-label={`Ubah nama ${collection.name}`}
                         >
-                          <PencilSimple size={13} weight="regular" />
+                          <PencilSimple size={15} weight="regular" />
                         </button>
                         <button
                           type="button"
@@ -359,10 +359,10 @@ export function CollectionTab({
                             setActiveCollectionId(collection.id);
                             setIsDeleteOpen(true);
                           }}
-                          className="w-7 h-7 rounded-lg bg-surface-raised border border-border-subtle hover:text-semantic-error text-text-muted flex items-center justify-center transition-colors"
+                          className="size-11 rounded-lg bg-surface-raised border border-border-subtle hover:text-semantic-error text-text-muted flex items-center justify-center transition-colors"
                           aria-label={`Hapus ${collection.name}`}
                         >
-                          <Trash size={13} weight="regular" />
+                          <Trash size={15} weight="regular" />
                         </button>
                       </div>
                     )}

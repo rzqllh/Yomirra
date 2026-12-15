@@ -114,7 +114,7 @@ export function CanonicalSourceDialog({
                   <p className="mt-0.5 truncate text-xs text-text-muted">
                     {[binding.language, binding.latestChapter, getObservedHealthLabel(healthBySource[binding.sourceId], Date.now())].filter(Boolean).join(" · ")}
                   </p>
-                  <p className="mt-0.5 text-xs text-text-muted">{quality.score===null?"SQS: Belum cukup data":`SQS ${quality.score}/100 · bukti ${quality.coverage}% · ${scope==="title"?"judul":scope==="monitor"?"monitor":"perangkat"}`}</p>
+                  <p className="mt-0.5 text-xs text-text-muted">{quality.score===null?"Kualitas sumber: Belum cukup data":`Kualitas sumber ${quality.score}/100 · bukti ${quality.coverage}% · ${scope==="title"?"judul":scope==="monitor"?"monitor":"perangkat"}`}</p>
                   {binding.sourceId === preferred && <p className="mt-0.5 text-xs text-text-muted">Sumber utama</p>}
                   {binding.sourceId === lastUsedSourceId && (
                     <p className="mt-0.5 text-xs text-text-muted">Terakhir dibaca</p>

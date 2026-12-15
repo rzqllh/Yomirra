@@ -296,7 +296,7 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
                   <p className="text-sm font-semibold text-text-primary flex items-center gap-2">
                     {sourceName} {isPreferred && <CheckCircle className="text-accent" size={16} aria-label="Pilihan utama" />}
                   </p>
-                  <p className="text-xs text-text-muted">{quality.score===null?"SQS: Belum cukup data":`SQS ${quality.score}/100 · bukti ${quality.coverage}% · ${scope==="title"?"judul":scope==="monitor"?"monitor":"perangkat"}`}</p>
+                  <p className="text-xs text-text-muted">{quality.score===null?"Kualitas sumber: Belum cukup data":`Kualitas sumber ${quality.score}/100 · bukti ${quality.coverage}% · ${scope==="title"?"judul":scope==="monitor"?"monitor":"perangkat"}`}</p>
                   {recent && <p className="text-xs text-text-muted">{recent.chapterTitle ? `Terakhir dibaca: ${recent.chapterTitle}` : "Ada riwayat baca"}</p>}
                 </div>
                 <div className="flex items-center gap-2">

@@ -80,11 +80,11 @@ describe("MangaRating Guest Gating", () => {
     fireEvent.click(star8);
 
     // Soft-gate modal should appear with context 8/10
-    expect(screen.getByText(/Biar rating 8\/10 kamu nggak hilang pas ganti device/i)).toBeDefined();
+    expect(screen.getByText(/Simpan rating 8\/10 lintas perangkat/i)).toBeDefined();
     expect(screen.getByRole("button", { name: /Simpan ke Akun \(Google\)/i })).toBeDefined();
 
-    // Click "Lanjut di Device Ini Aja"
-    const proceedGuestBtn = screen.getByRole("button", { name: /Lanjut di Device Ini Aja/i });
+    // Click "Lanjut tanpa akun"
+    const proceedGuestBtn = screen.getByRole("button", { name: /Lanjut tanpa akun/i });
     fireEvent.click(proceedGuestBtn);
 
     // Rating should be committed to local store

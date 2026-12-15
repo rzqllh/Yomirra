@@ -447,9 +447,8 @@ export function MangaCard({
                   onClick={() => beginNavigationIntent(readerHref)}
                   aria-label={resumeHref || hasMissingPosition ? `Lanjut baca ${manga.title}` : `Lanjut baca ${manga.title}, ${effChapterTitle}`}
                   className={cn(
-                    "shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shadow-2xs",
-                    "bg-accent text-accent-on hover:bg-accent-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-accent",
-                    "h-7 text-xs"
+                    "shrink-0 inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all shadow-2xs",
+                    "bg-accent text-accent-on hover:bg-accent-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-accent"
                   )}
                 >
                   <Play size={10} weight="fill" />
@@ -483,7 +482,7 @@ export function MangaCard({
               <button
                 type="button"
                 aria-label={`Opsi untuk ${manga.title}`}
-                className="flex size-11 sm:size-8 items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover/80 motion-safe:transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 active:scale-95 data-[state=open]:rotate-90 data-[state=open]:text-text-primary duration-150 cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 data-[state=open]:opacity-100"
+                className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover/80 motion-safe:transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 active:scale-95 data-[state=open]:rotate-90 data-[state=open]:text-text-primary duration-150 cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 data-[state=open]:opacity-100"
               >
                 <DotsThreeVertical size={18} weight="bold" />
               </button>
@@ -825,7 +824,7 @@ export function MangaCard({
               )}
 
               {sourceName && (
-                <span className="text-2xs font-semibold text-text-muted/85 px-1.5 py-0.5 rounded-xs bg-surface-base/80 border border-border-subtle/50">
+                <span className="text-2xs font-semibold text-text-muted px-1.5 py-0.5 rounded-xs bg-surface-base/80 border border-border-subtle/50">
                   {sourceName}
                 </span>
               )}
@@ -833,7 +832,7 @@ export function MangaCard({
 
             {/* Row 4: Sanitized Synopsis */}
             {cleanedDescription ? (
-              <MangaCardMeta as="p" className="mt-1.5 line-clamp-2 leading-relaxed text-text-muted/80 md:line-clamp-3">
+              <MangaCardMeta as="p" className="mt-1.5 line-clamp-2 leading-relaxed text-text-muted md:line-clamp-3">
                 {cleanedDescription}
               </MangaCardMeta>
             ) : (
@@ -1053,14 +1052,14 @@ export function MangaCard({
       </Link>
 
       <div className="absolute right-2 top-2 z-20 flex items-center justify-center gap-1">
-        {showBookmarkAction && <BookmarkButton sourceId={cardSourceId} manga={cardManga} className="size-8.5 sm:size-9 rounded-lg" />}
+        {showBookmarkAction && <BookmarkButton sourceId={cardSourceId} manga={cardManga} className="size-11 rounded-lg" />}
         {workIdentityActions && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 aria-label={`Opsi untuk ${manga.title}`}
-                className="flex size-11 sm:size-8 items-center justify-center rounded-lg bg-surface-overlay/90 text-text-muted border border-border-subtle/70 shadow-xs hover:text-text-primary hover:bg-surface-hover transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
+                className="flex size-11 items-center justify-center rounded-lg bg-surface-overlay/90 text-text-muted border border-border-subtle/70 shadow-xs hover:text-text-primary hover:bg-surface-hover transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
               >
                 <DotsThreeVertical size={18} weight="bold" />
               </button>

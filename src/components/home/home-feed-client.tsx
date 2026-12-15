@@ -431,7 +431,7 @@ export function HomeFeedClient({
           </div>
           <Link
             href="/bookmark"
-            className="shrink-0 text-xs font-bold text-accent hover:underline py-1 px-2.5 rounded-lg hover:bg-accent/5 transition-colors"
+            className="inline-flex min-h-11 shrink-0 items-center text-xs font-bold text-accent hover:underline px-3 rounded-lg hover:bg-accent/5 transition-colors"
           >
             Buka Library &rarr;
           </Link>

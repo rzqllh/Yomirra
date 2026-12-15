@@ -73,7 +73,7 @@ function ReaderSettingsOption<T extends string>({
             onClick={() => onChange(mode.id)}
             aria-pressed={value === mode.id}
             className={cn(
-              "flex-1 py-2 px-1 text-xs font-bold rounded-lg transition-colors outline-none",
+              "flex-1 min-h-11 py-2 px-2 text-xs font-bold rounded-lg transition-colors outline-none",
               value === mode.id
                 ? "bg-surface-overlay text-text-primary ring-1 ring-border-default/50"
                 : "text-text-secondary hover:text-text-primary hover:bg-surface-hover"
@@ -162,7 +162,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
                   handleResetTitle();
                   setScope("global");
                 }}
-                className="text-2xs font-semibold text-accent hover:underline cursor-pointer"
+                className="min-h-11 px-2 text-2xs font-semibold text-accent hover:underline cursor-pointer"
               >
                 Reset ke default
               </button>
@@ -173,7 +173,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
               type="button"
               onClick={() => setScope("global")}
               className={cn(
-                "flex-1 py-1.5 px-2 text-xs font-bold rounded-md transition-colors outline-none cursor-pointer",
+                "flex-1 min-h-11 py-1.5 px-2 text-xs font-bold rounded-md transition-colors outline-none cursor-pointer",
                 scope === "global"
                   ? "bg-accent text-accent-on shadow-xs"
                   : "text-text-secondary hover:text-text-primary"
@@ -185,7 +185,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
               type="button"
               onClick={() => setScope("title")}
               className={cn(
-                "flex-1 py-1.5 px-2 text-xs font-bold rounded-md transition-colors outline-none cursor-pointer",
+                "flex-1 min-h-11 py-1.5 px-2 text-xs font-bold rounded-md transition-colors outline-none cursor-pointer",
                 scope === "title"
                   ? "bg-accent text-accent-on shadow-xs"
                   : "text-text-secondary hover:text-text-primary"
@@ -222,7 +222,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
                   aria-pressed={isSelected}
                   onClick={() => handleUpdate({ background: bg.value })}
                   className={cn(
-                    "flex flex-col items-center gap-2 p-2.5 rounded-xl border transition-all outline-none cursor-pointer",
+                    "flex min-h-11 flex-col items-center gap-2 p-2.5 rounded-xl border transition-all outline-none cursor-pointer",
                     isSelected
                       ? "border-accent bg-accent/10 shadow-xs ring-1 ring-accent"
                       : "border-border-subtle bg-surface-raised hover:bg-surface-hover"

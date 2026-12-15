@@ -134,17 +134,17 @@ describe('App Shell & Navigation Deduplication Pass', () => {
       render(<TopNav />);
 
       const profileBtn = screen.getByRole('button', { name: 'Profil pengguna' });
-      fireEvent.click(profileBtn);
+      fireEvent.pointerDown(profileBtn, { button: 0, ctrlKey: false });
 
       // Akun & Sinkronisasi is present
-      expect(screen.getByRole('link', { name: /akun & sinkronisasi/i })).toBeTruthy();
+      expect(screen.getByRole('menuitem', { name: /akun & sinkronisasi/i })).toBeTruthy();
       // Keluar button is present
-      expect(screen.getByRole('button', { name: /keluar/i })).toBeTruthy();
+      expect(screen.getByRole('menuitem', { name: /keluar/i })).toBeTruthy();
 
       // Pengaturan is REMOVED from profile dropdown (Sidebar owns it!)
-      expect(screen.queryByRole('link', { name: /pengaturan/i })).toBeNull();
-      expect(screen.queryByRole('link', { name: /bahasa/i })).toBeNull();
-      expect(screen.getByRole('link', { name: /pusat bantuan/i }).getAttribute('href')).toBe('/help');
+      expect(screen.queryByRole('menuitem', { name: /pengaturan/i })).toBeNull();
+      expect(screen.queryByRole('menuitem', { name: /bahasa/i })).toBeNull();
+      expect(screen.getByRole('menuitem', { name: /pusat bantuan/i }).getAttribute('href')).toBe('/help');
     });
   });
 

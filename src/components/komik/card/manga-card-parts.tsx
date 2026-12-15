@@ -171,15 +171,15 @@ export function LazySynopsisPreview({
       data-card-slot="synopsis"
     >
       {synopsis ? (
-        <MangaCardMeta as="p" className="mt-1.5 line-clamp-2 leading-relaxed text-text-muted/80 md:line-clamp-3">
+        <MangaCardMeta as="p" className="mt-1.5 line-clamp-2 leading-relaxed text-text-muted md:line-clamp-3">
           {synopsis}
         </MangaCardMeta>
       ) : author ? (
-        <MangaCardMeta as="p" className="mt-1.5 truncate text-2xs text-text-muted/70">
+        <MangaCardMeta as="p" className="mt-1.5 truncate text-2xs text-text-muted">
           Karya: {author}
         </MangaCardMeta>
       ) : (
-        <MangaCardMeta as="p" className="mt-1.5 text-2xs text-text-muted/70">
+        <MangaCardMeta as="p" className="mt-1.5 text-2xs text-text-muted">
           Sinopsis belum tersedia
         </MangaCardMeta>
       )}

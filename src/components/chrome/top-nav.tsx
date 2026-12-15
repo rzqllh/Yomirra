@@ -4,7 +4,7 @@ import * as React from "react";
 import { UserCircle, SignOut, MagnifyingGlass, Question } from "@phosphor-icons/react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ThemeToggle } from "@/components/overlays/theme-toggle";
 import { UpdatesBell } from "@/components/overlays/updates-bell";
@@ -15,6 +15,13 @@ import { useMounted } from "@/shared/hooks/use-mounted";
 import { transitions } from "@/shared/lib/motion/tokens";
 import { Button } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import { allowsTopNavSearch, getNavigationTrail, navigationLabels } from "./navigation-labels";
 import { useSearchAnchorPastHeader } from "./use-search-anchor-past-header";
@@ -33,20 +40,6 @@ export function TopNav() {
   const headerRef = React.useRef<HTMLElement>(null);
   const isPastHero = useSearchAnchorPastHeader(isHome ? "home-hero-search" : undefined, 68, headerRef);
   const searchAllowed = allowsTopNavSearch(currentPath);
-
-  const [isProfileOpen, setIsProfileOpen] = React.useState(false);
-  const profileRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
-        setIsProfileOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
 
   return (
     <>
@@ -100,7 +93,7 @@ export function TopNav() {
                   ? { duration: 0 }
                   : transitions.layout
               }
-              className="hidden md:flex h-9 w-52 lg:w-72 xl:w-80 shrink-0 items-center justify-end"
+              className="hidden md:flex h-11 w-52 lg:w-72 xl:w-80 shrink-0 items-center justify-end"
             >
               <Button
                 type="button"
@@ -111,7 +104,7 @@ export function TopNav() {
                 }}
                 aria-keyshortcuts={modifier === "⌘" ? "Meta+K" : "Control+K"}
                 className={cn(
-                  "justify-start flex items-center gap-2.5 px-3 rounded-sm text-text-secondary hover:text-text-primary text-xs font-semibold h-9 min-h-9 w-full cursor-pointer select-none",
+                  "justify-start flex items-center gap-2.5 px-3 rounded-sm text-text-secondary hover:text-text-primary text-xs font-semibold min-h-11 w-full cursor-pointer select-none",
                   "border-border-subtle hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent",
                   "transition-colors duration-200 ease-out"
                 )}
@@ -131,67 +124,63 @@ export function TopNav() {
 
           {/* User Profile / Login */}
           {user ? (
-            <div className="relative" ref={profileRef}>
-              <button
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
-                aria-label="Profil pengguna"
-                aria-expanded={isProfileOpen}
-                className="flex items-center justify-center size-9 sm:size-10 rounded-xl bg-surface-raised transition-colors motion-reduce:transition-none outline-none focus-visible:outline-2 focus-visible:outline-accent border border-border-subtle hover:border-accent/40 overflow-hidden cursor-pointer"
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Profil pengguna"
+                  className="flex items-center justify-center size-11 rounded-xl bg-surface-raised transition-colors motion-reduce:transition-none outline-none focus-visible:outline-2 focus-visible:outline-accent border border-border-subtle hover:border-accent/40 overflow-hidden cursor-pointer"
+                >
+                  {user.photoURL ? (
+                    <img src={user.photoURL} alt="" className="object-cover size-full rounded-xl" referrerPolicy="no-referrer" />
+                  ) : (
+                    <UserCircle size={24} weight="regular" className="text-accent" />
+                  )}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="w-60 rounded-xl border border-border-subtle p-1.5 select-none"
               >
-                {user.photoURL ? (
-                  <img src={user.photoURL} alt="" className="object-cover size-full rounded-xl" referrerPolicy="no-referrer" />
-                ) : (
-                  <UserCircle size={24} weight="regular" className="text-accent" />
-                )}
-              </button>
+                <div className="px-3 py-2 border-b border-border-subtle/70 mb-1">
+                  <p className="text-sm font-bold text-text-primary truncate">{user.displayName || "Pengguna"}</p>
+                  <p className="text-xs text-text-muted truncate mt-0.5">{user.email || ""}</p>
+                </div>
 
-              <AnimatePresence>
-                {isProfileOpen && (
-                  <Surface asChild variant="glassPopover" rounded="card" className="shadow-md">
-                    <motion.div
-                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                      transition={shouldReduceMotion ? { duration: 0 } : transitions.gentle}
-                      className="absolute right-0 top-12 w-60 border border-border-subtle rounded-xl p-1.5 z-[var(--z-popover)] flex flex-col gap-0.5 select-none"
-                    >
-                      <div className="px-3 py-2 border-b border-border-subtle/70 mb-1">
-                        <p className="text-sm font-bold text-text-primary truncate">{user.displayName || "Pengguna"}</p>
-                        <p className="text-xs text-text-muted truncate mt-0.5">{user.email || ""}</p>
-                      </div>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href="/account"
+                    prefetch={true}
+                    className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer"
+                  >
+                    <UserCircle size={18} weight="regular" />
+                    <span>{navigationLabels.account}</span>
+                  </Link>
+                </DropdownMenuItem>
 
-                      <Link
-                        href="/account" prefetch={true}
-                        onClick={() => setIsProfileOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors text-left"
-                      >
-                        <UserCircle size={18} weight="regular" /> {navigationLabels.account}
-                      </Link>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href="/help"
+                    className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer"
+                  >
+                    <Question size={18} weight="regular" />
+                    <span>{navigationLabels.help}</span>
+                  </Link>
+                </DropdownMenuItem>
 
-                      <Link
-                        href="/help"
-                        onClick={() => setIsProfileOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors text-left"
-                      >
-                        <Question size={18} weight="regular" /> {navigationLabels.help}
-                      </Link>
+                <DropdownMenuSeparator className="my-1" />
 
-                      <div className="my-1 border-t border-border-subtle/80" />
-
-                      <Button
-                        variant="ghost"
-                        onClick={() => { setIsProfileOpen(false); logout(); }}
-                        className="flex items-center justify-start gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-semantic-error hover:bg-semantic-error/10 transition-colors text-left cursor-pointer w-full h-auto min-h-0"
-                      >
-                        <SignOut size={18} weight="regular" /> Keluar
-                      </Button>
-                    </motion.div>
-                  </Surface>
-                )}
-              </AnimatePresence>
-            </div>
+                <DropdownMenuItem
+                  onClick={() => logout()}
+                  className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error cursor-pointer"
+                >
+                  <SignOut size={18} weight="regular" />
+                  <span>Keluar</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : (
-            <button onClick={loginWithGoogle} aria-label="Masuk" className="flex items-center justify-center bg-surface-raised border border-border-subtle shadow-xs hover:bg-surface-hover transition-colors motion-reduce:transition-none rounded-xl px-4 h-9 sm:h-10 gap-2 outline-none focus-visible:outline-2 focus-visible:outline-accent cursor-pointer">
+            <button onClick={loginWithGoogle} aria-label="Masuk" className="flex items-center justify-center bg-surface-raised border border-border-subtle shadow-xs hover:bg-surface-hover transition-colors motion-reduce:transition-none rounded-xl px-4 min-h-11 gap-2 outline-none focus-visible:outline-2 focus-visible:outline-accent cursor-pointer">
               <UserCircle size={20} weight="regular" className="text-text-secondary" />
               <span className="text-sm font-semibold text-text-primary">Masuk</span>
             </button>

@@ -102,8 +102,8 @@ describe("AccountPage & Q127 Honest Diagnostics & Q64 Guest Merge UI", () => {
 
     render(<AccountPage />);
 
-    expect(screen.getByText("5 item baru di-commit (12 terverifikasi)")).toBeTruthy();
-    expect(screen.getByText("10 riwayat baru di-commit (34 terverifikasi)")).toBeTruthy();
+    expect(screen.getByText("5 bookmark tersimpan (12 terverifikasi)")).toBeTruthy();
+    expect(screen.getByText("10 riwayat tersimpan (34 terverifikasi)")).toBeTruthy();
   });
 
   it("renders GuestMergeDialog when isMergePending is active", () => {

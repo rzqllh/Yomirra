@@ -24,7 +24,7 @@ describe("offline storage action", () => {
     render(<SettingsView />);
     const button = await screen.findByRole("button", { name: /Hapus unduhan offline/ });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByText("Tidak ada bab komik offline yang tersimpan saat ini.")).toBeNull();
+    expect(screen.queryByText("Tidak ada chapter komik offline yang tersimpan saat ini.")).toBeNull();
     expect(screen.getByText("Memeriksa unduhan offline…")).toBeTruthy();
   });
 

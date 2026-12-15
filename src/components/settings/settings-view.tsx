@@ -167,8 +167,8 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     try {
       await clearAllDownloadsCache();
       await clearDownloadsStore();
-      toast.success("Unduhan bab dihapus", {
-        description: "Semua bab komik yang diunduh untuk dibaca offline telah dibersihkan.",
+      toast.success("Unduhan chapter dihapus", {
+        description: "Semua chapter komik yang diunduh untuk dibaca offline telah dibersihkan.",
       });
       await refreshStorage();
     } catch {
@@ -287,7 +287,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             wrapOnMobile
             icon={<IconWrapper><Globe size={19} weight="regular" /></IconWrapper>}
             title="Bahasa utama"
-            description="Prioritas bahasa saat memuat bab komik dari sumber yang mendukung."
+            description="Prioritas bahasa saat memuat chapter komik dari sumber yang mendukung."
             right={
               <CustomSelect
                 label="Bahasa utama"
@@ -573,7 +573,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             wrapOnMobile
             icon={<IconWrapper><Broom size={19} weight="regular" /></IconWrapper>}
             title="Bersihkan cache gambar sementara"
-            description="Hapus gambar bab sementara tanpa menghapus riwayat baca maupun unduhan offline."
+            description="Hapus gambar chapter sementara tanpa menghapus riwayat baca maupun unduhan offline."
             right={
               <Button
                 onClick={handleClearAutomaticCache}
@@ -592,13 +592,13 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
           <SettingsItem
             wrapOnMobile
             icon={<IconWrapper><DownloadSimple size={19} weight="regular" /></IconWrapper>}
-            title="Hapus semua bab offline"
+            title="Hapus semua chapter offline"
             description={
               storageData === null
                 ? "Memeriksa unduhan offline…"
                 : hasOfflinePages
                   ? "Hapus berkas komik yang diunduh untuk dibaca saat offline."
-                  : "Tidak ada bab komik offline yang tersimpan saat ini."
+                  : "Tidak ada chapter komik offline yang tersimpan saat ini."
             }
             right={
               <Button
@@ -610,9 +610,9 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                     ? "Hapus unduhan offline (menunggu pemeriksaan penyimpanan)"
                     : hasOfflinePages
                       ? "Hapus unduhan offline"
-                      : "Hapus unduhan offline (dinonaktifkan karena tidak ada bab tersimpan)"
+                      : "Hapus unduhan offline (dinonaktifkan karena tidak ada chapter tersimpan)"
                 }
-                title={storageData === null ? "Memeriksa unduhan offline…" : !hasOfflinePages ? "Tidak ada bab offline yang tersimpan" : undefined}
+                title={storageData === null ? "Memeriksa unduhan offline…" : !hasOfflinePages ? "Tidak ada chapter offline yang tersimpan" : undefined}
                 className="w-full sm:w-auto shrink-0 min-h-11 rounded-sm font-bold text-xs px-3.5 text-text-secondary hover:text-semantic-error hover:border-semantic-error/40 transition-colors"
               >
                 Hapus unduhan
@@ -759,12 +759,12 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
       <ConfirmationModal
         isOpen={isClearDownloadsDialogOpen}
         onOpenChange={setIsClearDownloadsDialogOpen}
-        title="Hapus semua unduhan bab offline?"
-        description="Semua bab komik yang tersimpan untuk dibaca secara offline akan dihapus dari perangkat ini. Kamu tetap dapat membacanya kembali secara online."
+        title="Hapus semua unduhan chapter offline?"
+        description="Semua chapter komik yang tersimpan untuk dibaca secara offline akan dihapus dari perangkat ini. Kamu tetap dapat membacanya kembali secara online."
         confirmLabel={isClearingDownloads ? "Menghapus…" : "Hapus semua unduhan"}
         cancelLabel="Batal"
         variant="danger"
-        requireCheckbox="Saya mengerti bab offline akan dihapus"
+        requireCheckbox="Saya mengerti chapter offline akan dihapus"
         onConfirm={confirmClearDownloads}
       />
 

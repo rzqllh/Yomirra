@@ -664,11 +664,11 @@ export function UnifiedFilterDrawer({
             <FilterSection title="Genre" layout="wrap" className="col-span-full">
               <div className="basis-full grid gap-2 pb-2 sm:grid-cols-2">
                 <div role="group" aria-label="Logika genre disertakan" className="flex flex-wrap items-center gap-2">
-                  <span className="w-14 text-xs text-text-secondary">Include</span>
+                  <span className="min-w-16 text-xs text-text-secondary">Sertakan</span>
                   {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreIncludeMode === mode} variant={genreIncludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreIncludeMode(mode)} />)}
                 </div>
                 <div role="group" aria-label="Logika genre dikecualikan" className="flex flex-wrap items-center gap-2">
-                  <span className="w-14 text-xs text-text-secondary">Exclude</span>
+                  <span className="min-w-16 text-xs text-text-secondary">Kecualikan</span>
                   {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreExcludeMode === mode} variant={genreExcludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreExcludeMode(mode)} />)}
                 </div>
               </div>

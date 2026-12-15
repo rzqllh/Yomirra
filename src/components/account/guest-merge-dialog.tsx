@@ -17,6 +17,14 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   GitMerge,
   Warning,
   Bookmarks,
@@ -101,37 +109,41 @@ export function GuestMergeDialog() {
     };
 
     return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="merge-error-title"
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim backdrop-blur-xs animate-in fade-in duration-200"
+      <Dialog
+        open={isMergePending}
+        onOpenChange={(open) => {
+          if (!open && !isRetryingSnapshot) {
+            void handleCancelAuth();
+          }
+        }}
       >
-        <div className="relative w-full max-w-md rounded-xl border border-status-error-fg/30 bg-surface-raised p-5 sm:p-6 shadow-2xl space-y-4">
-          <div className="flex items-start gap-3">
-            <div className="size-10 rounded-xl bg-status-error-bg/60 border border-status-error-fg/30 flex items-center justify-center text-status-error-fg shrink-0 mt-0.5">
-              <WarningCircle size={22} weight="regular" />
+        <DialogContent className="w-full max-w-md rounded-xl border border-status-error-fg/30 bg-surface-raised p-5 sm:p-6 shadow-2xl space-y-4">
+          <DialogHeader className="text-left">
+            <div className="flex items-start gap-3">
+              <div className="size-10 rounded-xl bg-status-error-bg/60 border border-status-error-fg/30 flex items-center justify-center text-status-error-fg shrink-0 mt-0.5">
+                <WarningCircle size={22} weight="regular" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-bold text-text-primary">
+                  Gagal Membaca Data Cloud
+                </DialogTitle>
+                <DialogDescription className="text-xs text-text-muted mt-1 leading-relaxed">
+                  Yomirra mendeteksi akunmu memiliki sesi aktif, tetapi informasi akun belum dapat dimuat untuk verifikasi penggabungan: <strong className="text-status-error-fg">{mergeError.errorMessage}</strong>.
+                </DialogDescription>
+                <p className="text-2xs text-text-secondary mt-1.5">
+                  Data bacaan lokalmu di perangkat ini tetap aman dan tidak diubah. Sinkronisasi diblokir sampai data cloud berhasil diverifikasi.
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 id="merge-error-title" className="text-base font-bold text-text-primary">
-                Gagal Membaca Data Cloud
-              </h2>
-              <p className="text-xs text-text-muted mt-1 leading-relaxed">
-                Yomirra mendeteksi akunmu memiliki sesi aktif, namun gagal membaca snapshot data cloud untuk verifikasi penggabungan: <strong className="text-status-error-fg">{mergeError.errorMessage}</strong>.
-              </p>
-              <p className="text-2xs text-text-secondary mt-1.5">
-                Data bacaan lokalmu di perangkat ini tetap aman dan tidak diubah. Sinkronisasi diblokir sampai data cloud berhasil diverifikasi.
-              </p>
-            </div>
-          </div>
+          </DialogHeader>
 
-          <div className="pt-2 flex flex-col sm:flex-row items-center gap-2">
+          <DialogFooter className="pt-2 flex flex-col sm:flex-row items-center gap-2 sm:gap-2">
             <Button
               type="button"
               variant="ghost"
               onClick={handleCancelAuth}
               disabled={isRetryingSnapshot}
-              className="w-full sm:w-auto flex-1 rounded-xl min-h-10 text-xs font-bold"
+              className="w-full sm:w-auto flex-1 rounded-xl min-h-11 text-xs font-bold"
             >
               Batalkan Masuk Akun
             </Button>
@@ -141,14 +153,14 @@ export function GuestMergeDialog() {
               variant="primary"
               onClick={handleRetry}
               loading={isRetryingSnapshot}
-              className="w-full sm:w-auto flex-1 rounded-xl min-h-10 text-xs font-bold"
+              className="w-full sm:w-auto flex-1 rounded-xl min-h-11 text-xs font-bold"
             >
               <ArrowClockwise size={16} weight="regular" className={cn(isRetryingSnapshot && "animate-spin")} />
               Coba Lagi
             </Button>
-          </div>
-        </div>
-      </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     );
   }
 
@@ -264,34 +276,36 @@ export function GuestMergeDialog() {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="guest-merge-title"
-      aria-describedby="guest-merge-desc"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim backdrop-blur-xs animate-in fade-in duration-200"
+    <Dialog
+      open={isMergePending}
+      onOpenChange={(open) => {
+        if (!open && !isExecuting) {
+          void handleCancel();
+        }
+      }}
     >
-      <div className="relative w-full max-w-lg rounded-xl border border-border-default/80 bg-surface-raised p-5 sm:p-6 shadow-2xl space-y-5 max-h-9/10 overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-start gap-3">
-          <div className="size-10 rounded-xl bg-accent/15 border border-accent/25 flex items-center justify-center text-accent shrink-0 mt-0.5">
-            <GitMerge size={22} weight="regular" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 id="guest-merge-title" className="text-lg font-bold text-text-primary">
-                Penyelarasan Data Tamu &amp; Akun
-              </h2>
-              <span className="text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">
-                Q64 Terverifikasi
-              </span>
+      <DialogContent className="w-full max-w-lg rounded-xl border border-border-default/80 bg-surface-raised p-5 sm:p-6 shadow-2xl space-y-5 max-h-9/10 overflow-y-auto">
+        <DialogHeader className="text-left">
+          <div className="flex items-start gap-3">
+            <div className="size-10 rounded-xl bg-accent/15 border border-accent/25 flex items-center justify-center text-accent shrink-0 mt-0.5">
+              <GitMerge size={22} weight="regular" />
             </div>
-            <p id="guest-merge-desc" className="text-xs text-text-muted mt-1 leading-relaxed">
-              Kamu telah masuk sebagai <strong className="text-text-primary">{pendingUser.displayName || pendingUser.email}</strong>.
-              Terdapat data bacaan di perangkat ini dan di akun cloud. Pilih strategi penyelarasan sebelum melanjutkan.
-            </p>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <DialogTitle className="text-lg font-bold text-text-primary">
+                  Penyelarasan Data Tamu &amp; Akun
+                </DialogTitle>
+                <span className="text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">
+                  Data lokal terlindungi
+                </span>
+              </div>
+              <DialogDescription className="text-xs text-text-muted mt-1 leading-relaxed">
+                Kamu telah masuk sebagai <strong className="text-text-primary">{pendingUser.displayName || pendingUser.email}</strong>.
+                Terdapat data bacaan di perangkat ini dan di akun cloud. Pilih strategi penyelarasan sebelum melanjutkan.
+              </DialogDescription>
+            </div>
           </div>
-        </div>
+        </DialogHeader>
 
         {/* Snapshot Summary Cards */}
         <div className="grid grid-cols-2 gap-2.5 text-xs">
@@ -325,7 +339,7 @@ export function GuestMergeDialog() {
           <div className="p-3 rounded-xl bg-status-info-bg/40 border border-status-info-fg/20 text-xs space-y-2">
             <div className="flex items-center gap-1.5 font-bold text-text-primary">
               <ShieldCheck size={16} weight="regular" className="text-accent" />
-              <span>Resolusi Konflik Terverifikasi (Milestone Q52 &amp; Q63)</span>
+              <span>Penggabungan Riwayat Aman</span>
             </div>
             <p className="text-2xs text-text-secondary leading-relaxed">
               Ditemukan {diff.conflictingLibrary.length} komik tumpang-tindih. Jika memilih <strong>Gabungkan</strong>, Yomirra mempertahankan milestone tertinggi yang terverifikasi dan kursor chapter independen tanpa kehilangan progres bacaan.
@@ -495,8 +509,7 @@ export function GuestMergeDialog() {
           </div>
         )}
 
-        {/* Action Buttons */}
-        <div className="pt-2 flex flex-col sm:flex-row items-center gap-2.5">
+        <DialogFooter className="pt-2 flex flex-col sm:flex-row items-center gap-2.5 sm:gap-2.5">
           <Button
             type="button"
             variant="ghost"
@@ -518,8 +531,8 @@ export function GuestMergeDialog() {
             <ArrowsClockwise size={16} weight="regular" className={cn(isExecuting && "animate-spin")} />
             Terapkan &amp; Lanjutkan
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

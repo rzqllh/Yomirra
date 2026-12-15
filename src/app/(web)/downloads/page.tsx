@@ -9,6 +9,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useOffline } from "@/components/providers/offline-provider";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ConfirmationModal } from "@/components/ui/confirmation-modal";
 import { getReaderHref } from "@/shared/lib/routes";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { getOfflineImageUrl, MANGADEX_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads } from "@/shared/utils/download-helpers";
@@ -124,6 +125,8 @@ export default function DownloadsPage() {
     }
   }, [downloads]);
 
+  const [isClearAllOpen, setIsClearAllOpen] = useState(false);
+
   const allDownloads = Object.values(downloads);
   const queuedItems = allDownloads.filter((d) =>
     ["queued", "downloading", "paused", "failed"].includes(d.status)
@@ -133,14 +136,7 @@ export default function DownloadsPage() {
   const clearAllAction = allDownloads.length > 0 ? (
     <button
       type="button"
-      onClick={() => {
-        if (typeof window !== "undefined" && window.confirm("Yakin ingin menghapus semua unduhan?")) {
-          clearDownloads();
-          toast.info("Semua unduhan dihapus", {
-            description: "Seluruh chapter offline di perangkat telah dihapus.",
-          });
-        }
-      }}
+      onClick={() => setIsClearAllOpen(true)}
       className="inline-flex min-h-11 items-center gap-2 self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-bold text-semantic-error hover:bg-semantic-error/10 border border-semantic-error/30 active:scale-95 transition-all shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
     >
       <Trash size={16} />
@@ -403,6 +399,23 @@ export default function DownloadsPage() {
         )}
         </ContentLane>
       </PageContainer>
+
+      <ConfirmationModal
+        isOpen={isClearAllOpen}
+        onOpenChange={setIsClearAllOpen}
+        title="Hapus semua unduhan offline?"
+        description="Seluruh chapter yang sudah diunduh di perangkat ini akan dihapus dan tidak lagi tersedia tanpa internet."
+        confirmLabel="Hapus semua unduhan"
+        cancelLabel="Batal"
+        variant="danger"
+        onConfirm={async () => {
+          await clearDownloads();
+          setIsClearAllOpen(false);
+          toast.info("Semua unduhan dihapus", {
+            description: "Seluruh chapter offline di perangkat telah dihapus.",
+          });
+        }}
+      />
     </Surface>
   );
 }

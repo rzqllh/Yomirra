@@ -70,7 +70,6 @@ describe("Downloads task-row accessibility", () => {
 
   it("keeps the clear action in the lane and confirms before deleting", () => {
     const clearDownloads = vi.spyOn(useDownloadStore.getState(), "clearDownloads").mockResolvedValue(undefined)
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true)
     try {
       useDownloadStore.setState({ downloads: { [baseDownload.id]: baseDownload } })
       const { container } = render(<DownloadsPage />)
@@ -80,11 +79,15 @@ describe("Downloads task-row accessibility", () => {
       clear.focus()
       expect(document.activeElement).toBe(clear)
       fireEvent.click(clear)
+      const cancelDialog = screen.getByRole("dialog")
+      fireEvent.click(within(cancelDialog).getByRole("button", { name: "Batal" }))
       expect(clearDownloads).not.toHaveBeenCalled()
+
       fireEvent.click(clear)
+      const confirmDialog = screen.getByRole("dialog")
+      fireEvent.click(within(confirmDialog).getByRole("button", { name: "Hapus semua unduhan" }))
       expect(clearDownloads).toHaveBeenCalledOnce()
     } finally {
-      confirm.mockRestore()
       clearDownloads.mockRestore()
     }
   })

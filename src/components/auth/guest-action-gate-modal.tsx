@@ -63,21 +63,14 @@ export function GuestActionGateModal({
   return (
     <Dialog
       open={isOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          // If closed via backdrop or close button, still execute the local action as specified
-          handleProceedGuest();
-        } else {
-          onOpenChange(true);
-        }
-      }}
+      onOpenChange={onOpenChange}
     >
       <DialogContent className="max-w-sm sm:max-w-md p-5 sm:p-6 rounded-xl border border-border-glass bg-surface-overlay/95 backdrop-blur-2xl shadow-glass">
         <DialogHeader className="gap-3 text-left">
           <div className="flex items-center gap-2.5">
             <div
               className={`size-10 rounded-xl flex items-center justify-center shrink-0 border ${isRating
-                  ? "bg-amber-500/10 border-amber-500/20 text-amber-400"
+                  ? "bg-status-warning-bg border-status-warning-fg/20 text-status-warning-fg"
                   : "bg-accent/10 border-accent/20 text-accent"
                 }`}
             >
@@ -101,15 +94,15 @@ export function GuestActionGateModal({
           <DialogTitle className="text-base sm:text-lg font-bold tracking-tight text-text-primary mt-1">
             {isRating
               ? titleContext
-                ? `Biar rating ${titleContext} kamu nggak hilang pas ganti device`
-                : "Biar rating komik kamu nggak hilang pas ganti device"
-              : "Bikin playlist komikmu aman di cloud"}
+                ? `Simpan rating ${titleContext} lintas perangkat`
+                : "Simpan rating komik lintas perangkat"
+              : "Simpan koleksi bacaan lintas perangkat"}
           </DialogTitle>
 
           <DialogDescription className="text-xs sm:text-sm text-text-muted leading-relaxed">
             {isRating
-              ? "Rating ini baru nempel di browser ini doang. Masuk pake Google biar selera komik & skor yang kamu kasih otomatis kebawa ke mana pun kamu baca."
-              : "Udah rapihin folder bacaan, jangan sampai hilang pas ganti HP. Masuk pake Google biar daftar koleksi komikmu otomatis sinkron ke semua device."}
+              ? "Rating ini baru tersimpan di browser ini. Masuk dengan Google agar rating dan preferensi bacaanmu otomatis tersinkron di semua perangkat."
+              : "Daftar koleksimu baru tersimpan di perangkat ini. Masuk dengan Google agar semua koleksi komikmu tetap aman saat berganti perangkat."}
           </DialogDescription>
         </DialogHeader>
 
@@ -119,10 +112,10 @@ export function GuestActionGateModal({
             size="default"
             onClick={handleLogin}
             loading={isLoggingIn}
-            className="w-full h-11 rounded-xl font-bold bg-accent hover:bg-accent-hover text-accent-on flex items-center justify-center gap-2 shadow-xs active:scale-[0.99] transition-transform"
+            className="w-full min-h-11 rounded-xl font-bold bg-accent hover:bg-accent-hover text-accent-on flex items-center justify-center gap-2 shadow-xs transition-transform"
           >
             <GoogleLogo size={18} weight="regular" />
-            <span>{isRating ? "Simpan ke Akun (Google)" : "Amankan Pake Google"}</span>
+            <span>{isRating ? "Simpan ke Akun (Google)" : "Sinkronkan dengan Google"}</span>
           </Button>
 
           <Button
@@ -131,9 +124,9 @@ export function GuestActionGateModal({
             size="default"
             onClick={handleProceedGuest}
             disabled={isLoggingIn}
-            className="w-full h-10 rounded-xl font-medium text-xs text-text-muted hover:text-text-primary hover:bg-surface-hover/70"
+            className="w-full min-h-11 rounded-xl font-medium text-xs text-text-secondary hover:text-text-primary hover:bg-surface-hover/70"
           >
-            {isRating ? "Lanjut di Device Ini Aja" : "Bikin di Device Ini Dulu"}
+            Lanjut tanpa akun
           </Button>
         </div>
       </DialogContent>

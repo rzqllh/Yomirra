@@ -212,7 +212,7 @@ export function AlternateSourceModal({
                             {c.sourceDisplayName}
                           </span>
                           <ConfidenceBadge confidence={c.confidence} />
-                          {score.score!==null&&<span className="text-2xs text-text-secondary">SQS {score.score}/100 · {score.coverage}% bukti · {scope==="monitor"?"monitor":"perangkat"}</span>}
+                          {score.score!==null&&<span className="text-2xs text-text-secondary">Kualitas sumber {score.score}/100 · {score.coverage}% bukti · {scope==="monitor"?"monitor":"perangkat"}</span>}
                         </div>
                       </div>
                       {isSelected && (

@@ -105,7 +105,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
           <div>
             <h3 className="text-sm font-bold text-text-primary">Cadangan data</h3>
             <p className="text-xs text-text-muted mt-0.5 leading-relaxed">
-              Simpan data riwayat dan koleksi ke file JSON atau pulihkan data dari file cadangan.
+              Simpan data riwayat dan koleksi ke berkas JSON atau pulihkan data dari berkas cadangan.
             </p>
           </div>
         </div>
@@ -131,7 +131,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
               </div>
               <div className="flex-1 min-w-0">
                 <h4 className="text-sm font-bold text-text-primary truncate">Ekspor cadangan</h4>
-                <p className="text-xs text-text-muted mt-0.5 truncate">Unduh cadangan data lokal ke file JSON</p>
+                <p className="text-xs text-text-muted mt-0.5 truncate">Unduh cadangan data lokal ke berkas JSON</p>
               </div>
             </button>
 
@@ -251,7 +251,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
                     >
                       <span className={cn("block text-xs font-bold", importMode === "replace" ? "text-semantic-error" : "text-text-primary")}>Ganti data saat ini</span>
                       <span className="block text-2xs text-text-muted mt-1 leading-relaxed">
-                        Hapus semua data lokal, timpa dari file cadangan.
+                        Hapus semua data lokal, timpa dari berkas cadangan.
                       </span>
                     </button>
                   </div>

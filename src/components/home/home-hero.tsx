@@ -237,21 +237,21 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
           </div>
 
           {/* Contextual navigation pills for returning readers */}
-          <div className="flex items-center gap-2 pt-0.5 text-xs text-text-muted">
-            <span className="text-2xs font-medium text-text-muted/80">Pintas:</span>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-text-muted">
+            <span className="text-2xs font-medium text-text-muted">Pintas:</span>
             <Link
               href="/popular"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle/60 bg-surface-base/60 px-2.5 py-1 font-medium text-text-secondary hover:border-accent/40 hover:text-accent transition-colors"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-subtle/60 bg-surface-base/60 px-3 font-medium text-text-secondary hover:border-accent/40 hover:text-accent transition-colors"
             >
               <Sparkle size={13} className="text-accent" aria-hidden="true" />
               Populer
             </Link>
             <Link
               href="/bookmark"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle/60 bg-surface-base/60 px-2.5 py-1 font-medium text-text-secondary hover:border-accent/40 hover:text-accent transition-colors"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-subtle/60 bg-surface-base/60 px-3 font-medium text-text-secondary hover:border-accent/40 hover:text-accent transition-colors"
             >
               <BookmarkSimple size={13} aria-hidden="true" />
-              Koleksi
+              Library
             </Link>
           </div>
         </div>

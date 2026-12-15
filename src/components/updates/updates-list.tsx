@@ -259,14 +259,14 @@ function ErrorBanner({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => setExpanded((v) => !v)}
-                className="text-2xs font-semibold text-text-muted hover:text-text-primary transition-colors px-2.5 py-1 rounded-sm hover:bg-surface-hover"
+                className="min-h-11 text-2xs font-semibold text-text-muted hover:text-text-primary transition-colors px-2.5 rounded-sm hover:bg-surface-hover"
               >
                 {expanded ? "Sembunyikan" : "Lihat detail"}
               </button>
               <button
                 onClick={onRetry}
                 disabled={isScanning}
-                className="flex items-center gap-1 text-2xs font-semibold text-semantic-error hover:text-semantic-error/80 transition-colors px-2.5 py-1 rounded-sm hover:bg-semantic-error/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex min-h-11 items-center gap-1 text-2xs font-semibold text-semantic-error hover:text-semantic-error/80 transition-colors px-2.5 rounded-sm hover:bg-semantic-error/10 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <ArrowsClockwise
                   size={12}

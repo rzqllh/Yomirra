@@ -145,12 +145,16 @@ export function MangaDetailLayout({
 
       {/* Mobile Tab Selector: Chapters vs Synopsis/Info */}
       <div className="md:hidden sticky top-[var(--app-header-stack-height)] z-20 px-4 py-2 bg-surface-base/95 backdrop-blur-md border-b border-border-subtle/80">
-        <div className="grid grid-cols-2 p-1 bg-surface-muted rounded-xl gap-1">
+        <div role="tablist" aria-label="Navigasi detail komik" className="grid grid-cols-2 p-1 bg-surface-muted rounded-xl gap-1">
           <button
             type="button"
+            role="tab"
+            id="detail-tab-chapters"
+            aria-selected={activeMobileTab === "chapters"}
+            aria-controls="detail-panel-chapters"
             onClick={() => onMobileTabChange?.("chapters")}
             className={cn(
-              "py-2 text-xs font-bold rounded-lg transition-all text-center select-none cursor-pointer",
+              "min-h-11 py-2 text-xs font-bold rounded-lg transition-all text-center select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
               activeMobileTab === "chapters"
                 ? "bg-surface-raised text-text-primary shadow-xs"
                 : "text-text-muted hover:text-text-primary"
@@ -160,15 +164,19 @@ export function MangaDetailLayout({
           </button>
           <button
             type="button"
+            role="tab"
+            id="detail-tab-info"
+            aria-selected={activeMobileTab === "info"}
+            aria-controls="detail-panel-info"
             onClick={() => onMobileTabChange?.("info")}
             className={cn(
-              "py-2 text-xs font-bold rounded-lg transition-all text-center select-none cursor-pointer",
+              "min-h-11 py-2 text-xs font-bold rounded-lg transition-all text-center select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
               activeMobileTab === "info"
                 ? "bg-surface-raised text-text-primary shadow-xs"
                 : "text-text-muted hover:text-text-primary"
             )}
           >
-            Sinopsis & Info
+            Sinopsis &amp; Info
           </button>
         </div>
       </div>
@@ -177,7 +185,13 @@ export function MangaDetailLayout({
       <div className="w-full relative z-10 bg-surface-base">
         <div className="w-full max-w-7xl mx-auto px-4 pt-4 pb-[var(--page-bottom-safe)] md:px-8 md:pb-8 space-y-8">
           {/* Mobile view: Info tab displays synopsis */}
-          <div className="md:hidden">
+          <div
+            id="detail-panel-info"
+            role="tabpanel"
+            aria-labelledby="detail-tab-info"
+            hidden={activeMobileTab !== "info"}
+            className="md:hidden"
+          >
             {activeMobileTab === "info" && (
               <div className="flex flex-col gap-6">
                 <div className="rounded-xl border border-border-default/80 bg-surface-raised p-4 sm:p-5 shadow-xs">
@@ -188,10 +202,14 @@ export function MangaDetailLayout({
           </div>
 
           {/* Chapters List (Visible when mobile tab is chapters, always visible full-width on desktop) */}
-          <div className={cn(
-            "w-full flex min-w-0 flex-col rounded-xl border border-border-default/80 bg-surface-raised px-3 pb-3 sm:px-5",
-            activeMobileTab !== "chapters" && "hidden md:flex"
-          )}>
+          <div
+            id="detail-panel-chapters"
+            aria-labelledby="detail-tab-chapters"
+            className={cn(
+              "w-full flex min-w-0 flex-col rounded-xl border border-border-default/80 bg-surface-raised px-3 pb-3 sm:px-5",
+              activeMobileTab !== "chapters" && "hidden md:flex"
+            )}
+          >
             {chapters}
           </div>
 

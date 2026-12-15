@@ -102,7 +102,7 @@ export function MangaSourceSelector({
           type="button"
           onClick={() => setIsOpen(true)}
           className={cn(
-            "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-2xs font-bold tracking-wide backdrop-blur-md border shadow-xs transition-all cursor-pointer select-none active:scale-95",
+            "inline-flex min-h-11 items-center gap-1.5 px-3 rounded-full text-2xs font-bold tracking-wide backdrop-blur-md border shadow-xs transition-all cursor-pointer select-none active:scale-95",
             isCurrentPreferred
               ? "bg-accent/20 border-accent/40 text-accent"
               : isTemporaryFallback
@@ -154,7 +154,7 @@ export function MangaSourceSelector({
                 size="sm"
                 variant={isCurrentPreferred ? "primary" : "outline"}
                 onClick={() => handleSetPreferred(sourceId)}
-                className="text-xs h-8 px-3 rounded-sm gap-1.5"
+                className="text-xs min-h-11 px-3 rounded-sm gap-1.5"
               >
                 <Star size={14} weight={isCurrentPreferred ? "fill" : "regular"} />
                 <span>{isCurrentPreferred ? "Pilihan Utama" : "Jadikan Pilihan"}</span>
@@ -198,7 +198,7 @@ export function MangaSourceSelector({
                         size="sm"
                         variant={isPref ? "primary" : "outline"}
                         onClick={() => handleSetPreferred(linked.sourceId)}
-                        className="text-xs h-8 px-3 rounded-sm gap-1.5"
+                        className="text-xs min-h-11 px-3 rounded-sm gap-1.5"
                       >
                         <Star size={14} weight={isPref ? "fill" : "regular"} />
                         <span>{isPref ? "Pilihan Utama" : "Jadikan Pilihan"}</span>

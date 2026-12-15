@@ -316,7 +316,7 @@ export const ReaderImage = React.memo(function ReaderImage({
         <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center bg-surface-muted/10 overflow-hidden">
           <div className="w-full h-full absolute inset-0 bg-gradient-to-b from-transparent via-white/[0.02] to-transparent animate-pulse-slow pointer-events-none" />
           <div className="flex flex-col items-center z-10 select-none">
-            <span className="text-xs font-medium tracking-wide text-text-muted/60">
+            <span className="text-xs font-medium tracking-wide text-text-muted">
               Halaman {pageIndex + 1}{totalPages ? ` / ${totalPages}` : ''}
             </span>
           </div>
