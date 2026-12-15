@@ -58,7 +58,7 @@ function SpotlightMetadataFallback({
         </span>
       )}
       {hasScore && (
-        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-2xs sm:text-xs font-bold text-amber-500 border border-amber-500/20">
+        <span className="inline-flex items-center gap-1 rounded-md bg-status-warning-bg px-2 py-0.5 text-2xs sm:text-xs font-bold text-status-warning-fg border border-semantic-warning/30">
           <Star size={11} weight="fill" />
           <span>{Number(manga.score).toFixed(1)}</span>
         </span>
@@ -265,7 +265,7 @@ export function EditorialSpotlight({
             >
               {Number(manga.score) > 0 && (
                 <>
-                  <span className="inline-flex items-center gap-1 font-bold text-amber-500">
+                  <span className="inline-flex items-center gap-1 font-bold text-semantic-warning">
                     <Star size={13} weight="fill" aria-hidden="true" />
                     <span>{Number(manga.score).toFixed(1)}</span>
                   </span>

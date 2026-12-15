@@ -106,7 +106,7 @@ export function MangaSourceSelector({
             isCurrentPreferred
               ? "bg-accent/20 border-accent/40 text-accent"
               : isTemporaryFallback
-              ? "bg-amber-500/20 border-amber-500/40 text-amber-300"
+              ? "bg-status-warning-bg border-semantic-warning/40 text-status-warning-fg"
               : "bg-scrim/60 border-border-glass text-on-cover hover:bg-scrim/80"
           )}
         >
@@ -116,7 +116,7 @@ export function MangaSourceSelector({
             <Star size={12} weight="fill" className="text-accent" />
           )}
           {isTemporaryFallback && (
-            <span className="text-3xs bg-amber-400/20 px-1.5 py-0.5 rounded-md uppercase font-black tracking-wider">
+            <span className="text-3xs bg-status-warning-fg/15 px-1.5 py-0.5 rounded-md uppercase font-black tracking-wider">
               Sementara
             </span>
           )}

@@ -258,10 +258,6 @@ export function HomeFeedClient({
         className="flex min-w-0 flex-col gap-3.5 sm:gap-4"
       >
         <div className="flex items-center gap-2">
-          <span
-            className="size-1.5 rounded-full bg-accent"
-            aria-hidden="true"
-          />
           <h2
             id="spotlight-title"
             className="text-lg font-bold tracking-tight text-text-primary sm:text-xl"
@@ -338,12 +334,8 @@ export function HomeFeedClient({
           <div className="flex items-center justify-between gap-3">
             <h2
               id="recently-updated-title"
-              className="flex items-center gap-2 text-lg font-bold tracking-tight text-text-primary sm:text-xl"
+              className="text-lg font-bold tracking-tight text-text-primary sm:text-xl"
             >
-              <span
-                className="size-2 rounded-full bg-accent"
-                aria-hidden="true"
-              />
               <span>Baru diperbarui</span>
             </h2>
 

@@ -195,12 +195,9 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
         />
 
         <div className="relative z-10 flex flex-col gap-2.5 max-w-2xl">
-          <div className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-            <p className="text-2xs font-bold uppercase tracking-widest text-accent">
-              LANJUT LAGI DI YOMIRRA
-            </p>
-          </div>
+          <p className="text-2xs font-bold uppercase tracking-widest text-accent">
+            LANJUT LAGI DI YOMIRRA
+          </p>
 
           <h1
             id={titleId}
@@ -319,10 +316,6 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
           <p className="text-2xs font-bold uppercase tracking-widest text-accent">
             BACAANMU DIMULAI DI SINI
           </p>
-          <span className="inline-flex items-center gap-1 rounded-md bg-accent/10 border border-accent/20 px-2 py-0.5 text-2xs font-bold text-accent uppercase tracking-wider">
-            <Sparkle size={11} weight="fill" />
-            Katalog Multi-Sumber
-          </span>
           <span className="hidden sm:inline-flex items-center rounded-md bg-surface-base/80 border border-border-subtle px-2 py-0.5 text-2xs font-semibold text-text-muted">
             {mounted && activeSourceCount > 0 ? `${activeSourceCount} Sumber Aktif` : "Sumber Aktif"}
           </span>

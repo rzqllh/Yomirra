@@ -305,19 +305,10 @@ function MangaDetailContent({
   );
 
   return (
-    <>
-      <style dangerouslySetInnerHTML={{
-        __html: `
-        @media (max-width: 767px) {
-          .vt-cover-mobile { view-transition-name: ${coverTransitionName}; }
-          .vt-title-mobile { view-transition-name: ${titleTransitionName}; }
-        }
-        @media (min-width: 768px) {
-          .vt-cover-desktop { view-transition-name: ${coverTransitionName}; }
-          .vt-title-desktop { view-transition-name: ${titleTransitionName}; }
-        }
-      `}} />
-
+    <div
+      className="contents"
+      style={{ "--vt-cover": coverTransitionName, "--vt-title": titleTransitionName } as React.CSSProperties}
+    >
       <MangaDetailLayout
         activeMobileTab={mobileTab}
         onMobileTabChange={setMobileTab}
@@ -373,8 +364,8 @@ function MangaDetailContent({
                 </span>
               )}
               {Number(displayScore) > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-bold tracking-wide backdrop-blur-md border border-amber-500/30 bg-surface-raised/85 text-amber-500 shadow-xs">
-                  <Star weight="fill" size={12} className="text-amber-500" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-bold tracking-wide backdrop-blur-md border border-semantic-warning/30 bg-surface-raised/85 text-status-warning-fg shadow-xs">
+                  <Star weight="fill" size={12} className="text-semantic-warning" />
                   <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
                 </span>
               ) : (
@@ -618,6 +609,6 @@ function MangaDetailContent({
           />
         }
       />
-    </>
+    </div>
   );
 }

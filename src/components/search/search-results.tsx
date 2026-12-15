@@ -212,8 +212,7 @@ export function SearchResults({
             className="space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base md:text-lg font-bold flex items-center gap-2 text-text-primary tracking-tight">
-                <span className="w-2 h-2 rounded-full bg-accent"></span>
+              <h2 className="text-base md:text-lg font-bold text-text-primary tracking-tight">
                 {headingTitle}
               </h2>
               <div className="flex items-center gap-2.5 sm:gap-3">

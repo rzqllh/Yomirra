@@ -253,7 +253,7 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
                   step === 2 && "-translate-x-2 sm:-translate-x-4 translate-y-1 sm:translate-y-2 -rotate-5 opacity-60 scale-95"
                 )}
               >
-                <div className="absolute inset-y-0 left-0 w-2.5 sm:w-3.5 bg-gradient-to-r from-black/25 via-white/10 to-transparent rounded-l-2xl" />
+                <div className="absolute inset-y-0 left-0 w-2.5 sm:w-3.5 bg-gradient-to-r from-scrim/25 via-on-cover/10 to-transparent rounded-l-2xl" />
               </div>
 
               {/* Stacked Manga Volume 2 (Middle background layer) */}
@@ -265,7 +265,7 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
                   step === 2 && "translate-x-2.5 sm:translate-x-6 translate-y-1.5 sm:translate-y-3 rotate-7 opacity-70 scale-95"
                 )}
               >
-                <div className="absolute inset-y-0 left-0 w-2.5 sm:w-3.5 bg-gradient-to-r from-black/25 via-white/10 to-transparent rounded-l-2xl" />
+                <div className="absolute inset-y-0 left-0 w-2.5 sm:w-3.5 bg-gradient-to-r from-scrim/25 via-on-cover/10 to-transparent rounded-l-2xl" />
               </div>
 
               {/* Foreground Active Manga Volume — Pure artwork without text collision */}
@@ -302,7 +302,7 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
                 />
 
                 {/* Physical Book Spine Gradient */}
-                <div className="absolute inset-y-0 left-0 w-2.5 sm:w-4 bg-gradient-to-r from-black/50 via-white/15 to-transparent rounded-l-2xl pointer-events-none" />
+                <div className="absolute inset-y-0 left-0 w-2.5 sm:w-4 bg-gradient-to-r from-scrim/50 via-on-cover/15 to-transparent rounded-l-2xl pointer-events-none" />
               </motion.div>
             </div>
 
@@ -326,12 +326,9 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
             <div aria-live="polite" className="flex flex-col gap-1.5 sm:gap-4 md:gap-6 min-h-0 sm:min-h-48 justify-center [@media(max-height:600px)]:min-h-0 [@media(max-height:600px)]:gap-1.5">
               
               {/* Eyebrow Label */}
-              <div className="flex items-center gap-2">
-                <span className="size-2 rounded-full bg-accent animate-pulse" />
-                <p className="text-2xs sm:text-xs font-bold tracking-wider text-accent uppercase">
-                  {current.eyebrow}
-                </p>
-              </div>
+              <p className="text-2xs sm:text-xs font-bold tracking-wider text-accent uppercase">
+                {current.eyebrow}
+              </p>
 
               {/* Display Headline */}
               <div>

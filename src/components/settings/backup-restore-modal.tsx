@@ -179,7 +179,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
                 <button
                   type="button"
                   onClick={resetState}
-                  className="text-2xs font-bold text-text-secondary hover:text-text-primary px-3 py-1.5 min-h-9 rounded-md bg-surface-base border border-border-subtle hover:bg-surface-hover transition-colors shrink-0 cursor-pointer"
+                  className="text-2xs font-bold text-text-secondary hover:text-text-primary px-3 py-1.5 min-h-11 rounded-md bg-surface-base border border-border-subtle hover:bg-surface-hover transition-colors shrink-0 cursor-pointer"
                 >
                   Batal
                 </button>

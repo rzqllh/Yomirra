@@ -527,9 +527,13 @@ body.reader-active {
 }
 
 @media (max-width: 767px) {
+  .vt-cover-mobile { view-transition-name: var(--vt-cover); }
+  .vt-title-mobile { view-transition-name: var(--vt-title); }
   .vt-cover-desktop { view-transition-name: none !important; }
 }
 @media (min-width: 768px) {
+  .vt-cover-desktop { view-transition-name: var(--vt-cover); }
+  .vt-title-desktop { view-transition-name: var(--vt-title); }
   .vt-cover-mobile { view-transition-name: none !important; }
 }
 

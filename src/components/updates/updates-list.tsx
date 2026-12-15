@@ -191,14 +191,14 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: 
               onChange={onScheduleChange}
               options={[
                 { value: "", label: scheduleDisplayLabel },
-                { value: "1", label: "📅 Senin" },
-                { value: "2", label: "📅 Selasa" },
-                { value: "3", label: "📅 Rabu" },
-                { value: "4", label: "📅 Kamis" },
-                { value: "5", label: "📅 Jumat" },
-                { value: "6", label: "📅 Sabtu" },
-                { value: "0", label: "📅 Minggu" },
-                { value: "-2", label: "📅 Fleksibel" },
+                { value: "1", label: "Senin" },
+                { value: "2", label: "Selasa" },
+                { value: "3", label: "Rabu" },
+                { value: "4", label: "Kamis" },
+                { value: "5", label: "Jumat" },
+                { value: "6", label: "Sabtu" },
+                { value: "0", label: "Minggu" },
+                { value: "-2", label: "Fleksibel" },
               ]}
               buttonClassName="min-h-11 px-2.5 py-0 text-2xs font-semibold text-text-muted hover:text-text-primary bg-surface-base hover:bg-surface-hover border border-border-subtle rounded-sm gap-1.5 cursor-pointer shadow-xs"
               align="left"
