@@ -76,7 +76,7 @@ export function HomeLeaderboardPanel({
     <section
       aria-label={title}
       className={cn(
-        "relative flex h-full min-w-0 flex-col p-4 sm:p-5 lg:h-85 lg:p-4 rounded-xl border border-border-subtle bg-surface-raised shadow-xs overflow-hidden",
+        "relative flex h-full min-w-0 flex-col p-4 sm:p-5 lg:h-85 lg:p-4 rounded-xl ink-card bg-surface-raised overflow-hidden",
         className
       )}
     >

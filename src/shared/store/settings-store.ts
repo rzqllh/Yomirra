@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { normalizeAccent, type AccentPalette, type ThemeSurface } from "@/shared/config/appearance";
+import { normalizeAccent, type AccentPalette } from "@/shared/config/appearance";
 import { persist } from "zustand/middleware";
 import { getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
 import { CONTENT_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
@@ -59,8 +59,6 @@ export const DEFAULT_PREFERRED_LANGUAGES: string[] = ["id", "en"];
 export type SearchDockPosition = "right" | "left";
 
 interface SettingsState {
-  themeSurface: ThemeSurface;
-  setThemeSurface: (surface: ThemeSurface) => void;
   accentPalette: AccentPalette;
   setAccentPalette: (accent: AccentPalette) => void;
   searchDockPosition: SearchDockPosition;
@@ -115,8 +113,6 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set, get) => ({
-      themeSurface: "system",
-      setThemeSurface: (themeSurface) => set({ themeSurface }),
       accentPalette: "aka-shu",
       setAccentPalette: (accentPalette) => set({ accentPalette }),
       searchDockPosition: "right",
@@ -265,13 +261,12 @@ export const useSettingsStore = create<SettingsState>()(
         syncNonExplicitCookie(cookieShowNonExplicit !== null ? cookieShowNonExplicit === "true" : state?.showNonExplicit === true);
         if (state) syncOtherReadCookies(state);
       },
-      version: 8,
+      version: 7,
       merge: (saved, current) => {
         const state = saved as Partial<SettingsState> | undefined;
         return {
           ...current,
           ...state,
-          themeSurface: state?.themeSurface === "light" || state?.themeSurface === "dark" || state?.themeSurface === "oled" ? state.themeSurface : "system",
           accentPalette: normalizeAccent(state?.accentPalette),
           searchDockPosition: state?.searchDockPosition === "left" ? "left" : "right",
         };
@@ -300,11 +295,6 @@ export const useSettingsStore = create<SettingsState>()(
         }
         if (version < 5) delete persistedState.adultOptInUid;
         if (version < 6) delete persistedState.nonExplicitOptInUid;
-        if (version < 8) {
-          persistedState.themeSurface = persistedState.themeSurface || "system";
-          persistedState.accentPalette = normalizeAccent(persistedState.accentPalette);
-          persistedState.searchDockPosition = persistedState.searchDockPosition === "left" ? "left" : "right";
-        }
         delete persistedState.adultOptInUid;
         delete persistedState.nonExplicitOptInUid;
         return persistedState as SettingsState;

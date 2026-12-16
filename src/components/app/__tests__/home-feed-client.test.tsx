@@ -269,7 +269,8 @@ describe("Yomirra Editorial Home Components", () => {
       ];
 
       const { container } = render(<HomeHero candidates={candidates} />);
-      expect(container.querySelector(".yomirra-hero-glow")).toBeTruthy();
+      expect(container.querySelector(".ink-card.ink-screentone")).toBeTruthy();
+      expect(container.querySelector('[class*="rotate-"]')).toBeNull();
       expect(container.querySelector(".blur-3xl")).toBeNull();
       const maskWrapper = container.querySelector('[style*="mask-image"]');
       expect(maskWrapper).toBeNull();
@@ -763,7 +764,7 @@ describe("Yomirra Editorial Home Components", () => {
         />
       );
 
-      expect(screen.getByRole("heading", { name: "Lanjut Baca" })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Lanjut Baca" }).querySelector(".ink-callout")).toBeTruthy();
       expect(screen.getByText("Solo Leveling")).toBeTruthy();
       expect(screen.getByText("50%")).toBeTruthy();
 

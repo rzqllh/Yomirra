@@ -660,12 +660,54 @@ body.reader-active {
     }
   }
 
-  .yomirra-hero-glow {
-    background: radial-gradient(
-      circle,
-      color-mix(in srgb, var(--color-accent) 9%, transparent) 0%,
-      transparent 70%
-    );
+  .ink-screentone {
+    background-image: var(--bg-screentone);
+    background-size: 6px 6px;
+  }
+
+  .ink-card, .ink-panel {
+    border: var(--ink-border);
+    box-shadow: var(--shadow-ink-md);
+  }
+
+  .ink-frame, .ink-callout, body:not(.reader-active) .ink-control {
+    border: var(--ink-border);
+    box-shadow: var(--shadow-ink-sm);
+  }
+
+  .ink-callout {
+    position: relative;
+    background: var(--accent-fill);
+    color: var(--accent-on-fill);
+  }
+
+  /* A stepped fukidashi points at the first title in the resume rail. */
+  .ink-callout::before, .ink-callout::after {
+    content: "";
+    position: absolute;
+    left: 20px;
+    top: 100%;
+    width: 16px;
+    height: 12px;
+    clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
+    background: var(--ink-edge);
+  }
+  .ink-callout::after {
+    top: calc(100% - 1px);
+    left: 22px;
+    width: 12px;
+    height: 11px;
+    background: var(--accent-fill);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    body:not(.reader-active) :is(.ink-control, .surface-choice, .accent-swatch) {
+      transition: translate 120ms ease-out, box-shadow 120ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
+    }
+    body:not(.reader-active) :is(.ink-control:active, .surface-choice:active, button:active > .accent-swatch) {
+      translate: 1px 1px;
+      box-shadow: var(--shadow-ink-pressed);
+    }
   }
 
   .yomirra-dock-frame {
@@ -756,9 +798,7 @@ body.reader-active {
 
   .ink-panel {
     background: var(--surface-overlay);
-    border: 1px solid var(--border-subtle);
-    border-radius: 18px;
-    box-shadow: 0 16px 45px -35px rgb(28 20 20 / 28%);
+    border-radius: var(--radius-xl);
   }
   .ink-cover { aspect-ratio: 2 / 3; border: 1px solid var(--border-subtle); border-radius: 18px; overflow: hidden; background: var(--surface-muted); box-shadow: 0 4px 18px -4px rgb(0 0 0 / 18%); }
   .ink-skeleton { background: linear-gradient(105deg, var(--surface-muted) 12%, var(--surface-muted) 34%, var(--skeleton-glow) 48%, var(--surface-muted) 63%, var(--surface-muted) 85%); background-size: 260% 100%; animation: ink-skeleton-flow 2.6s cubic-bezier(.45,0,.55,1) infinite; }

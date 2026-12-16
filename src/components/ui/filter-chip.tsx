@@ -31,10 +31,10 @@ export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(
         aria-label={computedAriaLabel}
         aria-pressed={selected}
         className={cn(
-          "min-h-11 px-3.5 rounded-sm text-xs font-bold transition-all border flex items-center justify-center gap-1.5 active:scale-[0.98] shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          "min-h-11 px-3.5 rounded-sm text-xs font-bold transition-colors border flex items-center justify-center gap-1.5 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
           variant === "inverted" && "bg-text-primary text-surface-base border-transparent shadow-xs",
           variant === "accent-subtle" && "bg-accent/10 border-accent/30 text-accent",
-          variant === "accent-solid" && "bg-accent text-accent-on border-transparent shadow-xs",
+          variant === "accent-solid" && "ink-control bg-accent text-accent-on",
           variant === "error-solid" && "bg-status-error-bg text-status-error-fg border-status-error-fg",
           variant === "offline" && "bg-semantic-error/10 border-semantic-error/20 text-semantic-error hover:bg-semantic-error/20",
           variant === "default" && "bg-surface-raised border-border-subtle text-text-secondary hover:border-border-strong hover:text-text-primary",

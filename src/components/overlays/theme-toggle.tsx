@@ -17,13 +17,14 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   if (!mounted) {
     return (
-      <div className={cn("size-9 rounded-sm bg-surface-raised border border-border-subtle shrink-0", className)} />
+      <div className={cn("size-11 rounded-sm bg-surface-raised border border-border-subtle shrink-0", className)} />
     );
   }
 
   const isDark = resolvedTheme === "dark" || resolvedTheme === "oled";
 
   const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (typeof window === "undefined") return;
     const nextTheme = isDark ? "light" : "dark";
 
     const button = e.currentTarget;
@@ -68,11 +69,10 @@ export function ThemeToggle({ className }: { className?: string }) {
     <motion.button
       type="button"
       onClick={handleToggle}
-      whileTap={reducedMotion ? undefined : { scale: 0.92 }}
       aria-label={isDark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
       title={isDark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
       className={cn(
-        "relative flex items-center justify-center size-9 rounded-sm bg-surface-raised hover:bg-surface-hover transition-colors outline-none border border-border-subtle hover:border-accent/40 text-text-primary shrink-0 cursor-pointer shadow-xs overflow-hidden",
+        "ink-control relative flex items-center justify-center size-11 rounded-sm bg-surface-raised hover:bg-surface-hover text-text-primary shrink-0 cursor-pointer overflow-hidden",
         className
       )}
     >

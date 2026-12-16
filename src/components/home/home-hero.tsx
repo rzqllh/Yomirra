@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { MagnifyingGlass, Sparkle, Compass, BookmarkSimple } from "@phosphor-icons/react";
+import { MagnifyingGlass, Fire, Compass, BookmarkSimple } from "@phosphor-icons/react";
 import { usePlatformShortcut } from "@/shared/hooks/use-platform-shortcut";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useMounted } from "@/shared/hooks/use-mounted";
@@ -69,11 +69,11 @@ function pickSessionCovers(candidates: HeroCandidate[], count = 3): HeroCandidat
   return selected;
 }
 
-// Sophisticated layered editorial angles for the spotlight artwork
+// Stagger the upright covers without tilting their frames.
 const coverCardStyles = [
-  "right-1/4 sm:right-3/8 lg:right-1/3 top-2 sm:top-5 w-16 sm:w-21 lg:w-24 -rotate-3 z-10",
-  "right-1/8 sm:right-1/5 lg:right-1/5 top-0 sm:top-2 w-17 sm:w-24 lg:w-26 rotate-2 z-20 shadow-xl",
-  "hidden sm:block right-2 lg:right-3 top-6 sm:top-7 w-19 sm:w-22 lg:w-24 rotate-6 z-10",
+  "right-1/4 sm:right-3/8 lg:right-1/3 top-2 sm:top-5 w-16 sm:w-21 lg:w-24 z-10",
+  "right-1/8 sm:right-1/5 lg:right-1/5 top-0 sm:top-2 w-17 sm:w-24 lg:w-26 z-20",
+  "hidden sm:block right-2 lg:right-3 top-6 sm:top-7 w-19 sm:w-22 lg:w-24 z-10",
 ] as const;
 
 const EMPTY_CANDIDATES: HeroCandidate[] = [];
@@ -184,16 +184,10 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
       <section
         aria-labelledby={titleId}
         className={cn(
-          "relative w-full overflow-hidden rounded-xl border border-border-subtle/80 bg-surface-raised/70 p-4 sm:p-5 backdrop-blur-md shadow-xs",
+          "relative w-full overflow-hidden rounded-xl ink-card ink-screentone bg-surface-raised p-4 sm:p-5",
           className
         )}
       >
-        {/* Subtle ambient accent glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full yomirra-hero-glow"
-        />
-
         <div className="relative z-10 flex flex-col gap-2.5 max-w-2xl">
           <p className="text-2xs font-bold uppercase tracking-widest text-accent">
             LANJUT LAGI DI YOMIRRA
@@ -217,7 +211,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
               aria-label={searchAriaLabel}
               disabled={!mounted}
               onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-              className="group flex h-11 w-full items-center gap-3 rounded-xl border border-border-subtle/80 bg-surface-base/85 px-3.5 shadow-none transition hover:border-accent/50 hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer select-none text-left active:scale-95"
+              className="group flex h-11 w-full items-center gap-3 rounded-xl ink-control bg-surface-base px-3.5 hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer select-none text-left"
             >
               <MagnifyingGlass
                 size={18}
@@ -238,14 +232,14 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
             <span className="text-2xs font-medium text-text-muted">Pintas:</span>
             <Link
               href="/popular"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-subtle/60 bg-surface-base/60 px-3 font-medium text-text-secondary hover:border-accent/40 hover:text-accent transition-colors"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg ink-control bg-surface-base px-3 font-medium text-text-secondary hover:text-accent"
             >
-              <Sparkle size={13} className="text-accent" aria-hidden="true" />
+              <Fire size={13} className="text-accent" aria-hidden="true" />
               Populer
             </Link>
             <Link
               href="/bookmark"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-subtle/60 bg-surface-base/60 px-3 font-medium text-text-secondary hover:border-accent/40 hover:text-accent transition-colors"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg ink-control bg-surface-base px-3 font-medium text-text-secondary hover:text-accent"
             >
               <BookmarkSimple size={13} aria-hidden="true" />
               Library
@@ -256,24 +250,17 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
     );
   }
 
-  // Zero-History Reader: Editorial Spotlight concept with layered interactive cover art and clear discovery CTAs
+  // Leave the full width for discovery controls on phones.
   return (
     <section
       aria-labelledby={titleId}
       className={cn(
-        "relative w-full overflow-hidden rounded-xl border border-border-subtle/80 bg-gradient-to-br from-surface-raised via-surface-raised to-accent/5 min-h-44 sm:min-h-48 shadow-xs",
+        "relative w-full overflow-hidden rounded-xl ink-card ink-screentone bg-surface-raised min-h-44 sm:min-h-48",
         className
       )}
     >
-      {/* Ambient background glow behind artwork */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-16 -top-16 size-72 rounded-full yomirra-hero-glow"
-      />
-
-      {/* Layered editorial artwork preview strictly for discovery sessions */}
       {visibleCovers.length > 0 && (
-        <div className="absolute right-0 top-0 h-36 w-1/2 overflow-hidden sm:inset-y-0 sm:h-auto sm:w-1/2 lg:w-5/12 z-10">
+        <div className="absolute right-0 inset-y-0 hidden sm:block overflow-hidden w-1/2 lg:w-5/12 z-10">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-0 z-30 w-2/5 bg-gradient-to-r from-surface-raised via-surface-raised/65 to-transparent"
@@ -286,7 +273,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                 key={`${cover.coverUrl}-${index}`}
                 title={cover.title}
                 className={cn(
-                  "absolute aspect-[2/3] overflow-hidden rounded-lg border border-border-subtle/80 bg-surface-muted shadow-md transition duration-300 hover:scale-105 hover:shadow-xl hover:z-30 cursor-pointer",
+                  "ink-frame absolute aspect-2/3 overflow-hidden rounded-lg bg-surface-muted",
                   coverCardStyles[index] ?? coverCardStyles[2]
                 )}
               >
@@ -332,11 +319,11 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
           Cari manga, manhwa, dan manhua dari berbagai sumber.
         </p>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-lg">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 w-full max-w-lg">
           <div
             role="search"
             aria-label="Pencarian Beranda"
-            className="relative flex-1"
+            className="relative min-w-0 flex-1"
           >
             <button
               type="button"
@@ -344,7 +331,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
               aria-label={searchAriaLabel}
               disabled={!mounted}
               onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-              className="group flex h-11 w-full items-center gap-3 rounded-xl border border-border-default/80 bg-surface-base/90 px-3.5 shadow-none transition hover:border-accent/60 hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer select-none text-left active:scale-95"
+              className="group flex h-11 w-full items-center gap-3 rounded-xl ink-control bg-surface-base px-3.5 hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer select-none text-left"
             >
               <MagnifyingGlass
                 size={18}
@@ -363,14 +350,14 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/popular"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border-subtle/80 bg-surface-base/80 px-3.5 text-xs font-semibold text-text-secondary hover:border-accent/50 hover:text-accent transition-colors"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl ink-control bg-surface-base px-3.5 text-xs font-semibold text-text-secondary hover:text-accent"
             >
-              <Sparkle size={14} className="text-accent" aria-hidden="true" />
+              <Fire size={14} className="text-accent" aria-hidden="true" />
               Populer
             </Link>
             <Link
               href="/library"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border-subtle/80 bg-surface-base/80 px-3.5 text-xs font-semibold text-text-secondary hover:border-accent/50 hover:text-accent transition-colors"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl ink-control bg-surface-base px-3.5 text-xs font-semibold text-text-secondary hover:text-accent"
             >
               <Compass size={14} aria-hidden="true" />
               Jelajah

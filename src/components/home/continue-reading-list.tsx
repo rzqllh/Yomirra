@@ -34,7 +34,7 @@ export function ContinueReadingList({
       {/* Editorial Header */}
       <div className="flex items-center justify-between gap-3">
         <h2 id="continue-reading-title" className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2 tracking-tight">
-          <span>Lanjut Baca</span>
+          <span className="ink-callout rounded-lg px-3 py-1.5">Lanjut Baca</span>
         </h2>
         <Link
           href="/bookmark"
@@ -54,7 +54,7 @@ export function ContinueReadingList({
             item={item}
             canonicalDetailHref={item.canonicalDetailHref}
             resumeHref={item.resumeHref}
-            className="shrink-0 snap-start w-10/12 max-w-xs sm:w-auto sm:max-w-none sm:shadow-sm"
+            className="shrink-0 snap-start w-10/12 max-w-xs sm:w-auto sm:max-w-none"
           />
         ))}
       </div>

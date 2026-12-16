@@ -127,7 +127,7 @@ describe("Seamless Continuity Contracts (WS5)", () => {
   describe("Editorial Spotlight Empty State & Fixed Height Contract (WS4 Contract)", () => {
     it("ensures EditorialSpotlight maintains fixed height and avoids placeholder string", () => {
       const spotlight = read("src/components/home/editorial-spotlight.tsx");
-      expect(spotlight).toContain("h-[268px] min-w-0 overflow-hidden sm:h-[310px] lg:h-[340px]");
+      expect(spotlight).toContain("h-67 min-w-0 overflow-hidden sm:h-77.5 lg:h-85");
       expect(spotlight).not.toContain("Sinopsis belum tersedia");
       expect(spotlight).toContain("SpotlightMetadataFallback");
       expect(spotlight).toContain('data-spotlight-slot="synopsis-absent"');

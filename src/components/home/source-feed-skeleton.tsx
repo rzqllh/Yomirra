@@ -4,7 +4,7 @@ import { MangaCardSkeleton } from "@/components/komik/manga-card-skeleton";
 
 function SpotlightSkeleton() {
   return (
-    <div className="ink-panel relative h-[268px] overflow-hidden sm:h-[310px] lg:h-[340px]">
+    <div className="ink-panel relative h-67 overflow-hidden sm:h-77.5 lg:h-85">
       <div className="absolute inset-0 grid grid-cols-[120px_minmax(0,1fr)] sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]">
         <div className="flex items-center justify-center p-2 sm:p-3 lg:p-4">
           <Skeleton className="aspect-[2/3] w-full max-w-[104px] rounded-sm sm:max-w-[126px] lg:max-w-[176px]" />

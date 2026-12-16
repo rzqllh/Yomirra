@@ -354,7 +354,7 @@ export function MangaCard({
     return (
       <article
         className={cn(
-          "group relative flex overflow-hidden select-none rounded-xl border border-border-subtle/90 bg-surface-raised shadow-xs transition-all duration-200 hover:border-accent/40 hover:bg-surface-hover/60 hover:shadow-sm motion-reduce:transition-none",
+          "group relative flex overflow-hidden select-none rounded-xl ink-card bg-surface-raised transition-colors duration-200 hover:bg-surface-hover/60 motion-reduce:transition-none",
           className
         )}
       >
@@ -451,8 +451,8 @@ export function MangaCard({
                       : `Lanjut baca ${manga.title}, ${effChapterTitle}`
                   }
                   className={cn(
-                    "shrink-0 inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all shadow-2xs",
-                    "bg-accent text-accent-on hover:bg-accent-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-accent"
+                    "shrink-0 inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ink-control",
+                    "bg-accent text-accent-on hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
                   )}
                 >
                   <Play size={10} weight="fill" />
@@ -909,7 +909,7 @@ export function MangaCard({
         aria-haspopup={opensSourcePicker ? "dialog" : undefined}
         onClick={handleCardOpen}
       >
-        <MangaCardCoverFrame className="w-full shadow-sm vt-hover">
+        <MangaCardCoverFrame className="w-full ink-frame vt-hover">
           <MangaCover
             src={manga.coverUrl}
             sourceId={sourceId}

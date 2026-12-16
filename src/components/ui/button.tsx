@@ -8,18 +8,18 @@ import { CircleNotch } from "@phosphor-icons/react"
 import { cn } from "@/shared/utils/cn"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-bold motion-safe:transition-[transform,background-color,color,border-color,box-shadow] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.2,.8,.2,1)] motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none motion-safe:active:translate-y-0 motion-safe:active:scale-[0.97] cursor-pointer [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-bold motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none cursor-pointer [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         primary:
-          "bg-accent text-accent-on hover:bg-accent-hover border border-transparent",
+          "ink-control bg-accent text-accent-on hover:bg-accent-hover",
         default:
-          "bg-text-primary text-background hover:bg-text-primary/90",
+          "ink-control bg-text-primary text-background hover:bg-text-primary/90",
         accent:
           "bg-accent-dim text-accent hover:bg-accent/20 shadow-none border border-accent/20",
         secondary:
-          "bg-surface-raised text-text-primary border border-border-default hover:bg-surface-hover",
+          "ink-control bg-surface-raised text-text-primary hover:bg-surface-hover",
         ghost:
           "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
         outline:
