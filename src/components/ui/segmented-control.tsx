@@ -44,7 +44,7 @@ export function SegmentedControl({
   const isPill = shape === "pill";
   const isQuickRail = variant === "quick-rail";
   const isGlass = variant === "glass-floating";
-  const itemRadiusClass = isPill ? "rounded-lg" : "rounded-sm";
+  const itemRadiusClass = isPill ? "rounded-full" : "ink-tray-item";
 
   return (
     <div
@@ -52,6 +52,7 @@ export function SegmentedControl({
       aria-label={ariaLabel}
       className={cn(
         "ink-tray relative p-1 select-none",
+        isPill && "rounded-full",
         variant === "soft-inset" && "bg-surface-muted",
         fullWidth ? "flex w-full" : "inline-flex",
         className

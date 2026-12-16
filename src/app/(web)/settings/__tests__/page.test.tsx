@@ -179,6 +179,9 @@ describe("SettingsPage - Update Checker UI", () => {
   it("links each category to its panel and keeps the guide below the five sections", async () => {
     await renderWithMount();
     const nav = screen.getByRole("navigation", { name: "Kategori pengaturan" });
+    expect(nav.className).toContain("lg:sticky");
+    expect(nav.className).toContain("lg:top-20");
+    expect(nav.className).toContain("lg:self-start");
     const panels = [...document.querySelectorAll("[data-settings-content] > section[data-settings-section]")];
     expect(panels.map(panel => panel.querySelector("h2")?.textContent)).toEqual([
       "1. Akun & Sinkronisasi",

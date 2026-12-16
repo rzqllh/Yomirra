@@ -10,7 +10,7 @@ describe("SegmentedControl - Concentric Radius Architecture & Quick Rail", () =>
     { value: "updates", label: "Updates", badge: "New", badgeVariant: "error" as const },
   ];
 
-  it("applies concentric rounded-xl to container and rounded-md to buttons by default (quick-rail mode)", () => {
+  it("applies concentric ink-tray (12px) to container and ink-tray-item (8px) to buttons by default (quick-rail mode)", () => {
     const handleChange = vi.fn();
     const { container } = render(
       <SegmentedControl
@@ -22,15 +22,16 @@ describe("SegmentedControl - Concentric Radius Architecture & Quick Rail", () =>
 
     const outerContainer = container.firstElementChild as HTMLElement;
     expect(outerContainer.className).toContain("ink-tray");
+    expect(outerContainer.className).not.toContain("rounded-full");
 
-    // Inner buttons keep crisp rounded-sm geometry in quick-rail mode
+    // Inner buttons keep concentric 8px (ink-tray-item) geometry with p-1 padding
     const buttons = screen.getAllByRole("button");
     buttons.forEach((button) => {
-      expect(button.className).toContain("rounded-sm");
+      expect(button.className).toContain("ink-tray-item");
     });
   });
 
-  it("enforces concentric squircle max xl to container and buttons when shape='pill'", () => {
+  it("enforces concentric rounded-full to container and buttons when shape='pill'", () => {
     const handleChange = vi.fn();
     const { container } = render(
       <SegmentedControl
@@ -43,10 +44,11 @@ describe("SegmentedControl - Concentric Radius Architecture & Quick Rail", () =>
 
     const outerContainer = container.firstElementChild as HTMLElement;
     expect(outerContainer.className).toContain("ink-tray");
+    expect(outerContainer.className).toContain("rounded-full");
 
     const buttons = screen.getAllByRole("button");
     buttons.forEach((button) => {
-      expect(button.className).toContain("rounded-lg");
+      expect(button.className).toContain("rounded-full");
     });
   });
 

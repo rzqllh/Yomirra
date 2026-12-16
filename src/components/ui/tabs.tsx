@@ -67,7 +67,7 @@ const TabsTrigger = React.forwardRef<
       ref={ref}
       value={value}
       className={cn(
-        "relative inline-flex items-center justify-center whitespace-nowrap rounded-xs px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-50 text-text-secondary hover:text-text-primary data-[state=active]:text-accent-on",
+        "relative inline-flex items-center justify-center whitespace-nowrap ink-tray-item px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-50 text-text-secondary hover:text-text-primary data-[state=active]:text-accent-on",
         className
       )}
       {...props}
@@ -76,7 +76,7 @@ const TabsTrigger = React.forwardRef<
       {isActive && (
         <motion.div
           layoutId={reducedMotion ? undefined : `tab-indicator-${context.indicatorId ?? "root"}`}
-          className="absolute inset-0 z-0 rounded-xs border border-ink-primary bg-accent"
+          className="absolute inset-0 z-0 ink-tray-item border border-ink-primary bg-accent"
           transition={reducedMotion ? { duration: 0 } : transitions.layout}
         />
       )}

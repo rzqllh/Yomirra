@@ -80,7 +80,7 @@ function SettingsNavigation() {
   return (
     <nav
       aria-label="Kategori pengaturan"
-      className="mx-auto flex w-full min-w-0 max-w-2xl shrink-0 gap-2 overflow-x-auto p-1 lg:sticky lg:top-24 lg:mx-0 lg:w-55 lg:flex-col"
+      className="mx-auto flex w-full min-w-0 max-w-2xl shrink-0 gap-2 overflow-x-auto p-1 lg:sticky lg:top-20 lg:self-start lg:mx-0 lg:w-55 lg:flex-col lg:overflow-visible"
     >
       {Object.values(categories).map(({ id, label }, index) => (
         <a

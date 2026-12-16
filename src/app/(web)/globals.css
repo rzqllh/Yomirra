@@ -1337,17 +1337,20 @@ body.reader-active {
   .ink-tray {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    padding: 3px;
-    border-radius: 9px;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
     border: 1.75px solid var(--ink-primary);
     background-color: var(--bg-subtle);
     box-shadow: 2px 2px 0 var(--ink-shadow);
   }
+  .ink-tray-item {
+    border-radius: 8px;
+  }
   .tray-btn {
     padding: 5px 10px;
     min-height: 34px;
-    border-radius: 6px;
+    border-radius: 8px;
     border: 1.5px solid transparent;
     font-size: 12px;
     font-weight: 700;

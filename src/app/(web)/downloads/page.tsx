@@ -203,7 +203,7 @@ export default function DownloadsPage() {
           </div>
         ) : (
           <Tabs defaultValue={queuedItems.length > 0 ? "queue" : "completed"} className="w-full">
-            <TabsList aria-label="Status unduhan" className="mb-4 grid h-auto w-full grid-cols-2 rounded-xl sm:max-w-xs">
+            <TabsList aria-label="Status unduhan" className="mb-4 grid h-auto w-full grid-cols-2 sm:max-w-xs">
               <TabsTrigger value="queue" className="min-h-11">
                 Antrean ({queuedItems.length})
               </TabsTrigger>

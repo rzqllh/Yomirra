@@ -154,7 +154,7 @@ export function MangaDetailLayout({
             aria-controls="detail-panel-chapters"
             onClick={() => onMobileTabChange?.("chapters")}
             className={cn(
-              "min-h-11 py-2 text-xs font-extrabold rounded-lg transition-all text-center select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+              "min-h-11 py-2 text-xs font-extrabold ink-tray-item transition-all text-center select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
               activeMobileTab === "chapters"
                 ? "bg-accent-fill text-accent-on-fill border border-ink-primary"
                 : "text-text-secondary hover:text-text-primary"
@@ -170,7 +170,7 @@ export function MangaDetailLayout({
             aria-controls="detail-panel-info"
             onClick={() => onMobileTabChange?.("info")}
             className={cn(
-              "min-h-11 py-2 text-xs font-extrabold rounded-lg transition-all text-center select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+              "min-h-11 py-2 text-xs font-extrabold ink-tray-item transition-all text-center select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
               activeMobileTab === "info"
                 ? "bg-accent-fill text-accent-on-fill border border-ink-primary"
                 : "text-text-secondary hover:text-text-primary"

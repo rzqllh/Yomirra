@@ -154,7 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         
         <main
           className={cn(
-            "flex-1 flex flex-col w-full min-w-0 overflow-x-hidden",
+            "flex-1 flex flex-col w-full min-w-0 overflow-x-clip",
             !isReader && "pb-[var(--page-bottom-safe)] md:pb-0"
           )}
         >
