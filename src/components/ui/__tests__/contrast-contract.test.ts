@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { pigments } from "@/shared/config/appearance";
 
 function channelToLinear(channel: number): number {
   const value = channel / 255;
@@ -75,6 +76,23 @@ describe("design-token contrast", () => {
     expect(
       contrastRatio(token(block, foreground), token(block, background))
     ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(Object.keys(pigments))("%s keeps ink and filled labels readable across surfaces", (accent) => {
+    const recipe = css.split(`[data-accent="${accent}"]`)[1].split("}")[0];
+    const oled = css.split('html[data-surface="oled"]')[1].split("}")[0];
+    for (const paper of [lightBlock, darkBlock, oled]) {
+      const day = paper === lightBlock;
+      const ink = token(recipe, day ? "ink-day" : "ink-night");
+      const fill = accent === "kitsune-gold" ? token(recipe, "pigment") : ink;
+      const label = accent === "kitsune-gold" ? token(recipe, "label-ink") : day ? "#ffffff" : "#14151a";
+      if (accent === "kitsune-gold") expect(label).toBe("#14151a");
+      expect(contrastRatio(label, fill)).toBeGreaterThanOrEqual(4.5);
+      for (const role of ["base", "raised", "overlay", "muted", "hover"]) {
+        const bg = paper === oled && role === "base" ? token(css, "paper-oled") : token(paper, "surface-" + role);
+        expect(contrastRatio(ink, bg)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it("keeps disabled buttons semantically disabled instead of relying on color alone", () => {

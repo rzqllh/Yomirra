@@ -21,7 +21,7 @@ export function ThemeToggle({ className }: { className?: string }) {
     );
   }
 
-  const isDark = resolvedTheme === "dark";
+  const isDark = resolvedTheme === "dark" || resolvedTheme === "oled";
 
   const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     const nextTheme = isDark ? "light" : "dark";

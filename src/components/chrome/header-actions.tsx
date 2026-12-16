@@ -55,7 +55,7 @@ export function HeaderActions({ className }: { className?: string } = {}) {
   }, [isMenuOpen])
 
   const toggleTheme = () => {
-    const nextTheme = resolvedTheme === "dark" ? "light" : "dark"
+    const nextTheme = resolvedTheme === "dark" || resolvedTheme === "oled" ? "light" : "dark"
     setTheme(nextTheme)
   }
 
@@ -63,7 +63,7 @@ export function HeaderActions({ className }: { className?: string } = {}) {
     ? "..."
     : theme === "system"
       ? "Sistem"
-      : resolvedTheme === "dark"
+      : resolvedTheme === "oled" ? "OLED Ink" : resolvedTheme === "dark"
         ? "Gelap"
         : "Terang"
 

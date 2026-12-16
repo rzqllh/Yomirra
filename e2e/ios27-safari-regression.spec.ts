@@ -163,9 +163,9 @@ test.describe("Mobile Safari WebKit Regression & Interactive Compliance Suite", 
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const themeMeta = page.locator('meta[name="theme-color"]:not([media])');
-    await expect(themeMeta).toHaveAttribute("content", "#eef0f5");
+    await expect(themeMeta).toHaveAttribute("content", "#f7f2e7");
     await page.emulateMedia({ colorScheme: "dark" });
-    await expect(themeMeta).toHaveAttribute("content", "#090a0f");
+    await expect(themeMeta).toHaveAttribute("content", "#14151a");
   });
 
   test("9. respects prefers-reduced-motion media query", async ({ page }) => {

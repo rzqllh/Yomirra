@@ -63,7 +63,7 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
 
   return (
     <Sonner
-      theme={resolvedTheme === "dark" ? "dark" : resolvedTheme === "light" ? "light" : "system"}
+      theme={resolvedTheme === "dark" || resolvedTheme === "oled" ? "dark" : resolvedTheme === "light" ? "light" : "system"}
       position={resolvedPosition}
       offset={propOffset ?? defaultOffset}
       className="toaster group"

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { appearanceBoot } from "@/shared/config/appearance";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -26,10 +27,6 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#eef0f5" },
-    { media: "(prefers-color-scheme: dark)", color: "#090a0f" },
-  ],
 };
 
 import { AppShell } from "@/components/chrome/app-shell";
@@ -56,6 +53,8 @@ export default async function RootLayout({
   return (
     <html lang="id" className={plusJakartaSans.variable} suppressHydrationWarning>
       <head>
+        <script id="appearance-boot" dangerouslySetInnerHTML={{ __html: appearanceBoot }} />
+        <meta name="theme-color" content="Canvas" suppressHydrationWarning />
         <script
           dangerouslySetInnerHTML={{
             __html: `try{var s=localStorage.getItem('yomirra-sidebar');if(s&&JSON.parse(s)?.state?.isCollapsed){document.documentElement.dataset.sidebarCollapsed='true'}}catch(e){}`,

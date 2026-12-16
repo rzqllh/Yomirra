@@ -2,32 +2,36 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider, useTheme } from "next-themes";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
+import { surfaces } from "@/shared/config/appearance";
 
 import { MotionProvider } from "@/components/motion/motion-provider";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useRouter } from "next/navigation";
 
+const themeClasses = { light: "light", dark: "dark", oled: "dark" };
+
 function ThemeColorSync() {
-  const { resolvedTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
+  const accent = useSettingsStore((state) => state.accentPalette);
 
-  useEffect(() => {
-    if (!resolvedTheme) return;
-    const color = resolvedTheme === "dark" ? "#090a0f" : "#eef0f5";
-
-    let defaultMeta = document.querySelector("meta[name=\"theme-color\"]:not([media])");
-    if (!defaultMeta) {
-      defaultMeta = document.createElement("meta");
-      defaultMeta.setAttribute("name", "theme-color");
-      document.head.appendChild(defaultMeta);
+  useLayoutEffect(() => {
+    if (!theme || !resolvedTheme) return;
+    if (!Object.hasOwn(surfaces, theme)) {
+      setTheme("system");
+      return;
     }
-    defaultMeta.setAttribute("content", color);
-
-    const lightMeta = document.querySelector("meta[name=\"theme-color\"][media*=\"light\"]");
-    const darkMeta = document.querySelector("meta[name=\"theme-color\"][media*=\"dark\"]");
-    lightMeta?.setAttribute("content", color);
-    darkMeta?.setAttribute("content", color);
-  }, [resolvedTheme]);
+    const root = document.documentElement;
+    // next-themes updates classes in a passive effect. Resolve the canvas before paint.
+    root.classList.toggle("light", resolvedTheme === "light");
+    root.classList.toggle("dark", resolvedTheme !== "light");
+    root.dataset.surface = theme;
+    root.dataset.accent = useSettingsStore.getState().accentPalette;
+    const color = getComputedStyle(root).getPropertyValue("--surface-base").trim();
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+      meta.setAttribute("content", color);
+    });
+  }, [theme, resolvedTheme, setTheme, accent]);
 
   return null;
 }
@@ -67,7 +71,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [queryClient, router]);
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+    <ThemeProvider attribute="class" themes={Object.keys(themeClasses)} value={themeClasses} defaultTheme="system" enableSystem>
       <ThemeColorSync />
       <QueryClientProvider client={queryClient}>
         <MotionProvider>

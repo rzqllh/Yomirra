@@ -21,10 +21,15 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(page.getByRole("button", { name: "Jeda pengecekan: 6 Jam (Default)", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: /^Bahasa utama:/ }).click();
   await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
-  await page.getByRole("button", { name: "Gelap", exact: true }).click();
+  await page.getByRole("button", { name: "Sumi Ink", exact: true }).click();
+  await page.getByRole("button", { name: "Kitsune Gold" }).click();
+  await page.getByRole("button", { name: "Kiri", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect(page.getByRole("link", { name: /^Kelola sumber/ })).toHaveAttribute("href", "/sources");
   await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-surface", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "kitsune-gold");
+  await expect(page.getByRole("button", { name: "Kiri", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-hydrated="true"]')).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Hemat data", exact: true })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Cek otomatis saat dibuka", exact: true })).not.toBeChecked();

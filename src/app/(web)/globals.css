@@ -32,6 +32,8 @@
   --color-accent-dim: var(--color-accent-dim);
   --color-accent-hover: var(--color-accent-hover);
   --color-accent-on: var(--text-on-accent);
+  --background-color-accent: var(--accent-fill);
+  --background-color-accent-hover: var(--accent-fill-hover);
 
   /* Semantic */
   --color-semantic-success: var(--color-semantic-success);
@@ -86,6 +88,8 @@
   --shadow-heavy: var(--shadow-heavy-val);
   --shadow-glass: var(--shadow-glass);
   --shadow-reader: 0 0 40px rgba(0, 0, 0, 0.70);
+  --shadow-ink-sm: 2px 3px 0 var(--ink-shadow);
+  --shadow-ink-md: 3px 5px 0 var(--ink-shadow);
 
   /* Typography */
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
@@ -180,6 +184,12 @@
 
 @layer base {
   :root {
+    --paper-washi: #f7f2e7;
+    --paper-sumi: #14151a;
+    --paper-oled: #000000;
+    --ink-border: 1.5px solid var(--ink-edge);
+    --bg-screentone: radial-gradient(circle, color-mix(in srgb, var(--text-primary) 7%, transparent) 0.8px, transparent 1px);
+    --shadow-ink-pressed: 1px 2px 0 var(--ink-shadow);
     /* Theme-independent media overlay */
     --media-overlay-strong: rgba(5, 5, 10, 0.92);
     --media-overlay-mid: rgba(5, 5, 10, 0.58);
@@ -208,12 +218,14 @@
   :root, .dark {
     color-scheme: dark;
     /* Ink: dark reading chrome. The reader canvas has its own background control. */
-    --surface-base: #090a0f;
-    --surface-raised: #12141f;
-    --surface-overlay: #181b28;
-    --surface-muted: #222638;
-    --surface-hover: #2c3147;
-    --surface-glass: rgba(18, 20, 31, 0.82);
+    --surface-base: #14151a;
+    --surface-raised: #1d1e24;
+    --surface-overlay: #24252c;
+    --surface-muted: #2a2b33;
+    --surface-hover: #30313a;
+    --surface-glass: rgb(29 30 36 / 92%);
+    --ink-edge: #9a9ba4;
+    --ink-shadow: #07070a;
 
     --text-primary: #f4f4f6;
     --text-secondary: #c2c7d8;
@@ -272,12 +284,14 @@
 
   .light {
     color-scheme: light;
-    --surface-base: #eef0f5;
-    --surface-raised: #fafbfe;
-    --surface-overlay: #ffffff;
-    --surface-muted: #e6e9f0;
-    --surface-hover: #dce2eb;
-    --surface-glass: rgba(255, 255, 255, 0.90);
+    --surface-base: #f7f2e7;
+    --surface-raised: #fffcf5;
+    --surface-overlay: #fffdf8;
+    --surface-muted: #eee8db;
+    --surface-hover: #e6dfd2;
+    --surface-glass: rgb(255 252 245 / 92%);
+    --ink-edge: #29282a;
+    --ink-shadow: #29282a;
 
     --text-primary: #121316;
     --text-secondary: #3d4454;
@@ -333,9 +347,91 @@
     --ring: var(--color-accent);
   }
 
-
-
+  html[data-surface="oled"] {
+    --surface-base: var(--paper-oled);
+    --surface-raised: #0d0d10;
+    --surface-overlay: #17171a;
+    --surface-muted: #232327;
+    --surface-hover: #303034;
+    --surface-glass: rgb(13 13 16 / 92%);
+    --ink-shadow: #494950;
   }
+
+  /* Swatches and live UI share pigment recipes. Gold needs darker text on paper. */
+  [data-accent="aka-shu"], [data-accent-preview="aka-shu"] {
+    --ink-day: #ad3020;
+    --ink-night: #ff9077;
+  }
+  [data-accent="kitsune-gold"], [data-accent-preview="kitsune-gold"] {
+    --ink-day: #765000;
+    --ink-night: #ffcc43;
+    --pigment: #ffcc43;
+    --label-ink: #14151a;
+  }
+  [data-accent="ai-indigo"], [data-accent-preview="ai-indigo"] {
+    --ink-day: #244e98;
+    --ink-night: #95baff;
+  }
+  [data-accent="matcha-rikyu"], [data-accent-preview="matcha-rikyu"] {
+    --ink-day: #36632d;
+    --ink-night: #a2d68b;
+  }
+  [data-accent="sumire-iris"], [data-accent-preview="sumire-iris"] {
+    --ink-day: #69409a;
+    --ink-night: #c8a6ff;
+  }
+
+  html[data-accent] {
+    --color-accent: var(--ink-night);
+    --accent-fill: var(--pigment, var(--color-accent));
+    --accent-on-fill: var(--label-ink, #14151a);
+    --text-on-accent: var(--accent-on-fill);
+    --color-accent-dim: color-mix(in srgb, var(--accent-fill) 10%, var(--surface-base));
+    --accent-fill-hover: color-mix(in srgb, var(--accent-fill) 90%, var(--text-primary));
+    --color-accent-hover: color-mix(in srgb, var(--color-accent) 80%, var(--text-primary));
+    --primary: var(--accent-fill);
+  }
+
+  html.light[data-accent] {
+    --color-accent: var(--ink-day);
+    --accent-on-fill: var(--label-ink, #ffffff);
+  }
+
+  .reader-contrast-scope {
+    --background-color-accent: var(--color-accent);
+    --background-color-accent-hover: var(--color-accent-hover);
+    --color-accent-on: var(--text-on-accent);
+  }
+
+  .accent-swatch {
+    /* Do not inherit the active gold override on other swatches. */
+    background: var(--ink-night);
+    color: var(--paper-sumi);
+    border: var(--ink-border);
+    box-shadow: var(--shadow-ink-sm);
+  }
+  .light .accent-swatch:not([data-accent-preview="kitsune-gold"]) {
+    background: var(--ink-day);
+    color: var(--surface-overlay);
+  }
+  .surface-choice {
+    background: var(--surface-base);
+    border: 1.5px solid var(--border-default);
+  }
+  .surface-choice[aria-pressed="true"] {
+    border-color: var(--ink-edge);
+    box-shadow: var(--shadow-ink-sm);
+    color: var(--color-accent);
+    background: var(--color-accent-dim);
+  }
+  .paper-sample {
+    border: 1px solid var(--border-strong);
+    background: linear-gradient(90deg, var(--paper-washi) 50%, var(--paper-sumi) 50%);
+  }
+  [data-paper="light"] { background: var(--paper-washi); }
+  [data-paper="dark"] { background: var(--paper-sumi); }
+  [data-paper="oled"] { background: var(--paper-oled); }
+}
 
 @layer utilities {
   .bg-media-gradient {
@@ -355,6 +451,7 @@
   }
 
   html {
+    background-color: var(--surface-base);
     -webkit-text-size-adjust: 100%;
   }
 
@@ -370,7 +467,6 @@
     -moz-osx-font-smoothing: grayscale;
     touch-action: manipulation; /* Prevent double-tap to zoom on PWA */
   }
-
   * {
     border-color: var(--color-border-subtle);
     -webkit-tap-highlight-color: transparent;

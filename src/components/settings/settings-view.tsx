@@ -5,7 +5,7 @@ import packageInfo from "../../../package.json";
 import {
   UserCircle,
   Broom,
-  Palette,
+  Check,
   WifiHigh,
   ArrowsClockwise,
   DeviceMobile,
@@ -27,6 +27,7 @@ import Link from "next/link";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { surfaces, pigments, type ThemeSurface, type AccentPalette } from "@/shared/config/appearance";
 import { useReaderStore } from "@/shared/store/reader-store";
 import { useUpdateChecker } from "@/shared/hooks/use-update-checker";
 import { useOnboardingStore } from "@/shared/store/onboarding-store";
@@ -78,9 +79,13 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     setNotifyForAllLibraryItems,
     preferredLanguages,
     setPreferredLanguages,
+    accentPalette,
+    setAccentPalette,
+    searchDockPosition,
+    setSearchDockPosition,
   } = useSettingsStore();
 
-  const { theme, setTheme } = useTheme();
+  const { theme: themeSurface, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
   const readingPreferenceEnabled = mounted && (showNonExplicit || !hideNsfw);
   const { triggerScan, isScanning: isCheckingUpdates } = useUpdateChecker();
@@ -90,6 +95,8 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   React.useEffect(() => {
     queueMicrotask(() => setMounted(true));
   }, []);
+
+
 
   const [subView, setSubView] = React.useState<"main" | "backup">("main");
   const backupTriggerRef = React.useRef<HTMLButtonElement>(null);
@@ -388,29 +395,60 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
         {/* Kategori 2: Tampilan & Antarmuka */}
         <SettingsSection title="2. Tampilan & Antarmuka">
-          <SettingsItem
-            wrapOnMobile
-            icon={<IconWrapper><Palette size={19} weight="regular" /></IconWrapper>}
-            title="Tema aplikasi"
-            description="Sesuaikan tema utama aplikasi. Pilihan warna latar Reader diatur mandiri di bawah."
-            right={
-              mounted ? (
-                <SegmentedControl
-                  layoutId="theme-toggle"
-                  options={[
-                    { value: "light", label: "Terang" },
-                    { value: "dark", label: "Gelap" },
-                    { value: "system", label: "Sistem" },
-                  ]}
-                  value={theme || "system"}
-                  onChange={(val) => setTheme(val)}
-                  className="w-full sm:w-auto"
-                />
-              ) : (
-                <div className="h-11 w-44 rounded-sm bg-surface-muted animate-pulse" />
-              )
-            }
-          />
+          <div className="space-y-5 p-3 sm:p-4">
+            <fieldset className="min-w-0">
+              <legend className="text-sm font-bold">Tema aplikasi</legend>
+              <p className="mt-1 text-xs text-text-secondary">
+                Tema bisa mengikuti perangkat. Untuk membaca di malam hari, coba OLED Ink.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {(Object.keys(surfaces) as ThemeSurface[]).map((surface) => (
+                  <button
+                    key={surface}
+                    type="button"
+                    className="surface-choice flex min-h-11 items-center gap-2 rounded-sm px-2 py-2 text-xs font-semibold"
+                    aria-pressed={surface === (mounted ? themeSurface : "system")}
+                    onClick={() => setTheme(surface)}
+                  >
+                    <span aria-hidden="true" data-paper={surface} className="paper-sample size-6 shrink-0 rounded-xs" />
+                    {surfaces[surface]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="min-w-0">
+              <legend className="text-sm font-bold">Warna tinta</legend>
+              <div className="mt-2 grid grid-cols-5 gap-2">
+                {(Object.keys(pigments) as AccentPalette[]).map((accent) => (
+                  <button
+                    key={accent}
+                    type="button"
+                    className="grid min-h-11 min-w-11 place-items-center rounded-sm"
+                    aria-label={pigments[accent]}
+                    title={pigments[accent]}
+                    aria-pressed={accent === accentPalette}
+                    onClick={() => setAccentPalette(accent)}
+                  >
+                    <span aria-hidden="true" data-accent-preview={accent} className="accent-swatch grid size-10 place-items-center rounded-sm">
+                      {accent === accentPalette && <Check size={22} weight="bold" />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p aria-live="polite" className="mt-2 text-xs font-semibold text-accent">{pigments[accentPalette]}</p>
+            </fieldset>
+            <div>
+              <p className="text-sm font-bold">Posisi Tombol Cari</p>
+              <p className="mb-2 mt-1 text-xs text-text-secondary">Pilih sisi yang mudah dijangkau ibu jari saat memakai ponsel.</p>
+              <SegmentedControl
+                ariaLabel="Posisi Tombol Cari"
+                options={[{ value: "right", label: "Kanan" }, { value: "left", label: "Kiri" }]}
+                value={searchDockPosition}
+                onChange={(side) => setSearchDockPosition(side === "left" ? "left" : "right")}
+                fullWidth
+              />
+            </div>
+          </div>
 
           <div className="mx-3 my-1 border-b border-border-subtle/50" />
 

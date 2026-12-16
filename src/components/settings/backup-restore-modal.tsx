@@ -27,7 +27,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
 
   const handleExport = () => {
     try {
-      const activeTheme = (theme as "light" | "dark" | "system") || "system";
+      const activeTheme = theme === "oled" || theme === "dark" ? "dark" : theme === "light" ? "light" : "system";
       triggerBackupDownload(activeTheme);
       toast.success("Cadangan berhasil diekspor");
     } catch {
