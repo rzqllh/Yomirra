@@ -48,35 +48,42 @@ export function ChapterRow({
   const content = (
     <>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {isRead && !isLastRead && (
-            <span className="flex shrink-0 items-center justify-center size-4 rounded-full bg-surface-muted text-text-muted" title="Sudah dibaca">
-              <Check aria-hidden="true" size={11} weight="bold" />
+            <span className="chapter-check-badge" title="Sudah dibaca">
+              <Check aria-hidden="true" size={12} weight="bold" />
             </span>
           )}
           <h4 className={cn(
-            "truncate text-sm font-semibold tracking-tight",
-            isLastRead ? "text-accent font-bold" : isRead ? "text-text-muted font-medium" : "text-text-primary"
+            "truncate font-display text-sm font-extrabold tracking-tight",
+            isLastRead ? "text-accent" : isRead ? "text-text-secondary opacity-75" : "text-text-primary"
           )}>
             {chapterTitle}
           </h4>
           {isLocked && (
-            <span className="flex shrink-0 items-center gap-1 rounded-xs bg-status-warning-bg px-1.5 py-0.5 text-2xs font-bold text-status-warning-fg">
-              <Lock aria-hidden="true" size={12} />
+            <span className="ink-caption ink-caption-sm ink-badge-warn flex shrink-0 items-center gap-1">
+              <Lock aria-hidden="true" size={11} />
               Terkunci
             </span>
           )}
           {!isRead && !isLastRead && !isLocked && (
-            <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label="Belum dibaca" title="Belum dibaca" />
+            <span className="ink-caption ink-caption-sm ink-caption-accent shrink-0" aria-label="Belum dibaca">
+              Baru
+            </span>
+          )}
+          {isLastRead && (
+            <span className="ink-caption ink-caption-sm ink-caption-accent shrink-0">
+              Terakhir
+            </span>
+          )}
+          {isRead && !isLastRead && (
+            <span className="ink-caption ink-caption-sm shrink-0 opacity-80">
+              Sudah dibaca
+            </span>
           )}
         </div>
-        <p className="mt-0.5 truncate text-2xs text-text-muted font-medium">{formattedDate}</p>
+        <p className="mt-0.5 truncate font-mono text-2xs font-medium text-text-muted">{formattedDate}</p>
       </div>
-      {isLastRead && (
-        <span className="shrink-0 rounded-md bg-accent/15 border border-accent/30 px-2 py-0.5 text-2xs font-bold text-accent">
-          Terakhir
-        </span>
-      )}
     </>
   );
 
@@ -85,12 +92,12 @@ export function ChapterRow({
   return (
     <article
       className={cn(
-        "flex items-center gap-1 rounded-xl border px-1 transition-all duration-150",
+        "chapter-row-ink flex items-center gap-1 px-1.5",
         isLastRead
-          ? "border-accent/40 bg-accent/8 shadow-xs"
+          ? "chapter-row-ink-reading"
           : isRead
-          ? "border-transparent bg-transparent hover:bg-surface-hover/70"
-          : "border-transparent bg-surface-base/40 hover:bg-surface-hover",
+          ? "chapter-row-ink-read"
+          : "",
         !isLocked && "focus-within:bg-surface-hover"
       )}
     >

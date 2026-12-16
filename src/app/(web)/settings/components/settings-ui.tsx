@@ -4,14 +4,16 @@ import { cn } from "@/shared/utils/cn";
 
 export function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="bg-surface-overlay rounded-xl border border-border-subtle overflow-hidden">
-      <div className="px-5 py-4 border-b border-border-subtle bg-surface-muted/30">
-        <h2 className="text-xs font-bold uppercase tracking-widest text-text-muted">
-          {title}
-        </h2>
-      </div>
-      <div className="flex flex-col p-2">
-        {children}
+    <section className="koma-panel">
+      <div className="koma-clip">
+        <div className="halftone-header border-b border-ink-primary px-5 py-3.5">
+          <h2 className="ink-caption">
+            {title}
+          </h2>
+        </div>
+        <div className="flex flex-col p-2">
+          {children}
+        </div>
       </div>
     </section>
   );
@@ -29,9 +31,9 @@ export function IconWrapper({
   className?: string;
 }) {
   const styles: Record<IconVariant, string> = {
-    default: "bg-surface-muted border border-border-subtle text-text-primary",
-    accent: "bg-accent/10 text-accent",
-    danger: "bg-semantic-error/10 border border-semantic-error/20 text-semantic-error",
+    default: "bg-surface-muted border border-ink-primary text-text-primary",
+    accent: "bg-accent-dim border border-ink-primary text-accent",
+    danger: "bg-danger-paper border border-danger-border text-danger-text",
   };
 
   return (

@@ -1048,7 +1048,54 @@ body.reader-active {
   }
   .shiori-btn:hover { transform: translateY(2px); }
   .shiori-btn:active { transform: translateY(5px); }
+  .shiori-btn-with-menu { right: 54px; }
+  .shiori-svg {
+    width: 28px;
+    height: 38px;
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.22));
+  }
   .shiori-slam { animation: shioriSlam 260ms var(--spring-pop); }
+
+  .ink-cover-box {
+    border: 1.75px solid var(--ink-primary);
+    box-shadow: 2px 2.5px 0 var(--ink-shadow);
+  }
+  .rank-num-pill {
+    min-width: 40px;
+    justify-content: center;
+  }
+
+  .chapter-row-ink {
+    border: 1.75px solid var(--ink-primary);
+    border-left-width: 5px;
+    border-left-color: transparent;
+    border-radius: 10px;
+    background-color: var(--bg-paper);
+    transition: background-color 150ms ease, box-shadow 150ms ease;
+  }
+  .chapter-row-ink:hover {
+    background-color: var(--bg-subtle);
+  }
+  .chapter-row-ink-reading {
+    border-left-color: var(--accent-fill);
+    box-shadow: 2.5px 3px 0 var(--ink-shadow);
+  }
+  .chapter-row-ink-read {
+    background-color: var(--bg-subtle);
+    border-color: var(--ink-hairline);
+  }
+  .chapter-check-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1.5px solid var(--ink-primary);
+    background-color: var(--accent-fill);
+    color: var(--accent-on-fill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
 
   .fukidashi-card {
     position: relative;

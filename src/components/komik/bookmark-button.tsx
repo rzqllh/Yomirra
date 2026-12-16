@@ -6,16 +6,31 @@ import type { MangaItem } from "@/shared/types/source";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { cn } from "@/shared/utils/cn";
 import { BookmarkSimple } from "@phosphor-icons/react";
-import { transitions } from "@/shared/lib/motion/tokens";
+import { toast } from "sonner";
+import { spawnHankoPress } from "@/shared/lib/ink-fx";
 
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 
-export function BookmarkButton({ sourceId, manga, className }: { sourceId: string, manga: MangaItem, className?: string }) {
+export interface BookmarkButtonProps {
+  sourceId: string;
+  manga: MangaItem;
+  className?: string;
+  variant?: "button" | "shiori";
+}
+
+export function BookmarkButton({
+  sourceId,
+  manga,
+  className,
+  variant = "button",
+}: BookmarkButtonProps) {
   const isMounted = useMounted();
   const rawIsInLibrary = useLibraryStore((state) => state.isInLibrary(sourceId, manga.id));
   const isInLibrary = isMounted ? rawIsInLibrary : false;
   const toggleLibrary = useLibraryStore((state) => state.toggleLibrary);
   const reducedMotion = useReducedMotion();
+  const [slamming, setSlamming] = React.useState(false);
+  const slamTimerRef = React.useRef<number | null>(null);
   const identity = manga.verifiedCatalogIdentity;
   const verified = identity?.refs.some(ref => ref.sourceId === sourceId && ref.mangaId === manga.id)
     ? identity : undefined;
@@ -26,12 +41,18 @@ export function BookmarkButton({ sourceId, manga, className }: { sourceId: strin
     }
   }, [isMounted, verified]);
 
-  const handleBookmarkClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  React.useEffect(() => {
+    return () => {
+      if (slamTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(slamTimerRef.current);
+      }
+    };
+  }, []);
 
-    toggleLibrary({
-      sourceId: sourceId,
+  const buildPayload = () => {
+    const timestamp = new Date().toISOString();
+    return {
+      sourceId,
       mangaId: manga.id,
       title: manga.title,
       isNsfw: manga.isNsfw,
@@ -42,35 +63,103 @@ export function BookmarkButton({ sourceId, manga, className }: { sourceId: strin
       canonicalWorkId: verified?.workId,
       linkedSources: verified?.refs
         .filter(ref => ref.sourceId !== sourceId || ref.mangaId !== manga.id)
-        .map(ref => ({ ...ref, addedAt: Date.now(), matchConfidence: "CONFIRMED" })),
-      addedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
+        .map(ref => ({ ...ref, addedAt: Date.now(), matchConfidence: "CONFIRMED" as const })),
+      addedAt: timestamp,
+      updatedAt: timestamp,
+    };
   };
 
+  const handleBookmarkClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const wasSaved = isInLibrary;
+    const payload = buildPayload();
+    toggleLibrary(payload);
+
+    if (variant === "shiori") {
+      if (!reducedMotion && typeof window !== "undefined") {
+        setSlamming(true);
+        if (slamTimerRef.current !== null) {
+          window.clearTimeout(slamTimerRef.current);
+        }
+        slamTimerRef.current = window.setTimeout(() => {
+          setSlamming(false);
+          slamTimerRef.current = null;
+        }, 280);
+      }
+    } else {
+      spawnHankoPress(e);
+    }
+
+    toast(
+      wasSaved
+        ? `"${manga.title}" dihapus dari Library`
+        : `"${manga.title}" disimpan ke Library`,
+      {
+        action: {
+          label: "Batalkan",
+          onClick: () => toggleLibrary(buildPayload()),
+        },
+      }
+    );
+  };
+
+  const label = isInLibrary ? `Hapus ${manga.title} dari rak` : `Simpan ${manga.title} ke rak`;
+
+  if (variant === "shiori") {
+    return (
+      <button
+        type="button"
+        onClick={handleBookmarkClick}
+        className={cn(
+          "shiori-btn",
+          slamming && !reducedMotion && "shiori-slam",
+          className
+        )}
+        aria-label={label}
+        aria-pressed={isInLibrary}
+      >
+        <svg viewBox="0 0 30 40" className="shiori-svg" aria-hidden="true">
+          <path
+            d="M2 1 H28 V37 L15 28.5 L2 37 Z"
+            fill={isInLibrary ? "var(--accent-fill)" : "var(--bg-paper)"}
+            stroke="var(--ink-primary)"
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+          />
+          {isInLibrary ? (
+            <path
+              d="M10 15.5 L13.5 19 L20.5 11.5"
+              fill="none"
+              stroke="var(--accent-on-fill)"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+        </svg>
+      </button>
+    );
+  }
+
   return (
-    <motion.button
+    <button
       type="button"
       onClick={handleBookmarkClick}
-      whileTap={reducedMotion ? undefined : { scale: 0.97 }}
-      transition={reducedMotion ? { duration: 0 } : transitions.snappy}
       className={cn(
-        "group relative grid size-11 place-items-center rounded-sm border border-border-subtle bg-surface-base/95 text-text-primary shadow-xs transition-colors hover:bg-surface-hover hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer",
-        isInLibrary ? "text-accent bg-accent-dim border-accent/40" : "text-text-secondary",
+        "ink-btn ink-btn-icon size-11 group relative",
+        isInLibrary && "ink-btn-primary",
         className
       )}
-      aria-label={isInLibrary ? `Hapus ${manga.title} dari rak` : `Simpan ${manga.title} ke rak`}
+      aria-label={label}
       aria-pressed={isInLibrary}
     >
       <BookmarkSimple
         size={19}
         weight={isInLibrary ? "fill" : "regular"}
-        className={cn(
-          "transition-all duration-150",
-          isInLibrary ? "text-accent scale-105" : "text-text-secondary group-hover:text-text-primary"
-        )}
         aria-hidden="true"
       />
-    </motion.button>
+    </button>
   );
 }

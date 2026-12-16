@@ -269,7 +269,7 @@ describe("Yomirra Editorial Home Components", () => {
       ];
 
       const { container } = render(<HomeHero candidates={candidates} />);
-      expect(container.querySelector(".ink-card.ink-screentone")).toBeTruthy();
+      expect(container.querySelector(".koma-panel.halftone-zone")).toBeTruthy();
       expect(container.querySelector('[class*="rotate-"]')).toBeNull();
       expect(container.querySelector(".blur-3xl")).toBeNull();
       const maskWrapper = container.querySelector('[style*="mask-image"]');

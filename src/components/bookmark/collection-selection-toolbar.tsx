@@ -28,17 +28,17 @@ export function CollectionSelectionToolbar({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 p-3 bg-surface-raised border border-border-subtle rounded-xl mb-4 animate-in fade-in slide-in-from-top-2 duration-200">
+      <div className="koma-panel mb-4 flex items-center justify-between gap-3 p-3 animate-in fade-in slide-in-from-top-2 duration-200">
         <div className="flex items-center gap-3">
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onSelectAll}
-            className="rounded-xl text-xs font-bold"
+            className="text-xs font-bold"
           >
             {isAllSelected ? "Batal Semua" : "Pilih Semua"}
           </Button>
-          <span className="text-xs font-bold text-text-muted">
+          <span className="font-mono text-xs font-bold text-text-muted">
             {selectedCount} terpilih
           </span>
         </div>
@@ -48,18 +48,18 @@ export function CollectionSelectionToolbar({
             variant="ghost"
             size="sm"
             onClick={onCancelSelection}
-            className="rounded-xl text-xs font-bold"
+            className="text-xs font-bold"
           >
             Selesai
           </Button>
           {selectedCount > 0 && (
             <Button
-              variant="accent"
+              variant="destructive"
               size="sm"
               onClick={() => onOpenDeleteDialogChange(true)}
-              className="rounded-xl text-xs font-bold bg-status-error-bg hover:bg-status-error-bg/90 text-status-error-fg gap-1"
+              className="gap-1.5 text-xs font-extrabold"
             >
-              <Trash size={14} weight="regular" />
+              <Trash size={14} weight="bold" aria-hidden="true" />
               Hapus ({selectedCount})
             </Button>
           )}

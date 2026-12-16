@@ -38,7 +38,7 @@ export function ContinueReadingList({
         </h2>
         <Link
           href="/bookmark"
-          className="group inline-flex min-h-11 items-center gap-1 text-xs text-text-muted font-medium hover:text-accent transition-colors"
+          className="ink-btn ink-btn-secondary ink-btn-sm group gap-1.5"
         >
           <span>{items.length} judul</span>
           <span className="hidden sm:inline">&bull; Lihat Library</span>
@@ -47,7 +47,7 @@ export function ContinueReadingList({
       </div>
 
       {/* Responsive Shelf: Snap Rail on Mobile, 2 Cols on Tablet, 3 Cols on Desktop */}
-      <div className="flex gap-3.5 overflow-x-auto pb-2 pt-0.5 snap-x snap-mandatory scrollbar-thin w-full sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:overflow-visible sm:snap-none sm:gap-4">
+      <div className="flex gap-3.5 overflow-x-auto pb-5 pt-0.5 snap-x snap-mandatory scrollbar-thin w-full sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:overflow-visible sm:snap-none sm:gap-4 sm:pb-4">
         {items.slice(0, 6).map((item) => (
           <HistoryCard
             key={`${item.sourceId}-${item.mangaId}-${item.chapterId}`}

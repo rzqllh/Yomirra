@@ -376,11 +376,10 @@ describe("MangaCard", () => {
       />
     );
 
-    const rank1Badge = screen.getByText("1");
+    const rank1Badge = screen.getByText("#1");
     expect(rank1Badge).toBeDefined();
-    expect(rank1Badge.className).toContain("bg-status-warning-bg");
-    expect(rank1Badge.className).toContain("text-status-warning-fg");
-    expect(rank1Badge.className).toContain("size-7.5");
+    expect(rank1Badge.className).toContain("ink-caption");
+    expect(rank1Badge.className).toContain("ink-caption-accent");
 
     rerender(
       <MangaCard
@@ -397,10 +396,9 @@ describe("MangaCard", () => {
       />
     );
 
-    const rank2Badge = screen.getByText("2");
-    expect(rank2Badge.className).toContain("bg-surface-overlay");
-    expect(rank2Badge.className).toContain("text-text-primary");
-    expect(rank2Badge.className).toContain("size-7");
+    const rank2Badge = screen.getByText("#2");
+    expect(rank2Badge.className).toContain("ink-caption");
+    expect(rank2Badge.className).toContain("ink-caption-accent");
 
     rerender(
       <MangaCard
@@ -417,9 +415,9 @@ describe("MangaCard", () => {
       />
     );
 
-    const rank3Badge = screen.getByText("3");
-    expect(rank3Badge.className).toContain("bg-surface-muted");
-    expect(rank3Badge.className).toContain("text-text-secondary");
+    const rank3Badge = screen.getByText("#3");
+    expect(rank3Badge.className).toContain("ink-caption");
+    expect(rank3Badge.className).toContain("ink-caption-accent");
 
     // Test string rank coercion (e.g. "1" as string)
     rerender(
@@ -434,7 +432,7 @@ describe("MangaCard", () => {
         }}
       />
     );
-    expect(screen.getByText("1").className).toContain("bg-status-warning-bg");
+    expect(screen.getByText("#1").className).toContain("ink-caption-accent");
 
     // Test rank > 3 default badge
     rerender(
@@ -449,7 +447,9 @@ describe("MangaCard", () => {
         }}
       />
     );
-    expect(screen.getByText("15").className).toContain("bg-scrim");
+    const rank15Badge = screen.getByText("#15");
+    expect(rank15Badge.className).toContain("ink-caption");
+    expect(rank15Badge.className).not.toContain("ink-caption-accent");
   });
 
   it("renders progress variant with percentage, Lanjut button, CSS var progress width, and 100% color-coding", () => {

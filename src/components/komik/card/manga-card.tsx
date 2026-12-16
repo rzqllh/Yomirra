@@ -20,6 +20,7 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
+import { spawnComicBurst } from "@/shared/lib/ink-fx";
 import { resolveMangaCardWork } from "@/shared/lib/work-resolution";
 import { MangaCover } from "../manga-cover";
 import { BookmarkButton } from "../bookmark-button";
@@ -269,7 +270,7 @@ export function MangaCard({
   // Do not mount card covers, synopsis queries, bookmark or reader links.
   if (!isContentAllowed) {
     return (
-      <article role="status" className={cn("flex min-h-24 items-center justify-center rounded-xl border border-border-subtle bg-surface-raised p-4 text-center text-sm text-text-secondary", className)}>
+      <article role="status" className={cn("koma-panel flex min-h-24 items-center justify-center p-4 text-center text-sm text-text-secondary", className)}>
         Konten disembunyikan oleh pengaturan NSFW
       </article>
     );
@@ -354,23 +355,23 @@ export function MangaCard({
     return (
       <article
         className={cn(
-          "group relative flex overflow-hidden select-none rounded-xl ink-card bg-surface-raised transition-colors duration-200 hover:bg-surface-hover/60 motion-reduce:transition-none",
+          "fukidashi-card group relative flex flex-col select-none transition-colors duration-200 motion-reduce:transition-none",
           className
         )}
       >
         <div
           className={cn(
-            "flex flex-1 min-h-24 sm:min-h-26 gap-3.5 p-3 sm:p-3.5 rounded-xl",
+            "koma-clip flex flex-1 min-h-24 sm:min-h-26 gap-3.5 p-3 sm:p-3.5 rounded-xl",
             mangaCardInteraction.link
           )}
         >
-          {/* Cover Frame: Squircle rounded-lg, crisp aspect-ratio */}
+          {/* Cover Frame: Ink print outline + shadow */}
           <Link
             href={detailHref}
             prefetch={false}
             onClick={() => beginNavigationIntent(detailHref)}
             aria-label={`Buka katalog ${manga.title}`}
-            className="relative aspect-2/3 w-18 sm:w-20 shrink-0 self-start overflow-hidden rounded-lg border border-border-subtle bg-surface-muted shadow-2xs focus-visible:outline-2 focus-visible:outline-accent"
+            className="ink-cover-box relative aspect-2/3 w-18 sm:w-20 shrink-0 self-start overflow-hidden rounded-lg bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent"
           >
             <MangaCover
               src={manga.coverUrl}
@@ -387,13 +388,13 @@ export function MangaCard({
             {/* Top Tier: Source Badge & Primary Title */}
             <div className="min-w-0 pr-8">
               <div className="flex items-center gap-1.5 mb-1">
-                <span className="text-2xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-base text-text-muted border border-border-subtle/80 truncate">
+                <span className="ink-caption ink-caption-sm truncate">
                   {sourceBadgeCount > 1
                     ? `${sourceDisplayName} · +${sourceBadgeCount - 1} sumber`
                     : sourceDisplayName}
                 </span>
                 {showNewBadge && (
-                  <span className="text-2xs font-bold px-1.5 py-0.5 rounded bg-status-info-bg text-status-info-fg border border-status-info-fg/30">
+                  <span className="ink-caption ink-caption-sm ink-caption-accent">
                     Baru
                   </span>
                 )}
@@ -402,7 +403,7 @@ export function MangaCard({
               <Link href={detailHref} prefetch={false} onClick={() => beginNavigationIntent(detailHref)}
                 className="block min-h-11 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 <h3
-                  className="text-xs sm:text-sm font-bold leading-snug text-text-primary line-clamp-2 transition-colors duration-200 group-hover:text-accent motion-reduce:transition-none"
+                  className="font-display text-xs sm:text-sm font-extrabold leading-snug text-text-primary line-clamp-2 transition-colors duration-200 group-hover:text-accent motion-reduce:transition-none"
                   title={manga.title}
                 >
                   {manga.title}
@@ -410,8 +411,8 @@ export function MangaCard({
               </Link>
             </div>
 
-            {/* Bottom Tier: Unified Reading Progress & Squircle CTA */}
-            <div className="mt-1 flex flex-col gap-1.5">
+            {/* Bottom Tier: Unified Reading Progress & Primary Ink CTA */}
+            <div className="mt-1 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-col gap-0.5 text-xs">
                   {hasMissingPosition ? (
@@ -420,12 +421,12 @@ export function MangaCard({
                     </span>
                   ) : (
                     <>
-                      <span className="font-semibold text-text-muted truncate text-2xs sm:text-xs">
+                      <span className="font-mono font-bold text-text-muted truncate text-2xs sm:text-xs">
                         {effChapterTitle}
                       </span>
                       <span
                         className={cn(
-                          "text-2xs font-bold tabular-nums",
+                          "font-mono text-2xs font-bold tabular-nums",
                           isCompleted
                             ? "text-status-success-fg status-success"
                             : "text-accent"
@@ -438,32 +439,31 @@ export function MangaCard({
                   )}
                 </div>
 
-                {/* Squircle CTA Button (< xl, rounded-lg, 10px, non-pill) */}
                 <Link
                   href={readerHref}
                   prefetch={false}
-                  onClick={() => beginNavigationIntent(readerHref)}
+                  onClick={(e) => {
+                    spawnComicBurst(e);
+                    beginNavigationIntent(readerHref);
+                  }}
                   aria-label={
                     hasMissingPosition || !effChapterTitle || (resumeHref && !resumeHref.includes("/read/"))
                       ? `Lanjut baca ${manga.title}`
                       : `Lanjut baca ${manga.title}, ${effChapterTitle}`
                   }
-                  className={cn(
-                    "shrink-0 inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ink-control",
-                    "bg-accent text-accent-on hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
-                  )}
+                  className="ink-btn ink-btn-primary ink-btn-sm shrink-0"
                 >
-                  <Play size={10} weight="fill" />
+                  <Play size={11} weight="fill" aria-hidden="true" />
                   <span>Lanjut</span>
                 </Link>
               </div>
 
-              {/* Integrated Progress Bar */}
-              <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-surface-muted border border-border-subtle/50">
+              {/* Integrated Striped Ink Progress Bar */}
+              <div className="ink-progress-track relative w-full">
                 <div
                   className={cn(
-                    "h-full transition-all duration-300 rounded-full ink-progress-fill",
-                    isCompleted ? "bg-status-success-fg" : "bg-accent"
+                    "ink-progress-fill",
+                    isCompleted && "bg-status-success-fg"
                   )}
                   style={progressStyle}
                   role="progressbar"
@@ -478,13 +478,13 @@ export function MangaCard({
         </div>
 
         {/* Compact Dropdown Options Button: 44px Apple HIG touch target on mobile, hover-revealed on desktop */}
-        <div className="absolute right-1 top-1 z-20">
+        <div className="absolute right-1.5 top-1.5 z-20">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 aria-label={`Opsi untuk ${manga.title}`}
-                className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover/80 motion-safe:transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 active:scale-95 data-[state=open]:rotate-90 data-[state=open]:text-text-primary duration-150 cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 data-[state=open]:opacity-100"
+                className="ink-btn ink-btn-icon ink-btn-secondary size-11 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 data-[state=open]:text-text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 data-[state=open]:opacity-100"
               >
                 <DotsThreeVertical size={18} weight="bold" />
               </button>
@@ -527,6 +527,18 @@ export function MangaCard({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        {/* Seamless border-matched SVG tail */}
+        <svg className="fukidashi-tail" viewBox="0 0 26 16" aria-hidden="true">
+          <path
+            d="M2 0 L13 13 L24 0"
+            fill="var(--bg-paper)"
+            stroke="var(--ink-primary)"
+            strokeWidth={2}
+            strokeLinejoin="miter"
+          />
+          <line x1="1" y1="0" x2="25" y2="0" stroke="var(--bg-paper)" strokeWidth={3.2} />
+        </svg>
       </article>
     );
   }
@@ -550,105 +562,101 @@ export function MangaCard({
         }}
         className={cn(
           mangaCardSurface({ kind: "enclosed" }),
-          "group flex min-h-28 w-full min-w-0 overflow-hidden",
+          "group flex min-h-28 w-full min-w-0",
           className
         )}
         style={vtStyle}
       >
-        <Link
-          href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
-          prefetch={false}
-          className={cn(
-            mangaCardInteraction.link,
-            "flex min-w-0 flex-1 gap-2.5 rounded-l-md",
-            noEligibleSource && !allowCatalogNavigation ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-          )}
-          aria-label={noEligibleSource || isMultiSource ? cardAriaLabel : `Baca ${manga.title}`}
-          aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-          aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-          onClick={handleCardOpen}
-        >
-          {/* Cover Frame with Ranking Badge Overlay */}
-          <MangaCardCoverFrame className="vt-hover h-full w-18.5 border-y-0 border-l-0 rounded-l-md rounded-r-xs group-hover:shadow-lg group-hover:shadow-accent/5">
-            <MangaCover
-              src={manga.coverUrl}
-              sourceId={sourceId}
-              mangaId={manga.id}
-              alt={manga.title}
-              fallbackTitle={manga.title}
-              iconSize={24}
-              priority={priority}
-              imageClassName={mangaCardInteraction.coverImage}
-            />
-
-            {/* Top-3 Visual Escalation Badge */}
-            {effectiveRank !== undefined && (
-              <div
-                className={cn(
-                  "absolute top-0 left-0 font-black flex items-center justify-center rounded-br-xl shadow-md z-10",
-                  Number(effectiveRank) === 1
-                    ? "bg-status-warning-bg text-status-warning-fg text-xs size-7.5 ring-1 ring-semantic-warning/45 shadow-xs"
-                    : Number(effectiveRank) === 2
-                    ? "bg-surface-overlay text-text-primary text-xs size-7 ring-1 ring-border-strong shadow-xs"
-                    : Number(effectiveRank) === 3
-                    ? "bg-surface-muted text-text-secondary text-2xs size-7 ring-1 ring-border-default shadow-xs"
-                    : "bg-scrim text-on-cover text-2xs size-6.5"
-                )}
-              >
-                {effectiveRank}
-              </div>
+        <div className="koma-clip flex min-w-0 flex-1">
+          <Link
+            href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
+            prefetch={false}
+            className={cn(
+              mangaCardInteraction.link,
+              "flex min-w-0 flex-1 gap-2.5",
+              noEligibleSource && !allowCatalogNavigation ? "cursor-not-allowed opacity-60" : "cursor-pointer"
             )}
-          </MangaCardCoverFrame>
+            aria-label={noEligibleSource || isMultiSource ? cardAriaLabel : `Baca ${manga.title}`}
+            aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
+            aria-haspopup={opensSourcePicker ? "dialog" : undefined}
+            onClick={handleCardOpen}
+          >
+            {/* Cover Frame with Ranking Badge Overlay */}
+            <MangaCardCoverFrame className="vt-hover h-full w-18.5 rounded-none border-y-0 border-l-0 border-r-2 border-ink-primary">
+              <MangaCover
+                src={manga.coverUrl}
+                sourceId={sourceId}
+                mangaId={manga.id}
+                alt={manga.title}
+                fallbackTitle={manga.title}
+                iconSize={24}
+                priority={priority}
+                imageClassName={mangaCardInteraction.coverImage}
+              />
 
-          {/* Info Section */}
-          <div className="flex-1 p-3 flex flex-col justify-center min-w-0 transition-all motion-reduce:transition-none bg-transparent">
-            {/* Capped Badge Row */}
-            <CollapsibleBadgeRow
-              maxVisible={2}
-              className="mb-2"
-              badges={[
-                publicationStatusLabel ? (
-                  <span key="status" className="text-3xs font-bold uppercase text-accent bg-accent/10 px-2 py-0.5 rounded-md shrink-0">
-                    {publicationStatusLabel}
-                  </span>
-                ) : null,
-                formatDisplayFormat(manga.format) ? (
-                  <span key="format" className="text-3xs font-bold uppercase text-text-secondary bg-surface-base px-2 py-0.5 rounded-md shrink-0">
-                    {formatDisplayFormat(manga.format)}
-                  </span>
-                ) : null,
-              ]}
-            />
+              {/* Top-3 Visual Escalation Badge */}
+              {effectiveRank !== undefined && (
+                <span
+                  className={cn(
+                    "ink-caption ink-caption-sm absolute top-1.5 left-1.5 z-10",
+                    Number(effectiveRank) <= 3 && "ink-caption-accent"
+                  )}
+                >
+                  {`#${effectiveRank}`}
+                </span>
+              )}
+            </MangaCardCoverFrame>
 
-            <MangaCardTitle
-              as="h4"
-              lines={2}
-              className={cn("vt-title-hover font-medium leading-snug", mangaCardInteraction.title)}
-              title={manga.title}
-            >
-              {manga.title}
-            </MangaCardTitle>
+            {/* Info Section */}
+            <div className="flex flex-1 flex-col justify-center bg-transparent p-3 min-w-0 transition-all motion-reduce:transition-none">
+              {/* Capped Badge Row */}
+              <CollapsibleBadgeRow
+                maxVisible={2}
+                className="mb-2"
+                badges={[
+                  publicationStatusLabel ? (
+                    <span key="status" className="ink-caption ink-caption-sm ink-caption-accent shrink-0">
+                      {publicationStatusLabel}
+                    </span>
+                  ) : null,
+                  formatDisplayFormat(manga.format) ? (
+                    <span key="format" className="ink-caption ink-caption-sm shrink-0">
+                      {formatDisplayFormat(manga.format)}
+                    </span>
+                  ) : null,
+                ]}
+              />
 
-            <div className="mt-1.5 flex items-center justify-between">
-              <MangaCardMeta className="truncate pr-2">{manga.latestChapter || "Bab terbaru belum tersedia"}</MangaCardMeta>
-              {timeText && <MangaCardMeta className="whitespace-nowrap text-2xs text-text-muted">{timeText}</MangaCardMeta>}
+              <MangaCardTitle
+                as="h4"
+                lines={2}
+                className={cn("vt-title-hover font-display font-extrabold leading-snug", mangaCardInteraction.title)}
+                title={manga.title}
+              >
+                {manga.title}
+              </MangaCardTitle>
+
+              <div className="mt-1.5 flex items-center justify-between">
+                <MangaCardMeta className="truncate pr-2">{manga.latestChapter || "Bab terbaru belum tersedia"}</MangaCardMeta>
+                {timeText && <MangaCardMeta className="whitespace-nowrap text-2xs text-text-muted">{timeText}</MangaCardMeta>}
+              </div>
+              {noEligibleSource && <MangaCardMeta className="text-status-error-fg font-semibold">Sumber tidak tersedia</MangaCardMeta>}
             </div>
-            {noEligibleSource && <MangaCardMeta className="text-status-error-fg font-semibold">Sumber tidak tersedia</MangaCardMeta>}
+          </Link>
+
+          {/* Bookmark & Rating Column */}
+          <div className="relative flex w-13 shrink-0 flex-col items-center justify-center gap-2 bg-transparent pr-1.5">
+            {showBookmarkAction && <BookmarkButton sourceId={cardSourceId} manga={cardManga} className="size-11" />}
+            <div className="h-px w-6 bg-ink-hairline" />
+            {Number(scoreToDisplay) > 0 ? (
+              <div className="flex flex-col items-center gap-0.5 text-semantic-warning">
+                <Star weight="fill" size={12} aria-hidden="true" />
+                <span className="font-mono text-2xs font-black" suppressHydrationWarning>
+                  {Number(scoreToDisplay).toFixed(1)}
+                </span>
+              </div>
+            ) : null}
           </div>
-        </Link>
-
-        {/* Bookmark & Rating Column */}
-        <div className="relative flex w-13 shrink-0 flex-col items-center justify-center gap-2 bg-transparent">
-          {showBookmarkAction && <BookmarkButton sourceId={cardSourceId} manga={cardManga} className="size-11" />}
-          <div className="h-px w-6 bg-border-subtle" />
-          {Number(scoreToDisplay) > 0 ? (
-            <div className="flex flex-col items-center gap-0.5 text-semantic-warning">
-              <Star weight="fill" size={12} aria-hidden="true" />
-              <span className="text-2xs font-black" suppressHydrationWarning>
-                {Number(scoreToDisplay).toFixed(1)}
-              </span>
-            </div>
-          ) : null}
         </div>
 
         {opensSourcePicker && (
@@ -729,59 +737,60 @@ export function MangaCard({
         }}
         className={cn(
           mangaCardSurface({ kind: "enclosed" }),
-          "group relative flex w-full items-stretch gap-3 overflow-hidden p-3 sm:gap-4 sm:p-3.5",
+          "group relative flex w-full p-3 sm:p-3.5",
           className
         )}
         style={vtStyle}
       >
-        <div className="w-21 shrink-0 sm:w-24 md:w-26">
-          <Link
-            href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
-          prefetch={false}
-            className={cn("block h-full rounded-sm outline-none", noEligibleSource && !allowCatalogNavigation ? "cursor-not-allowed opacity-60" : "cursor-pointer")}
-            aria-label={cardAriaLabel}
-            aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-            aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-            onClick={handleCardOpen}
-          >
-            <MangaCardCoverFrame className="vt-hover h-full w-full rounded-sm shadow-xs border-border-subtle/60">
-              <MangaCover
-                src={manga.coverUrl}
-                sourceId={sourceId}
-                mangaId={manga.id}
-                alt={manga.title}
-                priority={priority}
-                imageClassName={mangaCardInteraction.coverImage}
-              />
-            </MangaCardCoverFrame>
-          </Link>
-        </div>
-
-        <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-          <div>
-            <div className="flex items-start justify-between gap-2">
-              <Link
-                href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
-          prefetch={false}
-                className={cn(mangaCardInteraction.link, "min-w-0 flex-1 rounded-sm", noEligibleSource && !allowCatalogNavigation && "cursor-not-allowed opacity-60")}
-                aria-label={cardAriaLabel}
-                aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-                aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-                onClick={handleCardOpen}
-              >
-                <MangaCardTitle lines={2} className={cn("vt-title-hover", mangaCardInteraction.title)} title={manga.title}>
-                  {manga.title}
-                </MangaCardTitle>
-              </Link>
-
-              <div className="shrink-0 -mt-0.5 -mr-1 relative z-10">
-                <BookmarkButton
-                  sourceId={cardSourceId}
-                  manga={cardManga}
-                  className="size-11 hover:border-accent hover:text-accent"
+        <div className="flex w-full items-stretch gap-3 sm:gap-4">
+          <div className="w-21 shrink-0 sm:w-24 md:w-26">
+            <Link
+              href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
+              prefetch={false}
+              className={cn("block h-full rounded-sm outline-none", noEligibleSource && !allowCatalogNavigation ? "cursor-not-allowed opacity-60" : "cursor-pointer")}
+              aria-label={cardAriaLabel}
+              aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
+              aria-haspopup={opensSourcePicker ? "dialog" : undefined}
+              onClick={handleCardOpen}
+            >
+              <MangaCardCoverFrame className="ink-cover-box vt-hover h-full w-full rounded-lg">
+                <MangaCover
+                  src={manga.coverUrl}
+                  sourceId={sourceId}
+                  mangaId={manga.id}
+                  alt={manga.title}
+                  priority={priority}
+                  imageClassName={mangaCardInteraction.coverImage}
                 />
+              </MangaCardCoverFrame>
+            </Link>
+          </div>
+
+          <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <Link
+                  href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
+                  prefetch={false}
+                  className={cn(mangaCardInteraction.link, "min-w-0 flex-1 rounded-sm", noEligibleSource && !allowCatalogNavigation && "cursor-not-allowed opacity-60")}
+                  aria-label={cardAriaLabel}
+                  aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
+                  aria-haspopup={opensSourcePicker ? "dialog" : undefined}
+                  onClick={handleCardOpen}
+                >
+                  <MangaCardTitle lines={2} className={cn("vt-title-hover font-display font-extrabold", mangaCardInteraction.title)} title={manga.title}>
+                    {manga.title}
+                  </MangaCardTitle>
+                </Link>
+
+                <div className="relative z-10 -mt-0.5 -mr-1 shrink-0">
+                  <BookmarkButton
+                    sourceId={cardSourceId}
+                    manga={cardManga}
+                    className="size-11"
+                  />
+                </div>
               </div>
-            </div>
 
             <div className="mt-1 flex flex-col items-start gap-1">
               <MangaCardMeta className="font-semibold">
@@ -845,6 +854,7 @@ export function MangaCard({
               />
             )}
           </div>
+          </div>
         </div>
 
         {opensSourcePicker && (
@@ -887,181 +897,171 @@ export function MangaCard({
       initial={shouldReveal ? { opacity: 0, y: 16 } : undefined}
       whileInView={shouldReveal ? { opacity: 1, y: 0 } : undefined}
       viewport={shouldReveal ? { once: true, amount: 0.1 } : undefined}
-      whileHover={reducedMotion ? undefined : { y: -3 }}
-      whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+      whileHover={reducedMotion ? undefined : { y: -2 }}
+      whileTap={reducedMotion ? undefined : { scale: 0.985 }}
       transition={{
         ease: "easeOut",
         duration: 0.25,
         delay: shouldReveal ? staggerDelay : 0,
       }}
-      className={cn(mangaCardSurface({ kind: "open" }), "group relative flex w-full flex-col", className)}
+      className={cn(mangaCardSurface({ kind: "enclosed" }), "group relative flex w-full flex-col", className)}
       style={vtStyle}
     >
-      <Link
-        href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
+      <div className="koma-clip flex flex-1 flex-col">
+        <Link
+          href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
           prefetch={false}
-        transitionTypes={["nav-forward"]}
-        className={cn(mangaCardInteraction.link, "group flex flex-col rounded-xs", noEligibleSource && !allowCatalogNavigation && "cursor-not-allowed opacity-60")}
-        aria-label={cardAriaLabel}
-        aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-        aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-        onClick={handleCardOpen}
-      >
-        <MangaCardCoverFrame className="w-full ink-frame vt-hover">
-          <MangaCover
-            src={manga.coverUrl}
-            sourceId={sourceId}
-            mangaId={manga.id}
-            alt={manga.title}
-            priority={priority}
-            fallbackTitle={manga.title}
-            imageClassName={mangaCardInteraction.coverImage}
-          />
+          transitionTypes={["nav-forward"]}
+          className={cn(mangaCardInteraction.link, "group flex flex-1 flex-col", noEligibleSource && !allowCatalogNavigation && "cursor-not-allowed opacity-60")}
+          aria-label={cardAriaLabel}
+          aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
+          aria-haspopup={opensSourcePicker ? "dialog" : undefined}
+          onClick={handleCardOpen}
+        >
+          <MangaCardCoverFrame className="w-full rounded-none border-x-0 border-t-0 border-b-2 border-ink-primary vt-hover">
+            <MangaCover
+              src={manga.coverUrl}
+              sourceId={sourceId}
+              mangaId={manga.id}
+              alt={manga.title}
+              priority={priority}
+              fallbackTitle={manga.title}
+              imageClassName={mangaCardInteraction.coverImage}
+            />
 
-          {/* Over-cover Badges */}
-          <div className="absolute top-2 left-2 flex flex-col gap-1.5 z-20 items-start max-w-[calc(100%-48px)]">
-            {isUnread && (
-              <div className="flex items-center gap-1 rounded-xs bg-status-info-bg px-2 py-0.5 text-status-info-fg">
-                <span className="text-xs font-bold">Baru</span>
-              </div>
-            )}
+            {/* Over-cover Badges */}
+            <div className="absolute top-2 left-2 z-20 flex max-w-4/5 flex-col items-start gap-1.5 pr-1">
+              {isUnread && (
+                <span className="ink-caption ink-caption-sm ink-caption-accent">
+                  Baru
+                </span>
+              )}
 
-            {isMultiSource && !savedLibraryCard && (
-              <div className="flex items-center gap-1 rounded-xs bg-surface-overlay/95 px-1.5 py-0.5 shadow-sm border border-border-default/40">
-                <span className="text-xs font-bold text-accent">
+              {isMultiSource && !savedLibraryCard && (
+                <span className="ink-caption ink-caption-sm">
                   {availableBindings.length} Sumber
                 </span>
-              </div>
-            )}
+              )}
 
-            {effectiveRank !== undefined && (
-              <div
-                className={cn(
-                  "flex items-center gap-1 rounded-xs px-2 py-1 shadow-sm font-black text-xs",
-                  Number(effectiveRank) === 1
-                    ? "bg-status-warning-bg text-status-warning-fg ring-1 ring-semantic-warning/45 shadow-xs"
-                    : Number(effectiveRank) === 2
-                    ? "bg-surface-overlay text-text-primary ring-1 ring-border-strong shadow-xs"
-                    : Number(effectiveRank) === 3
-                    ? "bg-surface-muted text-text-secondary ring-1 ring-border-default shadow-xs"
-                    : "bg-surface-overlay/95 text-text-primary border border-border-default/40"
-                )}
-              >
-                <TrendUp
-                  weight="regular"
+              {effectiveRank !== undefined && (
+                <span
                   className={cn(
-                    "text-2xs",
-                    Number(effectiveRank) === 1
-                      ? "text-status-warning-fg"
-                      : Number(effectiveRank) === 2
-                      ? "text-text-primary"
-                      : Number(effectiveRank) === 3
-                      ? "text-text-secondary"
-                      : "text-accent"
+                    "ink-caption ink-caption-sm",
+                    Number(effectiveRank) <= 3 && "ink-caption-accent"
                   )}
-                />
-                <span>#{effectiveRank}</span>
-              </div>
-            )}
-
-            {currentReadingConfig && (
-              <div
-                className={cn(
-                  "rounded-xs px-2 py-0.5 text-xs font-bold",
-                  currentReadingConfig.bg,
-                  currentReadingConfig.bg.includes("surface") && "border border-border-subtle"
-                )}
-              >
-                {currentReadingConfig.label}
-              </div>
-            )}
-          </div>
-
-          {noEligibleSource && !savedLibraryCard && (
-            <div className="absolute inset-0 bg-surface-base/70 backdrop-blur-xs flex flex-col items-center justify-center p-2 text-center z-10 transition-opacity group-hover:opacity-100 opacity-90">
-              <div className="rounded-xs bg-status-warning-bg border border-status-warning-fg/30 px-2 py-0.5 text-2xs font-bold text-status-warning-fg">
-                Sumber Nonaktif
-              </div>
-              <span className="mt-1 text-3xs font-semibold text-text-muted">
-                Cari alternatif &rarr;
-              </span>
-            </div>
-          )}
-        </MangaCardCoverFrame>
-
-        <div className="flex flex-col px-2 mt-3">
-          {/* Capped Badge / Metadata Row — single line strictly fixed height */}
-          <CollapsibleBadgeRow
-            maxVisible={2}
-            className="mb-1.5"
-            badges={[
-              formatDisplayFormat(manga.format) ? (
-                <MangaCardMeta key="format" className="shrink-0 font-semibold">
-                  {formatDisplayFormat(manga.format)}
-                </MangaCardMeta>
-              ) : null,
-              showSourceBadge && (sourceName || isMultiSource || noEligibleSource) ? (
-                noEligibleSource ? (
-                  <MangaCardMeta key="source" className="truncate font-semibold text-status-warning-fg">
-                    {savedLibraryCard ? "Sumber belum tersedia" : `${sourceDisplayName} · Nonaktif`}
-                  </MangaCardMeta>
-                ) : isMultiSource ? (
-                  <MangaCardMeta key="source" className="truncate font-semibold text-accent">
-                    {savedLibraryCard && availableBindings.length > 1
-                      ? `${sourceDisplayName} · +${availableBindings.length - 1} sumber`
-                      : `${availableBindings.length} Sumber`}
-                  </MangaCardMeta>
-                ) : sourceName ? (
-                  <MangaCardMeta key="source" className="truncate font-semibold text-accent">
-                    {sourceName}
-                  </MangaCardMeta>
-                ) : null
-              ) : null,
-              publicationStatusLabel ? (
-                <MangaCardMeta key="status" className="shrink-0 text-text-muted font-medium">
-                  {publicationStatusLabel}
-                </MangaCardMeta>
-              ) : null,
-            ]}
-          />
-
-          {/* Title - 2 lines fixed height with title attribute for native tooltip fallback */}
-          <MangaCardTitle
-            lines={2}
-            className={cn("vt-title-hover mb-2 min-h-10", mangaCardInteraction.title)}
-            title={manga.title}
-          >
-            {manga.title}
-          </MangaCardTitle>
-
-          {/* Bottom Row - keep geometry stable when optional chapter/rating data is absent. */}
-          <div className="mt-auto flex min-h-5 items-center justify-between">
-            {(gridLatestChapter || !savedLibraryCard) && (
-              <MangaCardMeta className="max-w-3/4 truncate font-semibold sm:text-sm">
-                {gridLatestChapter || "Bab terbaru belum tersedia"}
-              </MangaCardMeta>
-            )}
-            {Number(scoreToDisplay) > 0 ? (
-              <span className="flex shrink-0 items-center gap-1 text-xs font-bold tracking-tight text-text-secondary sm:text-sm">
-                <Star weight="fill" className="text-semantic-warning text-sm" aria-hidden="true" />
-                <span suppressHydrationWarning>
-                  {Number(scoreToDisplay).toFixed(1)}
+                >
+                  <TrendUp weight="regular" size={11} aria-hidden="true" />
+                  <span>#{effectiveRank}</span>
                 </span>
-              </span>
-            ) : null}
-          </div>
-        </div>
-      </Link>
+              )}
 
-      <div className="absolute right-2 top-2 z-20 flex items-center justify-center gap-1">
-        {showBookmarkAction && <BookmarkButton sourceId={cardSourceId} manga={cardManga} className="size-11 rounded-lg" />}
-        {workIdentityActions && (
+              {currentReadingConfig && (
+                <span
+                  className={cn(
+                    "ink-caption ink-caption-sm",
+                    currentReadingConfig.bg,
+                    readingStatus === "reading" && "ink-caption-accent"
+                  )}
+                >
+                  {currentReadingConfig.label}
+                </span>
+              )}
+            </div>
+
+            {noEligibleSource && !savedLibraryCard && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-surface-base/75 p-2 text-center opacity-90 backdrop-blur-xs transition-opacity group-hover:opacity-100">
+                <div className="ink-badge ink-badge-warn rounded-xs px-2 py-0.5 text-2xs font-bold">
+                  Sumber Nonaktif
+                </div>
+                <span className="mt-1 text-3xs font-semibold text-text-muted">
+                  Cari alternatif &rarr;
+                </span>
+              </div>
+            )}
+          </MangaCardCoverFrame>
+
+          <div className="flex flex-1 flex-col p-3 pb-4">
+            {/* Capped Badge / Metadata Row — single line strictly fixed height */}
+            <CollapsibleBadgeRow
+              maxVisible={2}
+              className="mb-1.5"
+              badges={[
+                formatDisplayFormat(manga.format) ? (
+                  <MangaCardMeta key="format" className="shrink-0 font-mono font-bold">
+                    {formatDisplayFormat(manga.format)}
+                  </MangaCardMeta>
+                ) : null,
+                showSourceBadge && (sourceName || isMultiSource || noEligibleSource) ? (
+                  noEligibleSource ? (
+                    <MangaCardMeta key="source" className="truncate font-semibold text-status-warning-fg">
+                      {savedLibraryCard ? "Sumber belum tersedia" : `${sourceDisplayName} · Nonaktif`}
+                    </MangaCardMeta>
+                  ) : isMultiSource ? (
+                    <MangaCardMeta key="source" className="truncate font-mono font-bold text-accent">
+                      {savedLibraryCard && availableBindings.length > 1
+                        ? `${sourceDisplayName} · +${availableBindings.length - 1} sumber`
+                        : `${availableBindings.length} Sumber`}
+                    </MangaCardMeta>
+                  ) : sourceName ? (
+                    <MangaCardMeta key="source" className="truncate font-mono font-bold text-accent">
+                      {sourceName}
+                    </MangaCardMeta>
+                  ) : null
+                ) : null,
+                publicationStatusLabel ? (
+                  <MangaCardMeta key="status" className="shrink-0 font-medium text-text-muted">
+                    {publicationStatusLabel}
+                  </MangaCardMeta>
+                ) : null,
+              ]}
+            />
+
+            {/* Title - 2 lines fixed height with title attribute for native tooltip fallback */}
+            <MangaCardTitle
+              lines={2}
+              className={cn("vt-title-hover mb-2 min-h-10 font-display font-extrabold", mangaCardInteraction.title)}
+              title={manga.title}
+            >
+              {manga.title}
+            </MangaCardTitle>
+
+            {/* Bottom Row - keep clear of bottom-right dog-ear corner */}
+            <div className="mt-auto flex min-h-5 items-center justify-between gap-2 pr-4 font-mono">
+              {(gridLatestChapter || !savedLibraryCard) && (
+                <MangaCardMeta className="max-w-3/4 truncate font-bold text-xs">
+                  {gridLatestChapter || "Bab terbaru belum tersedia"}
+                </MangaCardMeta>
+              )}
+              {Number(scoreToDisplay) > 0 ? (
+                <span className="flex shrink-0 items-center gap-1 text-xs font-bold tracking-tight text-text-secondary">
+                  <Star weight="fill" className="text-semantic-warning text-sm" aria-hidden="true" />
+                  <span suppressHydrationWarning>
+                    {Number(scoreToDisplay).toFixed(1)}
+                  </span>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </Link>
+      </div>
+
+      {showBookmarkAction && (
+        <BookmarkButton
+          variant="shiori"
+          sourceId={cardSourceId}
+          manga={cardManga}
+          className={workIdentityActions ? "shiori-btn-with-menu" : undefined}
+        />
+      )}
+
+      {workIdentityActions && (
+        <div className="absolute right-2 top-2 z-20 flex items-center justify-center">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 aria-label={`Opsi untuk ${manga.title}`}
-                className="flex size-11 items-center justify-center rounded-lg bg-surface-overlay/90 text-text-muted border border-border-subtle/70 shadow-xs hover:text-text-primary hover:bg-surface-hover transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
+                className="ink-btn ink-btn-icon size-11"
               >
                 <DotsThreeVertical size={18} weight="bold" />
               </button>
@@ -1070,8 +1070,10 @@ export function MangaCard({
               {renderIdentityMenuItems(workIdentityActions)}
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-      </div>
+        </div>
+      )}
+
+      <div className="dogear-bottom" aria-hidden="true" />
 
       {opensSourcePicker && (
         <CanonicalSourceDialog

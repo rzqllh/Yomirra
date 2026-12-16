@@ -83,6 +83,8 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     setAccentPalette,
     searchDockPosition,
     setSearchDockPosition,
+    motionMode,
+    setMotionMode,
   } = useSettingsStore();
 
   const { theme: themeSurface, setTheme } = useTheme();
@@ -231,35 +233,35 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                       alt={user.displayName || "User"}
                       width={52}
                       height={52}
-                      className="rounded-xl border border-border-default shadow-xs object-cover"
+                      className="ink-cover-box rounded-xl object-cover"
                       referrerPolicy="no-referrer"
                       unoptimized
                     />
                   ) : (
-                    <div className="size-13 rounded-xl bg-accent/10 text-accent flex items-center justify-center border border-accent/20 shadow-xs">
+                    <div className="ink-cover-box flex size-13 items-center justify-center rounded-xl bg-accent-dim text-accent">
                       <UserCircle size={30} weight="regular" />
                     </div>
                   )}
-                  <div className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-surface-overlay flex items-center justify-center border border-border-default">
+                  <div className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-surface-overlay flex items-center justify-center border border-ink-primary">
                     <div className="size-2 rounded-full bg-semantic-success" />
                   </div>
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-bold text-text-primary truncate leading-tight">
+                  <h3 className="font-display text-sm font-extrabold text-text-primary truncate leading-tight">
                     {user.displayName}
                   </h3>
                   <p className="text-xs text-text-secondary truncate mt-0.5">
                     {user.email}
                   </p>
-                  <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-md bg-semantic-success/10 text-2xs font-bold uppercase tracking-wider text-semantic-success border border-semantic-success/20">
+                  <span className="ink-caption ink-caption-sm mt-1">
                     Akun terhubung
                   </span>
                 </div>
               </div>
 
               <Link href="/account" prefetch={true} className="block outline-none pt-1">
-                <Button variant="secondary" className="w-full min-h-11 rounded-sm justify-between px-4 text-xs font-bold">
+                <Button variant="secondary" className="w-full min-h-11 justify-between px-4 text-xs font-bold">
                   <span className="flex items-center gap-2">
                     <UserCircle size={17} weight="regular" className="text-accent" />
                     Kelola akun &amp; sinkronisasi
@@ -269,15 +271,15 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               </Link>
             </div>
           ) : (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 p-3.5 bg-surface-base/60 rounded-md m-1 border border-border-subtle">
+            <div className="koma-inset m-2 flex flex-col items-start justify-between gap-3.5 p-3.5 sm:flex-row sm:items-center">
               <div>
-                <h3 className="text-sm font-bold text-text-primary">Masuk untuk sinkronisasi</h3>
+                <h3 className="font-display text-sm font-extrabold text-text-primary">Masuk untuk sinkronisasi</h3>
                 <p className="text-xs text-text-secondary mt-0.5 max-w-sm leading-relaxed">
                   Sinkronkan bookmark, riwayat baca, dan preferensi lintas perangkat secara otomatis.
                 </p>
               </div>
               <Link href="/account" prefetch={true} className="w-full sm:w-auto shrink-0">
-                <Button variant="primary" className="w-full sm:w-auto min-h-11 rounded-sm font-bold shadow-xs text-xs">
+                <Button variant="primary" className="w-full sm:w-auto min-h-11 text-xs">
                   <UserCircle size={16} className="mr-1.5" weight="regular" />
                   Buka akun
                 </Button>
@@ -285,7 +287,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             </div>
           )}
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           {/* Bahasa Utama */}
           <SettingsItem
@@ -350,10 +352,10 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             }
           />
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           <div className="p-3">
-            <div className="flex items-center justify-between p-3 bg-surface-base rounded-xl border border-border-subtle">
+            <div className="koma-inset flex items-center justify-between p-3">
               <div className="min-w-0 pr-2">
                 <span className="text-xs font-bold text-text-primary block">Pemeriksaan Manual</span>
                 <span className="text-2xs text-text-muted block">Periksa chapter baru untuk seluruh komik tersimpan sekarang.</span>
@@ -366,7 +368,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   toast.success("Pemeriksaan chapter selesai");
                 }}
                 disabled={isCheckingUpdates}
-                className="min-h-11 rounded-sm text-xs font-bold shrink-0 gap-1.5"
+                className="shrink-0 gap-1.5"
               >
                 <ArrowsClockwise size={15} className={cn(isCheckingUpdates && "animate-spin")} />
                 <span>{isCheckingUpdates ? "Memeriksa…" : "Cek Sekarang"}</span>
@@ -374,7 +376,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             </div>
           </div>
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           <SettingsItem
             icon={<IconWrapper><Bell size={19} weight="regular" /></IconWrapper>}
@@ -446,9 +448,20 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                 fullWidth
               />
             </div>
+            <div>
+              <p className="text-sm font-bold">Gerak antarmuka</p>
+              <p className="mb-2 mt-1 text-xs text-text-secondary">Aktif memakai pegas komik dan efek klik; Tenang mengurangi gerak di seluruh aplikasi.</p>
+              <SegmentedControl
+                ariaLabel="Gerak antarmuka"
+                options={[{ value: "active", label: "Aktif" }, { value: "calm", label: "Tenang" }]}
+                value={mounted ? motionMode : "active"}
+                onChange={(mode) => setMotionMode(mode === "calm" ? "calm" : "active")}
+                fullWidth
+              />
+            </div>
           </div>
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           <SettingsItem
             wrapOnMobile
@@ -466,18 +479,18 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                     { value: "mist", label: "Terang (Mist)" },
                     { value: "system", label: "Ikuti Tema Aplikasi" },
                   ]}
-                  buttonClassName="min-h-11 px-3 text-xs font-semibold bg-surface-overlay"
+                  buttonClassName="min-h-11 px-3 text-xs font-semibold"
                 />
               ) : (
-                <div className="h-11 w-44 rounded-sm bg-surface-muted animate-pulse" />
+                <div className="ink-skel h-11 w-44" />
               )
             }
           />
 
           <div className="p-3">
-            <div className="p-3 bg-surface-base rounded-xl border border-border-subtle flex items-center justify-between text-xs">
-              <span className="text-text-muted font-medium">Pratinjau Kanvas Reader:</span>
-              <span className="px-3 py-1 rounded-md border border-border-default bg-surface-raised text-text-primary text-2xs font-bold shadow-xs">
+            <div className="koma-inset flex items-center justify-between p-3 text-xs">
+              <span className="font-medium text-text-muted">Pratinjau Kanvas Reader:</span>
+              <span className="ink-caption">
                 {readerBackground === "black"
                   ? "Hitam OLED (Murni)"
                   : readerBackground === "mist"
@@ -487,7 +500,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             </div>
           </div>
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           <SettingsItem
             icon={<IconWrapper><WifiHigh size={19} weight="regular" /></IconWrapper>}
@@ -532,14 +545,14 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             right={
               <Link
                 href="/sources"
-                className="inline-flex min-h-11 items-center rounded-sm border border-border-default px-3.5 text-xs font-bold text-accent hover:border-accent/50 transition-colors"
+                className="ink-btn ink-btn-secondary ink-btn-sm"
               >
                 Kelola sumber &rarr;
               </Link>
             }
           />
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           <SettingsItem
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
@@ -561,26 +574,26 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
         <SettingsSection title="4. Penyimpanan & Cadangan Data">
           {/* Honest Yomirra Storage Breakdown Card */}
           <div className="p-3">
-            <div className="rounded-xl border border-border-subtle bg-surface-base/80 p-3.5 flex flex-col gap-3">
+            <div className="koma-inset flex flex-col gap-3 p-3.5">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-2xs font-extrabold uppercase tracking-wider text-text-muted">
+                  <span className="font-mono text-2xs font-extrabold uppercase tracking-wider text-text-muted">
                     Penyimpanan Terpakai Yomirra
                   </span>
                   <p className="text-xs text-text-secondary mt-0.5">
                     Hanya menghitung berkas dan data yang disimpan oleh aplikasi ini.
                   </p>
                 </div>
-                <span className="text-base font-black text-text-primary tabular-nums">
+                <span className="font-mono text-base font-black text-text-primary tabular-nums">
                   {storageData ? `${storageData.totalYomirraMB} MB` : "Memuat…"}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-sm border border-border-subtle bg-surface-raised p-2.5 flex flex-col justify-between">
+                <div className="koma-inset flex flex-col justify-between p-2.5">
                   <span className="text-text-muted font-medium">Cache Gambar Bacaan</span>
                   <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-sm font-bold text-text-primary tabular-nums">
+                    <span className="font-mono text-sm font-bold text-text-primary tabular-nums">
                       {storageData ? `${storageData.readingCacheMB} MB` : "-"}
                     </span>
                     <span className="text-2xs text-text-muted">
@@ -589,10 +602,10 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   </div>
                 </div>
 
-                <div className="rounded-sm border border-border-subtle bg-surface-raised p-2.5 flex flex-col justify-between">
+                <div className="koma-inset flex flex-col justify-between p-2.5">
                   <span className="text-text-muted font-medium">Unduhan Bab Offline</span>
                   <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-sm font-bold text-text-primary tabular-nums">
+                    <span className="font-mono text-sm font-bold text-text-primary tabular-nums">
                       {storageData ? `${storageData.downloadsMB} MB` : "-"}
                     </span>
                     <span className="text-2xs text-text-muted">
@@ -613,16 +626,16 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             right={
               <Button
                 onClick={handleClearAutomaticCache}
-                variant="outline"
+                variant="secondary"
                 disabled={isClearingCache}
-                className="w-full sm:w-auto shrink-0 min-h-11 rounded-sm font-bold text-xs px-3.5 transition-colors"
+                className="w-full sm:w-auto shrink-0"
               >
                 {isClearingCache ? "Membersihkan…" : "Bersihkan cache"}
               </Button>
             }
           />
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           {/* Action 2: Clear Offline Downloads */}
           <SettingsItem
@@ -639,7 +652,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             right={
               <Button
                 onClick={() => setIsClearDownloadsDialogOpen(true)}
-                variant="outline"
+                variant="destructive"
                 disabled={isClearingDownloads || !hasOfflinePages}
                 aria-label={
                   storageData === null
@@ -649,14 +662,15 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                       : "Hapus unduhan offline (dinonaktifkan karena tidak ada chapter tersimpan)"
                 }
                 title={storageData === null ? "Memeriksa unduhan offline…" : !hasOfflinePages ? "Tidak ada chapter offline yang tersimpan" : undefined}
-                className="w-full sm:w-auto shrink-0 min-h-11 rounded-sm font-bold text-xs px-3.5 text-text-secondary hover:text-semantic-error hover:border-semantic-error/40 transition-colors"
+                className="w-full sm:w-auto shrink-0"
               >
-                Hapus unduhan
+                <Trash size={15} weight="bold" aria-hidden="true" />
+                <span>Hapus unduhan</span>
               </Button>
             }
           />
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           {/* Action 3: Backup & Restore */}
           <SettingsItem
@@ -668,15 +682,15 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               <Button
                 ref={backupTriggerRef}
                 onClick={() => setSubView("backup")}
-                variant="outline"
-                className="w-full sm:w-auto shrink-0 border-accent/40 text-accent hover:bg-accent hover:text-accent-on min-h-11 rounded-sm font-bold text-xs px-3.5 transition-colors"
+                variant="secondary"
+                className="w-full sm:w-auto shrink-0"
               >
                 Kelola cadangan
               </Button>
             }
           />
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           {/* Action 4: Clear Local Data */}
           <SettingsItem
@@ -687,15 +701,16 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             right={
               <Button
                 onClick={() => setIsClearDataDialogOpen(true)}
-                variant="outline"
-                className="w-full sm:w-auto shrink-0 text-semantic-error hover:text-accent-on hover:bg-semantic-error border-semantic-error/40 min-h-11 rounded-sm font-bold text-xs px-3.5 transition-colors"
+                variant="destructive"
+                className="w-full sm:w-auto shrink-0"
               >
-                Hapus data
+                <Trash size={15} weight="bold" aria-hidden="true" />
+                <span>Hapus data</span>
               </Button>
             }
           />
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           {/* Action 5: Shared Device Cleanup */}
           <SettingsItem
@@ -706,11 +721,12 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             right={
               <Button
                 onClick={() => setIsSharedDeviceDialogOpen(true)}
-                variant="outline"
+                variant="destructive"
                 disabled={isClearingDevice}
-                className="w-full sm:w-auto shrink-0 text-semantic-error hover:text-accent-on hover:bg-semantic-error border-semantic-error/40 min-h-11 rounded-sm font-bold text-xs px-3.5 transition-colors"
+                className="w-full sm:w-auto shrink-0"
               >
-                {isClearingDevice ? "Membersihkan…" : "Bersihkan perangkat"}
+                <Trash size={15} weight="bold" aria-hidden="true" />
+                <span>{isClearingDevice ? "Membersihkan…" : "Bersihkan perangkat"}</span>
               </Button>
             }
           />
@@ -720,7 +736,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
       {/* Footer Utility Actions */}
       <div className="lg:col-span-2 flex flex-col items-center gap-3 pt-2 pb-6">
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={() => {
             useOnboardingStore.getState().resetOnboarding();
@@ -728,7 +744,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               description: "Panduan onboarding akan ditampilkan saat kamu kembali ke Beranda.",
             });
           }}
-          className="min-h-11 rounded-sm text-xs font-semibold text-text-secondary hover:text-text-primary px-4"
+          className="min-h-11 px-4 text-xs"
         >
           <Compass size={16} weight="regular" className="mr-1.5" />
           Tampilkan panduan saat ke Beranda

@@ -8,6 +8,7 @@ import type { MalPopularFeed, MalRankingType } from "@/shared/types/mal";
 import { getSearchHref } from "@/shared/lib/routes";
 import { ArrowRight, Sparkle, ArrowSquareOut, Star, SpinnerGap } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/states/empty-state";
 import { ChipRail } from "@/components/ui/chip-rail";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { CustomSelect } from "@/components/ui/custom-select";
@@ -160,31 +161,29 @@ export function MalPopularSection({
 
   if (!initialFeed) {
     return (
-      <section
-        role="status"
-        className="rounded-xl border border-border-subtle bg-surface-raised p-6 sm:p-8 flex flex-col items-center text-center max-w-xl mx-auto shadow-xs"
-      >
-        <div className="size-12 rounded-xl bg-accent/10 text-accent flex items-center justify-center mb-4">
-          <Sparkle size={24} weight="regular" />
-        </div>
-        <h2 className="text-lg font-bold text-text-primary">
-          Tren MyAnimeList belum terhubung
-        </h2>
-        <p className="mt-2 text-sm text-text-secondary leading-relaxed">
-          {(feed?.status !== "ready" ? feed?.message : undefined) ??
-            "Tren MyAnimeList belum tersedia. Lihat peringkat dari sumber bacaan Yomirra."}
-        </p>
-        {onSwitchToLocal && (
-          <Button
-            type="button"
-            variant="primary"
-            onClick={onSwitchToLocal}
-            className="mt-5 rounded-xl font-bold gap-2 text-sm"
-          >
-            <span>Jelajahi Populer di Yomirra</span>
-            <ArrowRight size={16} />
-          </Button>
-        )}
+      <section role="status" className="mx-auto max-w-xl">
+        <EmptyState
+          variant="compact"
+          icon={<Sparkle size={24} weight="regular" />}
+          title="Tren MyAnimeList belum terhubung"
+          description={
+            (feed?.status !== "ready" ? feed?.message : undefined) ??
+            "Tren MyAnimeList belum tersedia. Lihat peringkat dari sumber bacaan Yomirra."
+          }
+          action={
+            onSwitchToLocal ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={onSwitchToLocal}
+                className="gap-2 text-sm"
+              >
+                <span>Jelajahi Populer di Yomirra</span>
+                <ArrowRight size={16} />
+              </Button>
+            ) : undefined
+          }
+        />
       </section>
     );
   }
@@ -193,7 +192,7 @@ export function MalPopularSection({
     <section aria-labelledby="mal-popular-heading" className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h2 id="mal-popular-heading" className="text-lg sm:text-xl font-bold tracking-tight text-text-primary">
+          <h2 id="mal-popular-heading" className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-text-primary">
             Peringkat Global MyAnimeList
           </h2>
           <p className="mt-0.5 text-xs text-text-muted">
@@ -208,7 +207,7 @@ export function MalPopularSection({
         )}
       </div>
 
-      <div className="flex flex-col gap-3 border-b border-border-subtle/60 pb-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 border-b border-ink-hairline pb-3 lg:flex-row lg:items-center lg:justify-between">
         <ChipRail bleed={false} className="min-w-0 px-1 pt-1" role="group" aria-label="Filter format komik">
           {FORMAT_OPTIONS.map((fmt) => (
             <FilterChip
@@ -235,25 +234,29 @@ export function MalPopularSection({
       </div>
 
       {requestStatus === "loading" ? null : requestStatus === "error" ? (
-        <div className="rounded-xl border border-border-subtle bg-surface-raised p-8 text-center text-text-muted">
-          <p role="status">Peringkat untuk pilihan ini gagal dimuat.</p>
-          <Button type="button" variant="secondary" className="mt-3" onClick={() => void loadRankingFeed(targetType)}>
+        <div className="ink-error-panel p-8 text-center">
+          <p role="status" className="text-sm font-bold">Peringkat untuk pilihan ini gagal dimuat.</p>
+          <Button type="button" variant="secondary" className="mt-4" onClick={() => void loadRankingFeed(targetType)}>
             Coba lagi
           </Button>
         </div>
       ) : visibleWorks.length === 0 ? (
-        <div role="status" className="rounded-xl border border-border-subtle bg-surface-raised p-8 text-center text-text-muted">
-          Tidak ada judul yang memenuhi filter konten atau format pada snapshot ini.
+        <div role="status">
+          <EmptyState
+            variant="compact"
+            title="Tidak ada judul yang cocok"
+            description="Tidak ada judul yang memenuhi filter konten atau format pada snapshot ini."
+          />
         </div>
       ) : (
         <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visibleWorks.map((work) => (
             <li
               key={work.malId}
-              className="flex gap-4 rounded-xl border border-border-subtle bg-surface-raised p-4 transition-all hover:border-accent/40 shadow-xs"
+              className="koma-card flex gap-4 p-4"
             >
               {work.coverUrl && (
-                <div className="relative h-28 w-20 shrink-0 overflow-hidden rounded-lg bg-surface-muted">
+                <div className="ink-cover-box relative h-28 w-20 shrink-0 overflow-hidden rounded-lg bg-surface-muted">
                   <Image
                     unoptimized
                     src={work.coverUrl}
@@ -267,29 +270,29 @@ export function MalPopularSection({
               <div className="min-w-0 flex-1 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center rounded-md bg-accent/10 px-2 py-0.5 text-2xs font-bold text-accent">
+                    <span className="ink-caption ink-caption-sm ink-caption-accent">
                       #{work.rank} · MAL
                     </span>
                     {typeof work.score === "number" && work.score > 0 && (
-                      <span className="inline-flex items-center gap-1 text-2xs font-bold text-accent">
+                      <span className="inline-flex items-center gap-1 font-mono text-2xs font-bold text-accent">
                         <Star size={12} weight="fill" className="text-accent" />
                         {work.score.toFixed(1)}
                       </span>
                     )}
                   </div>
-                  <h3 className="mt-1.5 font-bold text-sm leading-snug text-text-primary line-clamp-2">
+                  <h3 className="mt-1.5 font-display text-sm font-extrabold leading-snug text-text-primary line-clamp-2">
                     {work.title}
                   </h3>
                   {work.members !== null && (
-                    <p className="mt-1 text-xs text-text-muted">
+                    <p className="mt-1 font-mono text-xs text-text-muted">
                       {work.members.toLocaleString("id-ID")} anggota
                     </p>
                   )}
                 </div>
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border-subtle/50 pt-2.5">
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink-hairline pt-2.5">
                   <Link
                     href={getSearchHref(work.title)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-accent hover:underline"
+                    className="ink-btn ink-btn-secondary ink-btn-sm gap-1"
                   >
                     <span>Cari di Sumber</span>
                     <ArrowRight size={12} />
@@ -298,7 +301,7 @@ export function MalPopularSection({
                     href={`https://myanimelist.net/manga/${work.malId}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-2xs font-medium text-text-muted hover:text-text-primary"
+                    className="inline-flex min-h-11 items-center gap-1 px-1.5 text-2xs font-semibold text-text-muted hover:text-text-primary"
                   >
                     <span>MAL</span>
                     <ArrowSquareOut size={12} />

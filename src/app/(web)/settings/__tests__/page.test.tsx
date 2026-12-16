@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import SettingsPage from "../page";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -207,5 +207,28 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(useSettingsStore.getState().showNonExplicit).toBe(true);
     expect(resetSpy).toHaveBeenCalled();
     resetSpy.mockRestore();
+  });
+
+  it("toggles motionMode between active and calm and applies Hazard Stamp to destructive actions", async () => {
+    useSettingsStore.setState({ motionMode: "active" });
+    await renderWithMount();
+
+    const motionGroup = screen.getByRole("group", { name: "Gerak antarmuka" });
+    const calmButton = within(motionGroup).getByRole("button", { name: "Tenang" });
+    await act(async () => {
+      fireEvent.click(calmButton);
+    });
+    expect(useSettingsStore.getState().motionMode).toBe("calm");
+
+    const activeButton = within(motionGroup).getByRole("button", { name: "Aktif" });
+    await act(async () => {
+      fireEvent.click(activeButton);
+    });
+    expect(useSettingsStore.getState().motionMode).toBe("active");
+
+    const clearDataButton = screen.getByRole("button", { name: "Hapus data" });
+    expect(clearDataButton.className).toContain("ink-btn-hazard");
+    const clearDeviceButton = screen.getByRole("button", { name: "Bersihkan perangkat" });
+    expect(clearDeviceButton.className).toContain("ink-btn-hazard");
   });
 });

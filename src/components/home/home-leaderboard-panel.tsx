@@ -76,12 +76,12 @@ export function HomeLeaderboardPanel({
     <section
       aria-label={title}
       className={cn(
-        "relative @container flex h-full min-w-0 flex-col p-4 sm:p-5 lg:h-85 lg:p-4 rounded-xl ink-card bg-surface-raised overflow-hidden",
+        "koma-panel relative @container flex h-full min-w-0 flex-col p-4 pb-6 sm:p-5 sm:pb-6",
         className
       )}
     >
-      <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border-subtle/60 pb-2.5">
-        <h3 className="min-w-0 text-sm font-bold tracking-tight text-text-primary">
+      <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-ink-hairline pb-3">
+        <h3 className="min-w-0 font-display text-sm font-extrabold tracking-tight text-text-primary">
           {title}
         </h3>
 
@@ -98,11 +98,11 @@ export function HomeLeaderboardPanel({
                 value: source.id,
                 label: source.name,
               }))}
-              buttonClassName="min-h-11 max-w-33 rounded-sm border-border-subtle bg-surface-muted px-2.5 py-0 text-2xs font-semibold text-text-secondary shadow-none hover:bg-surface-hover"
+              buttonClassName="min-h-11 max-w-36 px-2.5 py-0 text-2xs font-bold"
               align="right"
             />
           ) : activeSourceId ? (
-            <span className="max-w-30 truncate text-2xs font-semibold text-text-muted">
+            <span className="ink-caption max-w-30 truncate">
               {activeSourceName}
             </span>
           ) : null}
@@ -110,7 +110,7 @@ export function HomeLeaderboardPanel({
           {activeSourceId && (
             <Link
               href={targetSeeAllHref}
-              className="group inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-sm px-1.5 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent"
+              className="ink-btn ink-btn-secondary ink-btn-sm group min-w-11 px-2.5 text-xs @md:px-3"
             >
               <span className="sr-only @md:not-sr-only">Lihat semua</span>
               <ArrowRight
@@ -125,7 +125,7 @@ export function HomeLeaderboardPanel({
       </div>
 
       {displayItems.length > 0 ? (
-        <div className="flex flex-1 flex-col divide-y divide-border-subtle/50 pb-1">
+        <div className="flex flex-1 flex-col divide-y divide-ink-hairline/50 pt-1 pb-2">
           {displayItems.map((manga, index) => {
             const rank = index + 1;
 

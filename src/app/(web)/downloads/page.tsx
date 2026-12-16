@@ -4,6 +4,7 @@ import { useDownloadStore, type DownloadChapter } from "@/shared/store/download-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useEffect, useState } from "react";
 import { Database, Pause, Play, Trash, X, ArrowClockwise, Download, BookOpen } from "@phosphor-icons/react";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import Image from "next/image";
 import Link from "next/link";
@@ -134,14 +135,16 @@ export default function DownloadsPage() {
   const completedItems = allDownloads.filter((d) => d.status === "downloaded");
 
   const clearAllAction = allDownloads.length > 0 ? (
-    <button
+    <Button
       type="button"
+      variant="destructive"
+      size="sm"
       onClick={() => setIsClearAllOpen(true)}
-      className="inline-flex min-h-11 items-center gap-2 self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-bold text-semantic-error hover:bg-semantic-error/10 border border-semantic-error/30 active:scale-95 transition-all shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+      className="self-start sm:self-auto"
     >
-      <Trash size={16} />
+      <Trash size={16} weight="bold" aria-hidden="true" />
       <span>Hapus Semua</span>
-    </button>
+    </Button>
   ) : null;
 
   const formatBytes = (bytes: number) => {
@@ -164,14 +167,14 @@ export default function DownloadsPage() {
 
         {/* Device Storage Status */}
         {storageInfo && (
-          <div className="rounded-xl p-4 sm:p-5 flex items-center gap-4 bg-surface-raised border border-border-default/80 shadow-xs">
-            <div className="size-12 bg-accent/10 border border-accent/20 rounded-xl flex items-center justify-center text-accent shrink-0 shadow-xs">
+          <div className="koma-panel flex items-center gap-4 p-4 sm:p-5">
+            <div className="ink-cover-box flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent-dim text-accent">
               <Database size={24} weight="regular" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-bold text-text-primary uppercase tracking-wider">Penyimpanan browser</p>
-                <span className="text-2xs font-bold text-accent">
+                <p className="font-mono text-xs font-extrabold uppercase tracking-wider text-text-primary">Penyimpanan browser</p>
+                <span className="font-mono text-2xs font-bold text-accent">
                   {((storageInfo.usage / (storageInfo.quota || 1)) * 100).toFixed(1)}%
                 </span>
               </div>
@@ -179,10 +182,10 @@ export default function DownloadsPage() {
                 <span className="font-semibold text-text-secondary">{formatBytes(storageInfo.usage)} terpakai</span>
                 <span className="text-text-muted">{formatBytes(storageInfo.quota)} perkiraan kuota browser</span>
               </div>
-              <div className="w-full bg-surface-base border border-border-subtle/80 rounded-full h-2 overflow-hidden shadow-inner">
+              <div className="ink-progress-track w-full">
                 <div
-                  className="bg-accent h-full w-(--download-progress) rounded-full motion-safe:transition-all motion-safe:duration-500 shadow-xs"
-                  style={{ "--download-progress": `${Math.min(100, Math.max(1, (storageInfo.usage / (storageInfo.quota || 1)) * 100))}%` } as React.CSSProperties}
+                  className="ink-progress-fill"
+                  style={{ "--progress-width": `${Math.min(100, Math.max(1, (storageInfo.usage / (storageInfo.quota || 1)) * 100))}%` } as React.CSSProperties}
                 />
               </div>
             </div>
@@ -226,9 +229,9 @@ export default function DownloadsPage() {
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl p-3.5 sm:p-4 flex gap-3.5 sm:gap-4 bg-surface-raised border border-border-subtle/80 shadow-xs hover:border-accent/40 motion-safe:transition-colors"
+                      className="koma-card flex gap-3.5 p-3.5 sm:gap-4 sm:p-4"
                     >
-                      <MangaCardCoverFrame className="w-14 sm:w-16 rounded-xl">
+                      <MangaCardCoverFrame className="ink-cover-box w-14 sm:w-16 rounded-lg">
                         <MangaCover
                           src={item.coverUrl}
                           sourceId={item.sourceId}
@@ -258,16 +261,16 @@ export default function DownloadsPage() {
                             </span>
                             <span className="text-xs font-bold text-accent">{clampedProgress}%</span>
                           </div>
-                          <div className="w-full bg-surface-base border border-border-subtle/60 rounded-full h-2 overflow-hidden shadow-inner">
+                          <div className="ink-progress-track w-full">
                             <div
-                              className={`h-full w-(--download-progress) rounded-full motion-safe:transition-all motion-safe:duration-300 shadow-xs ${
+                              className={`ink-progress-fill ${
                                 item.status === "failed"
-                                  ? "bg-semantic-error"
+                                  ? "bg-danger-border"
                                   : item.status === "paused"
                                   ? "bg-text-muted"
-                                  : "bg-accent"
+                                  : ""
                               }`}
-                              style={{ "--download-progress": `${clampedProgress}%` } as React.CSSProperties}
+                              style={{ "--progress-width": `${clampedProgress}%` } as React.CSSProperties}
                             />
                           </div>
                           {(!supportsOffline || item.error) && (
@@ -353,10 +356,10 @@ export default function DownloadsPage() {
                 completedItems.map((item) => (
                   <div
                     key={item.id}
-                    className="group flex items-center gap-1 rounded-xl bg-surface-raised border border-border-subtle/80 p-2 sm:p-2.5 shadow-xs hover:border-accent/40 motion-safe:transition-colors"
+                    className="koma-card group flex items-center gap-1 p-2 sm:p-2.5"
                   >
                     <CompletedDownloadLink item={item}>
-                      <MangaCardCoverFrame className="w-12 sm:w-14 rounded-xl">
+                      <MangaCardCoverFrame className="ink-cover-box w-12 sm:w-14 rounded-lg">
                         <MangaCover
                           src={item.coverUrl}
                           sourceId={item.sourceId}
@@ -379,7 +382,10 @@ export default function DownloadsPage() {
                         </MangaCardMeta>
                       </div>
                     </CompletedDownloadLink>
-                    <IconButton
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
                       onClick={() => {
                         removeDownload(item.id);
                         toast.info("Unduhan dihapus", {
@@ -387,10 +393,10 @@ export default function DownloadsPage() {
                         });
                       }}
                       aria-label={`Hapus unduhan ${item.mangaTitle} - ${item.chapterTitle}`}
-                      className="shrink-0 rounded-xl text-semantic-error hover:text-semantic-error/80 hover:bg-semantic-error/10 active:scale-95 transition-all"
+                      className="ink-btn-icon shrink-0 px-0"
                     >
-                      <Trash size={18} />
-                    </IconButton>
+                      <Trash size={17} weight="bold" aria-hidden="true" />
+                    </Button>
                   </div>
                 ))
               )}

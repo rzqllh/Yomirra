@@ -12,6 +12,7 @@ import {
 } from "@/shared/lib/card-detail-enrichment";
 import { MangaCover } from "@/components/komik/manga-cover";
 import { getCatalogWorkHref, getMangaDetailHref } from "@/shared/lib/routes";
+import { spawnComicBurst, spawnHankoPress } from "@/shared/lib/ink-fx";
 import { transitions } from "@/shared/lib/motion/tokens";
 import { cn } from "@/shared/utils/cn";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
@@ -187,7 +188,7 @@ export function EditorialSpotlight({
 
   if (restricted) {
     return (
-      <article role="status" className={cn("ink-panel flex min-h-64 items-center justify-center rounded-xl p-6 text-sm text-text-secondary", className)}>
+      <article role="status" className={cn("koma-panel flex min-h-64 items-center justify-center p-6 text-sm text-text-secondary", className)}>
         Konten disembunyikan oleh pengaturan NSFW
       </article>
     );
@@ -197,142 +198,156 @@ export function EditorialSpotlight({
     <article
       aria-label={`Sorotan komik: ${manga.title}`}
       className={cn(
-        "relative h-67 min-w-0 overflow-hidden sm:h-77.5 lg:h-85 rounded-xl ink-card bg-surface-raised",
+        "koma-panel halftone-zone relative h-67 min-w-0 sm:h-77.5 lg:h-85",
         className
       )}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-br from-accent/5 via-transparent to-transparent opacity-60"
-      />
+      <div className="koma-clip relative h-full w-full">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-accent/5 via-transparent to-transparent opacity-60"
+        />
 
-      <motion.div
-        key={`${sourceId}:${manga.id}`}
-        initial={
-          reducedMotion || !mounted
-            ? false
-            : { opacity: 0.92, x: direction === 1 ? 8 : -8 }
-        }
-        animate={{ opacity: 1, x: 0 }}
-        transition={reducedMotion ? { duration: 0 } : transitions.gentle}
-        onUpdate={noop}
-        data-testid="editorial-spotlight-slide"
-        className="absolute inset-0 grid min-w-0 grid-cols-[116px_minmax(0,1fr)] sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]"
-      >
-        <Link
-          href={href}
-          className="group flex min-w-0 items-center justify-center p-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:p-3 lg:p-4"
-          aria-label={`Lihat komik ${manga.title}`}
+        <motion.div
+          key={`${sourceId}:${manga.id}`}
+          initial={
+            reducedMotion || !mounted
+              ? false
+              : { opacity: 0.92, x: direction === 1 ? 8 : -8 }
+          }
+          animate={{ opacity: 1, x: 0 }}
+          transition={reducedMotion ? { duration: 0 } : transitions.gentle}
+          onUpdate={noop}
+          data-testid="editorial-spotlight-slide"
+          className={cn(
+            "absolute inset-0 grid min-w-0 grid-cols-[116px_minmax(0,1fr)] sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]",
+            mounted && !reducedMotion && (direction === 1 ? "koma-wipe-next" : "koma-wipe-prev")
+          )}
         >
-          <div className="aspect-[2/3] w-full max-w-[100px] overflow-hidden rounded-xl border border-border-subtle bg-surface-muted sm:max-w-[126px] lg:max-w-[176px]">
-            <MangaCover
-              src={manga.coverUrl}
-              sourceId={sourceId}
-              mangaId={manga.id}
-              alt={manga.title}
-              fallbackTitle={manga.title}
-              className="size-full"
-              imageClassName="size-full object-cover"
-            />
-          </div>
-        </Link>
+          <Link
+            href={href}
+            className="group flex min-w-0 items-center justify-center p-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:p-3 lg:p-4"
+            aria-label={`Lihat komik ${manga.title}`}
+          >
+            <div className="ink-cover-box aspect-2/3 w-full max-w-25 overflow-hidden rounded-xl bg-surface-muted sm:max-w-32 lg:max-w-44">
+              <MangaCover
+                src={manga.coverUrl}
+                sourceId={sourceId}
+                mangaId={manga.id}
+                alt={manga.title}
+                fallbackTitle={manga.title}
+                className="size-full"
+                imageClassName="size-full object-cover"
+              />
+            </div>
+          </Link>
 
-        <div className="relative flex min-w-0 flex-col p-3 sm:p-4 lg:p-5">
-          <div className="flex min-h-0 flex-1 flex-col">
-            <p className="mb-1 text-2xs font-extrabold uppercase tracking-widest text-accent sm:text-xs">
-              SOROTAN TERBARU
-            </p>
+          <div className="relative flex min-w-0 flex-col p-3 sm:p-4 lg:p-5">
+            <div className="flex min-h-0 flex-1 flex-col">
+              <p className="mb-1.5">
+                <span className="ink-caption ink-caption-accent">
+                  SOROTAN TERBARU
+                </span>
+              </p>
 
-            <Link
-              href={href}
-              className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <h2 className="line-clamp-2 text-base font-bold leading-tight tracking-tight text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl pb-0.5">
-                {manga.title}
-              </h2>
-            </Link>
+              <Link
+                href={href}
+                className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <h2 className="line-clamp-2 pb-0.5 font-display text-base font-extrabold leading-tight tracking-tight text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
+                  {manga.title}
+                </h2>
+              </Link>
 
-            <SpotlightSynopsis
-              manga={manga}
-              sourceId={sourceId}
-              sourceName={sourceName}
-              initialSynopsis={cleanedDescription}
-            />
+              <SpotlightSynopsis
+                manga={manga}
+                sourceId={sourceId}
+                sourceName={sourceName}
+                initialSynopsis={cleanedDescription}
+              />
 
-            <div
-              className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs font-semibold text-text-muted sm:text-xs"
-              data-spotlight-slot="metadata"
-            >
-              {Number(manga.score) > 0 && (
-                <>
-                  <span className="inline-flex items-center gap-1 font-bold text-semantic-warning">
-                    <Star size={13} weight="fill" aria-hidden="true" />
-                    <span>{Number(manga.score).toFixed(1)}</span>
+              <div
+                className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-2xs font-bold text-text-muted sm:text-xs"
+                data-spotlight-slot="metadata"
+              >
+                {Number(manga.score) > 0 && (
+                  <>
+                    <span className="inline-flex items-center gap-1 font-bold text-semantic-warning">
+                      <Star size={13} weight="fill" aria-hidden="true" />
+                      <span>{Number(manga.score).toFixed(1)}</span>
+                    </span>
+                    <span aria-hidden="true" className="text-border-default/80">&bull;</span>
+                  </>
+                )}
+                {manga.latestChapter && (
+                  <>
+                    <span className="text-text-primary">
+                      {manga.latestChapter.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}
+                    </span>
+                    <span aria-hidden="true" className="text-border-default/80">&bull;</span>
+                  </>
+                )}
+                <span className="font-bold text-accent">{sourceName}</span>
+                {formatLabel && (
+                  <>
+                    <span aria-hidden="true" className="text-border-default/80">&bull;</span>
+                    <span className="text-2xs uppercase tracking-wider text-text-muted">{formatLabel}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-auto flex min-w-0 items-end justify-between gap-2 border-t border-ink-hairline pt-2.5">
+              <Link
+                href={href}
+                onClick={(e) => spawnComicBurst(e)}
+                className="ink-btn ink-btn-primary ink-btn-sm"
+              >
+                <span>Lihat komik</span>
+                <ArrowRight size={14} weight="regular" aria-hidden="true" />
+              </Link>
+
+              {totalCount > 1 && (
+                <div
+                  className="hidden shrink-0 items-center gap-1.5 sm:flex"
+                  role="region"
+                  aria-label="Kontrol sorotan"
+                >
+                  <span
+                    className="hidden font-mono text-2xs font-bold tabular-nums text-text-muted sm:inline"
+                    aria-live="polite"
+                  >
+                    {String(currentIndex + 1).padStart(2, "0")} /{" "}
+                    {String(totalCount).padStart(2, "0")}
                   </span>
-                  <span aria-hidden="true" className="text-border-default/80">&bull;</span>
-                </>
-              )}
-              {manga.latestChapter && (
-                <>
-                  <span className="text-text-primary">
-                    {manga.latestChapter.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}
-                  </span>
-                  <span aria-hidden="true" className="text-border-default/80">&bull;</span>
-                </>
-              )}
-              <span className="font-bold text-accent">{sourceName}</span>
-              {formatLabel && (
-                <>
-                  <span aria-hidden="true" className="text-border-default/80">&bull;</span>
-                  <span className="uppercase text-2xs tracking-wider text-text-muted">{formatLabel}</span>
-                </>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      spawnHankoPress(e);
+                      onPrev?.();
+                    }}
+                    aria-label="Komik sebelumnya"
+                    className="ink-btn ink-btn-icon size-11"
+                  >
+                    <CaretLeft size={16} weight="regular" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      spawnHankoPress(e);
+                      onNext?.();
+                    }}
+                    aria-label="Komik berikutnya"
+                    className="ink-btn ink-btn-icon size-11"
+                  >
+                    <CaretRight size={16} weight="regular" aria-hidden="true" />
+                  </button>
+                </div>
               )}
             </div>
           </div>
-
-          <div className="mt-auto flex min-w-0 items-end justify-between gap-2 border-t border-border-subtle/60 pt-2.5">
-            <Link
-              href={href}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-accent transition-colors hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent sm:text-sm"
-            >
-              <span>Lihat komik</span>
-              <ArrowRight size={14} weight="regular" aria-hidden="true" />
-            </Link>
-
-            {totalCount > 1 && (
-              <div
-                className="hidden sm:flex shrink-0 items-center gap-1.5"
-                role="region"
-                aria-label="Kontrol sorotan"
-              >
-                <span
-                  className="hidden font-mono text-2xs font-bold tabular-nums text-text-muted sm:inline"
-                  aria-live="polite"
-                >
-                  {String(currentIndex + 1).padStart(2, "0")} /{" "}
-                  {String(totalCount).padStart(2, "0")}
-                </span>
-                <button
-                  type="button"
-                  onClick={onPrev}
-                  aria-label="Komik sebelumnya"
-                  className="flex size-11 items-center justify-center rounded-sm border border-border-subtle bg-surface-base text-text-secondary transition-colors hover:border-accent/40 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <CaretLeft size={16} weight="regular" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onNext}
-                  aria-label="Komik berikutnya"
-                  className="flex size-11 items-center justify-center rounded-sm border border-border-subtle bg-surface-base text-text-secondary transition-colors hover:border-accent/40 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <CaretRight size={16} weight="regular" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </motion.div>
+        </motion.div>
+      </div>
     </article>
   );
 }

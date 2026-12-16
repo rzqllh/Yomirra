@@ -65,6 +65,8 @@ export function LeaderboardRow({
     );
   }
 
+  const isTopThree = manga.rank !== undefined && manga.rank <= 3;
+
   return (
     <Link
       href={getMangaDetailHref(sourceId, manga.id, fullPath)}
@@ -72,28 +74,24 @@ export function LeaderboardRow({
       className={cn(
         mangaCardSurface({ kind: "row" }),
         mangaCardInteraction.link,
-        "group relative flex flex-1 items-center gap-3 px-1",
+        "group relative flex flex-1 items-center gap-3 px-1.5",
         rowGeometry
       )}
     >
       {manga.rank !== undefined && (
-        <div className="flex w-8 shrink-0 items-center justify-center">
-          <span
-            className={cn(
-              "font-black leading-none tracking-tight text-accent tabular-nums",
-              emphasized
-                ? "text-3xl"
-                : isHomeDensity
-                  ? "text-xl"
-                  : "text-2xl"
-            )}
-          >
-            {rankStr}
-          </span>
-        </div>
+        <span
+          className={cn(
+            "ink-caption rank-num-pill shrink-0 gap-0 tabular-nums",
+            isTopThree && "ink-caption-accent",
+            emphasized && "py-1 text-xs"
+          )}
+        >
+          <span aria-hidden="true">#</span>
+          <span>{rankStr}</span>
+        </span>
       )}
 
-      <MangaCardCoverFrame className={coverGeometry}>
+      <MangaCardCoverFrame className={cn("ink-cover-box", coverGeometry)}>
         <MangaCover
           src={manga.coverUrl}
           sourceId={sourceId}
@@ -110,13 +108,13 @@ export function LeaderboardRow({
           as="h4"
           density="compact"
           className={cn(
-            mangaCardInteraction.title,
-            emphasized && "font-extrabold"
+            "font-display font-extrabold",
+            mangaCardInteraction.title
           )}
         >
           {manga.title}
         </MangaCardTitle>
-        <div className="flex items-center gap-2 text-2xs font-semibold text-text-secondary sm:text-xs">
+        <div className="flex items-center gap-2 text-2xs font-mono font-bold text-text-secondary sm:text-xs">
           {Number(scoreToDisplay) > 0 ? (
             <div className="flex items-center gap-1">
               <Star

@@ -5,11 +5,10 @@ import { cn } from "@/shared/utils/cn";
 export const mangaCardSurface = cva("", {
   variants: {
     kind: {
-      enclosed:
-        "rounded-md border border-border-subtle/80 bg-surface-raised shadow-xs transition-[background-color,border-color,box-shadow] duration-200 hover:border-accent/40 hover:bg-surface-hover/70 motion-reduce:transition-none",
+      enclosed: "koma-card rounded-md",
       open: "bg-transparent",
-      row: "border-b border-border-subtle/70 bg-transparent transition-colors last:border-0 hover:bg-surface-hover motion-reduce:transition-none",
-      nested: "rounded-xs border border-border-subtle bg-surface-base shadow-xs",
+      row: "border-b border-ink-hairline/70 bg-transparent transition-colors last:border-0 hover:bg-surface-hover motion-reduce:transition-none",
+      nested: "rounded-xs border border-ink-primary bg-surface-base",
     },
   },
   defaultVariants: {
@@ -30,7 +29,7 @@ export function MangaCardCoverFrame({ className, ...props }: CoverFrameProps) {
   return (
     <div
       className={cn(
-        "relative aspect-[2/3] shrink-0 overflow-hidden rounded-xs border border-border-subtle bg-surface-muted",
+        "relative aspect-[2/3] shrink-0 overflow-hidden rounded-xs border border-ink-primary bg-surface-muted",
         className
       )}
       {...props}

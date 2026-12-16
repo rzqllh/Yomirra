@@ -184,66 +184,70 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
       <section
         aria-labelledby={titleId}
         className={cn(
-          "relative w-full overflow-hidden rounded-xl ink-card ink-screentone bg-surface-raised p-4 sm:p-5",
+          "koma-panel halftone-zone relative w-full",
           className
         )}
       >
-        <div className="relative z-10 flex flex-col gap-2.5 max-w-2xl">
-          <p className="text-2xs font-bold uppercase tracking-widest text-accent">
-            LANJUT LAGI DI YOMIRRA
-          </p>
-
-          <h1
-            id={titleId}
-            className="text-lg sm:text-xl font-bold tracking-tight text-text-primary"
-          >
-            Mau baca apa hari ini?
-          </h1>
-
-          <div
-            role="search"
-            aria-label="Pencarian Beranda"
-            className="relative w-full max-w-xl mt-0.5"
-          >
-            <button
-              type="button"
-              id={searchId}
-              aria-label={searchAriaLabel}
-              disabled={!mounted}
-              onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-              className="group flex h-11 w-full items-center gap-3 rounded-xl ink-control bg-surface-base px-3.5 hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer select-none text-left"
-            >
-              <MagnifyingGlass
-                size={18}
-                className="shrink-0 text-text-muted transition-colors group-hover:text-accent"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1 bg-transparent text-xs sm:text-sm font-medium text-text-muted truncate select-none">
-                Cari judul atau kreator…
+        <div className="koma-clip relative p-4 sm:p-5">
+          <div className="relative z-10 flex max-w-2xl flex-col gap-2.5">
+            <div>
+              <span className="ink-caption ink-caption-accent">
+                LANJUT LAGI DI YOMIRRA
               </span>
-              <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-2xs font-mono font-semibold text-text-muted bg-surface-muted/80 border border-border-subtle/80">
-                {searchShortcut}
-              </kbd>
-            </button>
-          </div>
+            </div>
 
-          {/* Contextual navigation pills for returning readers */}
-          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-text-muted">
-            <span className="text-2xs font-medium text-text-muted">Pintas:</span>
-            <Link
-              href="/popular"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg ink-control bg-surface-base px-3 font-medium text-text-secondary hover:text-accent"
+            <h1
+              id={titleId}
+              className="font-display text-lg font-extrabold tracking-tight text-text-primary sm:text-xl"
             >
-              <Fire size={13} className="text-accent" aria-hidden="true" />
-              Populer
-            </Link>
-            <Link
-              href="/bookmark"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg ink-control bg-surface-base px-3 font-medium text-text-secondary hover:text-accent"
+              Mau baca apa hari ini?
+            </h1>
+
+            <div
+              role="search"
+              aria-label="Pencarian Beranda"
+              className="relative mt-0.5 w-full max-w-xl"
             >
-              <BookmarkSimple size={13} aria-hidden="true" />
-              Library
-            </Link>
+              <button
+                type="button"
+                id={searchId}
+                aria-label={searchAriaLabel}
+                disabled={!mounted}
+                onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
+                className="ink-input-wrap group w-full cursor-pointer select-none px-3.5 text-left"
+              >
+                <MagnifyingGlass
+                  size={18}
+                  className="shrink-0 text-text-muted transition-colors group-hover:text-accent"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
+                  Cari judul atau kreator…
+                </span>
+                <kbd className="ink-kbd hidden sm:inline-flex">
+                  {searchShortcut}
+                </kbd>
+              </button>
+            </div>
+
+            {/* Contextual navigation pills for returning readers */}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-text-muted">
+              <span className="text-2xs font-bold uppercase tracking-wider text-text-muted">Pintas:</span>
+              <Link
+                href="/popular"
+                className="ink-btn ink-btn-secondary ink-btn-sm"
+              >
+                <Fire size={14} className="text-accent" aria-hidden="true" />
+                Populer
+              </Link>
+              <Link
+                href="/bookmark"
+                className="ink-btn ink-btn-secondary ink-btn-sm"
+              >
+                <BookmarkSimple size={14} aria-hidden="true" />
+                Library
+              </Link>
+            </div>
           </div>
         </div>
       </section>
@@ -255,113 +259,115 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
     <section
       aria-labelledby={titleId}
       className={cn(
-        "relative w-full overflow-hidden rounded-xl ink-card ink-screentone bg-surface-raised min-h-44 sm:min-h-48",
+        "koma-panel halftone-zone relative w-full min-h-44 sm:min-h-48",
         className
       )}
     >
-      {visibleCovers.length > 0 && (
-        <div className="absolute right-0 inset-y-0 hidden sm:block overflow-hidden w-1/2 lg:w-5/12 z-10">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-30 w-2/5 bg-gradient-to-r from-surface-raised via-surface-raised/65 to-transparent"
-          />
-          {visibleCovers.map((cover, index) => {
-            if (failedCovers.has(cover.coverUrl)) return null;
+      <div className="koma-clip relative min-h-44 w-full sm:min-h-48">
+        {visibleCovers.length > 0 && (
+          <div className="absolute inset-y-0 right-0 z-10 hidden w-1/2 overflow-hidden sm:block lg:w-5/12">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 z-30 w-2/5 bg-gradient-to-r from-surface-raised via-surface-raised/65 to-transparent"
+            />
+            {visibleCovers.map((cover, index) => {
+              if (failedCovers.has(cover.coverUrl)) return null;
 
-            return (
-              <div
-                key={`${cover.coverUrl}-${index}`}
-                title={cover.title}
-                className={cn(
-                  "ink-frame absolute aspect-2/3 overflow-hidden rounded-lg bg-surface-muted",
-                  coverCardStyles[index] ?? coverCardStyles[2]
-                )}
-              >
-                <img
-                  src={cover.coverUrl}
-                  alt={cover.title}
-                  referrerPolicy="no-referrer"
-                  decoding="async"
-                  loading="lazy"
-                  onError={() =>
-                    setFailedCovers((current) => {
-                      const next = new Set(current);
-                      next.add(cover.coverUrl);
-                      return next;
-                    })
-                  }
-                  className="size-full object-cover opacity-75 transition-opacity duration-300 hover:opacity-100 sm:opacity-85 lg:opacity-95 motion-reduce:transition-none"
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
+              return (
+                <div
+                  key={`${cover.coverUrl}-${index}`}
+                  title={cover.title}
+                  className={cn(
+                    "ink-cover-box absolute aspect-2/3 overflow-hidden rounded-lg bg-surface-muted",
+                    coverCardStyles[index] ?? coverCardStyles[2]
+                  )}
+                >
+                  <img
+                    src={cover.coverUrl}
+                    alt={cover.title}
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    loading="lazy"
+                    onError={() =>
+                      setFailedCovers((current) => {
+                        const next = new Set(current);
+                        next.add(cover.coverUrl);
+                        return next;
+                      })
+                    }
+                    className="size-full object-cover opacity-80 transition-opacity duration-300 hover:opacity-100 sm:opacity-90 lg:opacity-95 motion-reduce:transition-none"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
 
-      <div className="relative z-10 flex flex-col justify-center p-5 sm:max-w-3/5 sm:p-6 lg:max-w-7/12 lg:px-7 min-h-44 sm:min-h-48">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1.5">
-          <p className="text-2xs font-bold uppercase tracking-widest text-accent">
-            BACAANMU DIMULAI DI SINI
-          </p>
-          <span className="hidden sm:inline-flex items-center rounded-md bg-surface-base/80 border border-border-subtle px-2 py-0.5 text-2xs font-semibold text-text-muted">
-            {mounted && activeSourceCount > 0 ? `${activeSourceCount} Sumber Aktif` : "Sumber Aktif"}
-          </span>
-        </div>
-
-        <h1
-          id={titleId}
-          className="mb-1 text-xl sm:text-2xl font-black leading-tight tracking-tight text-text-primary"
-        >
-          Mau baca apa hari ini?
-        </h1>
-
-        <p className="mb-3.5 text-xs sm:text-sm text-text-muted font-medium leading-relaxed max-w-md">
-          Cari manga, manhwa, dan manhua dari berbagai sumber.
-        </p>
-
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 w-full max-w-lg">
-          <div
-            role="search"
-            aria-label="Pencarian Beranda"
-            className="relative min-w-0 flex-1"
-          >
-            <button
-              type="button"
-              id={searchId}
-              aria-label={searchAriaLabel}
-              disabled={!mounted}
-              onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-              className="group flex h-11 w-full items-center gap-3 rounded-xl ink-control bg-surface-base px-3.5 hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer select-none text-left"
-            >
-              <MagnifyingGlass
-                size={18}
-                className="shrink-0 text-text-muted transition-colors group-hover:text-accent"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1 bg-transparent text-xs sm:text-sm font-medium text-text-muted truncate select-none">
-                Cari judul atau kreator…
-              </span>
-              <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-2xs font-mono font-semibold text-text-muted bg-surface-muted/80 border border-border-subtle/80">
-                {searchShortcut}
-              </kbd>
-            </button>
+        <div className="relative z-10 flex min-h-44 flex-col justify-center p-5 sm:min-h-48 sm:max-w-3/5 sm:p-6 lg:max-w-7/12 lg:px-7">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <span className="ink-caption ink-caption-accent">
+              BACAANMU DIMULAI DI SINI
+            </span>
+            <span className="ink-caption hidden sm:inline-flex">
+              {mounted && activeSourceCount > 0 ? `${activeSourceCount} Sumber Aktif` : "Sumber Aktif"}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <Link
-              href="/popular"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl ink-control bg-surface-base px-3.5 text-xs font-semibold text-text-secondary hover:text-accent"
+          <h1
+            id={titleId}
+            className="mb-1 font-display text-xl font-black leading-tight tracking-tight text-text-primary sm:text-2xl"
+          >
+            Mau baca apa hari ini?
+          </h1>
+
+          <p className="mb-3.5 max-w-md text-xs font-medium leading-relaxed text-text-secondary sm:text-sm">
+            Cari manga, manhwa, dan manhua dari berbagai sumber.
+          </p>
+
+          <div className="flex w-full max-w-lg flex-col items-stretch gap-2.5 lg:flex-row lg:items-center">
+            <div
+              role="search"
+              aria-label="Pencarian Beranda"
+              className="relative min-w-0 flex-1"
             >
-              <Fire size={14} className="text-accent" aria-hidden="true" />
-              Populer
-            </Link>
-            <Link
-              href="/library"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl ink-control bg-surface-base px-3.5 text-xs font-semibold text-text-secondary hover:text-accent"
-            >
-              <Compass size={14} aria-hidden="true" />
-              Jelajah
-            </Link>
+              <button
+                type="button"
+                id={searchId}
+                aria-label={searchAriaLabel}
+                disabled={!mounted}
+                onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
+                className="ink-input-wrap group w-full cursor-pointer select-none px-3.5 text-left"
+              >
+                <MagnifyingGlass
+                  size={18}
+                  className="shrink-0 text-text-muted transition-colors group-hover:text-accent"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
+                  Cari judul atau kreator…
+                </span>
+                <kbd className="ink-kbd hidden sm:inline-flex">
+                  {searchShortcut}
+                </kbd>
+              </button>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                href="/popular"
+                className="ink-btn ink-btn-secondary"
+              >
+                <Fire size={14} className="text-accent" aria-hidden="true" />
+                Populer
+              </Link>
+              <Link
+                href="/library"
+                className="ink-btn ink-btn-secondary"
+              >
+                <Compass size={14} aria-hidden="true" />
+                Jelajah
+              </Link>
+            </div>
           </div>
         </div>
       </div>

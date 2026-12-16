@@ -25,6 +25,7 @@ import {
   isDiscoverySourceSystemEligible,
 } from "@/shared/sources/discovery-source-policy"
 import { cn } from "@/shared/utils/cn"
+import { spawnComicBurst } from "@/shared/lib/ink-fx"
 import { DEFAULT_DISABLED_SOURCE_IDS } from "@/shared/sources/source-defaults"
 import { ConfirmationModal } from "@/components/ui/confirmation-modal"
 
@@ -123,164 +124,167 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   }
 
   return (
-    <article className="overflow-hidden rounded-xl border border-border-subtle bg-surface-raised">
-      <div className="flex items-start gap-3.5 p-4">
-        <div className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-subtle bg-surface-base" aria-hidden="true">
-          {!iconReady && <span className="flex size-full items-center justify-center bg-accent/10 text-base font-black tracking-tight text-accent">{initials}</span>}
-          {showIcon && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={source.icon}
-              src={source.icon}
-              alt=""
-              className={cn("absolute inset-0 size-full object-contain p-1", !iconReady && "opacity-0")}
-              referrerPolicy="no-referrer"
-              loading="lazy"
-              decoding="async"
-              onLoad={(e) => {
-                if (
-                  source.icon?.includes("sz=128") &&
-                  e.currentTarget.naturalWidth > 0 &&
-                  e.currentTarget.naturalWidth <= 16
-                ) {
-                  setFailedIconUrl(source.icon)
-                  return
-                }
-                setLoadedIconUrl(source.icon)
-              }}
-              onError={() => setFailedIconUrl(source.icon)}
-            />
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="truncate text-base font-bold tracking-tight text-text-primary">
-                {source.name}
-              </h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <Badge variant={readerHealth.variant}>{readerHealth.label}</Badge>
-                {source.language && (
-                  <Badge variant="muted">{source.language.toUpperCase()}</Badge>
-                )}
-                {source.isNsfw && (
-                  <Badge variant="error" aria-label="Sumber khusus 18 tahun ke atas">
-                    18+
-                  </Badge>
-                )}
-              </div>
-            </div>
-
-            {isCustom && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="flex size-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
-                    aria-label={`Kelola ${source.name}`}
-                  >
-                    <DotsThreeVertical size={18} weight="regular" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 rounded-md">
-                  <DropdownMenuItem onClick={handleRefresh}>
-                    <ArrowsClockwise size={16} className="mr-2" />
-                    Perbarui
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => setDeleteOpen(true)}
-                    className="text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error"
-                  >
-                    <Trash size={16} className="mr-2" />
-                    Hapus sumber
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+    <article className="koma-card flex flex-col">
+      <div className="koma-clip flex flex-1 flex-col">
+        <div className="flex flex-1 items-start gap-3.5 p-4">
+          <div className="ink-cover-box relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-base" aria-hidden="true">
+            {!iconReady && <span className="flex size-full items-center justify-center bg-accent/10 text-base font-black tracking-tight text-accent">{initials}</span>}
+            {showIcon && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={source.icon}
+                src={source.icon}
+                alt=""
+                className={cn("absolute inset-0 size-full object-contain p-1", !iconReady && "opacity-0")}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                decoding="async"
+                onLoad={(e) => {
+                  if (
+                    source.icon?.includes("sz=128") &&
+                    e.currentTarget.naturalWidth > 0 &&
+                    e.currentTarget.naturalWidth <= 16
+                  ) {
+                    setFailedIconUrl(source.icon)
+                    return
+                  }
+                  setLoadedIconUrl(source.icon)
+                }}
+                onError={() => setFailedIconUrl(source.icon)}
+              />
             )}
           </div>
 
-          {source.healthStats && (source.healthStats.latency !== "-" || source.healthStats.uptime !== "-") ? (
-            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-2xs text-text-muted">
-              {source.healthStats.latency !== "-" && (
-                <span>Latensi: {source.healthStats.latency}</span>
-              )}
-              {source.healthStats.uptime !== "-" && (
-                <span>Probe (24 jam): {source.healthStats.uptime}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="truncate font-display text-base font-extrabold tracking-tight text-text-primary">
+                  {source.name}
+                </h2>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <Badge variant={readerHealth.variant}>{readerHealth.label}</Badge>
+                  {source.language && (
+                    <Badge variant="muted">{source.language.toUpperCase()}</Badge>
+                  )}
+                  {source.isNsfw && (
+                    <Badge variant="error" aria-label="Sumber khusus 18 tahun ke atas">
+                      18+
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              {isCustom && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="ink-btn ink-btn-icon size-11"
+                      aria-label={`Kelola ${source.name}`}
+                    >
+                      <DotsThreeVertical size={18} weight="regular" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48 rounded-md">
+                    <DropdownMenuItem onClick={handleRefresh}>
+                      <ArrowsClockwise size={16} className="mr-2" />
+                      Perbarui
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setDeleteOpen(true)}
+                      className="text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error"
+                    >
+                      <Trash size={16} className="mr-2" />
+                      Hapus sumber
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
             </div>
-          ) : null}
 
-          {coverageLabel && <p className="mt-2 text-xs leading-relaxed text-text-secondary">{coverageLabel}</p>}
-
-          {isUnavailable || hasHealthAlert ? (
-            <div role="status" className="mt-2.5 flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className={cn(
-                  "text-xs font-medium",
-                  isUnavailable || ["offline", "unavailable"].includes(effectiveStatus)
-                    ? "text-semantic-error" : "text-text-secondary"
-                )}>
-                  {source.maintenance?.reason || source.healthStats?.message || (isUnavailable
-                    ? "Sumber sedang dibatasi pengelola."
-                    : "Pemeriksaan gagal, tetapi sumber mungkin masih bisa dibaca.")}
-                </p>
-                {source.healthStats?.lastChecked && source.healthStats.lastChecked !== "Belum diperiksa" && (
-                  <p className="mt-1 text-2xs text-text-muted">Diperiksa: {source.healthStats.lastChecked}</p>
+            {source.healthStats && (source.healthStats.latency !== "-" || source.healthStats.uptime !== "-") ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-2xs text-text-muted">
+                {source.healthStats.latency !== "-" && (
+                  <span>Latensi: {source.healthStats.latency}</span>
+                )}
+                {source.healthStats.uptime !== "-" && (
+                  <span>Probe (24 jam): {source.healthStats.uptime}</span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setReportOpen(true)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-text-muted hover:text-text-primary transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <Bug size={13} aria-hidden="true" />
-                <span>Laporkan</span>
-              </button>
-            </div>
-          ) : source.description ? (
-            <p className="mt-2.5 text-xs text-text-secondary line-clamp-2 leading-relaxed">
-              {source.description}
-            </p>
-          ) : null}
-        </div>
-      </div>
+            ) : null}
 
-      <div className="flex items-center justify-between gap-3 border-t border-border-subtle bg-surface-base/35 px-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <ToggleSwitch
-            checked={isPreferenceEnabled}
-            disabled={isUnavailable}
-            onCheckedChange={() => {
-              toggleSource(source.id)
-              window.dispatchEvent(new Event("sources_updated"))
-              router.refresh()
-            }}
-            label={`Tampilkan ${source.name} di Jelajah`}
-          />
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-text-primary">
-              {source.maintenance ? "Dijeda" : !source.isEnabled ? "Dinonaktifkan pengelola" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
-            </p>
-            <p className="truncate text-2xs text-text-muted">
-              {!isPreferenceEnabled && DEFAULT_DISABLED_SOURCE_IDS.some(id => id === source.id)
-                ? "Belum lulus uji baca lengkap"
-                : "Pengaturan sumber untuk Jelajah"}
-            </p>
+            {coverageLabel && <p className="mt-2 text-xs leading-relaxed text-text-secondary">{coverageLabel}</p>}
+
+            {isUnavailable || hasHealthAlert ? (
+              <div role="status" className="mt-2.5 flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className={cn(
+                    "text-xs font-medium",
+                    isUnavailable || ["offline", "unavailable"].includes(effectiveStatus)
+                      ? "text-semantic-error" : "text-text-secondary"
+                  )}>
+                    {source.maintenance?.reason || source.healthStats?.message || (isUnavailable
+                      ? "Sumber sedang dibatasi pengelola."
+                      : "Pemeriksaan gagal, tetapi sumber mungkin masih bisa dibaca.")}
+                  </p>
+                  {source.healthStats?.lastChecked && source.healthStats.lastChecked !== "Belum diperiksa" && (
+                    <p className="mt-1 text-2xs text-text-muted">Diperiksa: {source.healthStats.lastChecked}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(true)}
+                  className="ink-btn ink-btn-secondary ink-btn-sm shrink-0 gap-1"
+                >
+                  <Bug size={13} aria-hidden="true" />
+                  <span>Laporkan</span>
+                </button>
+              </div>
+            ) : source.description ? (
+              <p className="mt-2.5 text-xs leading-relaxed text-text-secondary line-clamp-2">
+                {source.description}
+              </p>
+            ) : null}
           </div>
         </div>
 
-        {isPreferenceEnabled && !isUnavailable && (
-          <button
-            type="button"
-            onClick={() =>
-              router.push(`/library?source=${encodeURIComponent(source.id)}`)
-            }
-            className="inline-flex min-h-11 shrink-0 items-center rounded-sm bg-accent px-3 text-xs font-bold text-accent-on transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Buka Jelajah
-          </button>
-        )}
+        <div className="flex items-center justify-between gap-3 border-t border-ink-hairline bg-surface-muted/40 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ToggleSwitch
+              checked={isPreferenceEnabled}
+              disabled={isUnavailable}
+              onCheckedChange={() => {
+                toggleSource(source.id)
+                window.dispatchEvent(new Event("sources_updated"))
+                router.refresh()
+              }}
+              label={`Tampilkan ${source.name} di Jelajah`}
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-text-primary">
+                {source.maintenance ? "Dijeda" : !source.isEnabled ? "Dinonaktifkan pengelola" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
+              </p>
+              <p className="truncate text-2xs text-text-muted">
+                {!isPreferenceEnabled && DEFAULT_DISABLED_SOURCE_IDS.some(id => id === source.id)
+                  ? "Belum lulus uji baca lengkap"
+                  : "Pengaturan sumber untuk Jelajah"}
+              </p>
+            </div>
+          </div>
+
+          {isPreferenceEnabled && !isUnavailable && (
+            <button
+              type="button"
+              onClick={(e) => {
+                spawnComicBurst(e)
+                router.push(`/library?source=${encodeURIComponent(source.id)}`)
+              }}
+              className="ink-btn ink-btn-primary ink-btn-sm shrink-0"
+            >
+              Buka Jelajah
+            </button>
+          )}
+        </div>
       </div>
 
       <ReportDevSheet

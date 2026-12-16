@@ -128,22 +128,22 @@ export default function SourcesPage() {
           <DestinationHeader destination="sources" />
 
           {/* Source Mental Model Guidance Banner */}
-          <div className="p-3.5 rounded-xl bg-surface-glass border border-border-subtle text-xs text-text-muted flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <p className="leading-relaxed">
+          <div className="ink-notice-info flex flex-col justify-between gap-2.5 p-3.5 text-xs sm:flex-row sm:items-center">
+            <p className="font-medium leading-relaxed">
               Sumber nonaktif tidak dipakai di Beranda, Jelajah, dan Populer. Kamu tetap bisa memilihnya secara manual saat mencari.
             </p>
           </div>
 
           <aside
             aria-labelledby="source-notice-title"
-            className="flex items-start gap-2.5 rounded-xl border border-status-warning-fg/20 bg-status-warning-bg p-3.5 text-sm"
+            className="ink-notice-warn flex items-start gap-2.5 p-3.5 text-sm"
           >
-            <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-status-warning-fg" />
+            <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <div className="space-y-1">
-              <h2 id="source-notice-title" className="font-semibold text-text-primary">Pemberitahuan sumber</h2>
-              <ul className="space-y-1 text-text-secondary">
-                <li><strong className="text-text-primary">WestManga</strong> pernah menolak permintaan Yomirra. Jika katalog gagal dimuat, pilih sumber lain.</li>
-                <li><strong className="text-text-primary">MangaDex</strong> dapat menampilkan judul meski sampul atau babnya belum tersedia. Jika bab gagal dibuka, cari judul yang sama di sumber lain.</li>
+              <h2 id="source-notice-title" className="font-display font-extrabold">Pemberitahuan sumber</h2>
+              <ul className="space-y-1 text-xs leading-relaxed">
+                <li><strong>WestManga</strong> pernah menolak permintaan Yomirra. Jika katalog gagal dimuat, pilih sumber lain.</li>
+                <li><strong>MangaDex</strong> dapat menampilkan judul meski sampul atau babnya belum tersedia. Jika bab gagal dibuka, cari judul yang sama di sumber lain.</li>
               </ul>
             </div>
           </aside>
@@ -153,7 +153,7 @@ export default function SourcesPage() {
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Cari sumber…"
-              containerClassName="rounded-xl max-w-md w-full"
+              containerClassName="max-w-md w-full"
             />
             {isMounted && !hideNsfw && nsfwCount > 0 ? (
               <button
@@ -163,10 +163,8 @@ export default function SourcesPage() {
                   setNonExplicitPreference(false);
                 }}
                 className={cn(
-                  "inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border px-3 py-2 text-xs transition-colors shrink-0",
-                  hideNsfw
-                    ? "border-border-subtle bg-surface-muted/60 text-text-muted hover:border-border-strong hover:text-text-primary"
-                    : "border-semantic-error/40 bg-semantic-error/10 text-semantic-error font-semibold"
+                  "ink-btn ink-btn-sm shrink-0 self-start sm:self-auto",
+                  hideNsfw ? "ink-btn-secondary" : "ink-btn-hazard"
                 )}
                 title="Kembali ke tampilan standar"
               >
@@ -183,18 +181,16 @@ export default function SourcesPage() {
           ) : isError ? (
             <EmptyState
               variant="compact"
-              icon={<HardDrives size={40} className="text-semantic-error" weight="duotone" />}
+              icon={<HardDrives size={36} className="text-danger-text" weight="duotone" />}
               title="Sumber gagal dimuat"
               description="Daftar sumber belum bisa dimuat. Coba lagi nanti."
-              className="bg-surface-overlay rounded-xl border border-semantic-error/20 py-16"
             />
           ) : filteredSources.length === 0 ? (
             <EmptyState
               variant="compact"
-              icon={<HardDrives size={40} className="text-text-muted" weight="duotone" />}
+              icon={<HardDrives size={36} weight="duotone" />}
               title="Tidak ada sumber yang cocok"
               description="Coba gunakan kata kunci pencarian yang lain."
-              className="bg-surface-overlay rounded-xl border border-border-subtle border-dashed py-16"
             />
           ) : (
             <div className="space-y-6 pb-4">
@@ -207,7 +203,7 @@ export default function SourcesPage() {
               )}
               {filteredSources.some(s => !isSourceActiveForDisplay(s, disabledSourceIds)) && (
                 <section className="pt-2" aria-label="Sumber nonaktif">
-                  <h3 className="text-sm font-bold text-text-muted uppercase tracking-wider mb-4 px-1">Nonaktif</h3>
+                  <h3 className="ink-caption mb-4">Nonaktif</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {filteredSources.filter(s => !isSourceActiveForDisplay(s, disabledSourceIds)).map(source => (
                       <SourceCard key={source.id} source={source} onUpdate={loadLocalSources} />
