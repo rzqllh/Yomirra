@@ -54,7 +54,6 @@ export default async function RootLayout({
     <html lang="id" className={plusJakartaSans.variable} suppressHydrationWarning>
       <head>
         <script id="appearance-boot" dangerouslySetInnerHTML={{ __html: appearanceBoot }} />
-        <meta name="theme-color" content="Canvas" suppressHydrationWarning />
         <script
           dangerouslySetInnerHTML={{
             __html: `try{var s=localStorage.getItem('yomirra-sidebar');if(s&&JSON.parse(s)?.state?.isCollapsed){document.documentElement.dataset.sidebarCollapsed='true'}}catch(e){}`,

@@ -96,8 +96,6 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
     queueMicrotask(() => setMounted(true));
   }, []);
 
-
-
   const [subView, setSubView] = React.useState<"main" | "backup">("main");
   const backupTriggerRef = React.useRef<HTMLButtonElement>(null);
   const backupBackRef = React.useRef<HTMLButtonElement>(null);
@@ -399,7 +397,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             <fieldset className="min-w-0">
               <legend className="text-sm font-bold">Tema aplikasi</legend>
               <p className="mt-1 text-xs text-text-secondary">
-                Tema bisa mengikuti perangkat. Untuk membaca di malam hari, coba OLED Ink.
+                Tema mengikuti perangkat. Jika layar masih terlalu terang di malam hari, pilih OLED Ink.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {(Object.keys(surfaces) as ThemeSurface[]).map((surface) => (

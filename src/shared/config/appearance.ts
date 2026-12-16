@@ -33,4 +33,9 @@ export const appearanceBoot = `(() => {
   const dark = surface === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : surface !== "light";
   root.classList.add(dark ? "dark" : "light");
   root.style.colorScheme = dark ? "dark" : "light";
+  const canvas = getComputedStyle(root).getPropertyValue("--surface-base").trim();
+  const meta = document.querySelector('meta[name="theme-color"]') || document.createElement("meta");
+  meta.name = "theme-color";
+  meta.content = canvas || "Canvas";
+  if (!meta.isConnected) document.head.append(meta);
 })();`;

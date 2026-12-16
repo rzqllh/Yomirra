@@ -15,6 +15,7 @@ afterEach(() => {
   root.removeAttribute("class");
   delete root.dataset.surface;
   delete root.dataset.accent;
+  document.querySelector('meta[name="theme-color"]')?.remove();
 });
 
 describe("appearance before hydration", () => {
@@ -48,6 +49,25 @@ describe("appearance before hydration", () => {
     boot();
     expect(root.dataset.surface).toBe("oled");
     expect(root.dataset.accent).toBe("aka-shu");
+  });
+
+  it("keeps the system canvas when storage is blocked before hydration", () => {
+    vi.stubGlobal("localStorage", { getItem() { throw new DOMException("Blocked", "SecurityError"); } });
+    boot(true);
+    expect(root.dataset.surface).toBe("system");
+    expect(root.dataset.accent).toBe("aka-shu");
+    expect(root.style.colorScheme).toBe("dark");
+  });
+
+  it("owns one theme-color tag before hydration and reuses it on a second boot", () => {
+    root.style.setProperty("--surface-base", "#000000");
+    boot();
+    const meta = document.querySelector('meta[name="theme-color"]');
+    expect(meta?.getAttribute("content")).toBe("#000000");
+    root.style.setProperty("--surface-base", "#f7f2e7");
+    boot();
+    expect(document.querySelectorAll('meta[name="theme-color"]')).toHaveLength(1);
+    expect(meta?.getAttribute("content")).toBe("#f7f2e7");
   });
 
   it("persists the pigment and thumb side together", () => {

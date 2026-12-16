@@ -80,9 +80,8 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
   return (
     <Surface asChild variant="default">
       <aside
-        style={{ top: "var(--announcement-height, 0px)" }}
         className={cn(
-          "hidden md:flex fixed bottom-0 left-0 z-30 flex-col border-r border-border-subtle bg-surface-base px-2.5 py-4 transition-[width,top] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          "desktop-rail hidden md:flex fixed bottom-0 left-0 z-30 flex-col border-r border-border-subtle bg-surface-base px-2.5 py-4 transition-all duration-200 ease-out motion-reduce:transition-none",
           isCollapsed ? "w-19" : "w-19 xl:w-60 xl:px-3.5"
         )}
       >
@@ -93,7 +92,7 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
           isCollapsed ? "justify-center" : "justify-center xl:justify-start"
         )}
       >
-        <Link href="/" className="flex items-center gap-2.5 outline-none group" aria-label="Beranda Yomirra">
+        <Link href="/" className="flex min-h-11 min-w-11 items-center justify-center gap-2.5 group" aria-label="Beranda Yomirra">
           <div className="flex size-7 items-center justify-center text-accent shrink-0 transition-transform duration-200 group-hover:scale-105">
             <BookOpen size={22} weight="fill" />
           </div>

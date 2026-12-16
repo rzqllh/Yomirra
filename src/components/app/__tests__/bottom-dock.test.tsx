@@ -182,7 +182,7 @@ describe('BottomDock Navigation', () => {
     links.forEach((link, i) => {
       vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(i * 50, 0, 44, 44));
     });
-    const start = { pointerId: 7, button: 0, clientX: 20, clientY: 10 };
+    const start = { pointerId: 7, isPrimary: true, button: 0, clientX: 20, clientY: 10 };
     const end = { ...start, clientX: 115 };
     fireEvent.pointerDown(links[0], start);
     fireEvent.pointerMove(links[0], end);
@@ -204,5 +204,16 @@ describe('BottomDock Navigation', () => {
     for (let frame = 0; frame < hz; frame++) point = advanceSpring(point.x, point.velocity, 160, 1000 / hz);
     expect(point.x).toBeCloseTo(160);
     expect(point.velocity).toBeCloseTo(0);
+  });
+
+  it("cancels a scrub released above the rail without triggering the captured link", () => {
+    render(<BottomDock />);
+    const tab = screen.getByLabelText("Jelajah");
+    const press = { pointerId: 8, isPrimary: true, button: 0, clientX: 40, clientY: 10 };
+    fireEvent.pointerDown(tab, press);
+    fireEvent.pointerMove(tab, { ...press, clientX: 115 });
+    fireEvent.pointerUp(tab, { ...press, clientX: 115, clientY: -60 });
+    fireEvent.click(tab, { detail: 1 });
+    expect(controls.intent).not.toHaveBeenCalled();
   });
 });

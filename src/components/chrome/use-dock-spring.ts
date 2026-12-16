@@ -109,7 +109,7 @@ export function useDockSpring(path: string | null, compact: boolean) {
     rail, pill, suppressClickRef,
     handlers: {
       onPointerDown(event: PointerEvent<HTMLDivElement>) {
-        if (drag.current || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (drag.current || !event.isPrimary || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         suppressClickRef.current = false
         if (compact) return
         const target = (event.target as Element).closest("a") ?? event.currentTarget

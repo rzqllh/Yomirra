@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { motion, AnimatePresence } from "motion/react"
+import { motion } from "motion/react"
+import { useSettingsStore } from "@/shared/store/settings-store"
 import {
   House,
   Compass,
@@ -48,15 +49,17 @@ export function Variant1Baseline({
   const mainItems = DOCK_LAB_ITEMS.filter((i) => i.id !== "cari")
   const searchItem = DOCK_LAB_ITEMS.find((i) => i.id === "cari")!
   const isSearchActive = activeTab === "cari"
+  const side = useSettingsStore(state => state.searchDockPosition)
 
   return (
     <div
-      className="flex items-center justify-center gap-2 select-none"
-      style={{ paddingBottom: `${safeAreaBottom}px` }}
+      className={cn("dock-pair dock-lab flex items-center justify-center select-none", side === "left" && "flex-row-reverse")}
+      style={{ "--lab-safe-bottom": `${safeAreaBottom}px` } as React.CSSProperties}
       role="navigation"
       aria-label="Dock Baseline Yomirra"
     >
-      <div className="relative flex h-14 min-w-0 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-card/90 px-1.5 py-1 backdrop-blur-md shadow-lg">
+      <div className="yomirra-dock-surface dock-rail">
+        <span aria-hidden="true" className="yomirra-chrome yomirra-dock-glass" />
         {mainItems.map((item) => {
           const isActive = activeTab === item.id
           return (
@@ -65,8 +68,8 @@ export function Variant1Baseline({
               type="button"
               onClick={() => onSelectTab(item.id)}
               className={cn(
-                "group relative flex h-11 min-w-[44px] items-center justify-center rounded-lg outline-none transition-all duration-200 select-none",
-                isActive ? "px-3" : "w-11",
+                "group relative flex h-11 min-w-11 items-center justify-center rounded-full outline-none select-none",
+                isActive ? "dock-current" : "w-11",
                 "focus-visible:ring-2 focus-visible:ring-accent",
                 showTargetOverlay && "ring-1 ring-emerald-500/80 bg-emerald-500/10"
               )}
@@ -76,7 +79,7 @@ export function Variant1Baseline({
               {isActive && (
                 <motion.span
                   layoutId={isReducedMotion ? undefined : "v1-active-pill"}
-                  className="absolute inset-0 rounded-lg bg-accent-dim pointer-events-none"
+                  className="absolute inset-0 rounded-full bg-accent-dim border border-accent pointer-events-none"
                   transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 />
               )}
@@ -90,7 +93,7 @@ export function Variant1Baseline({
                   )}
                 />
                 {isActive && (
-                  <span className="text-[12px] font-semibold text-text-primary whitespace-nowrap">
+                  <span className="text-xs font-bold text-text-primary whitespace-nowrap">
                     {item.label}
                   </span>
                 )}
@@ -105,10 +108,10 @@ export function Variant1Baseline({
         type="button"
         onClick={() => onSelectTab("cari")}
         className={cn(
-          "relative flex size-14 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border-subtle shadow-lg transition-transform active:scale-95",
+          "yomirra-dock-surface search-orb ink-control shrink-0",
           isSearchActive
-            ? "bg-accent text-accent-contrast ring-2 ring-accent"
-            : "bg-card/90 text-text-muted hover:text-text-primary backdrop-blur-md",
+            ? "bg-accent text-accent-on"
+            : "bg-surface-glass text-text-primary backdrop-blur-md",
           showTargetOverlay && "ring-1 ring-emerald-500/80 bg-emerald-500/10"
         )}
         aria-label="Cari Komik"

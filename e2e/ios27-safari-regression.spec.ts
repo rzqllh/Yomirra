@@ -163,6 +163,7 @@ test.describe("Mobile Safari WebKit Regression & Interactive Compliance Suite", 
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const themeMeta = page.locator('meta[name="theme-color"]:not([media])');
+    await expect(themeMeta).toHaveCount(1);
     await expect(themeMeta).toHaveAttribute("content", "#f7f2e7");
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(themeMeta).toHaveAttribute("content", "#14151a");

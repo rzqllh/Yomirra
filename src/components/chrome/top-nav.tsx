@@ -105,7 +105,7 @@ export function TopNav() {
                 aria-keyshortcuts={modifier === "⌘" ? "Meta+K" : "Control+K"}
                 className={cn(
                   "justify-start flex items-center gap-2.5 px-3 rounded-sm text-text-secondary hover:text-text-primary text-xs font-semibold min-h-11 w-full cursor-pointer select-none",
-                  "border-border-subtle hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent",
+                  "focus-visible:outline-2 focus-visible:outline-accent",
                   "transition-colors duration-200 ease-out"
                 )}
               >
@@ -117,7 +117,7 @@ export function TopNav() {
           )}
 
           {/* Notification Bell */}
-          <UpdatesBell />
+          <UpdatesBell className="size-11 ink-control" />
 
           {/* Theme Toggle */}
           <ThemeToggle />

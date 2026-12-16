@@ -492,6 +492,10 @@
   }
 }
 
+html[data-changing-ink] *, html[data-changing-ink] *::before, html[data-changing-ink] *::after {
+  transition-duration: 0s !important;
+}
+
 /* Keep native scrolling while hiding its visual chrome. */
 * {
   scrollbar-width: none;
@@ -716,6 +720,8 @@ body.reader-active {
     padding-bottom: max(var(--dock-inset), var(--safe-bottom));
   }
   .dock-pair { gap: 10px; }
+  .dock-lab { padding-bottom: var(--lab-safe-bottom); }
+  .desktop-rail { top: var(--announcement-height, 0px); overflow-y: auto; }
   [data-search-side="left"] .dock-pair { flex-direction: row-reverse; }
 
   .yomirra-dock-surface {
@@ -744,6 +750,15 @@ body.reader-active {
     pointer-events: none;
   }
   .dock-tab { color: var(--text-secondary); }
+  .dock-current {
+    width: 104px;
+    gap: 6px;
+    overflow: hidden;
+    transition: width 200ms var(--ease-smooth);
+  }
+  .dock-current svg { flex-shrink: 0; }
+  .dock-current span { overflow: hidden; }
+  [data-compact="true"] .dock-current { width: var(--dock-target); }
   .dock-tab svg { transform: translateX(var(--pull, 0px)); }
   .dock-tab[aria-current] { color: var(--color-accent); }
   .search-orb[aria-current] { color: var(--accent-on-fill); }
@@ -768,8 +783,9 @@ body.reader-active {
   [data-compact="true"] .yomirra-dock-indicator { height: 32px; }
   [data-compact="true"] .yomirra-dock-surface svg { width: 18px; height: 18px; }
   @media (max-width: 355px) {
-    .dock-rail { gap: 2px; }
-    .dock-tab[aria-current] { padding-inline: 5px; gap: 3px; }
+    .yomirra-dock-frame { --dock-inset: 6px; }
+    .dock-rail { gap: 2px; padding-inline: 4px; }
+    .dock-current { width: 90px; gap: 3px; }
   }
 
   .yomirra-reader-dock {

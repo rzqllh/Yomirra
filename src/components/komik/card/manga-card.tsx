@@ -370,14 +370,13 @@ export function MangaCard({
             prefetch={false}
             onClick={() => beginNavigationIntent(detailHref)}
             aria-label={`Buka katalog ${manga.title}`}
-            className="relative aspect-[2/3] w-18 sm:w-20 shrink-0 overflow-hidden rounded-lg border border-border-subtle bg-surface-muted shadow-2xs focus-visible:outline-2 focus-visible:outline-accent"
+            className="relative aspect-2/3 w-18 sm:w-20 shrink-0 self-start overflow-hidden rounded-lg border border-border-subtle bg-surface-muted shadow-2xs focus-visible:outline-2 focus-visible:outline-accent"
           >
             <MangaCover
               src={manga.coverUrl}
               sourceId={sourceId}
               mangaId={manga.id}
               alt={manga.title}
-              fallbackTitle={manga.title}
               className="w-full h-full"
               imageClassName={cn("w-full h-full object-cover", mangaCardInteraction.coverImage)}
             />
@@ -401,7 +400,7 @@ export function MangaCard({
               </div>
 
               <Link href={detailHref} prefetch={false} onClick={() => beginNavigationIntent(detailHref)}
-                className="block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                className="block min-h-11 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 <h3
                   className="text-xs sm:text-sm font-bold leading-snug text-text-primary line-clamp-2 transition-colors duration-200 group-hover:text-accent motion-reduce:transition-none"
                   title={manga.title}
@@ -412,9 +411,9 @@ export function MangaCard({
             </div>
 
             {/* Bottom Tier: Unified Reading Progress & Squircle CTA */}
-            <div className="mt-2.5 flex flex-col gap-1.5">
+            <div className="mt-1 flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0 text-xs">
+                <div className="flex min-w-0 flex-col gap-0.5 text-xs">
                   {hasMissingPosition ? (
                     <span className="font-semibold text-text-muted truncate text-2xs sm:text-xs">
                       Posisi baca belum tersedia
@@ -424,10 +423,9 @@ export function MangaCard({
                       <span className="font-semibold text-text-muted truncate text-2xs sm:text-xs">
                         {effChapterTitle}
                       </span>
-                      <span className="text-text-muted/40 font-normal select-none">&bull;</span>
                       <span
                         className={cn(
-                          "text-2xs font-mono font-bold tracking-tight",
+                          "text-2xs font-bold tabular-nums",
                           isCompleted
                             ? "text-status-success-fg status-success"
                             : "text-accent"

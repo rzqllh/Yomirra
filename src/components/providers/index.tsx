@@ -22,15 +22,20 @@ function ThemeColorSync() {
       return;
     }
     const root = document.documentElement;
+    // Swap ink and fill in the same frame, even on controls with color transitions.
+    root.dataset.changingInk = "";
     // next-themes updates classes in a passive effect. Resolve the canvas before paint.
     root.classList.toggle("light", resolvedTheme === "light");
     root.classList.toggle("dark", resolvedTheme !== "light");
     root.dataset.surface = theme;
     root.dataset.accent = useSettingsStore.getState().accentPalette;
     const color = getComputedStyle(root).getPropertyValue("--surface-base").trim();
-    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-      meta.setAttribute("content", color);
-    });
+    if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
+    const frame = requestAnimationFrame(() => { delete root.dataset.changingInk });
+    return () => {
+      cancelAnimationFrame(frame);
+      delete root.dataset.changingInk;
+    };
   }, [theme, resolvedTheme, setTheme, accent]);
 
   return null;

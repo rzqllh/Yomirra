@@ -65,7 +65,7 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
                   if (active || !beginNavigationIntent(item.href)) event.preventDefault()
                 }}
                 className={cn("dock-tab relative flex shrink-0 items-center justify-center rounded-full",
-                  active && !compact ? "h-11 gap-1.5 px-3" : "size-11")}
+                  active ? "dock-current h-11" : "size-11")}
               >
                 <Icon icon={item.icon} size={21} weight={active ? "fill" : "regular"} className={active ? "text-accent" : "text-text-muted"} />
                 {active && !compact && <span className="whitespace-nowrap text-xs font-bold text-text-primary">{item.label}</span>}

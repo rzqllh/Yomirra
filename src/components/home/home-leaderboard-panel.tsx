@@ -76,12 +76,12 @@ export function HomeLeaderboardPanel({
     <section
       aria-label={title}
       className={cn(
-        "relative flex h-full min-w-0 flex-col p-4 sm:p-5 lg:h-85 lg:p-4 rounded-xl ink-card bg-surface-raised overflow-hidden",
+        "relative @container flex h-full min-w-0 flex-col p-4 sm:p-5 lg:h-85 lg:p-4 rounded-xl ink-card bg-surface-raised overflow-hidden",
         className
       )}
     >
-      <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b border-border-subtle/60 pb-2.5">
-        <h3 className="min-w-0 truncate text-sm font-bold tracking-tight text-text-primary">
+      <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border-subtle/60 pb-2.5">
+        <h3 className="min-w-0 text-sm font-bold tracking-tight text-text-primary">
           {title}
         </h3>
 
@@ -110,9 +110,9 @@ export function HomeLeaderboardPanel({
           {activeSourceId && (
             <Link
               href={targetSeeAllHref}
-              className="group inline-flex min-h-11 items-center gap-1 rounded-sm px-1.5 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent"
+              className="group inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-sm px-1.5 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <span className="sr-only sm:not-sr-only">Lihat semua</span>
+              <span className="sr-only @md:not-sr-only">Lihat semua</span>
               <ArrowRight
                 size={13}
                 weight="regular"
