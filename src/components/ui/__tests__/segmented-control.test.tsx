@@ -21,13 +21,12 @@ describe("SegmentedControl - Concentric Radius Architecture & Quick Rail", () =>
     );
 
     const outerContainer = container.firstElementChild as HTMLElement;
-    // Outer container has rounded-xl with p-1 padding
-    expect(outerContainer.className).toContain("rounded-xl");
+    expect(outerContainer.className).toContain("ink-tray");
 
-    // Inner buttons have rounded-md satisfying R_inner = R_outer - padding
+    // Inner buttons keep crisp rounded-sm geometry in quick-rail mode
     const buttons = screen.getAllByRole("button");
     buttons.forEach((button) => {
-      expect(button.className).toContain("rounded-md");
+      expect(button.className).toContain("rounded-sm");
     });
   });
 
@@ -43,7 +42,7 @@ describe("SegmentedControl - Concentric Radius Architecture & Quick Rail", () =>
     );
 
     const outerContainer = container.firstElementChild as HTMLElement;
-    expect(outerContainer.className).toContain("rounded-xl");
+    expect(outerContainer.className).toContain("ink-tray");
 
     const buttons = screen.getAllByRole("button");
     buttons.forEach((button) => {

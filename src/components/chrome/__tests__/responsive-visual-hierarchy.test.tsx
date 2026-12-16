@@ -44,6 +44,6 @@ describe("DesktopRail responsive, motion and navigation contracts", () => {
     const { container } = render(<DesktopRail />);
     const rail = container.querySelector("aside");
     expect(rail?.className).toContain("motion-reduce:transition-none");
-    expect(rail?.className).toContain("border-border-subtle");
+    expect(rail?.className).toContain("ink-sidebar");
   });
 });

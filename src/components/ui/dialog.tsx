@@ -44,7 +44,7 @@ const DialogContent = React.forwardRef<
       <div className={cn("koma-clip flex min-h-0 flex-1 flex-col overflow-y-auto", className?.includes("p-0") ? "gap-0" : "gap-5")}>
         {children}
       </div>
-      <DialogPrimitive.Close className="ink-btn ink-btn-icon-sm absolute right-3.5 top-3.5 z-20 outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none">
+      <DialogPrimitive.Close className="ink-btn ink-btn-icon size-11 absolute right-3 top-3 z-20 outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none">
         <X size={16} weight="bold" aria-hidden="true" />
         <span className="sr-only">Tutup</span>
       </DialogPrimitive.Close>

@@ -104,8 +104,8 @@ test("Search filter applies the dynamically loaded Manga facet to its source req
   const source = page.getByRole("button", { name: "Source A", exact: true });
   await expect(source).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
 
-  await page.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ }).click();
-  const drawer = page.getByRole("dialog", { name: "Filter Pencarian", exact: true });
+  await page.getByRole("button", { name: /^Saring bacaan(\s*\(.*\))?$/i }).click();
+  const drawer = page.getByRole("dialog", { name: "Saring Bacaan", exact: true });
   const mangaFacet = drawer.getByRole("button", { name: /^Manga(?:, disertakan)?$/ });
   await expect(mangaFacet).toBeVisible();
   await mangaFacet.click();
@@ -116,7 +116,7 @@ test("Search filter applies the dynamically loaded Manga facet to its source req
     return url.pathname === "/api/sources/komiku/search" &&
       (url.searchParams.get("format[]") === "manga" || url.searchParams.get("format") === "manga");
   });
-  const apply = drawer.getByRole("button", { name: "Terapkan Filter", exact: true });
+  const apply = drawer.getByRole("button", { name: "Tampilkan Komik", exact: true });
   await expect(apply).toBeInViewport({ ratio: 1 });
   await apply.click();
   await appliedSearch;
@@ -163,9 +163,9 @@ test("active Jelajah uses snapshot facet counts and keeps exclusions through pag
 
   await page.goto("/library?source=komiku", { waitUntil: "domcontentloaded" });
   await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15_000 });
-  const trigger = page.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ });
+  const trigger = page.getByRole("button", { name: /^Saring bacaan(\s*\(.*\))?$/i });
   await trigger.click();
-  const drawer = page.getByRole("dialog", { name: "Filter Jelajah", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Saring Bacaan", exact: true });
   const action = drawer.getByRole("button", { name: /^Action \(6\)/ });
   await expect(action).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Fantasy (0)" })).toBeVisible();
@@ -179,7 +179,7 @@ test("active Jelajah uses snapshot facet counts and keeps exclusions through pag
     const url = new URL(response.url());
     return url.pathname === "/api/catalog/query" && url.searchParams.get("excludedGenres") === "action";
   });
-  await drawer.getByRole("button", { name: "Terapkan Filter" }).click();
+  await drawer.getByRole("button", { name: "Tampilkan Komik" }).click();
   await changed;
   await expect(drawer).toHaveCount(0);
   const nextPage = page.waitForResponse((response) => {
@@ -191,7 +191,7 @@ test("active Jelajah uses snapshot facet counts and keeps exclusions through pag
   await trigger.click();
   const excluded = drawer.getByRole("button", { name: "Action (6), dikecualikan" });
   await expect(excluded).toBeVisible();
-  await drawer.getByRole("button", { name: "Reset" }).click();
+  await drawer.getByRole("button", { name: "Ulangi" }).click();
   await expect(drawer.getByRole("button", { name: "Action (6)", exact: true })).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.has("page")).toBe(false);
   expect(legacyFilterRequests).toBe(0);
@@ -225,15 +225,15 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     await openCatalog(page);
     const desktop = viewport.width >= 1024;
     if (desktop) {
-      await expect(page.getByRole("region", { name: "Filter Jelajah", exact: true })).toHaveCount(0);
-      await page.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ }).click();
-      await expect(page.getByRole("region", { name: "Filter Jelajah", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Saring Bacaan", exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: /^Saring bacaan(\s*\(.*\))?$/i }).click();
+      await expect(page.getByRole("region", { name: "Saring Bacaan", exact: true })).toBeVisible();
       await expect(page.getByRole("dialog")).toHaveCount(0);
     } else {
-      await page.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ }).click();
-      const filterDialog = page.getByRole("dialog", { name: "Filter Jelajah", exact: true });
-      await expect(filterDialog.getByRole("button", { name: "Terapkan Filter", exact: true })).toBeInViewport({ ratio: 1 });
-      await filterDialog.getByRole("button", { name: "Terapkan Filter", exact: true }).click({ force: true });
+      await page.getByRole("button", { name: /^Saring bacaan(\s*\(.*\))?$/i }).click();
+      const filterDialog = page.getByRole("dialog", { name: "Saring Bacaan", exact: true });
+      await expect(filterDialog.getByRole("button", { name: "Tampilkan Komik", exact: true })).toBeInViewport({ ratio: 1 });
+      await filterDialog.getByRole("button", { name: "Tampilkan Komik", exact: true }).click({ force: true });
       await expect(page.getByRole("dialog")).toHaveCount(0);
     }
     await page.keyboard.press("Control+k");
@@ -270,9 +270,9 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
         if (path === "/search") {
           expect(hydrationErrors).toEqual([]);
           if (!desktop) {
-            await routePage.getByRole("button", { name: /^Filter\s*(\(.*\))?$/ }).click();
-            const filterDialog = routePage.getByRole("dialog", { name: "Filter Pencarian", exact: true });
-            const apply = filterDialog.getByRole("button", { name: "Terapkan Filter", exact: true });
+            await routePage.getByRole("button", { name: /^Saring bacaan(\s*\(.*\))?$/i }).click();
+            const filterDialog = routePage.getByRole("dialog", { name: "Saring Bacaan", exact: true });
+            const apply = filterDialog.getByRole("button", { name: "Tampilkan Komik", exact: true });
             await expect(apply).toBeInViewport({ ratio: 1 });
             await apply.click();
             await expect(filterDialog).toHaveCount(0);

@@ -33,6 +33,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
           "ink-input-wrap w-full",
           size === "sm" && "min-h-9 h-9 px-3",
           variant === "solid" && "bg-surface-base",
+          variant === "raised" && "bg-surface-raised",
           containerClassName
         )}
       >
