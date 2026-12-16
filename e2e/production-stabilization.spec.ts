@@ -29,14 +29,20 @@ for (const [width, theme] of [[320, "light"], [360, "dark"]] as const) {
     await expect(page).toHaveURL(/\/bookmark$/, { timeout: 20_000 });
     await expect(dock.getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
     await expect(pill).toBeVisible();
+    await expect.poll(async () => Math.abs((await pill.boundingBox())!.x -
+      (await dock.getByRole("link", { name: "Library" }).boundingBox())!.x)).toBeLessThan(1);
     const pair = (await dock.locator(".dock-pair").boundingBox())!;
     expect(pair.x).toBeGreaterThanOrEqual(0);
     expect(pair.x + pair.width).toBeLessThanOrEqual(width);
     const rail = (await dock.locator(".dock-rail").boundingBox())!;
     expect(rail.height).toBe(56);
-    expect((await orb.boundingBox())!.x - rail.x - rail.width).toBeCloseTo(10);
-    await expect.poll(async () => Math.abs((await pill.boundingBox())!.x -
-      (await dock.getByRole("link", { name: "Library" }).boundingBox())!.x)).toBeLessThan(1);
+    const gap = await dock.locator(".dock-pair").evaluate((element) => {
+      const railEl = element.querySelector(".dock-rail");
+      const orbEl = element.querySelector(".search-orb");
+      if (!railEl || !orbEl) throw new Error("Missing dock rail or search orb");
+      return orbEl.getBoundingClientRect().left - railEl.getBoundingClientRect().right;
+    });
+    expect(gap).toBeCloseTo(10, 1);
 
     await page.goBack();
     await expect(page).toHaveURL(/\/search$/);

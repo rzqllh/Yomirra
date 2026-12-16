@@ -107,6 +107,13 @@ test("catalog and saved title navigation restore their original entries", async 
     });
     await page.route("**/api/sources/mangadex/**", (route) => {
       const url = new URL(route.request().url());
+      // Catalog cache keys include filter metadata. Keep it stable across detail and back.
+      if (url.pathname.endsWith("/filters")) {
+        return route.fulfill({ json: { data: {
+          genres: [], formats: [], statuses: [],
+          sorts: [{ id: "followedCount", name: "Populer" }, { id: "latestUploadedChapter", name: "Terbaru" }],
+        } } });
+      }
       if (url.pathname.endsWith("/search")) {
         const matches = url.searchParams.get("q") === query;
         if (matches) filteredRequests++;
@@ -114,7 +121,7 @@ test("catalog and saved title navigation restore their original entries", async 
           data: { results: matches ? results : [], hasNextPage: false },
         } });
       }
-      if (url.pathname.endsWith("/popular")) {
+      if (url.pathname.endsWith("/popular") || url.pathname.endsWith("/latest")) {
         return route.fulfill({ json: { data: { mangas: [], hasNextPage: false } } });
       }
       return route.fallback();

@@ -31,6 +31,16 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(page.locator("html")).toHaveAttribute("data-accent", "kitsune-gold");
   await expect(page.getByRole("button", { name: "Kiri", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-hydrated="true"]')).toBeVisible();
+  const dock = page.getByRole("navigation", { name: "Navigasi utama" });
+  const orb = dock.getByRole("link", { name: "Cari", exact: true });
+  await expect(orb).toBeVisible();
+  const gap = await dock.locator(".dock-pair").evaluate((element) => {
+    const railEl = element.querySelector(".dock-rail");
+    const orbEl = element.querySelector(".search-orb");
+    if (!railEl || !orbEl) throw new Error("Missing dock rail or search orb");
+    return railEl.getBoundingClientRect().left - orbEl.getBoundingClientRect().right;
+  });
+  expect(gap).toBeCloseTo(10, 1);
   await expect(page.getByRole("checkbox", { name: "Hemat data", exact: true })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Cek otomatis saat dibuka", exact: true })).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Jeda pengecekan: 6 Jam (Default)", exact: true })).toBeDisabled();

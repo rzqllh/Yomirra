@@ -155,17 +155,18 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await waitForAppReady(page);
 
-    // Locate bottom dock
-    const nav = page.locator('nav[aria-label="Navigasi utama"]');
+    const nav = page.getByRole("navigation", { name: "Navigasi utama" });
     await expect(nav).toBeVisible({ timeout: 10000 });
-
-    // Click search icon in dock
-    const searchLink = nav.locator('a[href="/search"]');
-    await expect(searchLink).toBeVisible();
-    await searchLink.dispatchEvent("click");
-
-    // Verify URL transitioned to /search
-    await expect(page).toHaveURL(/\/search/, { timeout: 15000 });
+    const tabs = nav.locator(".dock-rail").getByRole("link");
+    await expect(tabs).toHaveText(["Beranda", "", "", ""]);
+    for (const [index, name] of ["Beranda", "Jelajah", "Populer", "Library"].entries()) {
+      await expect(tabs.nth(index)).toHaveAccessibleName(name);
+    }
+    const searchLink = nav.getByRole("link", { name: "Cari", exact: true });
+    await searchLink.click();
+    await expect(page).toHaveURL(/\/search$/, { timeout: 15000 });
+    await expect(searchLink).toHaveAttribute("aria-current", "page");
+    await expect(tabs).toHaveText(["", "", "", ""]);
 
     // Verify search page input is visible
     const input = page.locator("input").first();

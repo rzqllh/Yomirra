@@ -64,7 +64,10 @@ for (const { width, height } of VIEWPORTS) {
       expect(overflow, "ordinary text must fit without scrolling").toBeLessThanOrEqual(1);
       if (step === 2) {
         await expect(dialog.getByRole("button", { name: "Pasang", exact: true })).toBeVisible();
-        if (/iPhone|iPad/.test(await page.evaluate(() => navigator.userAgent))) {
+        // The WebKit project keeps an iPhone user agent while exercising the
+        // desktop viewport. The install guide is covered by its dedicated
+        // mobile test, so avoid treating that emulated desktop as a handset.
+        if (width < 768 && /iPhone|iPad/.test(await page.evaluate(() => navigator.userAgent))) {
           await dialog.getByRole("button", { name: "Pasang", exact: true }).click();
           const guide = page.getByRole("dialog", { name: "Pasang di iPhone / iPad" });
           await expect(guide).toBeVisible();
@@ -106,7 +109,9 @@ for (const { width, height } of VIEWPORTS) {
         `[MEASURED] Viewport: ${width}x${height}px | Step: ${step + 1} | CTA: "${ctaName}" | x: ${box.x.toFixed(1)}px | y: ${box.y.toFixed(1)}px | bottom: ${bottomEdge.toFixed(1)}px <= ${height}px`
       );
 
-      await page.screenshot({ path: testInfo.outputPath(`step-${step + 1}.png`),animations:"disabled" });
+      // Keep screenshots at CSS-pixel resolution so WebKit does not spend the
+      // entire 30s test budget encoding a 3x desktop bitmap.
+      await page.screenshot({ path: testInfo.outputPath(`step-${step + 1}.png`), animations: "disabled", scale: "css" });
       // Advance to next step if not on final step
       if (step < 2) {
         await ctaButton.click();
