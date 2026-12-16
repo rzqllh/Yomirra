@@ -142,6 +142,7 @@ export class WestMangaSource implements MangaSource {
       client ??
       new HttpClient({
         baseUrl: this.apiBaseUrl,
+        sourceId: this.id,
         timeoutMs: 15000,
         allowedHosts: [this.upstreamDomain],
         defaultHeaders: {
@@ -167,6 +168,7 @@ export class WestMangaSource implements MangaSource {
     scoped.visitTokenFlight = null;
     scoped.client = new HttpClient({
       baseUrl: validated.baseUrl,
+      sourceId: this.id,
       timeoutMs: 15000,
       allowedHosts: [validated.hostname],
       defaultHeaders: {

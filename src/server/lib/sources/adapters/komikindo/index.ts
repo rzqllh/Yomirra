@@ -53,9 +53,13 @@ export class KomikindoSource implements MangaSource {
     if (baseUrl) {
       this.baseUrl = baseUrl.replace(/\/+$/, "");
     }
-    this.client = new HttpClient(this.baseUrl, {
-      "User-Agent": this.getRandomUA(),
-      "Referer": this.baseUrl,
+    this.client = new HttpClient({
+      baseUrl: this.baseUrl,
+      sourceId: this.id,
+      defaultHeaders: {
+        "User-Agent": this.getRandomUA(),
+        "Referer": this.baseUrl,
+      },
     });
   }
 
@@ -71,6 +75,7 @@ export class KomikindoSource implements MangaSource {
     scoped.baseUrl = validated.baseUrl;
     scoped.client = new HttpClient({
       baseUrl: validated.baseUrl,
+      sourceId: this.id,
       allowedHosts: [validated.hostname],
       defaultHeaders: {
         "User-Agent": this.getRandomUA(),

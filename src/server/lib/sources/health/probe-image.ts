@@ -14,6 +14,7 @@ export async function decodeProbeImage(
   const response = await safeFetch(page.url.trim(), {
     headers: readerImageHeaders(page.referer),
     allowedOrigins: [new URL(page.url).origin],
+    relay: sourceId !== "mangadex" ? { enabled: true, sourceId } : undefined,
     signal,
     maxSize: MAX_IMAGE_SIZE,
     maxRedirects: 2,

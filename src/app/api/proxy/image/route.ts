@@ -98,6 +98,7 @@ export async function GET(request: NextRequest) {
     const response = await safeFetch(url, {
       headers: readerImageHeaders(referer),
       allowedOrigins: restrictOrigin && parsedImageUrl ? [parsedImageUrl.origin] : undefined,
+      relay: !isMangaDexReader && !isMangaDexCover ? { enabled: true } : undefined,
       maxSize: MAX_IMAGE_SIZE,
       signal,
     });

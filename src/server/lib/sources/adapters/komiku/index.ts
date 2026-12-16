@@ -36,15 +36,20 @@ export class KomikuSource implements MangaSource {
     filters: false,
   };
 
-  private client = new HttpClient(this.baseUrl, {
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    Referer: "https://komiku.org/",
+  private client = new HttpClient({
+    baseUrl: this.baseUrl,
+    sourceId: this.id,
+    defaultHeaders: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      Referer: "https://komiku.org/",
+    },
   });
 
   // Catalog endpoints are separate from the reader HTML domain.
   private catalogClient = new HttpClient({
     baseUrl: "https://api.komiku.org",
+    sourceId: this.id,
     allowedHosts: ["api.komiku.org"],
     timeoutMs: 10000,
     defaultHeaders: { "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7" },

@@ -16,6 +16,7 @@ export class UpstreamHttpError extends Error {
 
 export interface HttpClientConfig {
   baseUrl: string;
+  sourceId?: string;
   defaultHeaders?: Record<string, string>;
   timeoutMs?: number;
   allowedHosts?: string[];
@@ -25,6 +26,7 @@ export interface HttpClientConfig {
 
 export class HttpClient {
   private baseUrl: string;
+  private sourceId?: string;
   private readonly baseUrlStorage = new AsyncLocalStorage<string>();
   private defaultHeaders: Record<string, string>;
   private timeoutMs: number;
@@ -42,6 +44,7 @@ export class HttpClient {
       this.timeoutMs = 10000;
     } else {
       this.baseUrl = baseUrlOrConfig.baseUrl;
+      this.sourceId = baseUrlOrConfig.sourceId;
       this.defaultHeaders = baseUrlOrConfig.defaultHeaders || {};
       this.timeoutMs = baseUrlOrConfig.timeoutMs ?? 10000;
       this.allowedHosts = baseUrlOrConfig.allowedHosts;
@@ -65,6 +68,7 @@ export class HttpClient {
   getConfig(): Readonly<HttpClientConfig> {
     return Object.freeze({
       baseUrl: this.getBaseUrl(),
+      sourceId: this.sourceId,
       defaultHeaders: { ...this.defaultHeaders },
       timeoutMs: this.timeoutMs,
       allowedHosts: this.allowedHosts ? [...this.allowedHosts] : undefined,
@@ -113,7 +117,11 @@ export class HttpClient {
   }
 
   private async fetchWithRetry(url: string, fetchOptions: Parameters<typeof safeFetch>[1]): Promise<Response> {
-    const options = { ...fetchOptions, allowedHosts: this.allowedHosts };
+    const options = {
+      ...fetchOptions,
+      allowedHosts: this.allowedHosts,
+      ...(this.sourceId ? { relay: { enabled: true, sourceId: this.sourceId } } : {}),
+    };
     try {
       return await safeFetch(url, options);
     } catch (err: any) {

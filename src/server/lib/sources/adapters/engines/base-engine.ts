@@ -107,6 +107,7 @@ export abstract class BaseEngine implements MangaSource {
     }
     return new HttpClient({
       baseUrl,
+      sourceId: this.id,
       allowedHosts: hosts.size > 0 ? [...hosts] : undefined,
       maxRedirects: 2,
       maxResponseSize: 2 * 1024 * 1024,
