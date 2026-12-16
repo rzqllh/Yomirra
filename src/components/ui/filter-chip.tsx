@@ -37,7 +37,7 @@ export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(
           "ink-chip min-h-11 px-3.5 rounded-sm text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
           variant === "inverted" && "bg-text-primary text-surface-base",
           variant === "accent-subtle" && "bg-accent-dim border-ink-primary text-accent",
-          variant === "accent-solid" && "bg-accent text-accent-on",
+          variant === "accent-solid" && "bg-accent-fill text-accent-on-fill",
           variant === "error-solid" && "border-danger-border bg-danger-paper text-danger-text",
           variant === "offline" && "border-danger-border bg-danger-paper text-danger-text",
           variant === "default" && "bg-bg-paper text-text-primary",

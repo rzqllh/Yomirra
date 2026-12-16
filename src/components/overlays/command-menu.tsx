@@ -119,7 +119,7 @@ export function CommandMenu() {
   return (
     <CommandDialog open={open} onOpenChange={handleOpenChange} shouldFilter={false}>
       <CommandInput aria-label="Quick Search di sumber Jelajah" placeholder="Cari judul di Jelajah…" value={searchQuery} onValueChange={setSearchQuery} />
-      <p className="border-b border-border-subtle px-4 py-2 pr-14 text-xs text-text-muted">
+      <p className="border-b border-ink-hairline px-4 py-2 text-xs text-text-secondary">
         Sumber Jelajah · <span className="font-semibold text-text-secondary">{scopeLabel}</span>
       </p>
       <CommandList key={scope.sourceId} className="min-h-0 flex-1 overflow-y-auto p-2">

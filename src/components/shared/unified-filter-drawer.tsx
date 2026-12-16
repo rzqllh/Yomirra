@@ -63,6 +63,38 @@ export interface UnifiedFilterDrawerProps {
   allowLegacyFilterFallback?: boolean;
 }
 
+function GenreMode({
+  label, value, onChange, description,
+}: {
+  label: string;
+  value: GenreFilterMode;
+  onChange: (value: GenreFilterMode) => void;
+  description: string;
+}) {
+  const hint = React.useId();
+  return (
+    <div role="group" aria-label={`${label} yang dipilih`} aria-describedby={hint} className="min-w-0 space-y-2">
+      <span className="text-sm font-extrabold text-text-primary">{label}:</span>
+      <div className="flex flex-wrap gap-2">
+        {(["AND", "OR"] as const).map((mode) => {
+          const choice = mode === "AND" ? "Harus semua" : "Salah satunya";
+          return (
+            <FilterChip
+              key={mode}
+              label={choice}
+              aria-label={choice}
+              selected={value === mode}
+              variant={value === mode ? "accent-solid" : "default"}
+              onClick={() => onChange(mode)}
+            />
+          );
+        })}
+      </div>
+      <p id={hint} className="text-xs leading-relaxed text-text-secondary">{description}</p>
+    </div>
+  );
+}
+
 export function UnifiedFilterDrawer({
   context,
   activeSourceId = "",
@@ -664,91 +696,63 @@ export function UnifiedFilterDrawer({
           {/* Genre — Standardized compact auto-width wrap-chip layout across both contexts */}
           {visibleGenres.length > 0 && (
             <FilterSection title="Genre" layout="wrap" className="col-span-full">
-              <div className="koma-inset basis-full space-y-3 p-3.5 sm:p-4 mb-2">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-text-primary">Cocokkan genre:</span>
-                    <div role="group" aria-label="Cocokkan genre yang dipilih" className="inline-flex flex-wrap gap-1.5">
-                      {([
-                        { id: "AND", label: "Harus semua" },
-                        { id: "OR", label: "Salah satunya" },
-                      ] as const).map((mode) => (
-                        <FilterChip
-                          key={mode.id}
-                          label={mode.label}
-                          aria-label={mode.label}
-                          selected={genreIncludeMode === mode.id}
-                          variant={genreIncludeMode === mode.id ? "accent-solid" : "default"}
-                          className="ink-chip-compact"
-                          onClick={() => setGenreIncludeMode(mode.id)}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <p className="text-2xs font-medium text-text-muted">
-                    {genreIncludeMode === "AND"
-                      ? "Tampilkan komik yang punya seluruh genre pilihanmu."
-                      : "Tampilkan komik yang punya salah satu genre pilihanmu."}
-                  </p>
-                </div>
-
-                <div role="group" aria-label="Kecualikan genre yang dipilih" className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-hairline pt-2.5">
-                  <span className="text-xs font-bold text-text-secondary">Kecualikan genre:</span>
-                  <div className="inline-flex flex-wrap gap-1.5">
-                    {([
-                      { id: "AND", label: "Harus semua" },
-                      { id: "OR", label: "Salah satunya" },
-                    ] as const).map((mode) => (
-                      <FilterChip
-                        key={mode.id}
-                        label={mode.label}
-                        aria-label={mode.label}
-                        selected={genreExcludeMode === mode.id}
-                        variant={genreExcludeMode === mode.id ? "accent-solid" : "default"}
-                        className="ink-chip-compact"
-                        onClick={() => setGenreExcludeMode(mode.id)}
-                      />
-                    ))}
-                  </div>
-                </div>
+              <div className="koma-inset grid min-w-0 basis-full gap-4 p-3.5 sm:grid-cols-2 sm:p-4">
+                <GenreMode
+                  label="Cocokkan genre"
+                  value={genreIncludeMode}
+                  onChange={setGenreIncludeMode}
+                  description={genreIncludeMode === "AND"
+                    ? "Tampilkan komik yang memuat semua genre pilihanmu."
+                    : "Tampilkan komik yang memuat setidaknya satu genre pilihanmu."}
+                />
+                <GenreMode
+                  label="Kecualikan genre"
+                  value={genreExcludeMode}
+                  onChange={setGenreExcludeMode}
+                  description={genreExcludeMode === "AND"
+                    ? "Sembunyikan komik hanya jika semua genre yang kamu kecualikan muncul bersamaan."
+                    : "Sembunyikan komik yang memuat salah satu genre yang kamu kecualikan."}
+                />
               </div>
-              {visibleGenres.map((genre) => {
-                if (context === "search") {
-                  const isRouteExcluded =
-                    searchTagIntent.excludedGenres.includes(genre.id);
-                  const isSelected = selectedGenres.includes(genre.id);
-                  const isExcluded = excludedGenres.includes(genre.id) || isRouteExcluded;
-                  const isRouteOwned = isRouteExcluded || searchTagIntent.genres.includes(genre.id);
-                  return (
-                    <FilterChip
-                      key={genre.id}
-                      onClick={() => toggleGenre(genre.id)}
-                      selected={isSelected || isExcluded}
-                      variant={isExcluded ? "error-solid" : isSelected ? "accent-solid" : "default"}
-                      showCheck={isSelected && !isExcluded}
-                      showMinus={isExcluded}
-                      disabled={isRouteOwned}
-                      title={isRouteOwned ? "Dari tag pencarian" : undefined}
-                      className={isRouteOwned ? "cursor-not-allowed opacity-80 active:scale-100" : undefined}
-                      label={facetLabel("genres", genre)}
-                    />
-                  );
-                } else {
-                  const isInc = selectedGenres.includes(genre.id);
-                  const isExc = excludedGenres.includes(genre.id);
-                  return (
-                    <FilterChip
-                      key={genre.id}
-                      onClick={() => toggleGenre(genre.id)}
-                      selected={isInc || isExc}
-                      variant={isInc ? "accent-solid" : isExc ? "error-solid" : "default"}
-                      showCheck={isInc && !isExc}
-                      showMinus={isExc}
-                      label={facetLabel("genres", genre)}
-                    />
-                  );
-                }
-              })}
+              <div role="region" aria-label="Pilihan genre" tabIndex={0} className="genre-options flex min-w-0 basis-full flex-wrap gap-2 overflow-y-auto p-1.5">
+                {visibleGenres.map((genre) => {
+                  if (context === "search") {
+                    const isRouteExcluded =
+                      searchTagIntent.excludedGenres.includes(genre.id);
+                    const isSelected = selectedGenres.includes(genre.id);
+                    const isExcluded = excludedGenres.includes(genre.id) || isRouteExcluded;
+                    const isRouteOwned = isRouteExcluded || searchTagIntent.genres.includes(genre.id);
+                    return (
+                      <FilterChip
+                        key={genre.id}
+                        onClick={() => toggleGenre(genre.id)}
+                        selected={isSelected || isExcluded}
+                        variant={isExcluded ? "error-solid" : isSelected ? "accent-solid" : "default"}
+                        showCheck={isSelected && !isExcluded}
+                        showMinus={isExcluded}
+                        disabled={isRouteOwned}
+                        title={isRouteOwned ? "Dari tag pencarian" : undefined}
+                        className={isRouteOwned ? "cursor-not-allowed opacity-80 active:scale-100" : undefined}
+                        label={facetLabel("genres", genre)}
+                      />
+                    );
+                  } else {
+                    const isInc = selectedGenres.includes(genre.id);
+                    const isExc = excludedGenres.includes(genre.id);
+                    return (
+                      <FilterChip
+                        key={genre.id}
+                        onClick={() => toggleGenre(genre.id)}
+                        selected={isInc || isExc}
+                        variant={isInc ? "accent-solid" : isExc ? "error-solid" : "default"}
+                        showCheck={isInc && !isExc}
+                        showMinus={isExc}
+                        label={facetLabel("genres", genre)}
+                      />
+                    );
+                  }
+                })}
+              </div>
             </FilterSection>
           )}
 

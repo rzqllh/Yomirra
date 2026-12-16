@@ -196,7 +196,7 @@ export default function DownloadsPage() {
         {allDownloads.length === 0 ? (
           <div className="py-16 text-center">
             <EmptyState
-              icon={<Download size={44} className="text-text-muted" weight="duotone" />}
+              icon={<Download size={36} weight="bold" />}
               title="Belum ada unduhan"
               description="Komik yang kamu unduh akan muncul di sini."
             />
@@ -217,7 +217,7 @@ export default function DownloadsPage() {
               {queuedItems.length === 0 ? (
                 <div className="py-12">
                   <EmptyState
-                    icon={<Download size={40} className="text-text-muted" weight="duotone" />}
+                    icon={<Download size={36} weight="bold" />}
                     title="Tidak ada unduhan aktif"
                   />
                 </div>
@@ -348,7 +348,7 @@ export default function DownloadsPage() {
               {completedItems.length === 0 ? (
                 <div className="py-12">
                   <EmptyState
-                    icon={<BookOpen size={40} className="text-text-muted" weight="duotone" />}
+                    icon={<BookOpen size={36} weight="bold" />}
                     title="Belum ada chapter offline"
                   />
                 </div>

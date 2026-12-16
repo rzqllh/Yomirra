@@ -164,7 +164,6 @@ export function FilterDrawerShell({
                 animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: "auto", marginBottom: 20 }}
                 exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, marginBottom: 0 }}
                 transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                style={{ overflow: "hidden" }}
                 aria-labelledby={headingId}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") {
@@ -174,13 +173,13 @@ export function FilterDrawerShell({
                 }}
                 className="koma-panel"
               >
-                <div className="koma-clip">
+                <div className="koma-clip max-h-full">
                   <div className="halftone-header border-b border-ink-primary px-4 py-3 xl:px-5 flex items-center justify-between gap-3">
                     <h2 id={headingId} className="relative z-10 font-display text-sm font-extrabold text-text-primary">{title}</h2>
-                    <Button variant="ghost" size="sm" onClick={onReset} className="relative z-10">Ulangi</Button>
+                    <Button variant="outline" onClick={onReset} className="relative z-10 shrink-0">Reset filter</Button>
                   </div>
                   <div className="p-4 xl:p-5">
-                    <div tabIndex={0} aria-label="Pilihan filter" className="grid max-h-[min(42dvh,380px)] grid-cols-2 gap-x-6 gap-y-5 overflow-y-auto pr-1 xl:grid-cols-3">{children}</div>
+                    <div role="region" tabIndex={0} aria-label="Pilihan filter" className="filter-options grid grid-cols-2 gap-x-6 gap-y-5 overflow-y-auto p-1.5 xl:grid-cols-3">{children}</div>
                     <div className="mt-5 flex justify-end gap-2 border-t border-ink-hairline pt-3">
                       <Button variant="ghost" onClick={closeDesktopPanel}>Batal</Button>
                       <Button variant="primary" onClick={handleApply}>{applyLabel}</Button>
@@ -245,9 +244,10 @@ export function FilterDrawerShell({
                 <button
                   type="button"
                   onClick={onReset}
-                  className="ink-btn ink-btn-sm ink-btn-ghost min-h-11 px-3 text-xs font-extrabold"
+                  aria-label="Reset filter"
+                  className="ink-btn min-h-11 shrink-0 px-3 text-xs font-extrabold"
                 >
-                  Ulangi
+                  Reset
                 </button>
               )}
             </div>

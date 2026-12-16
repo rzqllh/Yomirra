@@ -10,15 +10,10 @@ import { beginNavigationIntent, getNavigationPathname } from "@/shared/lib/navig
 import { useSidebarStore } from "@/shared/store/sidebar-store";
 import { Surface } from "@/components/ui/surface";
 
-const MAIN_TOCS: Array<{ num: string; item: NavItem }> = MAIN_NAV_ITEMS.map((item, idx) => ({
-  num: `0${idx + 1}`,
-  item,
-}));
-
-const MORE_ITEMS: Array<{ num: string; item: NavItem }> = [
-  { num: "05", item: { href: "/sources", label: "Sumber", icon: HardDrives } },
-  { num: "06", item: { href: "/downloads", label: "Unduhan", icon: DownloadSimple } },
-  { num: "07", item: { href: "/settings", label: "Pengaturan", icon: GearSix } },
+const MORE_ITEMS: NavItem[] = [
+  { href: "/sources", label: "Sumber", icon: HardDrives },
+  { href: "/downloads", label: "Unduhan", icon: DownloadSimple },
+  { href: "/settings", label: "Pengaturan", icon: GearSix },
 ];
 
 export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {}) {
@@ -39,7 +34,7 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleCollapsed]);
 
-  const renderItem = ({ num, item }: { num: string; item: NavItem }) => {
+  const renderItem = (item: NavItem, index: number) => {
     const active = item.href === "/" ? activePathname === "/" : activePathname?.startsWith(item.href);
     const Icon = item.icon;
 
@@ -68,7 +63,7 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
       >
         {!isCollapsed && (
           <span className="toc-num hidden xl:inline-flex" aria-hidden="true">
-            {num}
+            {String(index + 1).padStart(2, "0")}
           </span>
         )}
         <Icon
@@ -124,7 +119,7 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
           >
             I. UTAMA
           </span>
-          {MAIN_TOCS.map(renderItem)}
+          {MAIN_NAV_ITEMS.map(renderItem)}
         </nav>
 
         <nav aria-label="Navigasi lainnya" className="mt-3 flex flex-col gap-1">
@@ -136,7 +131,7 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
           >
             II. LAINNYA
           </span>
-          {MORE_ITEMS.map(renderItem)}
+          {MORE_ITEMS.map((item, index) => renderItem(item, MAIN_NAV_ITEMS.length + index))}
         </nav>
 
         {/* Bottom Controls / Toggle (Desktop >=1280px only) */}

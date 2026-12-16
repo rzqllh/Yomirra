@@ -162,12 +162,12 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
                   {source.name}
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Badge variant={readerHealth.variant}>{readerHealth.label}</Badge>
+                  <Badge size="sm" variant={readerHealth.variant === "muted" ? "default" : readerHealth.variant} className="ink-metadata">{readerHealth.label}</Badge>
                   {source.language && (
-                    <Badge variant="muted">{source.language.toUpperCase()}</Badge>
+                    <Badge size="sm" variant="default" className="ink-metadata">{source.language.toUpperCase()}</Badge>
                   )}
                   {source.isNsfw && (
-                    <Badge variant="error" aria-label="Sumber khusus 18 tahun ke atas">
+                    <Badge size="sm" variant="error" className="ink-metadata" aria-label="Sumber khusus 18 tahun ke atas">
                       18+
                     </Badge>
                   )}

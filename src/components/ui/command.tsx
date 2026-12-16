@@ -14,7 +14,7 @@ const Command = React.forwardRef<
   <CommandPrimitive
     ref={ref}
     className={cn(
-      "flex h-full w-full flex-col overflow-hidden rounded-md bg-surface-base text-text-primary",
+      "koma-clip flex min-h-0 w-full flex-col text-text-primary",
       className
     )}
     {...props}
@@ -47,8 +47,13 @@ const CommandDialog = ({ children, shouldFilter, filter, ...props }: CommandDial
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
-          className="command-dialog-content fixed left-1/2 top-1/2 z-[var(--z-overlay)] w-[calc(100vw-32px)] max-w-xl max-h-[calc(100dvh-32px)] rounded-role-modal border border-border-default bg-surface-overlay text-text-primary shadow-2xl p-0 overflow-hidden outline-none flex flex-col"
-          style={viewport ? { transform: "translate(-50%, -50%)", left: viewport.scale === 1 && viewport.left === 0 ? "50%" : viewport.left + viewport.width / 2, width: Math.max(0, viewport.width - 32), top: viewport.offset + viewport.height / 2, maxHeight: `calc(${Math.max(0, viewport.height - 32)}px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))` } : { transform: "translate(-50%, -50%)" }}
+          className="command-dialog-content koma-panel fixed max-w-xl flex flex-col text-text-primary outline-none"
+          style={viewport ? {
+            "--command-x": viewport.scale === 1 && viewport.left === 0 ? "50%" : `${viewport.left + viewport.width / 2}px`,
+            "--command-y": `${viewport.offset + viewport.height / 2}px`,
+            "--command-width": `${viewport.width}px`,
+            "--command-height": `${viewport.height}px`,
+          } as React.CSSProperties : undefined}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
           }}
@@ -59,16 +64,9 @@ const CommandDialog = ({ children, shouldFilter, filter, ...props }: CommandDial
             label="Quick Search di sumber Jelajah"
             shouldFilter={shouldFilter}
             filter={filter}
-            className="flex flex-col h-full w-full overflow-hidden [&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-extrabold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-widest [&_[cmdk-group-heading]]:text-text-muted"
           >
             {children}
           </Command>
-          <DialogPrimitive.Close
-            className="absolute right-1.5 top-1.5 flex size-11 items-center justify-center rounded-lg bg-surface-muted text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer z-20"
-            aria-label="Tutup"
-          >
-            <X size={16} weight="regular" />
-          </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPortal>
     </Dialog>
@@ -79,16 +77,21 @@ const CommandInput = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Input>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>
 >(({ className, ...props }, ref) => (
-  <div className="relative flex items-center border-b border-border-subtle px-4 h-14 bg-surface-base shrink-0" cmdk-input-wrapper="">
-    <MagnifyingGlass className="mr-3 h-5 w-5 shrink-0 text-text-muted" weight="regular" />
-    <CommandPrimitive.Input
-      ref={ref}
-      className={cn(
-        "flex h-full w-full bg-transparent pr-12 text-base font-semibold outline-none placeholder:text-text-muted placeholder:font-normal text-text-primary disabled:cursor-not-allowed disabled:opacity-50",
-        className
-      )}
-      {...props}
-    />
+  <div className="halftone-header flex shrink-0 items-center gap-3 border-b border-ink-primary p-3 sm:p-4">
+    <div className="ink-input-wrap relative min-w-0 flex-1" cmdk-input-wrapper="">
+      <MagnifyingGlass className="size-5 shrink-0 text-text-secondary" weight="bold" />
+      <CommandPrimitive.Input
+        ref={ref}
+        className={cn(
+          "min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:text-text-muted placeholder:font-normal text-text-primary disabled:cursor-not-allowed disabled:opacity-50",
+          className
+        )}
+        {...props}
+      />
+    </div>
+    <DialogPrimitive.Close className="ink-btn ink-btn-icon shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2" aria-label="Tutup">
+      <X size={18} weight="bold" />
+    </DialogPrimitive.Close>
   </div>
 ))
 CommandInput.displayName = CommandPrimitive.Input.displayName

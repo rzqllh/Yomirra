@@ -3,6 +3,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
+  --aspect-manga: 3 / 4;
   --color-surface-base: var(--surface-base);
   --color-surface-raised: var(--surface-raised);
   --color-surface-overlay: var(--surface-overlay);
@@ -203,6 +204,8 @@
     --paper-washi: #F4EFE3;
     --paper-sumi: #121318;
     --paper-oled: #000000;
+    --reader-mist: #EEF0F5;
+    --reader-lagoon: #003135;
     --ink-border: 1.75px solid var(--ink-primary);
     --bg-screentone: radial-gradient(var(--halftone-dot) 1.25px, transparent 1.25px);
     --shadow-ink-pressed: 0 0 0 var(--ink-shadow);
@@ -255,7 +258,8 @@
     --ink-hairline: rgba(222, 216, 200, 0.18);
     --ink-edge: #DED8C8;
     --ink-shadow: #3C4152;
-    --ink-hatch: rgba(222, 216, 200, 0.24);
+    --ink-hatch: rgba(222, 216, 200, 0.62);
+    --ink-rim: rgba(222, 216, 200, 0.78);
     --halftone-dot: rgba(222, 216, 200, 0.09);
 
     --text-primary: #F5F2EA;
@@ -445,7 +449,8 @@
     --ink-hairline: rgba(207, 201, 185, 0.18);
     --ink-edge: #CFC9B9;
     --ink-shadow: #333847;
-    --ink-hatch: rgba(207, 201, 185, 0.22);
+    --ink-hatch: rgba(207, 201, 185, 0.68);
+    --ink-rim: rgba(207, 201, 185, 0.84);
     --halftone-dot: rgba(207, 201, 185, 0.085);
     --text-primary: #F7F5EE;
     --text-secondary: #C8CBD8;
@@ -556,10 +561,22 @@
     box-shadow: var(--shadow-ink-sm);
   }
   .surface-choice[aria-pressed="true"] {
-    border-color: var(--ink-primary);
-    box-shadow: var(--shadow-ink-md);
-    color: var(--accent-ink);
+    border-color: var(--accent-ink);
+    box-shadow: inset 0 0 0 1.5px var(--accent-ink), var(--shadow-ink-md);
+    color: var(--text-primary);
     background: var(--color-accent-dim);
+  }
+  .settings-canvas-preview {
+    background: var(--paper-oled);
+    color: var(--paper-washi);
+  }
+  .settings-canvas-preview[data-canvas="mist"],
+  .light .settings-canvas-preview[data-canvas="system"] {
+    background: var(--reader-mist);
+    color: var(--paper-sumi);
+  }
+  .settings-canvas-preview[data-canvas="deepLagoon"] {
+    background: var(--reader-lagoon);
   }
   .paper-sample {
     border: 1.5px solid var(--ink-primary);
@@ -877,7 +894,7 @@ body.reader-active {
     position: relative;
     isolation: isolate;
     background-color: var(--bg-paper);
-    border: 1.75px solid var(--ink-primary);
+    border: var(--ink-border);
     border-radius: 14px;
     box-shadow: 3px 3px 0 var(--ink-shadow);
   }
@@ -890,7 +907,7 @@ body.reader-active {
     position: relative;
     isolation: isolate;
     background-color: var(--bg-paper);
-    border: 1.75px solid var(--ink-primary);
+    border: var(--ink-border);
     border-radius: 12px;
     box-shadow: 3px 3px 0 var(--ink-shadow);
     transition: transform 200ms var(--spring-pop), box-shadow 200ms var(--spring-pop);
@@ -903,7 +920,7 @@ body.reader-active {
   /* Dark, OLED & system-dark editorial crosshatch print offset shadow */
   html.dark .koma-panel,
   html.dark .koma-card {
-    box-shadow: none;
+    box-shadow: 0 0 0 0.5px var(--ink-rim);
     background-color: transparent !important;
   }
   html.dark .koma-panel::before,
@@ -927,7 +944,7 @@ body.reader-active {
     border-radius: inherit;
     z-index: -2;
     pointer-events: none;
-    border: 1px solid var(--ink-hatch);
+    border: 1px solid var(--ink-rim);
     background-image: repeating-linear-gradient(
       -45deg,
       var(--ink-hatch) 0px,
@@ -937,13 +954,17 @@ body.reader-active {
     );
   }
   html.dark .koma-card:hover {
-    box-shadow: none;
+    box-shadow: 0 0 0 0.5px var(--ink-rim);
   }
 
   .koma-inset {
     background-color: var(--bg-subtle);
     border: 1.5px dashed var(--ink-hairline);
     border-radius: 10px;
+  }
+  .koma-inset.settings-danger {
+    background: var(--danger-paper);
+    border-color: var(--danger-border);
   }
 
   .ink-caption {
@@ -992,7 +1013,7 @@ body.reader-active {
     -webkit-mask-image: linear-gradient(108deg, #000 0%, rgba(0, 0, 0, 0.7) 44%, transparent 82%);
     mask-image: linear-gradient(108deg, #000 0%, rgba(0, 0, 0, 0.7) 44%, transparent 82%);
   }
-  .halftone-header::after {
+  .halftone-header:not(:has(button, [role="button"]))::after {
     content: "";
     position: absolute;
     right: 24px;
@@ -1066,23 +1087,19 @@ body.reader-active {
   }
 
   .chapter-row-ink {
-    border: 1.75px solid var(--ink-primary);
-    border-left-width: 5px;
-    border-left-color: transparent;
-    border-radius: 10px;
-    background-color: var(--bg-paper);
-    transition: background-color 150ms ease, box-shadow 150ms ease;
+    border-left: 3px solid transparent;
+    transition: background-color 150ms ease;
   }
-  .chapter-row-ink:hover {
+  .chapter-row-ink-new {
+    border-left-color: var(--accent-ink);
     background-color: var(--bg-subtle);
   }
   .chapter-row-ink-reading {
-    border-left-color: var(--accent-fill);
-    box-shadow: 2.5px 3px 0 var(--ink-shadow);
+    border-left-color: var(--accent-ink);
+    background-color: var(--accent-soft);
   }
-  .chapter-row-ink-read {
-    background-color: var(--bg-subtle);
-    border-color: var(--ink-hairline);
+  .chapter-row-ink:hover {
+    background-color: var(--bg-hover);
   }
   .chapter-check-badge {
     width: 22px;
@@ -1395,8 +1412,20 @@ body.reader-active {
     transform: rotate(45deg);
     pointer-events: none;
   }
+  .speech-menu {
+    z-index: var(--z-popover);
+    max-width: var(--radix-dropdown-menu-content-available-width, calc(100vw - 32px));
+  }
+  .speech-menu-scroll {
+    max-height: calc(var(--radix-dropdown-menu-content-available-height, 360px) - 16px);
+  }
   .speech-dropdown[data-side="top"]::before {
-    display: none;
+    top: auto;
+    bottom: -7.5px;
+    transform: rotate(225deg);
+  }
+  .speech-dropdown[data-align="center"]::before {
+    left: calc(50% - 6.5px);
   }
   .speech-dropdown[data-align="end"]::before {
     left: auto;
@@ -1417,6 +1446,25 @@ body.reader-active {
   }
   .ink-badge {
     border: 1.5px solid var(--ink-primary);
+  }
+  .ink-badge.ink-metadata {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+    box-shadow: none;
+  }
+  .filter-options {
+    max-height: min(48dvh, 28rem);
+    scroll-padding-block: 0.5rem;
+  }
+  .genre-options {
+    max-height: min(36dvh, 18rem);
+    scroll-padding-block: 0.5rem;
+  }
+  .genre-options .ink-chip {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
   .ink-badge-danger {
     border-color: var(--danger-border);
@@ -1645,7 +1693,7 @@ body.reader-active {
   }
   @media (hover: none) {
     .koma-card:hover { transform: none; box-shadow: 3px 3px 0 var(--ink-shadow); }
-    html.dark .koma-card:hover { box-shadow: none; }
+    html.dark .koma-card:hover { box-shadow: 0 0 0 0.5px var(--ink-rim); }
     .ink-btn:hover:not(:disabled) { transform: none; box-shadow: 2.5px 3px 0 var(--ink-shadow); }
     .ink-btn-hazard:hover:not(:disabled) { transform: none; box-shadow: 2.5px 3px 0 var(--danger-border); }
   }
@@ -1810,11 +1858,21 @@ body.reader-active {
   100% { opacity: 1; transform: translateX(0); clip-path: inset(0 0 0 0); }
 }
 @keyframes inkPulse { 50% { opacity: 0.55; } }
+/* A caller's muted icon utility must not change the stamp's foreground. */
+.thought-stamp svg { color: inherit; }
 .ink-dialog-overlay { background: var(--modal-scrim); }
 .ink-dialog-overlay[data-state="open"] { animation: ink-backdrop-in 150ms ease-out both; }
 .ink-dialog-overlay[data-state="closed"] { animation: ink-backdrop-out 120ms ease-in both; }
 .ink-dialog-content[data-state="open"] { animation: ink-dialog-in 160ms cubic-bezier(.16,1,.3,1) both; }
 .ink-dialog-content[data-state="closed"] { animation: ink-dialog-out 120ms cubic-bezier(.4,0,1,1) both; }
+.command-dialog-content {
+  z-index: var(--z-overlay);
+  left: var(--command-x, 50%);
+  top: var(--command-y, 50%);
+  width: calc(var(--command-width, 100vw) - 32px);
+  max-height: calc(var(--command-height, 100dvh) - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, -50%);
+}
 .command-dialog-content[data-state="open"] { animation: command-dialog-in 150ms cubic-bezier(.16,1,.3,1) both; }
 .command-dialog-content[data-state="closed"] { animation: command-dialog-out 120ms cubic-bezier(.4,0,1,1) both; }
 @keyframes ink-backdrop-in { from { opacity: 0; } to { opacity: 1; } }

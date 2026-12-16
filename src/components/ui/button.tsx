@@ -14,7 +14,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "ink-btn ink-btn-primary bg-accent text-accent-on hover:bg-accent-hover",
+          "ink-btn ink-btn-primary bg-accent-fill text-accent-on-fill",
         default:
           "ink-btn bg-text-primary text-background hover:bg-text-primary/90",
         accent:
