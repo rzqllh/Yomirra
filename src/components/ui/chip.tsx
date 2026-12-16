@@ -5,22 +5,21 @@ import { Check, X } from "@phosphor-icons/react"
 import { cn } from "@/shared/utils/cn"
 
 const chipVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 font-bold transition-all border shrink-0 motion-safe:active:scale-[0.98] select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none",
+  "ink-chip inline-flex items-center justify-center gap-1.5 font-bold shrink-0 select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none",
   {
     variants: {
       variant: {
-        default:
-          "bg-surface-raised border-border-subtle text-text-secondary hover:border-border-strong hover:text-text-primary",
+        default: "",
         accent:
-          "bg-accent-dim border-accent/30 text-accent hover:bg-accent/20",
+          "bg-accent-dim border-ink-primary text-accent",
         inverted:
-          "bg-text-primary text-surface-base border-transparent shadow-xs",
+          "bg-text-primary text-surface-base",
         solid:
-          "bg-accent text-accent-on border-transparent shadow-xs",
+          "bg-accent text-accent-on",
         error:
-          "bg-status-error-bg text-status-error-fg border-status-error-fg",
+          "border-danger-border bg-danger-paper text-danger-text",
         offline:
-          "bg-semantic-error/10 border-semantic-error/20 text-semantic-error hover:bg-semantic-error/20",
+          "border-danger-border bg-danger-paper text-danger-text",
       },
       size: {
         sm: "min-h-9 px-2.5 text-2xs",
@@ -29,7 +28,7 @@ const chipVariants = cva(
       },
       shape: {
         pill: "rounded-role-chip",
-        rounded: "rounded-md",
+        rounded: "rounded-sm",
       },
     },
     defaultVariants: {
@@ -72,15 +71,18 @@ export const Chip = React.forwardRef<HTMLButtonElement, ChipProps>(
   ) => {
     const Comp = asChild ? Slot : "button"
 
+    const isActive = Boolean(selected || variant === "solid");
+
     return (
       <Comp
         ref={ref}
         type={asChild ? undefined : "button"}
         disabled={disabled}
+        data-state={isActive ? "active" : "inactive"}
         aria-pressed={selected !== undefined ? selected : undefined}
         className={cn(
           chipVariants({ variant, size, shape }),
-          selected && variant === "default" && "bg-accent-dim border-accent/40 text-accent",
+          selected && variant === "default" && "bg-accent text-accent-on",
           className
         )}
         {...props}

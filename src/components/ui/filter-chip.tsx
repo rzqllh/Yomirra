@@ -24,20 +24,23 @@ export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(
           : labelText
         : undefined);
 
+    const isActive = Boolean(selected || variant === "accent-solid");
+
     return (
       <button
         ref={ref}
         {...props}
+        data-state={isActive ? "active" : "inactive"}
         aria-label={computedAriaLabel}
         aria-pressed={selected}
         className={cn(
-          "min-h-11 px-3.5 rounded-sm text-xs font-bold transition-colors border flex items-center justify-center gap-1.5 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-          variant === "inverted" && "bg-text-primary text-surface-base border-transparent shadow-xs",
-          variant === "accent-subtle" && "bg-accent/10 border-accent/30 text-accent",
-          variant === "accent-solid" && "ink-control bg-accent text-accent-on",
-          variant === "error-solid" && "bg-status-error-bg text-status-error-fg border-status-error-fg",
-          variant === "offline" && "bg-semantic-error/10 border-semantic-error/20 text-semantic-error hover:bg-semantic-error/20",
-          variant === "default" && "bg-surface-raised border-border-subtle text-text-secondary hover:border-border-strong hover:text-text-primary",
+          "ink-chip min-h-11 px-3.5 rounded-sm text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          variant === "inverted" && "bg-text-primary text-surface-base",
+          variant === "accent-subtle" && "bg-accent-dim border-ink-primary text-accent",
+          variant === "accent-solid" && "bg-accent text-accent-on",
+          variant === "error-solid" && "border-danger-border bg-danger-paper text-danger-text",
+          variant === "offline" && "border-danger-border bg-danger-paper text-danger-text",
+          variant === "default" && "bg-bg-paper text-text-primary",
           className
         )}
       >

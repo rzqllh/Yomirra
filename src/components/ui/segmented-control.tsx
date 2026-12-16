@@ -44,23 +44,16 @@ export function SegmentedControl({
   const isPill = shape === "pill";
   const isQuickRail = variant === "quick-rail";
   const isGlass = variant === "glass-floating";
-
-  // Concentric radius architecture strictly adhering to Yomirra squircle max xl:
-  // Outer rounded-xl (14px squircle) with p-1 padding requires inner rounded-lg (12px) or rounded-md (10px).
-  const containerRadiusClass = "rounded-xl";
-  const itemRadiusClass = isPill ? "rounded-lg" : "rounded-md";
+  const itemRadiusClass = isPill ? "rounded-lg" : "rounded-sm";
 
   return (
     <div
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "relative flex items-center p-1 select-none",
-        containerRadiusClass,
-        isQuickRail && "bg-surface-raised/90 border border-border-subtle shadow-xs",
-        isGlass && "bg-surface-glass backdrop-blur-md border border-border-subtle shadow-xs",
-        variant === "soft-inset" && "bg-surface-muted/90 border border-border-subtle/40 shadow-inner",
-        fullWidth ? "w-full" : "inline-flex",
+        "ink-tray relative p-1 select-none",
+        variant === "soft-inset" && "bg-surface-muted",
+        fullWidth ? "flex w-full" : "inline-flex",
         className
       )}
     >
@@ -93,11 +86,11 @@ export function SegmentedControl({
               <motion.div
                 layoutId={reducedMotion ? undefined : scopedLayoutId}
                 className={cn(
-                  "absolute inset-0 z-0 transition-shadow",
+                  "absolute inset-0 z-0 border border-ink-primary",
                   itemRadiusClass,
-                  isQuickRail && "bg-accent shadow-xs",
-                  isGlass && "bg-surface-raised shadow-xs border border-border-subtle/80",
-                  variant === "soft-inset" && "bg-surface-base shadow-xs border border-border-subtle/60"
+                  isQuickRail && "bg-accent",
+                  isGlass && "bg-surface-raised",
+                  variant === "soft-inset" && "bg-surface-base"
                 )}
                 initial={false}
                 transition={reducedMotion ? { duration: 0 } : transitions.layout}

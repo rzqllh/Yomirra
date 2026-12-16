@@ -81,8 +81,9 @@ export function CollectionToolbar({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                variant={isSelectionMode ? "accent" : "outline"}
-                className="size-11 p-0 rounded-xl font-bold shrink-0 border-dashed"
+                variant={isSelectionMode ? "primary" : "outline"}
+                size="icon"
+                className="shrink-0"
                 aria-label="Opsi lainnya"
               >
                 <DotsThreeVertical size={20} weight="regular" />

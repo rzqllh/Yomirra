@@ -4,7 +4,6 @@ import * as React from "react";
 import { Funnel } from "@phosphor-icons/react";
 import { SearchInput } from "@/components/ui/search-input";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/shared/utils/cn";
 import { LibraryFilterDrawer } from "./library-filter-drawer";
 import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
 import { CustomSelect } from "@/components/ui/custom-select";
@@ -82,22 +81,19 @@ export function LibraryToolbar({
         allowLegacyFilterFallback={allowLegacyFilterFallback}
       >
         <Button
-          variant={activeFilterCount > 0 ? "accent" : "outline"}
-          className={cn(
-            "relative shrink-0 min-h-11 px-3 rounded-sm gap-1.5",
-            activeFilterCount > 0 && "bg-accent text-accent-on border-accent/40 shadow-xs"
-          )}
-          aria-label={`Filter ${activeFilterCount > 0 ? `(${activeFilterCount} aktif)` : ""}`}
+          variant={activeFilterCount > 0 ? "primary" : "outline"}
+          className="relative shrink-0 min-h-11 px-3 gap-1.5"
+          aria-label={`Saring Bacaan ${activeFilterCount > 0 ? `(${activeFilterCount} aktif)` : ""}`}
         >
           <Funnel size={17} weight={activeFilterCount > 0 ? "fill" : "regular"} />
-          <span className="hidden xs:inline sm:inline">Filter</span>
+          <span className="hidden xs:inline sm:inline">Saring Bacaan</span>
           {activeFilterCount > 0 && (
             <motion.span
               key={activeFilterCount}
               initial={reducedMotion ? false : { scale: 0.5, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
-              className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-accent-on text-accent px-1 text-2xs font-black shadow-xs"
+              className="ink-caption ink-caption-sm"
             >
               {activeFilterCount}
             </motion.span>
@@ -109,8 +105,9 @@ export function LibraryToolbar({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              variant={isSelectionMode ? "accent" : "outline"}
-              className="shrink-0 min-h-11 px-2.5 rounded-sm border-dashed"
+              variant={isSelectionMode ? "primary" : "outline"}
+              size="icon"
+              className="shrink-0"
               aria-label="Opsi lainnya"
             >
               <DotsThreeVertical size={20} weight="regular" />

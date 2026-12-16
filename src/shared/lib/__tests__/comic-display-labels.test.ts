@@ -19,7 +19,7 @@ describe("comic-display-labels", () => {
     expect(formatDisplayStatus("publishing")).toBe("Berlanjut");
     expect(formatDisplayStatus("COMPLETED")).toBe("Tamat");
     expect(formatDisplayStatus("finished")).toBe("Tamat");
-    expect(formatDisplayStatus("ON_HIATUS")).toBe("Hiatus");
+    expect(formatDisplayStatus("ON_HIATUS")).toBe("Jeda");
     expect(formatDisplayStatus("CANCELLED")).toBe("Dihentikan");
     expect(formatDisplayStatus("UNKNOWN")).toBeNull();
     expect(formatDisplayStatus("unknown")).toBeNull();

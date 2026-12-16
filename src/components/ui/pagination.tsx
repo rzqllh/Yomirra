@@ -1,6 +1,6 @@
 import * as React from "react"
 import { CaretLeft, CaretRight, CaretDoubleLeft, CaretDoubleRight, DotsThree } from "@phosphor-icons/react"
-import { ButtonProps, buttonVariants } from "@/components/ui/button"
+import { ButtonProps } from "@/components/ui/button"
 import { cn } from "@/shared/utils/cn"
 
 const Pagination = ({ className, ...props }: React.ComponentProps<"nav">) => (
@@ -43,22 +43,24 @@ const PaginationLink = ({
   isActive,
   size = "icon",
   ...props
-}: PaginationLinkProps) => (
-  <a
-    aria-current={isActive ? "page" : undefined}
-    className={cn(
-      buttonVariants({
-        variant: isActive ? "outline" : "ghost",
-        size,
-      }),
-      isActive && "bg-surface-raised border-border-default text-text-primary",
-      !isActive && "text-text-secondary hover:text-text-primary",
-      "cursor-pointer",
-      className
-    )}
-    {...props}
-  />
-)
+}: PaginationLinkProps) => {
+  const isNavButton = size === "default" || size === "sm";
+  return (
+    <a
+      aria-current={isActive ? "page" : undefined}
+      data-state={isActive ? "active" : "inactive"}
+      className={cn(
+        isNavButton
+          ? "ink-btn ink-btn-sm min-h-9"
+          : "ink-chip min-w-9 min-h-9 px-2.5 font-mono text-xs",
+        isActive && "bg-accent text-accent-on",
+        "cursor-pointer no-underline",
+        className
+      )}
+      {...props}
+    />
+  );
+}
 PaginationLink.displayName = "PaginationLink"
 
 const PaginationPrevious = ({
@@ -99,8 +101,8 @@ const PaginationPrevious10 = ({
 }: React.ComponentProps<typeof PaginationLink>) => (
   <PaginationLink
     aria-label="Mundur 10 halaman"
-    size="icon"
-    className={cn("", className)}
+    size="sm"
+    className={cn("ink-btn-icon-sm", className)}
     {...props}
   >
     <CaretDoubleLeft size={16} weight="regular" />
@@ -114,8 +116,8 @@ const PaginationNext10 = ({
 }: React.ComponentProps<typeof PaginationLink>) => (
   <PaginationLink
     aria-label="Maju 10 halaman"
-    size="icon"
-    className={cn("", className)}
+    size="sm"
+    className={cn("ink-btn-icon-sm", className)}
     {...props}
   >
     <CaretDoubleRight size={16} weight="regular" />

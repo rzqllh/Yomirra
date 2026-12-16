@@ -60,7 +60,7 @@ export function CustomSelect({ value, onChange, options, className, buttonClassN
             type="button"
             disabled={disabled}
             aria-label={`${label}: ${typeof selectedOption?.label === "string" ? selectedOption.label : value}`}
-            className={cn("group flex min-h-11 items-center justify-between gap-3 rounded-sm border border-border-strong bg-surface-overlay px-4 text-sm font-semibold text-text-primary motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-300 hover:border-accent hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=open]:border-accent data-[state=open]:ring-2 data-[state=open]:ring-accent-dim disabled:cursor-not-allowed disabled:opacity-50", className, buttonClassName)}
+            className={cn("ink-btn ink-btn-secondary group w-full justify-between gap-3 px-4 text-sm font-bold text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=open]:ring-2 data-[state=open]:ring-ink-primary disabled:cursor-not-allowed disabled:opacity-50", className, buttonClassName)}
           >
             <span className="min-w-0 truncate whitespace-nowrap text-left">
               {selectedOption?.label}
@@ -85,9 +85,9 @@ export function CustomSelect({ value, onChange, options, className, buttonClassN
                   key={option.value}
                   value={option.value}
                   className={cn(
-                    "flex min-h-11 items-center gap-3 rounded-sm py-2 text-sm font-medium transition-colors cursor-pointer",
+                    "flex min-h-11 items-center gap-3 rounded-sm py-2 text-sm font-bold transition-colors cursor-pointer",
                     isSelected
-                      ? "bg-accent/10 text-accent focus:bg-accent/10 focus:text-accent"
+                      ? "bg-accent-soft text-accent focus:bg-accent-soft focus:text-accent"
                       : "text-text-secondary focus:bg-surface-hover focus:text-text-primary"
                   )}
                 >

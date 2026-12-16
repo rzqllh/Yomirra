@@ -11,12 +11,12 @@ describe("desktop filters", () => {
     render(<><div id="test-filter-panel" /><FilterDrawerShell title="Filter Jelajah" description="Filters" activeCount={0} onApply={apply} onReset={vi.fn()} desktopPortalId="test-filter-panel"><p>Genre controls</p></FilterDrawerShell></>);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("region", { name: "Filter Jelajah" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Filter$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
     expect(screen.getByRole("region", { name: "Filter Jelajah" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     expect(apply).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Genre controls")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Filter$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
     await waitFor(() => {
       expect(screen.queryByText("Genre controls")).toBeNull();
     });
@@ -35,10 +35,10 @@ describe("desktop filters", () => {
       </>
     );
 
-    const trigger = screen.getByRole("button", { name: /^Filter$/ });
+    const trigger = screen.getByRole("button", { name: /Saring Bacaan/i });
     fireEvent.click(trigger);
 
-    const applyButton = screen.getByRole("button", { name: "Terapkan Filter" });
+    const applyButton = screen.getByRole("button", { name: "Tampilkan Komik" });
     expect(applyButton.className).toContain("bg-accent");
 
     const genreHeading = screen.getByRole("heading", { name: "Genre" });

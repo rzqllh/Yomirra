@@ -115,22 +115,22 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
     const drawer = context === "search" ? <SearchFilterDrawer {...props} /> : <LibraryFilterDrawer activeSourceId="all" {...props} />;
     const { unmount } = render(drawer, { wrapper });
 
-    const trigger = screen.getByRole("button", { name: "Filter" });
+    const trigger = screen.getByRole("button", { name: /Saring bacaan/i });
     fireEvent.click(trigger);
     const english = await screen.findByRole("button", { name: "English", pressed: false });
     fireEvent.click(english);
     expect(screen.getByRole("button", { name: "English", pressed: true })).toBe(english);
     fireEvent.click(screen.getByRole("button", { name: "Bahasa Indonesia", pressed: false }));
     expect(store.getState().selectedLanguages).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     expect(store.getState().selectedLanguages).toEqual(["en", "id"]);
-    expect(trigger.getAttribute("aria-label")).toBe("Filter (2 aktif)");
+    expect(trigger.getAttribute("aria-label")).toBe("Saring bacaan (2 aktif)");
 
     unmount();
     render(drawer, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter.*2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan.*2/i }));
     expect(await screen.findByRole("button", { name: "English", pressed: true })).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: /^Reset/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ulangi/i }));
     expect(store.getState().selectedLanguages).toEqual([]);
   });
 
@@ -138,7 +138,7 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
     render(<LibraryFilterDrawer activeSourceId="testSrc" />, { wrapper });
     
     // Open drawer
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
     expect(screen.queryByRole("button", { name: "English" })).toBeNull();
     
     // Select Collection
@@ -152,7 +152,7 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
     fireEvent.click(screen.getByText("Sedang Dibaca"));
     
     // Apply filters
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     
     const state = useLibraryFilterStore.getState();
     expect(state.selectedCollections).toContain("c1");
@@ -162,14 +162,14 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
   it("applies provider genre filters returned for Doujindesu", async () => {
     render(<LibraryFilterDrawer activeSourceId="doujindesu" />, { wrapper });
 
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Harem")).toBeDefined();
     });
 
     fireEvent.click(screen.getByText("Harem"));
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
 
     expect(apiClient.getFilters).toHaveBeenCalledWith("doujindesu");
     expect(useLibraryFilterStore.getState().selectedGenres).toEqual(["harem"]);
@@ -183,14 +183,14 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
 
     render(<LibraryFilterDrawer activeSourceId="testSrc" />, { wrapper });
     
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
     
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Reset" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Ulangi" })).toBeDefined();
     });
     
-    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ulangi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     
     const state = useLibraryFilterStore.getState();
     expect(state.selectedCollections.length).toBe(0);

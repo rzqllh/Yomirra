@@ -46,7 +46,7 @@ describe("FilterDrawerShell Anatomy", () => {
         </>
       );
 
-      const trigger = screen.getByRole("button", { name: "Filter" });
+      const trigger = screen.getByRole("button", { name: /Saring bacaan/i });
       fireEvent.click(trigger);
 
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
@@ -79,11 +79,11 @@ describe("FilterDrawerShell Anatomy", () => {
     // Verify Title is present
     expect(screen.getByText("Filter Pencarian")).toBeDefined();
     // Verify Reset is present and keeps the shared 44px minimum target.
-    const resetButton = screen.getByRole("button", { name: /Reset/i });
+    const resetButton = screen.getByRole("button", { name: /Ulangi/i });
     expect(resetButton).toBeDefined();
     expect(resetButton.className).toContain("min-h-11");
     // Verify Apply button is present
-    expect(screen.getByRole("button", { name: /Terapkan Filter/i })).toBeDefined();
+    expect(screen.getByRole("button", { name: /Tampilkan Komik/i })).toBeDefined();
     // Verify Child is present
     expect(screen.getByTestId("filter-child")).toBeDefined();
 
@@ -94,7 +94,7 @@ describe("FilterDrawerShell Anatomy", () => {
     const scrollRegion = child.parentElement?.parentElement;
     expect(scrollRegion?.className).toContain("min-h-0");
 
-    const applyButton = screen.getByRole("button", { name: /Terapkan Filter/i });
+    const applyButton = screen.getByRole("button", { name: /Tampilkan Komik/i });
     const footer = applyButton.parentElement?.parentElement;
     expect(footer?.getAttribute("style")).toContain("var(--safe-bottom)");
     expect(screen.getByTestId("drawer-overlay").className).toContain("z-[var(--z-drawer)]");

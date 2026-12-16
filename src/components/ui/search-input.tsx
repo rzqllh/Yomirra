@@ -30,16 +30,14 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
       <form
         onSubmit={handleSubmit}
         className={cn(
-          "flex items-center gap-2.5 rounded-sm px-4 border border-border-subtle transition-all duration-200 ease-out w-full",
-          size === "sm" ? "h-9" : "h-11",
-          variant === "glass" && "bg-surface-glass backdrop-blur-md hover:bg-surface-hover hover:border-border-strong focus-within:bg-surface-overlay focus-within:border-accent/40 focus-within:ring-2 focus-within:ring-accent/20 focus-within:shadow-xs",
-          variant === "solid" && "bg-surface-base hover:bg-surface-raised hover:border-border-strong focus-within:border-accent/40 focus-within:ring-2 focus-within:ring-accent/20",
-          variant === "raised" && "bg-surface-raised hover:bg-surface-hover hover:border-border-strong focus-within:border-accent/40 focus-within:ring-2 focus-within:ring-accent/20",
+          "ink-input-wrap w-full",
+          size === "sm" && "min-h-9 h-9 px-3",
+          variant === "solid" && "bg-surface-base",
           containerClassName
         )}
       >
         <MagnifyingGlass
-          className="size-4.5 text-text-muted shrink-0 transition-colors group-focus-within:text-accent"
+          className="size-4.5 text-text-muted shrink-0 transition-colors"
           weight="regular"
         />
         <input
@@ -59,14 +57,14 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
             size="sm"
             onClick={handleClear}
             variant="ghost"
-            className="text-text-muted hover:text-text-primary shrink-0"
+            className="border-0 shadow-none text-text-muted hover:text-text-primary shrink-0"
             aria-label="Clear search"
           >
             <X size={16} weight="regular" />
           </IconButton>
         )}
         {shortcut && (
-          <kbd className="hidden lg:inline-flex h-6 select-none items-center gap-1 rounded-xs border border-border-default bg-surface-base px-2 font-mono text-2xs font-bold text-text-muted">
+          <kbd className="ink-kbd hidden lg:inline-flex select-none items-center gap-1">
             {shortcut}
           </kbd>
         )}

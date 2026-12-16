@@ -175,8 +175,8 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: 
               </span>
             )}
             {item.publicationStatus === "hiatus" && (
-              <span className="text-2xs px-1.5 py-0.5 rounded-sm bg-status-warning-bg text-status-warning-fg font-bold uppercase tracking-wider">
-                Hiatus
+              <span className="ink-caption ink-caption-sm ink-badge-warn">
+                Jeda
               </span>
             )}
             <MangaCardMeta className="text-text-muted truncate">

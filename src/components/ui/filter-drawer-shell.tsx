@@ -67,7 +67,7 @@ export function FilterDrawerShell({
   onApply,
   onReset,
   onOpen,
-  applyLabel = "Terapkan Filter",
+  applyLabel = "Tampilkan Komik",
   trigger,
   desktopPortalId,
   children,
@@ -146,7 +146,7 @@ export function FilterDrawerShell({
     };
     const desktopTrigger = React.isValidElement(trigger)
       ? React.cloneElement(trigger as React.ReactElement<typeof triggerProps>, triggerProps)
-      : <Button variant="outline" {...triggerProps}><Funnel size={18} weight="regular" />Filter {activeCount > 0 ? `(${activeCount})` : ""}</Button>;
+      : <Button variant="outline" {...triggerProps}><Funnel size={18} weight="regular" />Saring Bacaan {activeCount > 0 ? `(${activeCount})` : ""}</Button>;
     const closeDesktopPanel = () => {
       onOpen?.();
       setIsOpen(false);
@@ -172,16 +172,20 @@ export function FilterDrawerShell({
                     closeDesktopPanel();
                   }
                 }}
-                className="rounded-xl border border-border-subtle bg-surface-base p-4 xl:p-5"
+                className="koma-panel"
               >
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <h2 id={headingId} className="text-sm font-semibold text-text-primary">{title}</h2>
-                  <Button variant="ghost" onClick={onReset}>Reset filter</Button>
-                </div>
-                <div tabIndex={0} aria-label="Pilihan filter" className="grid max-h-[min(42dvh,380px)] grid-cols-2 gap-x-6 gap-y-5 overflow-y-auto pr-1 xl:grid-cols-3">{children}</div>
-                <div className="mt-5 flex justify-end gap-2 border-t border-border-subtle pt-3">
-                  <Button variant="ghost" onClick={closeDesktopPanel}>Batal</Button>
-                  <Button variant="primary" onClick={handleApply}>{applyLabel}</Button>
+                <div className="koma-clip">
+                  <div className="halftone-header border-b border-ink-primary px-4 py-3 xl:px-5 flex items-center justify-between gap-3">
+                    <h2 id={headingId} className="relative z-10 font-display text-sm font-extrabold text-text-primary">{title}</h2>
+                    <Button variant="ghost" size="sm" onClick={onReset} className="relative z-10">Ulangi</Button>
+                  </div>
+                  <div className="p-4 xl:p-5">
+                    <div tabIndex={0} aria-label="Pilihan filter" className="grid max-h-[min(42dvh,380px)] grid-cols-2 gap-x-6 gap-y-5 overflow-y-auto pr-1 xl:grid-cols-3">{children}</div>
+                    <div className="mt-5 flex justify-end gap-2 border-t border-ink-hairline pt-3">
+                      <Button variant="ghost" onClick={closeDesktopPanel}>Batal</Button>
+                      <Button variant="primary" onClick={handleApply}>{applyLabel}</Button>
+                    </div>
+                  </div>
                 </div>
               </motion.section>
             )}
@@ -201,22 +205,19 @@ export function FilterDrawerShell({
       <Drawer.Trigger asChild>
         {trigger || (
           <Button
-            variant={activeCount > 0 ? "accent" : "outline"}
-            className={cn(
-              "relative rounded-xl font-bold px-4 h-11 gap-1.5 motion-safe:transition-[background-color,color,border-color,box-shadow,transform] motion-safe:duration-300 border-border-subtle",
-              activeCount > 0 ? "border-accent/40 bg-accent text-accent-on shadow-xs" : "bg-surface-glass backdrop-blur-md"
-            )}
-            aria-label={`Filter${activeCount > 0 ? ` (${activeCount} aktif)` : ""}`}
+            variant={activeCount > 0 ? "primary" : "outline"}
+            className="relative px-4 h-11 gap-1.5"
+            aria-label={`Saring bacaan${activeCount > 0 ? ` (${activeCount} aktif)` : ""}`}
           >
             <Funnel size={18} weight={activeCount > 0 ? "fill" : "regular"} />
-            <span>Filter</span>
+            <span>Saring Bacaan</span>
             {activeCount > 0 && (
               <motion.span
                 key={activeCount}
                 initial={reducedMotion ? false : { scale: 0.5, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={reducedMotion ? { duration: 0 } : { duration: 0.15, ease: "easeOut" }}
-                className="ml-1 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-accent-on text-accent text-2xs font-black shadow-xs"
+                className="ink-caption ink-caption-sm ml-1"
               >
                 {activeCount}
               </motion.span>
@@ -225,28 +226,28 @@ export function FilterDrawerShell({
         )}
       </Drawer.Trigger>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 bg-scrim backdrop-blur-xs z-[var(--z-drawer)]" />
+        <Drawer.Overlay className="ink-dialog-overlay fixed inset-0 backdrop-blur-xs z-[var(--z-drawer)]" />
         <Drawer.Content
-          className="filter-drawer-sheet bg-surface-base flex flex-col overflow-hidden rounded-t-2xl fixed left-0 right-0 z-overlay outline-none shadow-heavy border-t border-border-subtle"
+          className="filter-drawer-sheet ink-drawer-sheet flex flex-col overflow-hidden rounded-t-2xl fixed left-0 right-0 z-overlay outline-none"
           style={viewportBounds ? {
             "--filter-drawer-viewport-height": `${viewportBounds.height}px`,
             "--filter-drawer-viewport-bottom": `${viewportBounds.bottom}px`,
           } as React.CSSProperties : undefined}
         >
           {/* Swipe handle & header */}
-          <div className="pt-3 pb-2 px-4 sm:px-6 shrink-0 flex flex-col cursor-grab active:cursor-grabbing select-none">
-            <div className="mx-auto w-12 h-1.5 shrink-0 rounded-full bg-border-strong/70 hover:bg-border-strong transition-colors mb-3" />
+          <div className="halftone-header border-b border-ink-primary pt-3 pb-3 px-4 sm:px-6 shrink-0 flex flex-col cursor-grab active:cursor-grabbing select-none">
+            <div className="relative z-10 mx-auto w-12 h-1.5 shrink-0 rounded-full bg-ink-primary/40 mb-3" />
 
-            <div className="flex items-center justify-between">
-              <Drawer.Title className="text-lg font-bold text-text-primary tracking-tight">{title}</Drawer.Title>
+            <div className="relative z-10 flex items-center justify-between gap-2">
+              <Drawer.Title className="font-display text-lg font-extrabold text-text-primary tracking-tight">{title}</Drawer.Title>
               <Drawer.Description className="sr-only">{description}</Drawer.Description>
               {activeCount > 0 && (
                 <button
                   type="button"
                   onClick={onReset}
-                  className="min-h-11 px-3 text-sm font-semibold text-accent hover:text-accent-hover motion-safe:transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="ink-btn ink-btn-sm ink-btn-ghost min-h-11 px-3 text-xs font-extrabold"
                 >
-                  Reset
+                  Ulangi
                 </button>
               )}
             </div>
@@ -264,21 +265,21 @@ export function FilterDrawerShell({
 
           {/* Sticky action footer with unclipped safe padding */}
           <div
-            className="px-4 sm:px-6 pt-3 bg-surface-base/98 backdrop-blur-xl border-t border-border-subtle shrink-0 relative z-10"
+            className="px-4 sm:px-6 pt-3 bg-surface-raised border-t border-ink-primary shrink-0 relative z-10"
             style={{ paddingBottom: "calc(0.75rem + var(--safe-bottom))" }}
           >
             <div className="flex items-center gap-3 w-full">
               <Button
                 variant="outline"
                 onClick={() => setIsOpen(false)}
-                className="min-h-12 px-5 rounded-xl text-sm font-semibold text-text-secondary hover:text-text-primary shrink-0"
+                className="min-h-12 px-5 shrink-0"
               >
                 Batal
               </Button>
               <Button
                 variant="primary"
                 onClick={handleApply}
-                className="flex-1 h-12 rounded-xl text-sm font-bold shadow-md active:scale-[0.98] transition-all"
+                className="flex-1 h-12"
               >
                 {applyLabel}
               </Button>

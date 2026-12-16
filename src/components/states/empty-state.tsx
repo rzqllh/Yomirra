@@ -33,38 +33,50 @@ export function EmptyState({
   return (
     <div 
       className={cn(
-        "flex flex-col items-center justify-center text-center px-6 py-16 animate-in fade-in duration-500",
+        "flex flex-col items-center justify-center px-4 py-12 text-center animate-in fade-in duration-300",
         fullHeight ? "min-h-100 flex-1" : "w-full",
         className
       )}
       {...props}
     >
-      {icon && (
-        <motion.div 
-          initial={iconMotion?.initial}
-          animate={iconMotion?.animate}
-          transition={iconMotion?.transition}
-          className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-xl bg-surface-raised/40 border border-border-subtle/40 shadow-sm"
-        >
-          <div className="relative z-10 text-text-muted drop-shadow-sm scale-110">
-            {icon}
-          </div>
-        </motion.div>
-      )}
-      
-      <h2 className="mb-2 text-lg font-bold text-text-primary tracking-tight">{title}</h2>
-      
-      {description && (
-        <div className="mb-8 max-w-70 text-sm font-medium text-text-muted leading-relaxed balance-text">
-          {description}
+      <div className="w-full max-w-md mx-auto">
+        <div className="thought-bubble halftone-zone p-6 sm:p-8 flex flex-col items-center text-center">
+          {icon && (
+            <motion.div
+              initial={iconMotion?.initial}
+              animate={iconMotion?.animate}
+              transition={iconMotion?.transition}
+              className="thought-stamp mb-5 flex h-14 w-14 items-center justify-center shrink-0"
+            >
+              <div className="relative z-10 scale-105">
+                {icon}
+              </div>
+            </motion.div>
+          )}
+
+          <h2 className="font-display mb-2 text-lg font-extrabold text-text-primary tracking-tight">
+            {title}
+          </h2>
+
+          {description && (
+            <div className="mb-6 max-w-xs text-xs sm:text-sm font-medium text-text-secondary leading-relaxed balance-text">
+              {description}
+            </div>
+          )}
+
+          {action && (
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {action}
+            </div>
+          )}
         </div>
-      )}
-      
-      {action && (
-        <div className="flex items-center justify-center gap-3">
-          {action}
+
+        <div className="thought-dots" aria-hidden="true">
+          <span className="thought-dot-lg" />
+          <span className="thought-dot-md" />
+          <span className="thought-dot-sm" />
         </div>
-      )}
+      </div>
     </div>
   )
 }

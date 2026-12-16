@@ -102,7 +102,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
 
   it("cycles Cari genres and persists independent operator choices on Apply", async () => {
     render(<UnifiedFilterDrawer context="search" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Action" }));
     fireEvent.click(screen.getByRole("button", { name: "Action, disertakan" }));
     const excluded = screen.getByRole("button", { name: "Action, dikecualikan" });
@@ -110,29 +110,29 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     expect(screen.getByRole("button", { name: "Action" }).getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Action" }));
     fireEvent.click(screen.getByRole("button", { name: "Action, disertakan" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Logika genre disertakan" })).getByRole("button", { name: "OR" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Logika genre dikecualikan" })).getByRole("button", { name: "AND" }));
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Cocokkan genre yang dipilih" })).getByRole("button", { name: "Salah satunya" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Kecualikan genre yang dipilih" })).getByRole("button", { name: "Harus semua" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     expect(useSearchFilterStore.getState()).toMatchObject({ excludedGenres: ["action"], genreIncludeMode: "OR", genreExcludeMode: "AND" });
   });
 
   it("reflects positive URL tag intent without persisting it to the search store", async () => {
     render(<UnifiedFilterDrawer context="search" searchQuery="#action" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
 
     const actionChip = await screen.findByRole("button", {
       name: "Action, disertakan",
     });
     expect(actionChip.getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
 
     expect(useSearchFilterStore.getState().genres).toEqual([]);
   });
 
   it("reflects excluded URL tag intent as route-owned disabled state", async () => {
     render(<UnifiedFilterDrawer context="search" searchQuery="-#action" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter \(1 aktif\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan \(1 aktif\)/i }));
 
     const actionChip = await screen.findByRole("button", {
       name: "Action, dikecualikan",
@@ -141,7 +141,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     expect(actionChip.hasAttribute("disabled")).toBe(true);
     expect(actionChip.getAttribute("title")).toBe("Dari tag pencarian");
 
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     expect(useSearchFilterStore.getState().genres).toEqual([]);
   });
 
@@ -161,12 +161,12 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
       />,
       { wrapper }
     );
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Reset" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Ulangi" })).toBeDefined();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ulangi" }));
 
     const state = useSearchFilterStore.getState();
     expect(state.genres).toEqual([]);
@@ -180,7 +180,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     useSettingsStore.setState({ hideNsfw: true });
 
     render(<UnifiedFilterDrawer context="search" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Action")).toBeDefined();
@@ -212,7 +212,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     queryClient.setQueryData(["sourceFilters", "shinigami"], filters);
 
     render(<UnifiedFilterDrawer context="search" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     expect(await screen.findByText("Action")).toBeDefined();
     expect(apiClient.getFilters).not.toHaveBeenCalled();
@@ -222,7 +222,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     useSettingsStore.setState({ hideNsfw: false });
 
     render(<UnifiedFilterDrawer context="search" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Action")).toBeDefined();
@@ -247,7 +247,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     ]);
 
     render(<UnifiedFilterDrawer context="library" activeSourceId="local-only" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Status Membaca (Lokal)")).toBeDefined();
@@ -257,7 +257,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
 
   it("uses unified 'Status Rilis' label in Library context", async () => {
     render(<UnifiedFilterDrawer context="library" activeSourceId="shinigami" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Status Rilis")).toBeDefined();
@@ -280,9 +280,9 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     });
 
     render(<UnifiedFilterDrawer context="library" activeSourceId="shinigami" />, { wrapper });
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
     fireEvent.click(await screen.findByRole("button", { name: "School" }));
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
 
     expect(useLibraryFilterStore.getState().selectedGenres).toEqual(["57"]);
   });
@@ -314,7 +314,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
       <UnifiedFilterDrawer context="library" activeSourceId="local-only" />,
       { wrapper }
     );
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Status Membaca (Lokal)")).toBeDefined();
@@ -375,7 +375,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
       { wrapper }
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     expect(await screen.findByText("Memuat pilihan filter…")).toBeDefined();
     expect(apiClient.getSources).not.toHaveBeenCalled();
@@ -406,12 +406,12 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
       { wrapper }
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     expect(await screen.findByText("Action (5)")).toBeDefined();
     expect(screen.getByText("Romance (0)")).toBeDefined();
     expect(screen.getByText("Manhwa (0)")).toBeDefined();
-    expect(screen.getByText("Ongoing (3)")).toBeDefined();
+    expect(screen.getByText("Berlanjut (3)")).toBeDefined();
     expect(screen.queryByText(/Ecchi/)).toBeNull();
     expect(apiClient.getSources).not.toHaveBeenCalled();
     expect(apiClient.getFilters).not.toHaveBeenCalled();
@@ -422,12 +422,12 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     fireEvent.click(screen.getByRole("button", { name: "Romance (0), disertakan" }));
     expect(screen.getByRole("button", { name: "Romance (0), dikecualikan" })).toBeDefined();
 
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan Filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     expect(useLibraryFilterStore.getState().excludedGenres).toEqual(["romance"]);
 
     // Reset clears selections/exclusions
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i, hidden: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ulangi" }));
     expect(useLibraryFilterStore.getState().excludedGenres).toEqual([]);
   });
 
@@ -449,7 +449,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
       { wrapper }
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Filter/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
     expect(await screen.findByText("Action (4)")).toBeDefined();
 
     // Pagination loading state: no stale snap-page-1 facets or legacy filters

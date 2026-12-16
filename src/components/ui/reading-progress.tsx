@@ -27,7 +27,6 @@ export function ReadingProgress({
   className,
 }: ReadingProgressProps) {
   const clampedValue = Math.min(100, Math.max(0, value));
-  const heightClass = size === "sm" ? "h-1.5" : "h-2.5";
   const isSuccess = variant === "success" || clampedValue >= 100;
   const reducedMotion = useReducedMotion();
 
@@ -38,11 +37,11 @@ export function ReadingProgress({
         aria-valuenow={clampedValue}
         aria-valuemin={0}
         aria-valuemax={100}
-        className={cn("flex-1 bg-surface-raised overflow-hidden rounded-full", heightClass)}
+        className={cn("ink-progress-track flex-1", size === "sm" && "ink-progress-track-sm")}
       >
         <motion.div
           className={cn(
-            "h-full rounded-full",
+            "ink-progress-fill h-full",
             isSuccess ? "bg-status-success-fg" : "bg-accent"
           )}
           initial={reducedMotion ? false : { width: 0 }}

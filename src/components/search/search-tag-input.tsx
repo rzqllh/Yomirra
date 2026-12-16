@@ -97,15 +97,15 @@ export function SearchTagInput({
                 key={`${tag.operator ?? "include"}:${tag.category}:${tag.id}`}
                 type="button"
                 onClick={() => removeTag(tag.raw)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-2xs font-semibold transition-colors ${
+                className={`ink-chip ink-chip-compact min-h-8 ${
                   isExclude
-                    ? "border-red-500/25 bg-red-500/10 text-red-400 hover:border-red-500/40 hover:bg-red-500/15"
-                    : "border-accent/20 bg-accent-dim text-accent hover:border-accent/35 hover:bg-accent/10"
+                    ? "border-danger-border bg-danger-paper text-danger-text"
+                    : "bg-accent-dim text-accent"
                 }`}
                 aria-label={`Hapus tag ${isExclude ? "kecualikan " : ""}${tag.label}`}
               >
                 <span>{isExclude ? `-${tag.label}` : tag.label}</span>
-                <X size={11} weight="regular" />
+                <X size={11} weight="bold" />
               </button>
             );
           })}
@@ -113,7 +113,7 @@ export function SearchTagInput({
       )}
 
       {fragment !== null && (
-        <div className="absolute left-0 right-0 top-12 z-50 overflow-hidden rounded-md border border-border-subtle bg-surface-overlay shadow-lg">
+        <div className="speech-dropdown absolute left-0 right-0 top-12 z-50">
           {suggestions.length > 0 ? (
             <div className="p-1.5">
               {suggestions.map((suggestion) => (
@@ -124,17 +124,17 @@ export function SearchTagInput({
                   onClick={() => chooseSuggestion(suggestion.id)}
                   className="flex w-full items-center justify-between rounded-sm px-3 py-2 text-left transition-colors hover:bg-surface-hover"
                 >
-                  <span className="text-sm font-semibold text-text-primary">
+                  <span className="text-sm font-bold text-text-primary">
                     #{suggestion.id}
                   </span>
-                  <span className="text-2xs font-medium text-text-muted">
+                  <span className="ink-caption ink-caption-sm">
                     {CATEGORY_LABELS[suggestion.category]}
                   </span>
                 </button>
               ))}
             </div>
           ) : (
-            <p className="px-3 py-2.5 text-xs text-text-muted">
+            <p className="px-3 py-2.5 text-xs font-medium text-text-muted">
               Tag belum dikenali.
             </p>
           )}

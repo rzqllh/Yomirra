@@ -24,14 +24,14 @@ export function ErrorState({
 }: ErrorStateProps) {
   if (variant === "inline") {
     return (
-      <div className={cn("flex items-center gap-3 rounded-md bg-semantic-error/10 border border-semantic-error/20 px-4 py-3", className)}>
-        <WarningCircle size={20} className="text-semantic-error shrink-0" weight="regular" />
+      <div role="alert" className={cn("ink-error-panel flex items-center gap-3 px-4 py-3", className)}>
+        <WarningCircle size={20} className="text-danger-text shrink-0" weight="bold" />
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-text-primary">{title}</p>
-          {description && <p className="text-xs text-text-muted mt-0.5">{description}</p>}
+          <p className="font-display text-sm font-extrabold text-danger-text">{title}</p>
+          {description && <p className="text-xs text-danger-text mt-0.5">{description}</p>}
         </div>
         {onRetry && (
-          <Button variant="ghost" size="sm" onClick={onRetry}>
+          <Button variant="secondary" size="sm" onClick={onRetry}>
             {retryLabel}
           </Button>
         )}
@@ -41,10 +41,10 @@ export function ErrorState({
 
   if (variant === "compact") {
     return (
-      <div className={cn("flex flex-col items-center justify-center py-8 text-center", className)}>
-        <WarningCircle size={32} className="text-semantic-error mb-2" weight="duotone" />
-        <p className="text-sm font-medium text-text-primary">{title}</p>
-        {description && <p className="text-xs text-text-muted mt-1 max-w-60">{description}</p>}
+      <div role="alert" className={cn("ink-error-panel flex flex-col items-center justify-center p-6 text-center", className)}>
+        <span className="ink-caption ink-badge-danger mb-2">GAGAL MEMUAT</span>
+        <p className="font-display text-sm font-extrabold text-danger-text">{title}</p>
+        {description && <p className="text-xs text-danger-text mt-1 max-w-60">{description}</p>}
         {onRetry && (
           <Button variant="secondary" size="sm" onClick={onRetry} className="mt-3">
             {retryLabel}
@@ -56,21 +56,24 @@ export function ErrorState({
 
   return (
     <div className={cn(
-      "flex min-h-60 flex-col items-center justify-center text-center px-4",
+      "flex min-h-60 flex-col items-center justify-center px-4 py-6 text-center",
       className
     )}>
-      <div className="mb-6 rounded-xl bg-semantic-error/10 p-6 border border-semantic-error/20">
-        <WarningCircle size={40} className="text-semantic-error" weight="duotone" />
+      <div role="alert" className="ink-error-panel w-full max-w-md p-6 flex flex-col items-center gap-3">
+        <div className="flex items-center gap-2">
+          <WarningCircle size={20} className="text-danger-text shrink-0" weight="bold" />
+          <span className="ink-caption ink-badge-danger">GAGAL MEMUAT</span>
+        </div>
+        <h2 className="font-display text-xl font-extrabold text-danger-text">{title}</h2>
+        {description && (
+          <p className="max-w-sm text-sm text-danger-text leading-relaxed">{description}</p>
+        )}
+        {onRetry && (
+          <Button variant="secondary" onClick={onRetry} className="mt-1">
+            {retryLabel}
+          </Button>
+        )}
       </div>
-      <h2 className="mb-2 text-xl font-bold text-text-primary">{title}</h2>
-      {description && (
-        <p className="mb-6 max-w-sm text-sm text-text-muted">{description}</p>
-      )}
-      {onRetry && (
-        <Button variant="secondary" onClick={onRetry}>
-          {retryLabel}
-        </Button>
-      )}
     </div>
   )
 }

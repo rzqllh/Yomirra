@@ -14,6 +14,7 @@ import { apiClient } from "@/shared/api-client";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { mergeFilters, type MergedFilter, type MergedFilterList } from "@/shared/utils/filter-helpers";
 import { canonicalizeFilterValue, parseSearchExpression, type SearchTagCategory } from "@/shared/lib/search-intelligence";
+import { formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 import type { CatalogFacets } from "@/shared/catalog/catalog-query-engine";
 import { CATALOG_LANGUAGE_LABELS, type CatalogLanguage } from "@/shared/catalog/languages";
 import type { GenreFilterMode } from "@/shared/utils/genre-filter";
@@ -504,7 +505,8 @@ export function UnifiedFilterDrawer({
 
   function facetLabel(category: keyof CatalogFacets, option: MergedFilter): string {
     const count = activeFacets?.[category].find(({ id }) => id === option.id)?.count;
-    return count === undefined ? option.label : `${option.label} (${formatFacetCount.format(count)})`;
+    const displayLabel = category === "statuses" ? (formatDisplayStatus(option.label) ?? option.label) : option.label;
+    return count === undefined ? displayLabel : `${displayLabel} (${formatFacetCount.format(count)})`;
   }
 
   const visibleGenres = withSelected(dynamicFilters.genres, "genre", [...selectedGenres, ...excludedGenres, ...searchTagIntent.genres, ...searchTagIntent.excludedGenres]);
@@ -523,7 +525,7 @@ export function UnifiedFilterDrawer({
   return (
     <FilterDrawerShell
       desktopPortalId={`${context}-filter-panel`}
-      title={context === "search" ? "Filter Pencarian" : "Filter Jelajah"}
+      title="Saring Bacaan"
       description="Atur urutan, tipe, status, dan genre yang mau ditampilkan."
       activeCount={activeCount}
       onApply={handleApply}
@@ -662,14 +664,52 @@ export function UnifiedFilterDrawer({
           {/* Genre — Standardized compact auto-width wrap-chip layout across both contexts */}
           {visibleGenres.length > 0 && (
             <FilterSection title="Genre" layout="wrap" className="col-span-full">
-              <div className="basis-full grid gap-2 pb-2 sm:grid-cols-2">
-                <div role="group" aria-label="Logika genre disertakan" className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-16 text-xs text-text-secondary">Sertakan</span>
-                  {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreIncludeMode === mode} variant={genreIncludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreIncludeMode(mode)} />)}
+              <div className="koma-inset basis-full space-y-3 p-3.5 sm:p-4 mb-2">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-text-primary">Cocokkan genre:</span>
+                    <div role="group" aria-label="Cocokkan genre yang dipilih" className="inline-flex flex-wrap gap-1.5">
+                      {([
+                        { id: "AND", label: "Harus semua" },
+                        { id: "OR", label: "Salah satunya" },
+                      ] as const).map((mode) => (
+                        <FilterChip
+                          key={mode.id}
+                          label={mode.label}
+                          aria-label={mode.label}
+                          selected={genreIncludeMode === mode.id}
+                          variant={genreIncludeMode === mode.id ? "accent-solid" : "default"}
+                          className="ink-chip-compact"
+                          onClick={() => setGenreIncludeMode(mode.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-2xs font-medium text-text-muted">
+                    {genreIncludeMode === "AND"
+                      ? "Tampilkan komik yang punya seluruh genre pilihanmu."
+                      : "Tampilkan komik yang punya salah satu genre pilihanmu."}
+                  </p>
                 </div>
-                <div role="group" aria-label="Logika genre dikecualikan" className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-16 text-xs text-text-secondary">Kecualikan</span>
-                  {(["AND", "OR"] as const).map(mode => <FilterChip key={mode} label={mode} selected={genreExcludeMode === mode} variant={genreExcludeMode === mode ? "accent-solid" : "default"} onClick={() => setGenreExcludeMode(mode)} />)}
+
+                <div role="group" aria-label="Kecualikan genre yang dipilih" className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-hairline pt-2.5">
+                  <span className="text-xs font-bold text-text-secondary">Kecualikan genre:</span>
+                  <div className="inline-flex flex-wrap gap-1.5">
+                    {([
+                      { id: "AND", label: "Harus semua" },
+                      { id: "OR", label: "Salah satunya" },
+                    ] as const).map((mode) => (
+                      <FilterChip
+                        key={mode.id}
+                        label={mode.label}
+                        aria-label={mode.label}
+                        selected={genreExcludeMode === mode.id}
+                        variant={genreExcludeMode === mode.id ? "accent-solid" : "default"}
+                        className="ink-chip-compact"
+                        onClick={() => setGenreExcludeMode(mode.id)}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
               {visibleGenres.map((genre) => {

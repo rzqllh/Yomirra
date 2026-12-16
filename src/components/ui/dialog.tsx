@@ -36,14 +36,16 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "ink-dialog-content fixed left-1/2 top-1/2 z-[var(--z-overlay)] grid w-11/12 max-w-sm sm:max-w-md -translate-x-1/2 -translate-y-1/2 gap-5 rounded-role-modal border border-border-subtle bg-surface-overlay p-6 shadow-lg focus:outline-none max-h-9/10 overflow-y-auto",
+        "ink-dialog-content koma-panel fixed left-1/2 top-1/2 z-[var(--z-overlay)] flex w-11/12 max-w-sm sm:max-w-md -translate-x-1/2 -translate-y-1/2 flex-col p-6 focus:outline-none max-h-9/10",
         className
       )}
       {...props}
     >
-      {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-xs bg-surface-muted text-text-secondary hover:text-text-primary hover:bg-surface-hover motion-safe:active:scale-95 motion-safe:transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none">
-        <X size={16} weight="regular" />
+      <div className={cn("koma-clip flex min-h-0 flex-1 flex-col overflow-y-auto", className?.includes("p-0") ? "gap-0" : "gap-5")}>
+        {children}
+      </div>
+      <DialogPrimitive.Close className="ink-btn ink-btn-icon-sm absolute right-3.5 top-3.5 z-20 outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none">
+        <X size={16} weight="bold" aria-hidden="true" />
         <span className="sr-only">Tutup</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
