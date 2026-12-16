@@ -55,10 +55,10 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
           }
         }}
         className={cn(
-          "group flex min-h-9 items-center gap-2.5 rounded-xs px-2.5 py-1.5 transition-colors duration-150 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:ring-0",
+          "group flex min-h-11 items-center gap-2.5 rounded-sm px-2.5 py-1.5 transition-colors duration-150 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:ring-0",
           isCollapsed ? "justify-center" : "justify-center xl:justify-start",
           active
-            ? "bg-surface-raised text-text-primary font-semibold shadow-xs border border-border-subtle/80"
+            ? "bg-accent-dim text-text-primary font-bold shadow-ink-sm border border-accent"
             : "text-text-secondary hover:bg-surface-hover/70 hover:text-text-primary font-medium"
         )}
       >

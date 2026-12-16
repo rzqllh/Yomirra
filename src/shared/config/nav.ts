@@ -7,18 +7,12 @@ export interface NavItem {
   icon: Icon;
 }
 
-export const MAIN_NAV_ITEMS: NavItem[] = [
-  { href: "/", icon: House, label: "Beranda" },
-  { href: "/library", icon: Compass, label: "Jelajah" },
-  { href: "/bookmark", icon: Books, label: "Library" },
-  { href: "/popular", icon: Fire, label: "Populer" },
-  { href: "/search", icon: MagnifyingGlass, label: "Cari" },
-];
-
 export const DOCK_NAV_ITEMS: NavItem[] = [
   { href: "/", icon: House, label: "Beranda" },
   { href: "/library", icon: Compass, label: "Jelajah" },
-  { href: "/bookmark", icon: Books, label: "Library" },
   { href: "/popular", icon: Fire, label: "Populer" },
-  { href: "/search", icon: MagnifyingGlass, label: "Cari" },
+  { href: "/bookmark", icon: Books, label: "Library" },
 ];
+
+export const SEARCH_ITEM: NavItem = { href: "/search", icon: MagnifyingGlass, label: "Cari" };
+export const MAIN_NAV_ITEMS = [...DOCK_NAV_ITEMS, SEARCH_ITEM];

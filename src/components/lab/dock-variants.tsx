@@ -22,8 +22,8 @@ export interface DockVariantItem {
 export const DOCK_LAB_ITEMS: DockVariantItem[] = [
   { id: "beranda", label: "Beranda", icon: House },
   { id: "jelajah", label: "Jelajah", icon: Compass },
-  { id: "library", label: "Library", icon: Books, badge: "3" },
   { id: "populer", label: "Populer", icon: Fire },
+  { id: "library", label: "Library", icon: Books, badge: "3" },
   { id: "cari", label: "Cari", icon: MagnifyingGlass },
 ]
 

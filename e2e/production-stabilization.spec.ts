@@ -17,20 +17,25 @@ for (const [width, theme] of [[320, "light"], [360, "dark"]] as const) {
     await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 30_000 });
     const dock = page.getByRole("navigation", { name: "Navigasi utama" });
     const pill = dock.locator(".yomirra-dock-indicator[data-visible]");
-    await expect(pill).toBeVisible({ timeout: 30_000 });
-    const first = (await pill.boundingBox())!;
+    const orb = dock.getByRole("link", { name: "Cari" });
+    await expect(orb).toHaveAttribute("aria-current", "page");
+    await expect(pill).toHaveCount(0);
+    const first = (await orb.boundingBox())!;
+    expect(first.width).toBe(56);
     expect(first.x).toBeGreaterThanOrEqual(0);
     expect(first.x + first.width).toBeLessThanOrEqual(width);
 
     await dock.getByRole("link", { name: "Library" }).click();
     await expect(page).toHaveURL(/\/bookmark$/, { timeout: 20_000 });
     await expect(dock.getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
-    await expect.poll(async () => (await pill.boundingBox())!.x).toBeLessThan(first.x - 10);
-    expect((await pill.boundingBox())!.y).toBeCloseTo(first.y, 0);
+    await expect(pill).toBeVisible();
+    await expect.poll(async () => Math.abs((await pill.boundingBox())!.x -
+      (await dock.getByRole("link", { name: "Library" }).boundingBox())!.x)).toBeLessThan(1);
 
     await page.goBack();
     await expect(page).toHaveURL(/\/search$/);
-    await expect.poll(async () => Math.abs((await pill.boundingBox())!.x - first.x)).toBeLessThan(1);
+    await expect(pill).toHaveCount(0);
+    await expect(orb).toHaveAttribute("aria-current", "page");
     await page.goForward();
     await expect(page).toHaveURL(/\/bookmark$/, { timeout: 20_000 });
     await expect(dock.getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");

@@ -669,48 +669,70 @@ body.reader-active {
   }
 
   .yomirra-dock-frame {
+    z-index: var(--z-sticky);
     padding-inline: max(var(--dock-inset), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     padding-bottom: max(var(--dock-inset), var(--safe-bottom));
   }
+  .dock-pair { gap: 10px; }
+  [data-search-side="left"] .dock-pair { flex-direction: row-reverse; }
 
   .yomirra-dock-surface {
-    min-height: var(--dock-height);
-    padding: var(--dock-padding);
-    border-radius: 9999px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--dock-height);
+    border-radius: var(--radius-full);
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .dock-rail {
+    touch-action: none;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .search-orb { width: var(--dock-height); }
+  .yomirra-dock-glass {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: var(--ink-border);
+    box-shadow: var(--shadow-ink-sm);
+    transition: transform 200ms var(--ease-smooth);
+    pointer-events: none;
+  }
+  .dock-tab { color: var(--text-secondary); }
+  .dock-tab svg { transform: translateX(var(--pull, 0px)); }
+  .dock-tab[aria-current] { color: var(--color-accent); }
+  .search-orb[aria-current] { color: var(--accent-on-fill); }
+  .search-orb[aria-current] .yomirra-dock-glass { background: var(--accent-fill); }
+
+  .yomirra-dock-indicator {
+    position: absolute;
+    left: 0;
+    width: var(--pill-width);
+    height: var(--dock-target);
+    border-radius: var(--radius-full);
+    background: var(--color-accent-dim);
+    border: 1.5px solid var(--color-accent);
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(var(--pill-x)) scale(calc(1 + var(--stretch)), calc(1 - var(--stretch)));
+  }
+  .yomirra-dock-indicator[data-visible] { visibility: visible; }
+  /* Only the ink contracts to 40px. Links retain their full hit areas. */
+  [data-compact="true"] .dock-rail .yomirra-dock-glass { transform: scaleY(calc(40 / 56)); }
+  [data-compact="true"] .search-orb .yomirra-dock-glass { transform: scale(calc(40 / 56)); }
+  [data-compact="true"] .yomirra-dock-indicator { height: 32px; }
+  [data-compact="true"] .yomirra-dock-surface svg { width: 18px; height: 18px; }
+  @media (max-width: 355px) {
+    .dock-rail { gap: 2px; }
+    .dock-tab[aria-current] { padding-inline: 5px; gap: 3px; }
   }
 
   .yomirra-reader-dock {
     border-radius: calc(var(--dock-target) / 2 + var(--dock-padding));
-  }
-
-  .yomirra-dock-glass,
-  .yomirra-reader-dock {
     box-shadow: var(--shadow-glass);
-  }
-
-  .yomirra-dock-pill {
-    min-height: var(--dock-target);
-    border-radius: 9999px;
-    background: var(--color-accent-dim);
-  }
-
-  .yomirra-dock-indicator {
-    position: absolute;
-    top: calc(var(--dock-padding) + 1px);
-    left: 0;
-    z-index: 1;
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .yomirra-dock-indicator[data-visible] {
-    visibility: visible;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .yomirra-dock-indicator[data-positioned] {
-      transition: transform 220ms var(--ease-snappy);
-    }
   }
 
   .yomirra-chrome-control {

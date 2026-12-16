@@ -1,7 +1,25 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useSettingsStore } from '@/shared/store/settings-store';
+import { advanceSpring } from '@/components/chrome/use-dock-spring';
 import { BottomDock } from '@/components/chrome/bottom-dock';
 import { usePathname } from 'next/navigation';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
+
+const controls = vi.hoisted(() => ({
+  scroll: (() => {}) as (y: number) => void,
+  intent: vi.fn(() => false),
+  reduced: false,
+}));
+vi.mock("motion/react", async (load) => ({
+  ...await load<typeof import("motion/react")>(),
+  useScroll: () => ({ scrollY: {} }),
+  useMotionValueEvent: (_value: unknown, _name: string, handler: typeof controls.scroll) => { controls.scroll = handler },
+  useReducedMotion: () => controls.reduced,
+}));
+vi.mock("@/shared/lib/navigation-intent", () => ({
+  beginNavigationIntent: controls.intent,
+  getNavigationPathname: (href: string) => href.split("?")[0],
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
@@ -17,7 +35,9 @@ vi.mock('@/shared/store/search-filter-store', () => ({
 describe('BottomDock Navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (usePathname as any).mockReturnValue('/');
+    vi.mocked(usePathname).mockReturnValue('/');
+    controls.reduced = false;
+    useSettingsStore.getState().setSearchDockPosition("right");
   });
 
   it('does NOT contain link to /updates', () => {
@@ -26,8 +46,9 @@ describe('BottomDock Navigation', () => {
     expect(updatesLink).toBeNull();
   });
 
-  it('contains Beranda, Library, Library, Cari, and Populer links per design.md §28', () => {
+  it('keeps the navigation hierarchy and detached search destination', () => {
     render(<BottomDock />);
+    expect(screen.getAllByRole("link").map(a => a.getAttribute("href"))).toEqual(["/", "/library", "/popular", "/bookmark", "/search"]);
     expect(screen.getByRole('link', { name: /beranda/i })).toBeTruthy();
     expect(screen.getByRole('link', { name: /jelajah/i })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Library/i })).toBeTruthy();
@@ -129,5 +150,59 @@ describe('BottomDock Navigation', () => {
 
     rerender(<BottomDock pendingHref="/search" />);
     expect(nav.querySelector('.yomirra-dock-indicator')).toBe(pill);
+    expect(pill?.hasAttribute("data-visible")).toBe(false);
+    expect(nav.textContent).toBe("");
+  });
+
+  it("mirrors search and expands on first tap, upward scroll, top or bottom", () => {
+    useSettingsStore.getState().setSearchDockPosition("left");
+    const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(3000);
+    render(<BottomDock />);
+    const dock = screen.getByRole("navigation");
+    expect(dock.dataset.searchSide).toBe("left");
+    act(() => controls.scroll(90));
+    expect(dock.dataset.compact).toBe("true");
+    expect(dock.textContent).toBe("");
+    fireEvent.click(screen.getByLabelText("Cari"));
+    expect(controls.intent).not.toHaveBeenCalled();
+    expect(dock.dataset.compact).toBe("false");
+    for (const [down, up] of [[150, 140], [180, 0], [300, 3000 - window.innerHeight]]) {
+      act(() => controls.scroll(down));
+      expect(dock.dataset.compact).toBe("true");
+      act(() => controls.scroll(up));
+      expect(dock.textContent).toBe("Beranda");
+    }
+    height.mockRestore();
+  });
+
+  it.each([true, false])("cancels safely and commits a drag exactly once (reduced %s)", reduced => {
+    controls.reduced = reduced;
+    render(<BottomDock />);
+    const links = screen.getAllByRole("link");
+    links.forEach((link, i) => {
+      vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(i * 50, 0, 44, 44));
+    });
+    const start = { pointerId: 7, button: 0, clientX: 20, clientY: 10 };
+    const end = { ...start, clientX: 115 };
+    fireEvent.pointerDown(links[0], start);
+    fireEvent.pointerMove(links[0], end);
+    expect(Boolean(links[2].style.getPropertyValue("--pull"))).toBe(!reduced);
+    fireEvent.pointerCancel(links[0], end);
+    expect(controls.intent).not.toHaveBeenCalled();
+    fireEvent.pointerDown(links[0], start);
+    fireEvent.pointerMove(links[0], end);
+    fireEvent.pointerUp(links[0], end);
+    fireEvent.click(links[0], { detail: 1 });
+    expect(controls.intent).toHaveBeenCalledExactlyOnceWith("/popular");
+    expect(links[2].style.getPropertyValue("--pull")).toBe("");
+  });
+
+  it.each([60, 120])("settles the spring at %i Hz after a dropped frame", hz => {
+    let point = advanceSpring(0, 0, 160, 500);
+    expect(point.x).toBeGreaterThan(0);
+    expect(point.x).toBeLessThan(160);
+    for (let frame = 0; frame < hz; frame++) point = advanceSpring(point.x, point.velocity, 160, 1000 / hz);
+    expect(point.x).toBeCloseTo(160);
+    expect(point.velocity).toBeCloseTo(0);
   });
 });
