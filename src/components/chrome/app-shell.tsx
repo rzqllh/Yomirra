@@ -116,6 +116,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }
       }}
     >
+      {!isReader && <div className="paper-grain-overlay" aria-hidden="true" />}
       {!isReader && <StatusBarBlur />}
       <NetworkStatus />
 

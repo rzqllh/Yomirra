@@ -79,7 +79,7 @@ export function Variant1Baseline({
               {isActive && (
                 <motion.span
                   layoutId={isReducedMotion ? undefined : "v1-active-pill"}
-                  className="absolute inset-0 rounded-full bg-accent-dim border border-accent pointer-events-none"
+                  className="yomirra-dock-indicator visible inset-0 w-auto pointer-events-none"
                   transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 />
               )}
@@ -89,11 +89,11 @@ export function Variant1Baseline({
                   weight={isActive ? "fill" : "regular"}
                   className={cn(
                     "transition-colors",
-                    isActive ? "text-accent" : "text-text-muted group-hover:text-text-primary"
+                    isActive ? "text-accent-on" : "text-text-muted group-hover:text-text-primary"
                   )}
                 />
                 {isActive && (
-                  <span className="text-xs font-bold text-text-primary whitespace-nowrap">
+                  <span className="text-xs font-extrabold text-accent-on whitespace-nowrap">
                     {item.label}
                   </span>
                 )}

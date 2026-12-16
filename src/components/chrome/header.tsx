@@ -160,7 +160,7 @@ export function PageHeader({
         style={{ top: "var(--announcement-height, 0px)" }}
         className={cn(
           "md:hidden fixed left-0 right-0 z-[var(--z-sticky)] flex w-full flex-col justify-end px-4 pt-[calc(var(--safe-top,0px)+8px)] pb-2 transition-[background-color,border-color,top] duration-200 ease-out motion-reduce:transition-none pointer-events-none",
-          isGlass && "yomirra-chrome border-x-0 border-t-0 rounded-none",
+          isGlass && "ink-topbar border-x-0 border-t-0 rounded-none",
           isTransparent && "bg-transparent border-transparent shadow-none backdrop-blur-none",
           className
         )}
@@ -186,7 +186,7 @@ export function PageHeader({
                     onClick={() => {
                       if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("open-command-menu"))
                     }}
-                    className="flex items-center gap-2.5 h-10 w-full px-3 rounded-sm border border-border-subtle bg-surface-raised/90 text-text-muted hover:text-text-primary text-xs font-semibold backdrop-blur-md shadow-xs active:scale-[0.98] transition-all cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-accent select-none"
+                    className="ink-input-wrap w-full justify-start text-xs font-semibold text-text-muted hover:text-text-primary cursor-pointer outline-none select-none"
                     aria-label="Cari komik"
                   >
                     <MagnifyingGlass
@@ -215,20 +215,15 @@ export function PageHeader({
                     <IconButton
                       type="button"
                       onClick={handleBack}
-                      variant="ghost"
-                      className={cn(
-                        "flex size-11 items-center justify-center rounded-sm active:scale-95 transition-all shrink-0 select-none outline-none cursor-pointer",
-                        mode === "detail" && !isGlass
-                          ? "bg-scrim/60 hover:bg-scrim/80 text-on-cover backdrop-blur-md border border-border-glass shadow-sm"
-                          : "yomirra-chrome-control text-text-primary"
-                      )}
+                      variant="surface"
+                      className="shrink-0"
                       aria-label="Kembali"
                     >
                       <CaretLeft size={20} weight="regular" />
                     </IconButton>
                   ) : (
                     icon && (
-                      <div className="yomirra-chrome-control flex size-11 items-center justify-center rounded-xl text-accent shrink-0 select-none">
+                      <div className="thought-stamp flex size-11 items-center justify-center shrink-0 select-none">
                         {icon}
                       </div>
                     )
@@ -266,9 +261,8 @@ export function PageHeader({
           {actions && (
             <div
               className={cn(
-                "flex items-center gap-1.5 shrink-0",
-                centerMobileTitle ? "col-start-3 justify-self-end" : "ml-2",
-                mode === "detail" && !isGlass && "[&_button]:bg-scrim/60 [&_button]:hover:bg-scrim/80 [&_button]:text-on-cover [&_button]:backdrop-blur-md [&_button]:border-border-glass [&_button]:shadow-sm"
+                "flex items-center gap-2 shrink-0",
+                centerMobileTitle ? "col-start-3 justify-self-end" : "ml-2"
               )}
             >
               {actions}
@@ -296,24 +290,24 @@ export function PageHeader({
       {mode !== "detail" && !hideDesktop && !compact && (
         <div
           className={cn(
-            "hidden md:block relative border-b border-border-subtle px-0 pt-1 pb-4 mb-5",
+            "hidden md:block relative border-b border-ink-primary px-0 pt-1 pb-4 mb-5",
             className
           )}
         >
           <div className="relative flex items-center justify-between gap-6">
             <div className="flex items-center gap-4 flex-1 min-w-0">
               {icon && (
-                <div className="shrink-0 p-3 bg-accent/10 rounded-xl border border-accent/20 text-accent">
+                <div className="thought-stamp shrink-0 p-3">
                   {icon}
                 </div>
               )}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-3">
-                  <DesktopTitle title={title} className="text-2xl lg:text-3xl font-bold tracking-tight text-text-primary truncate">
+                  <DesktopTitle title={title} className="font-display text-2xl lg:text-3xl font-extrabold tracking-tight text-text-primary truncate">
                     {title}
                   </DesktopTitle>
                   {meta && (
-                    <div className="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-md bg-surface-base border border-border-default/60 text-xs font-bold text-text-muted">
+                    <div className="ink-caption shrink-0">
                       {meta}
                     </div>
                   )}

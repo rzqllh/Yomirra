@@ -1550,6 +1550,14 @@ body.reader-active {
     background-color: var(--accent-on-fill);
     opacity: 0.85;
   }
+  .toc-link[data-collapsed="true"][data-state="active"]::after {
+    display: none;
+  }
+  @media (max-width: 1279px) {
+    .toc-link[data-state="active"]::after {
+      display: none;
+    }
+  }
 
   .comic-burst-fx {
     position: fixed;
@@ -1635,8 +1643,11 @@ body.reader-active {
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    border: var(--ink-border);
-    box-shadow: var(--shadow-ink-sm);
+    background: var(--dock-bg);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border: 1.75px solid var(--ink-primary);
+    box-shadow: 3px 3.5px 0 var(--ink-shadow), 0 12px 24px -10px rgba(0, 0, 0, 0.28);
     transition: transform 200ms var(--ease-smooth);
     pointer-events: none;
   }
@@ -1651,7 +1662,7 @@ body.reader-active {
   .dock-current span { overflow: hidden; }
   [data-compact="true"] .dock-current { width: var(--dock-target); }
   .dock-tab svg { transform: translateX(var(--pull, 0px)); }
-  .dock-tab[aria-current] { color: var(--color-accent); }
+  .dock-tab[aria-current] { color: var(--accent-on-fill); }
   .search-orb[aria-current] { color: var(--accent-on-fill); }
   .search-orb[aria-current] .yomirra-dock-glass { background: var(--accent-fill); }
 
@@ -1661,8 +1672,9 @@ body.reader-active {
     width: var(--pill-width);
     height: var(--dock-target);
     border-radius: var(--radius-full);
-    background: var(--color-accent-dim);
-    border: 1.5px solid var(--color-accent);
+    background: var(--accent-fill);
+    border: 1.75px solid var(--ink-primary);
+    box-shadow: 1.5px 2px 0 var(--ink-shadow);
     visibility: hidden;
     pointer-events: none;
     transform: translateX(var(--pill-x)) scale(calc(1 + var(--stretch)), calc(1 - var(--stretch)));

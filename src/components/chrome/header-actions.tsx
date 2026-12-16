@@ -18,7 +18,7 @@ import { useMounted } from "@/shared/hooks/use-mounted"
 import { UpdatesBell } from "@/components/overlays/updates-bell"
 import { useAuth } from "@/shared/hooks/use-auth"
 import { Button } from "@/components/ui/button"
-import { Surface } from "@/components/ui/surface"
+import { spawnHankoPress } from "@/shared/lib/ink-fx"
 import { cn } from "@/shared/utils/cn"
 
 export function HeaderActions({ className }: { className?: string } = {}) {
@@ -69,57 +69,52 @@ export function HeaderActions({ className }: { className?: string } = {}) {
 
   return (
     <div className={cn("relative flex items-center gap-2 shrink-0", className)} ref={menuRef}>
-      <UpdatesBell className="size-11 rounded-xl border-transparent bg-transparent text-text-primary shadow-none hover:border-transparent hover:bg-surface-hover/60" />
+      <UpdatesBell />
 
-      {/* Settings / Profile Trigger Button (Squircle rounded-xl) */}
       <button
         type="button"
-        onClick={() => setIsMenuOpen((prev) => !prev)}
+        onClick={(event) => {
+          spawnHankoPress(event)
+          setIsMenuOpen((prev) => !prev)
+        }}
         aria-label="Buka menu akun"
         aria-expanded={isMenuOpen}
         className={cn(
-          "relative flex size-11 items-center justify-center rounded-xl border border-transparent bg-transparent shadow-none transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 select-none active:scale-95 cursor-pointer",
-          isSettingsActive
-            ? "border-accent/30 bg-accent/15 text-accent"
-            : isMenuOpen
-              ? "bg-surface-hover/80 text-text-primary"
-              : "text-text-primary hover:bg-surface-hover/60"
+          "ink-btn ink-btn-icon relative overflow-hidden p-0 outline-none select-none shrink-0",
+          isSettingsActive && "ink-btn-primary"
         )}
       >
         {user?.photoURL ? (
           <img
             src={user.photoURL}
             alt={user.displayName || "User"}
-            className="size-full rounded-xl object-cover"
+            className="size-full object-cover"
             referrerPolicy="no-referrer"
           />
         ) : (
           <Gear
             size={20}
             weight={isSettingsActive ? "fill" : isMenuOpen ? "bold" : "regular"}
-            className={cn("shrink-0 transition-transform duration-200", isSettingsActive && "text-accent")}
+            className="shrink-0"
           />
         )}
       </button>
 
-      {/* Dropdown Menu Popover (Mockup Gambar 1 & 2) */}
+      {/* Dropdown Menu Popover */}
       <AnimatePresence>
         {isMenuOpen && (
-          <Surface asChild variant="glassPopover" rounded="card" elevation="popover" className="shadow-xl">
-            <motion.div
-              initial={{ opacity: 0, y: 6, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 6, scale: 0.95 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
-              className="absolute right-0 top-12 z-overlay w-60 rounded-xl border border-border-subtle p-1.5 flex flex-col gap-0.5 select-none"
-            >
-            {/* Beak Pointer Notch */}
-            <div className="absolute -top-1.5 right-3.5 size-3 rotate-45 bg-surface-overlay border-l border-t border-border-subtle pointer-events-none" />
-
+          <motion.div
+            initial={{ opacity: 0, y: 6, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.95 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            data-align="end"
+            className="speech-dropdown absolute right-0 top-13 z-overlay w-60 p-1.5 flex flex-col gap-0.5 select-none"
+          >
             {/* User Profile Header (if logged in) */}
             {user && (
-              <div className="px-3 py-2 border-b border-border-subtle/70 mb-1">
-                <p className="text-sm font-bold text-text-primary truncate">
+              <div className="px-3 py-2 border-b border-ink-hairline mb-1">
+                <p className="text-sm font-extrabold text-text-primary truncate">
                   {user.displayName || "User"}
                 </p>
                 <p className="text-xs text-text-muted truncate mt-0.5">
@@ -133,10 +128,10 @@ export function HeaderActions({ className }: { className?: string } = {}) {
               href="/settings" prefetch={true}
               onClick={() => setIsMenuOpen(false)}
               className={cn(
-                "group flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-sm active:scale-98 transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                "group flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent",
                 isSettingsActive
-                  ? "font-bold text-accent bg-accent-dim border border-accent/40"
-                  : "font-medium text-text-primary hover:bg-surface-hover"
+                  ? "font-extrabold text-accent bg-accent-soft border border-ink-primary"
+                  : "font-bold text-text-primary hover:bg-surface-hover"
               )}
             >
               <Gear
@@ -150,28 +145,28 @@ export function HeaderActions({ className }: { className?: string } = {}) {
             <Link
               href="/sources"
               onClick={() => setIsMenuOpen(false)}
-              className="flex min-h-11 items-center justify-between px-3 py-2 rounded-md text-sm font-medium text-text-primary hover:bg-surface-hover active:scale-98 transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex min-h-11 items-center justify-between px-3 py-2 rounded-md text-sm font-bold text-text-primary hover:bg-surface-hover outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <div className="flex items-center gap-2.5">
                 <Stack size={18} className="text-text-muted shrink-0" />
                 <span>Sumber</span>
               </div>
-              <CaretRight size={13} className="text-text-muted/70" />
+              <CaretRight size={13} className="text-text-muted" />
             </Link>
 
             {/* 2. Tema tampilan */}
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex min-h-11 items-center justify-between w-full px-3 py-2 rounded-md text-sm font-medium text-text-primary hover:bg-surface-hover active:scale-98 transition-all text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex min-h-11 items-center justify-between w-full px-3 py-2 rounded-md text-sm font-bold text-text-primary hover:bg-surface-hover text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <div className="flex items-center gap-2.5">
                 <Palette size={18} className="text-text-muted shrink-0" />
                 <span>Tema tampilan</span>
               </div>
-              <div className="flex items-center gap-1 text-xs font-semibold text-text-muted">
+              <div className="flex items-center gap-1 text-xs font-bold text-text-muted">
                 <span>{currentThemeLabel}</span>
-                <CaretRight size={13} className="text-text-muted/70" />
+                <CaretRight size={13} className="text-text-muted" />
               </div>
             </button>
 
@@ -179,48 +174,49 @@ export function HeaderActions({ className }: { className?: string } = {}) {
             <Link
               href="/help"
               onClick={() => setIsMenuOpen(false)}
-              className="flex min-h-11 items-center justify-between px-3 py-2 rounded-md text-sm font-medium text-text-primary hover:bg-surface-hover active:scale-98 transition-all outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex min-h-11 items-center justify-between px-3 py-2 rounded-md text-sm font-bold text-text-primary hover:bg-surface-hover outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <div className="flex items-center gap-2.5">
                 <Question size={18} className="text-text-muted shrink-0" />
                 <span>Pusat bantuan</span>
               </div>
-              <CaretRight size={13} className="text-text-muted/70" />
+              <CaretRight size={13} className="text-text-muted" />
             </Link>
 
             {/* Divider */}
-            <div className="my-1 border-t border-border-subtle/80" />
+            <div className="my-1 border-t border-ink-hairline" />
 
             {/* 4. Keluar akun / Masuk akun */}
             {user ? (
               <Button
                 type="button"
-                variant="ghost"
+                variant="destructive"
+                size="sm"
                 onClick={() => {
                   setIsMenuOpen(false)
                   logout()
                 }}
-                className="flex min-h-11 items-center justify-start gap-2.5 px-3 py-2 rounded-md text-sm font-semibold text-semantic-error hover:bg-semantic-error/10 active:scale-98 transition-all w-full text-left cursor-pointer h-auto focus-visible:ring-2 focus-visible:ring-semantic-error"
+                className="w-full justify-start min-h-11"
               >
-                <SignOut size={18} weight="regular" className="shrink-0" />
+                <SignOut size={16} weight="bold" className="shrink-0" />
                 <span>Keluar</span>
               </Button>
             ) : (
               <Button
                 type="button"
-                variant="ghost"
+                variant="primary"
+                size="sm"
                 onClick={() => {
                   setIsMenuOpen(false)
                   loginWithGoogle()
                 }}
-                className="flex min-h-11 items-center justify-start gap-2.5 px-3 py-2 rounded-md text-sm font-semibold text-accent bg-transparent hover:bg-accent-dim active:scale-98 transition-all w-full text-left cursor-pointer h-auto focus-visible:ring-2 focus-visible:ring-accent"
+                className="w-full justify-center min-h-11"
               >
-                <SignIn size={18} weight="regular" className="shrink-0" />
+                <SignIn size={16} weight="bold" className="shrink-0" />
                 <span>Masuk</span>
               </Button>
             )}
           </motion.div>
-        </Surface>
         )}
       </AnimatePresence>
     </div>

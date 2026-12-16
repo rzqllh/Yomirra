@@ -12,19 +12,36 @@ export function advanceSpring(x: number, velocity: number, target: number, elaps
   return { x, velocity }
 }
 
+function isCalmMotion(reduced: boolean | null): boolean {
+  if (reduced) return true
+  if (typeof document !== "undefined" && document.documentElement.dataset.motion === "calm") {
+    return true
+  }
+  return false
+}
+
 export function useDockSpring(path: string | null, compact: boolean) {
   const rail = useRef<HTMLDivElement>(null)
   const pill = useRef<HTMLSpanElement>(null)
   const reduced = useReducedMotion()
-  const motion = useRef({ x: 0, velocity: 0, target: 0, frame: 0 })
+  const motion = useRef({
+    x: 0,
+    velocity: 0,
+    width: 0,
+    widthVel: 0,
+    targetX: 0,
+    targetWidth: 0,
+    frame: 0,
+  })
   const drag = useRef<{ id: number; start: number; moved: boolean } | null>(null)
   const suppressClickRef = useRef(false)
 
-  const aim = useCallback((link?: HTMLAnchorElement | null, pull = 0) => {
+  const aim = useCallback((link?: HTMLAnchorElement | null, overrideX?: number) => {
     const node = pill.current
     if (!node) return
     const spring = motion.current
-    const snap = reduced || !node.hasAttribute("data-visible")
+    const calm = isCalmMotion(reduced)
+    const snap = calm || !node.hasAttribute("data-visible")
     if (!link) {
       node.removeAttribute("data-visible")
       cancelAnimationFrame(spring.frame)
@@ -32,27 +49,71 @@ export function useDockSpring(path: string | null, compact: boolean) {
       return
     }
 
-    spring.target = link.offsetLeft + pull
-    node.style.setProperty("--pill-width", link.offsetWidth + "px")
+    const nextTargetX = overrideX ?? link.offsetLeft
+    const nextTargetWidth = link.offsetWidth
+    spring.targetX = nextTargetX
+    spring.targetWidth = nextTargetWidth
     node.dataset.visible = ""
+
     function paint() {
-      const stretch = Math.min(Math.abs(spring.velocity) / 6500, 0.09)
+      const stretch = isCalmMotion(reduced) ? 0 : Math.min(Math.abs(spring.velocity) / 2600, 0.16)
+      const widthPx = spring.targetWidth === 0 ? Math.max(0, spring.width) : Math.max(32, spring.width)
       node?.style.setProperty("--pill-x", spring.x + "px")
+      node?.style.setProperty("--pill-width", widthPx + "px")
       node?.style.setProperty("--stretch", String(stretch))
     }
+
     if (snap) {
       cancelAnimationFrame(spring.frame)
-      Object.assign(spring, { x: spring.target, frame: 0, velocity: 0 })
+      Object.assign(spring, {
+        x: spring.targetX,
+        velocity: 0,
+        width: spring.targetWidth,
+        widthVel: 0,
+        frame: 0,
+      })
       paint()
       return
     }
+
     if (spring.frame) return
     let last = performance.now()
     function tick(now: number) {
-      Object.assign(spring, advanceSpring(spring.x, spring.velocity, spring.target, now - last))
+      if (isCalmMotion(reduced)) {
+        Object.assign(spring, {
+          x: spring.targetX,
+          velocity: 0,
+          width: spring.targetWidth,
+          widthVel: 0,
+          frame: 0,
+        })
+        paint()
+        return
+      }
+      const elapsed = now - last
       last = now
-      if (Math.abs(spring.x - spring.target) < 0.1 && Math.abs(spring.velocity) < 1) {
-        Object.assign(spring, { x: spring.target, velocity: 0, frame: 0 })
+      const nextPos = advanceSpring(spring.x, spring.velocity, spring.targetX, elapsed)
+      const nextSize = advanceSpring(spring.width, spring.widthVel, spring.targetWidth, elapsed)
+      spring.x = nextPos.x
+      spring.velocity = nextPos.velocity
+      spring.width = nextSize.x
+      spring.widthVel = nextSize.velocity
+
+      const settled =
+        !drag.current &&
+        Math.abs(spring.x - spring.targetX) < 0.08 &&
+        Math.abs(spring.velocity) < 0.8 &&
+        Math.abs(spring.width - spring.targetWidth) < 0.08 &&
+        Math.abs(spring.widthVel) < 0.8
+
+      if (settled) {
+        Object.assign(spring, {
+          x: spring.targetX,
+          velocity: 0,
+          width: spring.targetWidth,
+          widthVel: 0,
+          frame: 0,
+        })
       } else {
         spring.frame = requestAnimationFrame(tick)
       }
@@ -76,26 +137,53 @@ export function useDockSpring(path: string | null, compact: boolean) {
       if (!drag.current) restore()
     })
     if (dock) observer?.observe(dock)
+
+    const motionObserver = typeof MutationObserver === "undefined"
+      ? null
+      : new MutationObserver(() => {
+          if (!drag.current) restore()
+        })
+    motionObserver?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-motion"],
+    })
+
     return () => {
       observer?.disconnect()
+      motionObserver?.disconnect()
       cancelAnimationFrame(spring.frame)
       spring.frame = 0
     }
   }, [path, compact, restore])
 
   function track(clientX: number) {
+    const calm = isCalmMotion(reduced)
     let closest: HTMLAnchorElement | undefined
     let distance = Infinity
     rail.current?.querySelectorAll("a").forEach(link => {
       const box = link.getBoundingClientRect()
-      const dx = clientX - box.left - box.width / 2
-      if (!reduced) link.style.setProperty("--pull", (dx * Math.exp(-Math.abs(dx) / 35) * 0.32) + "px")
+      const dx = clientX - (box.left + box.width / 2)
+      if (!calm && Math.abs(dx) < 68) {
+        link.style.setProperty("--pull", ((dx / 68) * 4).toFixed(2) + "px")
+      } else {
+        link.style.removeProperty("--pull")
+      }
       if (Math.abs(dx) < Math.abs(distance)) {
         closest = link
         distance = dx
       }
     })
-    aim(closest, reduced ? 0 : Math.max(-4, Math.min(4, distance * 0.16)))
+
+    const railBox = rail.current?.getBoundingClientRect()
+    let continuousX: number | undefined
+    if (closest && railBox && railBox.width > 0 && closest.offsetWidth > 0) {
+      const rawX = clientX - railBox.left - closest.offsetWidth / 2
+      continuousX = Math.max(6, Math.min(railBox.width - closest.offsetWidth - 6, rawX))
+    } else if (closest) {
+      continuousX = closest.offsetLeft + (calm ? 0 : Math.max(-4, Math.min(4, distance * 0.16)))
+    }
+
+    aim(closest, continuousX)
     return closest
   }
 
@@ -106,7 +194,9 @@ export function useDockSpring(path: string | null, compact: boolean) {
   }
 
   return {
-    rail, pill, suppressClickRef,
+    rail,
+    pill,
+    suppressClickRef,
     handlers: {
       onPointerDown(event: PointerEvent<HTMLDivElement>) {
         if (drag.current || !event.isPrimary || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

@@ -122,13 +122,13 @@ describe('BottomDock Navigation', () => {
     expect(screen.getByRole('link', { name: 'Cari' }).className).toContain('yomirra-dock-surface');
   });
 
-  it('uses a restrained primary-text label and accent icon for the selected destination', () => {
+  it('uses high-contrast accent-on text and icon inside the filled active dock pill', () => {
     render(<BottomDock />);
 
     const activeLink = screen.getByRole('link', { name: 'Beranda' });
     expect(activeLink.getAttribute('aria-current')).toBe('page');
-    expect(screen.getByText('Beranda').className).toContain('text-text-primary');
-    expect(activeLink.querySelector('svg')?.getAttribute('class')).toContain('text-accent');
+    expect(screen.getByText('Beranda').className).toContain('text-accent-on');
+    expect(activeLink.querySelector('svg')?.getAttribute('class')).toContain('text-accent-on');
   });
 
   it('moves the pending selected state to the detached search action', () => {
@@ -215,5 +215,23 @@ describe('BottomDock Navigation', () => {
     fireEvent.pointerUp(tab, { ...press, clientX: 115, clientY: -60 });
     fireEvent.click(tab, { detail: 1 });
     expect(controls.intent).not.toHaveBeenCalled();
+  });
+
+  it("suppresses magnetic icon pull when data-motion=calm is active", () => {
+    document.documentElement.dataset.motion = "calm";
+    try {
+      render(<BottomDock />);
+      const links = screen.getAllByRole("link");
+      links.forEach((link, i) => {
+        vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(i * 50, 0, 44, 44));
+      });
+      const start = { pointerId: 9, isPrimary: true, button: 0, clientX: 20, clientY: 10 };
+      fireEvent.pointerDown(links[0], start);
+      fireEvent.pointerMove(links[0], { ...start, clientX: 115 });
+      expect(links[2].style.getPropertyValue("--pull")).toBe("");
+      fireEvent.pointerCancel(links[0], start);
+    } finally {
+      delete document.documentElement.dataset.motion;
+    }
   });
 });

@@ -4,6 +4,7 @@ import * as React from "react";
 import { Moon, Sun } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import { cn } from "@/shared/utils/cn";
+import { spawnHankoPress } from "@/shared/lib/ink-fx";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 
 export function ThemeToggle({ className }: { className?: string }) {
@@ -17,7 +18,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   if (!mounted) {
     return (
-      <div className={cn("size-11 rounded-sm bg-surface-raised border border-border-subtle shrink-0", className)} />
+      <div className={cn("ink-btn ink-btn-icon shrink-0", className)} aria-hidden="true" />
     );
   }
 
@@ -25,6 +26,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (typeof window === "undefined") return;
+    spawnHankoPress(e);
     const nextTheme = isDark ? "light" : "dark";
 
     const button = e.currentTarget;
@@ -72,7 +74,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={isDark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
       title={isDark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
       className={cn(
-        "ink-control relative flex items-center justify-center size-11 rounded-sm bg-surface-raised hover:bg-surface-hover text-text-primary shrink-0 cursor-pointer overflow-hidden",
+        "ink-btn ink-btn-icon shrink-0 overflow-hidden",
         className
       )}
     >

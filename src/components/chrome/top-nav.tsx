@@ -12,6 +12,7 @@ import { cn } from "@/shared/utils/cn";
 import { useSidebarStore } from "@/shared/store/sidebar-store";
 import { usePlatformShortcut } from "@/shared/hooks/use-platform-shortcut";
 import { useMounted } from "@/shared/hooks/use-mounted";
+import { spawnHankoPress } from "@/shared/lib/ink-fx";
 import { transitions } from "@/shared/lib/motion/tokens";
 import { Button } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
@@ -95,29 +96,27 @@ export function TopNav() {
               }
               className="hidden md:flex h-11 w-52 lg:w-72 xl:w-80 shrink-0 items-center justify-end"
             >
-              <Button
+              <button
                 type="button"
-                variant="secondary"
                 disabled={!mounted}
-                onClick={() => {
+                onClick={(event) => {
+                  spawnHankoPress(event);
                   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("open-command-menu"));
                 }}
                 aria-keyshortcuts={modifier === "⌘" ? "Meta+K" : "Control+K"}
-                className={cn(
-                  "justify-start flex items-center gap-2.5 px-3 rounded-sm text-text-secondary hover:text-text-primary text-xs font-semibold min-h-11 w-full cursor-pointer select-none",
-                  "focus-visible:outline-2 focus-visible:outline-accent",
-                  "transition-colors duration-200 ease-out"
-                )}
+                className="ink-input-wrap w-full justify-between text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer select-none outline-none disabled:opacity-45"
               >
-                <MagnifyingGlass size={16} weight="regular" className="text-text-muted shrink-0" aria-hidden="true" />
-                <span className="flex-1 text-left truncate">Cari komik…</span>
-                <kbd aria-hidden="true" className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-2xs font-mono text-text-muted bg-surface-muted rounded-xs border border-border-subtle">{searchShortcut}</kbd>
-              </Button>
+                <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <MagnifyingGlass size={16} weight="regular" className="text-text-muted shrink-0" aria-hidden="true" />
+                  <span className="truncate text-left">Cari komik…</span>
+                </span>
+                <kbd aria-hidden="true" className="ink-kbd hidden lg:inline-flex shrink-0">{searchShortcut}</kbd>
+              </button>
             </motion.div>
           )}
 
           {/* Notification Bell */}
-          <UpdatesBell className="size-11 ink-control" />
+          <UpdatesBell />
 
           {/* Theme Toggle */}
           <ThemeToggle />
@@ -129,21 +128,22 @@ export function TopNav() {
                 <button
                   type="button"
                   aria-label="Profil pengguna"
-                  className="flex items-center justify-center size-11 rounded-xl bg-surface-raised transition-colors motion-reduce:transition-none outline-none focus-visible:outline-2 focus-visible:outline-accent border border-border-subtle hover:border-accent/40 overflow-hidden cursor-pointer"
+                  onClick={(event) => spawnHankoPress(event)}
+                  className="ink-btn ink-btn-icon overflow-hidden p-0 outline-none"
                 >
                   {user.photoURL ? (
-                    <img src={user.photoURL} alt="" className="object-cover size-full rounded-xl" referrerPolicy="no-referrer" />
+                    <img src={user.photoURL} alt="" className="object-cover size-full" referrerPolicy="no-referrer" />
                   ) : (
-                    <UserCircle size={24} weight="regular" className="text-accent" />
+                    <UserCircle size={22} weight="regular" className="text-text-primary" />
                   )}
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-60 rounded-xl border border-border-subtle p-1.5 select-none"
+                className="w-60 p-1.5 select-none"
               >
-                <div className="px-3 py-2 border-b border-border-subtle/70 mb-1">
-                  <p className="text-sm font-bold text-text-primary truncate">{user.displayName || "Pengguna"}</p>
+                <div className="px-3 py-2 border-b border-ink-hairline mb-1">
+                  <p className="text-sm font-extrabold text-text-primary truncate">{user.displayName || "Pengguna"}</p>
                   <p className="text-xs text-text-muted truncate mt-0.5">{user.email || ""}</p>
                 </div>
 
@@ -151,7 +151,7 @@ export function TopNav() {
                   <Link
                     href="/account"
                     prefetch={true}
-                    className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer"
+                    className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-xs font-bold text-text-secondary hover:text-text-primary cursor-pointer"
                   >
                     <UserCircle size={18} weight="regular" />
                     <span>{navigationLabels.account}</span>
@@ -161,7 +161,7 @@ export function TopNav() {
                 <DropdownMenuItem asChild>
                   <Link
                     href="/help"
-                    className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer"
+                    className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-xs font-bold text-text-secondary hover:text-text-primary cursor-pointer"
                   >
                     <Question size={18} weight="regular" />
                     <span>{navigationLabels.help}</span>
@@ -172,7 +172,7 @@ export function TopNav() {
 
                 <DropdownMenuItem
                   onClick={() => logout()}
-                  className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error cursor-pointer"
+                  className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-xs font-bold text-danger-text focus:bg-danger-paper focus:text-danger-text cursor-pointer"
                 >
                   <SignOut size={18} weight="regular" />
                   <span>Keluar</span>
@@ -180,10 +180,10 @@ export function TopNav() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <button onClick={loginWithGoogle} aria-label="Masuk" className="flex items-center justify-center bg-surface-raised border border-border-subtle shadow-xs hover:bg-surface-hover transition-colors motion-reduce:transition-none rounded-xl px-4 min-h-11 gap-2 outline-none focus-visible:outline-2 focus-visible:outline-accent cursor-pointer">
-              <UserCircle size={20} weight="regular" className="text-text-secondary" />
-              <span className="text-sm font-semibold text-text-primary">Masuk</span>
-            </button>
+            <Button type="button" variant="primary" onClick={loginWithGoogle} aria-label="Masuk" className="shrink-0">
+              <UserCircle size={18} weight="regular" aria-hidden="true" />
+              <span>Masuk</span>
+            </Button>
           )}
           </div>
         </header>

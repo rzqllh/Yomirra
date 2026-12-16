@@ -64,11 +64,11 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                   if (active || !beginNavigationIntent(item.href)) event.preventDefault()
                 }}
-                className={cn("dock-tab relative flex shrink-0 items-center justify-center rounded-full",
+                className={cn("dock-tab relative z-10 flex shrink-0 items-center justify-center rounded-full",
                   active ? "dock-current h-11" : "size-11")}
               >
-                <Icon icon={item.icon} size={21} weight={active ? "fill" : "regular"} className={active ? "text-accent" : "text-text-muted"} />
-                {active && !compact && <span className="whitespace-nowrap text-xs font-bold text-text-primary">{item.label}</span>}
+                <Icon icon={item.icon} size={21} weight={active ? "fill" : "regular"} className={active ? "text-accent-on" : "text-text-muted"} />
+                {active && !compact && <span className="whitespace-nowrap text-xs font-extrabold text-accent-on">{item.label}</span>}
               </Link>
             )
           })}
@@ -89,7 +89,7 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
           }}
         >
           <span aria-hidden="true" className="yomirra-chrome yomirra-dock-glass" />
-          <Icon icon={SEARCH_ITEM.icon} className="relative" size={23} weight="bold" />
+          <Icon icon={SEARCH_ITEM.icon} className="relative z-10" size={23} weight="bold" />
         </Link>
       </div>
     </nav>
