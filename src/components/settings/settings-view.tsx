@@ -27,8 +27,10 @@ import Link from "next/link";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
 import { surfaces, pigments, type ThemeSurface, type AccentPalette } from "@/shared/config/appearance";
 import { useReaderStore } from "@/shared/store/reader-store";
+import type { ReaderPreferences } from "@/shared/types/manga";
 import { useUpdateChecker } from "@/shared/hooks/use-update-checker";
 import { useOnboardingStore } from "@/shared/store/onboarding-store";
 import { useDownloadStore } from "@/shared/store/download-store";
@@ -41,7 +43,6 @@ import { PageHeader, DestinationHeader } from "@/components/chrome/header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { toast } from "sonner";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
-import { cn } from "@/shared/utils/cn";
 import { SettingsSection, SettingsItem, IconWrapper } from "@/app/(web)/settings/components/settings-ui";
 import { clearAutomaticCache } from "@/shared/lib/reading-buffer";
 import { clearSharedDeviceData } from "@/shared/lib/local-data-cleanup";
@@ -51,6 +52,50 @@ import {
   type YomirraStorageBreakdown,
 } from "@/shared/lib/yomirra-storage";
 
+const categories = {
+  account: { id: "akun", title: "1. Akun & Sinkronisasi", label: "Akun" },
+  appearance: { id: "tampilan", title: "2. Tampilan & Gaya Komik", label: "Tampilan" },
+  reading: { id: "membaca", title: "3. Pengalaman Membaca", label: "Membaca" },
+  updates: { id: "pembaruan", title: "4. Pembaruan & Konten", label: "Pembaruan" },
+  storage: { id: "penyimpanan", title: "5. Penyimpanan & Zona Berbahaya", label: "Penyimpanan" },
+};
+
+const syncLabels = {
+  idle: "Akun terhubung. Periksa sinkronisasi di halaman akun.",
+  syncing: "Menyinkronkan data baca…",
+  "successful commit": "Sinkronisasi terakhir berhasil.",
+  pending: "Ada perubahan yang belum tersinkron.",
+  failed: "Sinkronisasi gagal. Periksa halaman akun.",
+  offline: "Perangkat sedang offline. Sinkronisasi tertunda.",
+};
+
+const canvasOptions: { value: ReaderPreferences["background"]; label: string }[] = [
+  { value: "black", label: "Hitam OLED" },
+  { value: "mist", label: "Terang (Mist)" },
+  { value: "system", label: "Ikuti tema aplikasi" },
+  { value: "deepLagoon", label: "Laguna gelap" },
+];
+
+function SettingsNavigation() {
+  return (
+    <nav
+      aria-label="Kategori pengaturan"
+      className="mx-auto flex w-full min-w-0 max-w-2xl shrink-0 gap-2 overflow-x-auto p-1 lg:sticky lg:top-24 lg:mx-0 lg:w-55 lg:flex-col"
+    >
+      {Object.values(categories).map(({ id, label }, index) => (
+        <a
+          key={id}
+          href={`#${id}`}
+          className="ink-btn ink-btn-secondary flex min-h-11 shrink-0 items-center gap-3 px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:justify-start"
+        >
+          <span aria-hidden="true" className="font-mono text-xs text-accent">0{index + 1}</span>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export interface SettingsViewProps {
   isOverlay?: boolean;
   onClose?: () => void;
@@ -58,6 +103,9 @@ export interface SettingsViewProps {
 
 export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose }: SettingsViewProps) {
   const { user, logout } = useAuth();
+  const syncState = useSyncDiagnosticsStore((state) =>
+    state.currentUid === user?.uid ? state.lifecycleState : "idle"
+  );
   const clearHistory = useHistoryStore((state) => state.clearHistory);
   const clearLibrary = useLibraryStore((state) => state.clearLibrary);
   const clearDownloadsStore = useDownloadStore((state) => state.clearDownloads);
@@ -91,7 +139,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   const [mounted, setMounted] = React.useState(false);
   const readingPreferenceEnabled = mounted && (showNonExplicit || !hideNsfw);
   const { triggerScan, isScanning: isCheckingUpdates } = useUpdateChecker();
-  const readerBackground = useReaderStore((state) => state.preferences.background);
+  const readerBackground = useReaderStore((state) => mounted ? state.preferences.background : "black");
   const updateReaderPreferences = useReaderStore((state) => state.updatePreferences);
 
   React.useEffect(() => {
@@ -218,11 +266,10 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   };
 
   const settingsContent = (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-      {/* Kolom Kiri: Akun, Preferensi & Tampilan */}
-      <div className="flex min-w-0 flex-col gap-6">
-        {/* Kategori 1: Akun & Preferensi Membaca */}
-        <SettingsSection title="1. Akun & Preferensi Membaca">
+    <div className="flex flex-col items-start justify-center gap-6 lg:flex-row">
+      <SettingsNavigation />
+      <div data-settings-content className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-6 lg:mx-0">
+        <SettingsSection {...categories.account}>
           {user ? (
             <div className="flex flex-col gap-3 p-3">
               <div className="flex items-center gap-4">
@@ -230,7 +277,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   {user.photoURL ? (
                     <Image
                       src={user.photoURL}
-                      alt={user.displayName || "User"}
+                      alt=""
                       width={52}
                       height={52}
                       className="ink-cover-box rounded-xl object-cover"
@@ -242,188 +289,85 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                       <UserCircle size={30} weight="regular" />
                     </div>
                   )}
-                  <div className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-surface-overlay flex items-center justify-center border border-ink-primary">
-                    <div className="size-2 rounded-full bg-semantic-success" />
-                  </div>
                 </div>
 
                 <div className="flex-1 min-w-0">
                   <h3 className="font-display text-sm font-extrabold text-text-primary truncate leading-tight">
-                    {user.displayName}
+                    {user.displayName || "Akun Yomirra"}
                   </h3>
                   <p className="text-xs text-text-secondary truncate mt-0.5">
                     {user.email}
                   </p>
-                  <span className="ink-caption ink-caption-sm mt-1">
-                    Akun terhubung
-                  </span>
+                  <p role="status" className="mt-1 text-xs font-semibold text-text-primary">
+                    {syncLabels[syncState]}
+                  </p>
                 </div>
               </div>
 
-              <Link href="/account" prefetch={true} className="block outline-none pt-1">
-                <Button variant="secondary" className="w-full min-h-11 justify-between px-4 text-xs font-bold">
-                  <span className="flex items-center gap-2">
-                    <UserCircle size={17} weight="regular" className="text-accent" />
-                    Kelola akun &amp; sinkronisasi
-                  </span>
-                  <span>&rarr;</span>
-                </Button>
-              </Link>
+              <Button asChild variant="secondary" className="h-auto min-h-11 justify-between whitespace-normal px-4 text-xs">
+                <Link href="/account">
+                  Kelola akun &amp; sinkronisasi
+                  <span aria-hidden="true">&rarr;</span>
+                </Link>
+              </Button>
             </div>
           ) : (
             <div className="koma-inset m-2 flex flex-col items-start justify-between gap-3.5 p-3.5 sm:flex-row sm:items-center">
               <div>
                 <h3 className="font-display text-sm font-extrabold text-text-primary">Masuk untuk sinkronisasi</h3>
                 <p className="text-xs text-text-secondary mt-0.5 max-w-sm leading-relaxed">
-                  Sinkronkan bookmark, riwayat baca, dan preferensi lintas perangkat secara otomatis.
+                  Masuk untuk melanjutkan bacaan dan membuka bookmark di perangkat lain.
                 </p>
               </div>
-              <Link href="/account" prefetch={true} className="w-full sm:w-auto shrink-0">
-                <Button variant="primary" className="w-full sm:w-auto min-h-11 text-xs">
-                  <UserCircle size={16} className="mr-1.5" weight="regular" />
+              <Button asChild variant="primary" className="w-full shrink-0 text-xs sm:w-auto">
+                <Link href="/account">
+                  <UserCircle size={16} weight="regular" aria-hidden="true" />
                   Buka akun
-                </Button>
-              </Link>
-            </div>
-          )}
-
-          <div className="mx-3 my-1 border-b border-ink-hairline" />
-
-          {/* Bahasa Utama */}
-          <SettingsItem
-            wrapOnMobile
-            icon={<IconWrapper><Globe size={19} weight="regular" /></IconWrapper>}
-            title="Bahasa utama"
-            description="Prioritas bahasa saat memuat chapter komik dari sumber yang mendukung."
-            right={
-              <CustomSelect
-                label="Bahasa utama"
-                value={mounted ? (preferredLanguages[0] || "id") : "id"}
-                onChange={(val) => {
-                  const rest = preferredLanguages.filter((l) => l !== val);
-                  setPreferredLanguages([val, ...rest]);
-                }}
-                options={[
-                  { value: "id", label: "Bahasa Indonesia" },
-                  { value: "en", label: "English" },
-                ]}
-              />
-            }
-          />
-
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
-
-          {/* Pembaruan Otomatis */}
-          <SettingsItem
-            icon={<IconWrapper><ArrowsClockwise size={19} weight="regular" /></IconWrapper>}
-            title="Cek otomatis saat dibuka"
-            description="Periksa ketersediaan chapter baru saat aplikasi dibuka dan secara berkala di latar depan."
-            right={
-              <ToggleSwitch
-                id="check-on-start"
-                checked={mounted ? checkOnAppStart : true}
-                onCheckedChange={setCheckOnAppStart}
-                label="Cek otomatis saat dibuka"
-              />
-            }
-          />
-
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
-
-          <SettingsItem
-            wrapOnMobile
-            icon={<IconWrapper><Clock size={19} weight="regular" /></IconWrapper>}
-            title="Jeda pengecekan"
-            description="Jeda antar pemeriksaan chapter baru saat aplikasi aktif."
-            right={
-              <CustomSelect
-                label="Jeda pengecekan"
-                value={String(mounted ? minimumCheckIntervalMinutes : 360)}
-                onChange={(val) => setMinimumCheckIntervalMinutes(Number(val))}
-                options={[
-                  { value: "60", label: "1 Jam" },
-                  { value: "180", label: "3 Jam" },
-                  { value: "360", label: "6 Jam (Default)" },
-                  { value: "720", label: "12 Jam" },
-                  { value: "1440", label: "24 Jam" },
-                ]}
-                disabled={!checkOnAppStart}
-              />
-            }
-          />
-
-          <div className="mx-3 my-1 border-b border-ink-hairline" />
-
-          <div className="p-3">
-            <div className="koma-inset flex items-center justify-between p-3">
-              <div className="min-w-0 pr-2">
-                <span className="text-xs font-bold text-text-primary block">Pemeriksaan Manual</span>
-                <span className="text-2xs text-text-muted block">Periksa chapter baru untuk seluruh komik tersimpan sekarang.</span>
-              </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={async () => {
-                  await triggerScan({ forceRefresh: true });
-                  toast.success("Pemeriksaan chapter selesai");
-                }}
-                disabled={isCheckingUpdates}
-                className="shrink-0 gap-1.5"
-              >
-                <ArrowsClockwise size={15} className={cn(isCheckingUpdates && "animate-spin")} />
-                <span>{isCheckingUpdates ? "Memeriksa…" : "Cek Sekarang"}</span>
+                </Link>
               </Button>
             </div>
-          </div>
-
-          <div className="mx-3 my-1 border-b border-ink-hairline" />
-
-          <SettingsItem
-            icon={<IconWrapper><Bell size={19} weight="regular" /></IconWrapper>}
-            title="Tandai pembaruan baru"
-            description="Tampilkan badge jumlah pembaruan yang belum dilihat di dock navigasi."
-            right={
-              <ToggleSwitch
-                id="notify-all"
-                checked={mounted ? notifyForAllLibraryItems : true}
-                onCheckedChange={setNotifyForAllLibraryItems}
-                label="Tandai pembaruan baru"
-              />
-            }
-          />
+          )}
         </SettingsSection>
 
-        {/* Kategori 2: Tampilan & Antarmuka */}
-        <SettingsSection title="2. Tampilan & Antarmuka">
+        <SettingsSection {...categories.appearance}>
           <div className="space-y-5 p-3 sm:p-4">
             <fieldset className="min-w-0">
-              <legend className="text-sm font-bold">Tema aplikasi</legend>
+              <legend className="text-sm font-bold">Permukaan kertas</legend>
               <p className="mt-1 text-xs text-text-secondary">
-                Tema mengikuti perangkat. Jika layar masih terlalu terang di malam hari, pilih OLED Ink.
+                Ikuti tema perangkat atau pilih warna kertas yang nyaman untukmu.
               </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {(Object.keys(surfaces) as ThemeSurface[]).map((surface) => (
-                  <button
-                    key={surface}
-                    type="button"
-                    className="surface-choice flex min-h-11 items-center gap-2 rounded-sm px-2 py-2 text-xs font-semibold"
-                    aria-pressed={surface === (mounted ? themeSurface : "system")}
-                    onClick={() => setTheme(surface)}
-                  >
-                    <span aria-hidden="true" data-paper={surface} className="paper-sample size-6 shrink-0 rounded-xs" />
-                    {surfaces[surface]}
-                  </button>
-                ))}
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                {(Object.keys(surfaces) as ThemeSurface[]).map((surface) => {
+                  const selected = surface === (mounted ? themeSurface : "system");
+                  return (
+                    <button
+                      key={surface}
+                      type="button"
+                      className="surface-choice flex min-h-11 min-w-0 items-center gap-2 rounded-sm px-2 py-2 text-left text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-3"
+                      aria-pressed={selected}
+                      onClick={() => setTheme(surface)}
+                    >
+                      <span aria-hidden="true" data-paper={surface} className="paper-sample relative size-6 shrink-0 rounded-xs">
+                        {selected && (
+                          <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border border-ink-primary bg-accent text-accent-on">
+                            <Check size={14} weight="bold" />
+                          </span>
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">{surfaces[surface]}</span>
+                    </button>
+                  );
+                })}
               </div>
             </fieldset>
             <fieldset className="min-w-0">
               <legend className="text-sm font-bold">Warna tinta</legend>
-              <div className="mt-2 grid grid-cols-5 gap-2">
+              <div className="mt-2 grid grid-cols-5 gap-1 sm:gap-2">
                 {(Object.keys(pigments) as AccentPalette[]).map((accent) => (
                   <button
                     key={accent}
                     type="button"
-                    className="grid min-h-11 min-w-11 place-items-center rounded-sm"
+                    className="grid min-h-11 min-w-11 place-items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     aria-label={pigments[accent]}
                     title={pigments[accent]}
                     aria-pressed={accent === accentPalette}
@@ -450,7 +394,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             </div>
             <div>
               <p className="text-sm font-bold">Gerak antarmuka</p>
-              <p className="mb-2 mt-1 text-xs text-text-secondary">Aktif memakai pegas komik dan efek klik; Tenang mengurangi gerak di seluruh aplikasi.</p>
+              <p className="mb-2 mt-1 text-xs text-text-secondary">Pilih Tenang untuk mengurangi animasi saat berpindah halaman dan menekan tombol.</p>
               <SegmentedControl
                 ariaLabel="Gerak antarmuka"
                 options={[{ value: "active", label: "Aktif" }, { value: "calm", label: "Tenang" }]}
@@ -460,6 +404,29 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               />
             </div>
           </div>
+        </SettingsSection>
+
+        <SettingsSection {...categories.reading}>
+          <SettingsItem
+            wrapOnMobile
+            icon={<IconWrapper><Globe size={19} weight="regular" /></IconWrapper>}
+            title="Bahasa utama"
+            description="Prioritas bahasa saat memuat chapter komik dari sumber yang mendukung."
+            right={
+              <CustomSelect
+                label="Bahasa utama"
+                value={mounted ? (preferredLanguages[0] || "id") : "id"}
+                onChange={(val) => {
+                  const rest = preferredLanguages.filter((l) => l !== val);
+                  setPreferredLanguages([val, ...rest]);
+                }}
+                options={[
+                  { value: "id", label: "Bahasa Indonesia" },
+                  { value: "en", label: "English" },
+                ]}
+              />
+            }
+          />
 
           <div className="mx-3 my-1 border-b border-ink-hairline" />
 
@@ -467,18 +434,17 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             wrapOnMobile
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
             title="Latar kanvas Reader"
-            description="Warna latar saat membaca, terpisah dari tema aplikasi. Default: hitam OLED."
+            description="Pilih warna di balik halaman komik saat membaca."
             right={
               mounted ? (
                 <CustomSelect
                   label="Latar kanvas Reader"
                   value={readerBackground}
-                  onChange={(val) => updateReaderPreferences({ background: val as any })}
-                  options={[
-                    { value: "black", label: "Hitam OLED (Default)" },
-                    { value: "mist", label: "Terang (Mist)" },
-                    { value: "system", label: "Ikuti Tema Aplikasi" },
-                  ]}
+                  onChange={(value) => {
+                    const option = canvasOptions.find((item) => item.value === value);
+                    if (option) updateReaderPreferences({ background: option.value });
+                  }}
+                  options={canvasOptions.filter(({ value }) => value !== "deepLagoon" || value === readerBackground)}
                   buttonClassName="min-h-11 px-3 text-xs font-semibold"
                 />
               ) : (
@@ -487,17 +453,13 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             }
           />
 
-          <div className="p-3">
-            <div className="koma-inset flex items-center justify-between p-3 text-xs">
-              <span className="font-medium text-text-muted">Pratinjau Kanvas Reader:</span>
-              <span className="ink-caption">
-                {readerBackground === "black"
-                  ? "Hitam OLED (Murni)"
-                  : readerBackground === "mist"
-                    ? "Terang (Mist)"
-                    : "Ikuti Tema Aplikasi"}
-              </span>
-            </div>
+          <div
+            aria-live="polite"
+            data-canvas={readerBackground}
+            className="settings-canvas-preview mx-3 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-primary p-4 text-xs"
+          >
+            <span>Pratinjau kanvas</span>
+            <strong>{canvasOptions.find(({ value }) => value === readerBackground)?.label}</strong>
           </div>
 
           <div className="mx-3 my-1 border-b border-ink-hairline" />
@@ -516,7 +478,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             }
           />
 
-          <div className="mx-3 my-1 border-b border-border-subtle/50" />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
 
           <SettingsItem
             icon={<IconWrapper><DeviceMobile size={19} weight="regular" /></IconWrapper>}
@@ -532,23 +494,105 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             }
           />
         </SettingsSection>
-      </div>
 
-      {/* Kolom Kanan: Konten, Privasi & Penyimpanan */}
-      <div className="flex min-w-0 flex-col gap-6">
-        {/* Kategori 3: Konten & Privasi */}
-        <SettingsSection title="3. Konten & Privasi">
+        <SettingsSection {...categories.updates}>
           <SettingsItem
+            icon={<IconWrapper><ArrowsClockwise size={19} weight="regular" /></IconWrapper>}
+            title="Cek otomatis saat dibuka"
+            description="Periksa ketersediaan chapter baru saat aplikasi dibuka dan secara berkala di latar depan."
+            right={
+              <ToggleSwitch
+                id="check-on-start"
+                checked={mounted ? checkOnAppStart : true}
+                onCheckedChange={setCheckOnAppStart}
+                label="Cek otomatis saat dibuka"
+              />
+            }
+          />
+
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
+
+          <SettingsItem
+            wrapOnMobile
+            icon={<IconWrapper><Clock size={19} weight="regular" /></IconWrapper>}
+            title="Jeda pengecekan"
+            description="Jeda antar pemeriksaan chapter baru saat aplikasi aktif."
+            right={
+              <CustomSelect
+                label="Jeda pengecekan"
+                value={String(mounted ? minimumCheckIntervalMinutes : 360)}
+                onChange={(val) => setMinimumCheckIntervalMinutes(Number(val))}
+                options={[
+                  { value: "60", label: "1 Jam" },
+                  { value: "180", label: "3 Jam" },
+                  { value: "360", label: "6 Jam (Default)" },
+                  { value: "720", label: "12 Jam" },
+                  { value: "1440", label: "24 Jam" },
+                ]}
+                disabled={!checkOnAppStart}
+              />
+            }
+          />
+
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
+
+          <SettingsItem
+            wrapOnMobile
+            icon={<IconWrapper><ArrowsClockwise size={19} weight="regular" /></IconWrapper>}
+            title="Pemeriksaan manual"
+            description="Cari chapter baru untuk semua komik di Library sekarang."
+            right={
+              <Button
+                variant="secondary"
+                loading={isCheckingUpdates}
+                className="w-full sm:w-auto"
+                onClick={async () => {
+                  try {
+                    const result = await triggerScan({ forceRefresh: true });
+                    if (result.errors.length) {
+                      toast.warning("Sebagian komik belum bisa diperiksa. Coba lagi nanti.");
+                    } else if (!result.totalScanned) {
+                      toast.info("Belum ada komik yang bisa diperiksa.");
+                    } else {
+                      toast.success("Pemeriksaan chapter selesai");
+                    }
+                  } catch {
+                    toast.error("Pemeriksaan gagal. Coba lagi nanti.");
+                  }
+                }}
+              >
+                {isCheckingUpdates ? "Memeriksa…" : "Cek sekarang"}
+              </Button>
+            }
+          />
+
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
+
+          <SettingsItem
+            icon={<IconWrapper><Bell size={19} weight="regular" /></IconWrapper>}
+            title="Tandai pembaruan baru"
+            description="Tampilkan jumlah pembaruan yang belum kamu lihat di menu Library."
+            right={
+              <ToggleSwitch
+                id="notify-all"
+                checked={mounted ? notifyForAllLibraryItems : true}
+                onCheckedChange={setNotifyForAllLibraryItems}
+                label="Tandai pembaruan baru"
+              />
+            }
+          />
+
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
+
+          <SettingsItem
+            wrapOnMobile
             icon={<IconWrapper><Compass size={19} weight="regular" /></IconWrapper>}
             title="Sumber Jelajah"
-            description="Kelola sumber yang aktif untuk Jelajah dan Quick Search."
+            description="Pilih sumber komik untuk Jelajah dan pencarian cepat."
             right={
-              <Link
-                href="/sources"
-                className="ink-btn ink-btn-secondary ink-btn-sm"
-              >
-                Kelola sumber &rarr;
-              </Link>
+              <Button asChild variant="secondary" className="w-full sm:w-auto">
+                <Link href="/sources">Kelola sumber <span aria-hidden="true">&rarr;</span></Link>
+              </Button>
             }
           />
 
@@ -557,7 +601,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
           <SettingsItem
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
             title="Preferensi bacaan"
-            description="Konfirmasi mandiri bahwa kamu berusia 18 tahun atau lebih untuk menampilkan kategori bacaan tambahan."
+            description="Tampilkan kategori tambahan jika usiamu sudah 18 tahun atau lebih."
             right={
               <ToggleSwitch
                 id="nsfw-toggle"
@@ -570,54 +614,35 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
           />
         </SettingsSection>
 
-        {/* Kategori 4: Penyimpanan & Cadangan Data */}
-        <SettingsSection title="4. Penyimpanan & Cadangan Data">
-          {/* Honest Yomirra Storage Breakdown Card */}
-          <div className="p-3">
-            <div className="koma-inset flex flex-col gap-3 p-3.5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="font-mono text-2xs font-extrabold uppercase tracking-wider text-text-muted">
-                    Penyimpanan Terpakai Yomirra
-                  </span>
-                  <p className="text-xs text-text-secondary mt-0.5">
-                    Hanya menghitung berkas dan data yang disimpan oleh aplikasi ini.
-                  </p>
-                </div>
-                <span className="font-mono text-base font-black text-text-primary tabular-nums">
-                  {storageData ? `${storageData.totalYomirraMB} MB` : "Memuat…"}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="koma-inset flex flex-col justify-between p-2.5">
-                  <span className="text-text-muted font-medium">Cache Gambar Bacaan</span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="font-mono text-sm font-bold text-text-primary tabular-nums">
-                      {storageData ? `${storageData.readingCacheMB} MB` : "-"}
-                    </span>
-                    <span className="text-2xs text-text-muted">
-                      {storageData ? `${storageData.entryCounts.readingCache} berkas` : ""}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="koma-inset flex flex-col justify-between p-2.5">
-                  <span className="text-text-muted font-medium">Unduhan Bab Offline</span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="font-mono text-sm font-bold text-text-primary tabular-nums">
-                      {storageData ? `${storageData.downloadsMB} MB` : "-"}
-                    </span>
-                    <span className="text-2xs text-text-muted">
-                      {storageData ? `${storageData.entryCounts.downloads} halaman` : ""}
-                    </span>
-                  </div>
-                </div>
-              </div>
+        <SettingsSection {...categories.storage}>
+          <div className="koma-inset m-3 p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-bold">Penyimpanan terpakai</h3>
+              <strong className="font-mono text-base tabular-nums">
+                {storageData ? `${storageData.totalYomirraMB} MB` : "Memuat…"}
+              </strong>
             </div>
+            <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+              Perkiraan ruang yang dipakai Yomirra di perangkat ini.
+            </p>
+            {storageData && (
+              <dl className="mt-3 space-y-2 border-t border-ink-hairline pt-3 text-xs">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <dt>Cache gambar ({storageData.entryCounts.readingCache} berkas)</dt>
+                  <dd className="font-mono font-bold tabular-nums">{storageData.readingCacheMB} MB</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2">
+                  <dt>Unduhan ({storageData.entryCounts.downloads} halaman)</dt>
+                  <dd className="font-mono font-bold tabular-nums">{storageData.downloadsMB} MB</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2">
+                  <dt>Data lokal</dt>
+                  <dd className="font-mono font-bold tabular-nums">{storageData.localDataMB} MB</dd>
+                </div>
+              </dl>
+            )}
           </div>
 
-          {/* Action 1: Clear Reading Cache */}
           <SettingsItem
             wrapOnMobile
             icon={<IconWrapper><Broom size={19} weight="regular" /></IconWrapper>}
@@ -637,47 +662,11 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
           <div className="mx-3 my-1 border-b border-ink-hairline" />
 
-          {/* Action 2: Clear Offline Downloads */}
-          <SettingsItem
-            wrapOnMobile
-            icon={<IconWrapper><DownloadSimple size={19} weight="regular" /></IconWrapper>}
-            title="Hapus semua chapter offline"
-            description={
-              storageData === null
-                ? "Memeriksa unduhan offline…"
-                : hasOfflinePages
-                  ? "Hapus berkas komik yang diunduh untuk dibaca saat offline."
-                  : "Tidak ada chapter komik offline yang tersimpan saat ini."
-            }
-            right={
-              <Button
-                onClick={() => setIsClearDownloadsDialogOpen(true)}
-                variant="destructive"
-                disabled={isClearingDownloads || !hasOfflinePages}
-                aria-label={
-                  storageData === null
-                    ? "Hapus unduhan offline (menunggu pemeriksaan penyimpanan)"
-                    : hasOfflinePages
-                      ? "Hapus unduhan offline"
-                      : "Hapus unduhan offline (dinonaktifkan karena tidak ada chapter tersimpan)"
-                }
-                title={storageData === null ? "Memeriksa unduhan offline…" : !hasOfflinePages ? "Tidak ada chapter offline yang tersimpan" : undefined}
-                className="w-full sm:w-auto shrink-0"
-              >
-                <Trash size={15} weight="bold" aria-hidden="true" />
-                <span>Hapus unduhan</span>
-              </Button>
-            }
-          />
-
-          <div className="mx-3 my-1 border-b border-ink-hairline" />
-
-          {/* Action 3: Backup & Restore */}
           <SettingsItem
             wrapOnMobile
             icon={<IconWrapper variant="accent"><FileText size={19} weight="regular" /></IconWrapper>}
-            title="Ekspor / pulihkan cadangan data"
-            description="Simpan salinan data komik ke berkas cadangan JSON atau pulihkan riwayat dan koleksi."
+            title="Ekspor atau pulihkan cadangan"
+            description="Simpan salinan data baca atau pulihkan riwayat, bookmark, dan koleksi."
             right={
               <Button
                 ref={backupTriggerRef}
@@ -690,69 +679,100 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             }
           />
 
-          <div className="mx-3 my-1 border-b border-ink-hairline" />
+          <div className="koma-inset settings-danger m-1 sm:m-3">
+            <h3 className="px-3 pt-3 text-sm font-extrabold text-danger-text">Zona Berbahaya</h3>
+            <SettingsItem
+              wrapOnMobile
+              icon={<IconWrapper variant="danger"><DownloadSimple size={19} weight="regular" /></IconWrapper>}
+              title="Hapus semua chapter offline"
+              description={
+                storageData === null
+                  ? "Memeriksa unduhan offline…"
+                  : hasOfflinePages
+                    ? "Hapus berkas komik yang diunduh untuk dibaca saat offline."
+                    : "Tidak ada chapter komik offline yang tersimpan saat ini."
+              }
+              right={
+                <Button
+                  onClick={() => setIsClearDownloadsDialogOpen(true)}
+                  variant="destructive"
+                  disabled={isClearingDownloads || !hasOfflinePages}
+                  aria-label={
+                    storageData === null
+                      ? "Hapus unduhan offline (menunggu pemeriksaan penyimpanan)"
+                      : hasOfflinePages
+                        ? "Hapus unduhan offline"
+                        : "Hapus unduhan offline (dinonaktifkan karena tidak ada chapter tersimpan)"
+                  }
+                  title={storageData === null ? "Memeriksa unduhan offline…" : !hasOfflinePages ? "Tidak ada chapter offline yang tersimpan" : undefined}
+                  className="w-full sm:w-auto shrink-0"
+                >
+                  <Trash size={15} weight="bold" aria-hidden="true" />
+                  <span>Hapus unduhan</span>
+                </Button>
+              }
+            />
 
-          {/* Action 4: Clear Local Data */}
-          <SettingsItem
-            wrapOnMobile
-            icon={<IconWrapper variant="danger"><Trash size={19} weight="regular" /></IconWrapper>}
-            title="Hapus riwayat &amp; bookmark lokal"
-            description="Hapus riwayat baca dan bookmark lokal di perangkat ini. Berkas unduhan tetap tersimpan."
-            right={
-              <Button
-                onClick={() => setIsClearDataDialogOpen(true)}
-                variant="destructive"
-                className="w-full sm:w-auto shrink-0"
-              >
-                <Trash size={15} weight="bold" aria-hidden="true" />
-                <span>Hapus data</span>
-              </Button>
-            }
-          />
+            <div className="mx-3 my-1 border-b border-ink-hairline" />
 
-          <div className="mx-3 my-1 border-b border-ink-hairline" />
+            <SettingsItem
+              wrapOnMobile
+              icon={<IconWrapper variant="danger"><Trash size={19} weight="regular" /></IconWrapper>}
+              title="Hapus riwayat &amp; bookmark lokal"
+              description="Hapus riwayat baca dan bookmark lokal di perangkat ini. Berkas unduhan tetap tersimpan."
+              right={
+                <Button
+                  onClick={() => setIsClearDataDialogOpen(true)}
+                  variant="destructive"
+                  className="w-full sm:w-auto shrink-0"
+                >
+                  <Trash size={15} weight="bold" aria-hidden="true" />
+                  <span>Hapus data</span>
+                </Button>
+              }
+            />
 
-          {/* Action 5: Shared Device Cleanup */}
-          <SettingsItem
-            wrapOnMobile
-            icon={<IconWrapper variant="danger"><DeviceMobile size={19} weight="regular" /></IconWrapper>}
-            title="Bersihkan untuk perangkat bersama"
-            description="Keluar dari akun dan hapus seluruh data baca lokal, unduhan, dan cache pada perangkat ini."
-            right={
-              <Button
-                onClick={() => setIsSharedDeviceDialogOpen(true)}
-                variant="destructive"
-                disabled={isClearingDevice}
-                className="w-full sm:w-auto shrink-0"
-              >
-                <Trash size={15} weight="bold" aria-hidden="true" />
-                <span>{isClearingDevice ? "Membersihkan…" : "Bersihkan perangkat"}</span>
-              </Button>
-            }
-          />
+            <div className="mx-3 my-1 border-b border-ink-hairline" />
+
+            <SettingsItem
+              wrapOnMobile
+              icon={<IconWrapper variant="danger"><DeviceMobile size={19} weight="regular" /></IconWrapper>}
+              title="Bersihkan untuk perangkat bersama"
+              description="Keluar dari akun dan hapus seluruh data baca lokal, unduhan, dan cache pada perangkat ini."
+              right={
+                <Button
+                  onClick={() => setIsSharedDeviceDialogOpen(true)}
+                  variant="destructive"
+                  disabled={isClearingDevice}
+                  className="w-full sm:w-auto shrink-0"
+                >
+                  <Trash size={15} weight="bold" aria-hidden="true" />
+                  <span>{isClearingDevice ? "Membersihkan…" : "Bersihkan perangkat"}</span>
+                </Button>
+              }
+            />
+          </div>
         </SettingsSection>
-      </div>
 
-      {/* Footer Utility Actions */}
-      <div className="lg:col-span-2 flex flex-col items-center gap-3 pt-2 pb-6">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            useOnboardingStore.getState().resetOnboarding();
-            toast.info("Panduan aplikasi disiapkan", {
-              description: "Panduan onboarding akan ditampilkan saat kamu kembali ke Beranda.",
-            });
-          }}
-          className="min-h-11 px-4 text-xs"
-        >
-          <Compass size={16} weight="regular" className="mr-1.5" />
-          Tampilkan panduan saat ke Beranda
-        </Button>
+        <footer className="flex flex-col items-center gap-3 pb-6 sm:flex-row sm:justify-between">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              useOnboardingStore.getState().resetOnboarding();
+              toast.info("Panduan aplikasi disiapkan", {
+                description: "Panduan akan muncul saat kamu kembali ke Beranda.",
+              });
+            }}
+            className="h-auto min-h-11 whitespace-normal px-4 py-2 text-xs"
+          >
+            <Compass size={16} weight="regular" className="mr-1.5" />
+            Tampilkan panduan saat ke Beranda
+          </Button>
 
-        <span className="text-xs text-text-muted font-medium select-none">
-          Yomirra v{packageInfo.version}
-        </span>
+          <span className="text-xs text-text-muted font-medium select-none">
+            Yomirra v{packageInfo.version}
+          </span>
+        </footer>
       </div>
     </div>
   );

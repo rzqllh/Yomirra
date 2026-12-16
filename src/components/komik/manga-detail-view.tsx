@@ -29,7 +29,6 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/states/empty-state";
 import { cn } from "@/shared/utils/cn";
-import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { MangaDetailLayout } from "./manga-detail-layout";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { getMangaTransitionNames } from "@/shared/lib/motion/transition-identity";
@@ -119,7 +118,6 @@ function MangaDetailContent({
 
   const ratingScore = ratingData?.score;
   const displayScore = ratingScore ?? detail.score;
-  const sourceName = getSourceMetadata(sourceId)?.name || sourceId;
 
   const transitionNames = getMangaTransitionNames(sourceId, mangaId);
   const coverTransitionName = transitionNames.cover;
@@ -230,7 +228,7 @@ function MangaDetailContent({
     if (chapterLoadError || (!startChapterId && !continueChapterId)) {
       return (
         <div className="w-full md:w-auto mt-2 md:mt-0">
-          <Button disabled variant="outline" className="w-full md:w-auto md:min-w-52 rounded-sm h-12 text-base font-bold bg-surface-raised border-border-default opacity-60">
+          <Button disabled variant="outline" size="lg" className="w-full px-3 md:w-auto md:min-w-52">
             {chapterLoadError ? "Chapter belum bisa dimuat" : "Belum ada chapter"}
           </Button>
         </div>
@@ -253,8 +251,9 @@ function MangaDetailContent({
       <div className="w-full md:w-auto mt-2 md:mt-0">
         <Button
           asChild
-          variant="accent"
-          className="w-full md:w-auto md:min-w-52 md:px-6 rounded-sm h-12 text-base font-bold flex items-center justify-center gap-2.5 bg-accent hover:bg-accent/90 text-accent-on shadow-md active:scale-[0.98] transition-all"
+          variant="primary"
+          size="lg"
+          className="w-full gap-2 px-3 md:w-auto md:min-w-52 md:px-5"
         >
           <Link
             href={targetHref}
@@ -263,12 +262,12 @@ function MangaDetailContent({
           >
             <Play size={18} className="shrink-0" fill="currentColor" weight="fill" />
             <span className="tracking-tight">{primaryLabel}</span>
-            <span className="text-accent-on/40 font-normal select-none">•</span>
-            <span className="text-sm font-medium text-accent-on/90 tracking-tight truncate max-w-40">
+            <span aria-hidden="true" className="font-normal select-none">•</span>
+            <span className="max-w-40 truncate text-sm font-medium tracking-tight">
               {companionLabel}
             </span>
             {progressLabel && (
-              <span className="text-2xs font-bold bg-accent-on/20 px-1.5 py-0.5 rounded-xs tracking-tight">
+              <span className="border-s border-current ps-2 text-xs font-bold tracking-tight">
                 {progressLabel}
               </span>
             )}
@@ -277,6 +276,22 @@ function MangaDetailContent({
       </div>
     );
   };
+
+  const metadata = (
+    <div className="flex flex-wrap items-center gap-2">
+      {displayFormat && <span className="ink-caption">{displayFormat}</span>}
+      {Number(displayScore) > 0 ? (
+        <span className="ink-caption">
+          <Star weight="fill" size={12} aria-hidden="true" />
+          <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
+        </span>
+      ) : (
+        <span className="ink-caption">Belum dinilai</span>
+      )}
+      {displayStatus && <span className="ink-caption">{displayStatus}</span>}
+      <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} />
+    </div>
+  );
 
   const renderActions = () => (
     <>
@@ -357,35 +372,9 @@ function MangaDetailContent({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
-              {displayFormat && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-bold uppercase tracking-wider backdrop-blur-md border border-border-default/80 bg-surface-raised/85 text-text-secondary shadow-xs">
-                  {displayFormat}
-                </span>
-              )}
-              {Number(displayScore) > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-bold tracking-wide backdrop-blur-md border border-semantic-warning/30 bg-surface-raised/85 text-status-warning-fg shadow-xs">
-                  <Star weight="fill" size={12} className="text-semantic-warning" />
-                  <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-medium tracking-wide backdrop-blur-md border border-border-default/80 bg-surface-raised/85 text-text-muted shadow-xs">
-                  <span>Belum dinilai</span>
-                </span>
-              )}
-              {displayStatus && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-bold uppercase tracking-wider backdrop-blur-md border border-border-default/80 bg-surface-raised/85 text-text-secondary shadow-xs">
-                  {displayStatus}
-                </span>
-              )}
-              <MangaSourceSelector
-                sourceId={sourceId}
-                mangaId={mangaId}
-                title={detail.title}
-              />
-            </div>
+            {metadata}
 
-            <div className="mt-auto flex flex-col gap-0.5">
+            <div className="mt-auto flex flex-col gap-0.5 pt-2.5">
               {authorDisplay && (
                 <p className="text-sm font-semibold text-text-primary/90 line-clamp-1 drop-shadow-xs">
                   {authorDisplay}
@@ -412,30 +401,7 @@ function MangaDetailContent({
               {authorDisplay && <p className="mt-1 text-sm font-medium text-text-secondary wrap-break-word">{authorDisplay}</p>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {displayFormat && (
-                <span className="text-xs font-medium text-text-secondary">
-                  {displayFormat}
-                </span>
-              )}
-              {Number(displayScore) > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary">
-                  <Star weight="fill" size={12} className="text-semantic-warning" aria-hidden="true" />
-                  <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
-                </span>
-              )}
-              {displayStatus && (
-                <span className="text-xs font-medium text-text-secondary">
-                  {displayStatus}
-                </span>
-              )}
-              <MangaSourceSelector
-                sourceId={sourceId}
-                mangaId={mangaId}
-                title={detail.title}
-              />
-            </div>
-
+            {metadata}
           </>
         }
         mainAction={renderMainAction()}
@@ -449,7 +415,7 @@ function MangaDetailContent({
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => setIsExpanded(!isExpanded)}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-sm text-xs font-semibold text-accent transition-colors hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-sm text-xs font-semibold text-accent transition-colors hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   {isExpanded ? "Lebih sedikit" : "Selengkapnya"}
                   <MorphIcon
@@ -480,12 +446,12 @@ function MangaDetailContent({
               </p>
             )}
             {detail.genres && detail.genres.length > 0 && (
-              <div className="mt-3.5 flex flex-wrap gap-1.5">
+              <div className="mt-3.5 flex flex-wrap gap-2.5">
                 {detail.genres.map((g) => (
                   <Link
                     key={g}
                     href={`/library?source=${sourceId}&genre=${encodeURIComponent(g)}`}
-                    className="rounded-full bg-surface-base border border-border-default/80 px-3 py-1 text-2xs font-bold text-text-secondary uppercase tracking-wider hover:border-accent hover:text-accent transition-colors"
+                    className="ink-chip min-h-11 max-w-full wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     {g}
                   </Link>
@@ -500,17 +466,19 @@ function MangaDetailContent({
               <div className="flex items-center justify-between">
                 <h2 id="detail-chapters" className="flex flex-wrap items-center gap-x-2 text-lg font-bold tracking-tight text-text-primary md:text-xl">
                   Daftar chapter
-                  <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-text-secondary">
+                  <span className="ink-caption">
                     {searchQuery.trim() ? `${sortedChapters.length} / ${chapters?.length ?? 0}` : (chapters?.length ?? 0)}
                   </span>
                 </h2>
-                <button
+                <Button
+                  type="button"
+                  variant="secondary"
                   onClick={() => setSortOrder(prev => prev === "desc" ? "asc" : "desc")}
-                  className="flex items-center gap-1.5 min-h-11 text-xs font-semibold text-text-muted hover:text-text-primary transition-colors py-1 px-3 rounded-sm hover:bg-surface-hover cursor-pointer"
+                  className="shrink-0 gap-1.5 px-3 text-xs"
                 >
                   {sortOrder === "desc" ? "Terbaru" : "Terlama"}
                   {sortOrder === "desc" ? <SortDescending size={16} /> : <SortAscending size={16} />}
-                </button>
+                </Button>
               </div>
 
               {chapters && chapters.length > 20 && (
@@ -520,14 +488,14 @@ function MangaDetailContent({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari chapter…"
                     aria-label="Cari chapter"
-                    containerClassName="flex-1 h-11 rounded-sm bg-surface-raised border border-border-default/80 focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/20"
+                    containerClassName="h-11 min-w-0 flex-1"
                   />
                 </div>
               )}
             </div>
 
             {chapterLoadError ? (
-              <div role="status" className="my-6 space-y-3 rounded-lg border border-border-subtle p-4">
+              <div role="status" className="koma-inset my-6 space-y-3 p-4">
                 <p className="text-sm leading-relaxed text-text-secondary">{chapterLoadError}</p>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Button variant="outline" className="min-h-11" onClick={() => router.refresh()}>
@@ -554,7 +522,7 @@ function MangaDetailContent({
                 tabIndex={0}
                 role="region"
                 aria-labelledby="detail-chapters"
-                className="chapter-scroll-viewport flex flex-col overflow-x-hidden overflow-y-auto pt-2 outline-none focus-visible:outline-2 focus-visible:outline-accent"
+                className="chapter-scroll-viewport flex flex-col overflow-x-hidden overflow-y-auto outline-none focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <div
                   style={{
@@ -579,7 +547,6 @@ function MangaDetailContent({
                           left: 0,
                           width: '100%',
                           transform: `translateY(${virtualRow.start}px)`,
-                          paddingBottom: '4px',
                         }}
                       >
                         <ChapterRow

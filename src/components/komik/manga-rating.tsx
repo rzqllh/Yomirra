@@ -4,6 +4,7 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { GuestActionGateModal } from "@/components/auth/guest-action-gate-modal";
 import { cn } from "@/shared/utils/cn";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -103,21 +104,18 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
   };
 
   const triggerButton = variant === "action" ? (
-    <button
+    <Button
+      type="button"
+      variant={userRating ? "accent" : "secondary"}
       onClick={() => setIsOpen(true)}
       aria-label="Beri Rating"
-      className={cn(
-        "flex items-center justify-center gap-1.5 min-h-11 px-2 md:px-3.5 transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent select-none rounded-sm border shadow-xs active:scale-95 bg-surface-raised cursor-pointer",
-        userRating && mounted
-          ? "border-accent/40 text-accent font-bold bg-accent-dim"
-          : "border-border-default text-text-secondary hover:text-text-primary hover:border-border-strong hover:bg-surface-hover"
-      )}
+      className={cn("gap-1.5 px-3", className)}
     >
       <Star size={18} weight={userRating && mounted ? "fill" : "regular"} className="shrink-0" />
       <span className="min-w-0 truncate text-xs font-semibold tracking-tight leading-tight">
         {userRating && mounted ? `${userRating}/10` : "Rating"}
       </span>
-    </button>
+    </Button>
   ) : (
     <button
       className={cn(
@@ -137,14 +135,14 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
       <DropdownMenuTrigger asChild>
         {triggerButton}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-70 p-4 bg-surface-overlay/95 backdrop-blur-xl border-border-default shadow-heavy rounded-xl">
+      <DropdownMenuContent align="start" className="w-70 p-4">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="font-bold text-sm text-text-primary">Beri Rating</span>
             {userRating && (
               <button
                 onClick={() => handleRating(userRating)}
-                className="text-xs text-semantic-error hover:underline font-medium"
+                className="min-h-11 min-w-11 text-xs font-medium text-status-error-fg hover:underline"
               >
                 Hapus
               </button>
@@ -157,12 +155,7 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
                 key={rating}
                 aria-pressed={userRating === rating}
                 onClick={() => onSelectRating(rating)}
-                className={cn(
-                  "flex min-h-11 items-center justify-center rounded-sm text-sm font-bold motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                  userRating === rating
-                    ? "bg-accent text-accent-on shadow-xs"
-                    : "bg-surface-raised text-text-secondary hover:bg-surface-hover hover:text-text-primary"
-                )}
+                className="ink-chip min-h-11 justify-center px-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {rating}
               </button>

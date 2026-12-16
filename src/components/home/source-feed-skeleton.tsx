@@ -1,15 +1,16 @@
 import { HomeHero } from "./home-hero";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MangaCardSkeleton } from "@/components/komik/manga-card-skeleton";
+import { MangaGridSkeleton } from "@/components/komik/manga-grid-skeleton";
 
 function SpotlightSkeleton() {
   return (
-    <div className="ink-panel relative h-67 overflow-hidden sm:h-77.5 lg:h-85">
-      <div className="absolute inset-0 grid grid-cols-[120px_minmax(0,1fr)] sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]">
-        <div className="flex items-center justify-center p-2 sm:p-3 lg:p-4">
-          <Skeleton className="aspect-[2/3] w-full max-w-[104px] rounded-sm sm:max-w-[126px] lg:max-w-[176px]" />
+    <div className="koma-panel relative flex min-h-67 min-w-0 sm:min-h-77.5 lg:min-h-85">
+      <div className="koma-clip flex w-full">
+        <div className="flex w-1/3 shrink-0 items-center justify-center p-2 sm:p-3 lg:w-2/5 lg:p-4">
+          <Skeleton className="aspect-2/3 w-full max-w-28 rounded-xl sm:max-w-44 lg:max-w-60" />
         </div>
-        <div className="flex min-w-0 flex-col justify-between gap-3 p-3.5 sm:p-5 lg:p-6">
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-4 p-3 sm:p-4 lg:p-5 lg:pl-1">
           <div>
             <Skeleton className="mb-2 h-3 w-28 rounded-xs" />
             <Skeleton className="h-6 w-4/5 rounded-xs sm:h-7" />
@@ -19,7 +20,7 @@ function SpotlightSkeleton() {
           </div>
           <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2.5">
             <Skeleton className="h-11 w-28 rounded-sm" />
-            <div className="flex gap-1.5">
+            <div className="hidden gap-1.5 sm:flex">
               <Skeleton className="size-11 rounded-xs" />
               <Skeleton className="size-11 rounded-xs" />
             </div>
@@ -32,12 +33,15 @@ function SpotlightSkeleton() {
 
 function RankingSkeleton() {
   return (
-    <div className="ink-panel flex min-h-75 flex-col p-4 sm:p-5 lg:h-85 lg:p-4">
-      <div className="flex min-h-11 items-center justify-between gap-3 border-b border-border-subtle/60 pb-2.5">
+    <div className="koma-panel @container flex min-w-0 flex-col p-4 pb-6 sm:p-5 sm:pb-6">
+      <div className="flex flex-col gap-2 border-b border-ink-hairline pb-3 @lg:flex-row @lg:items-center @lg:justify-between">
         <Skeleton className="h-4 w-36 rounded-xs" />
-        <Skeleton className="h-11 w-28 rounded-sm" />
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <Skeleton className="h-11 w-28 rounded-sm" />
+          <Skeleton className="h-11 w-28 rounded-sm" />
+        </div>
       </div>
-      <div className="flex flex-1 flex-col divide-y divide-border-subtle/50">
+      <div className="flex flex-1 flex-col divide-y divide-ink-hairline/50 pt-1 pb-2">
         {Array.from({ length: 5 }).map((_, index) => (
           <div
             key={index}
@@ -57,8 +61,8 @@ function RankingSkeleton() {
             <Skeleton
               className={
                 index === 0
-                  ? "h-18 w-12 shrink-0 rounded-xs"
-                  : "h-11 w-7.5 shrink-0 rounded-xs"
+                  ? "h-16 w-12 shrink-0 rounded-xs"
+                  : "h-11 w-7 shrink-0 rounded-xs"
               }
             />
             <div className="min-w-0 flex-1 space-y-1.5">
@@ -125,16 +129,7 @@ export function SourceFeedSkeleton() {
           </div>
         </div>
 
-        <div className="flex w-full gap-3 overflow-hidden sm:gap-4 md:grid md:grid-cols-3 md:gap-x-4 md:gap-y-6 lg:grid-cols-4 xl:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div
-              key={index}
-              className="w-35 shrink-0 sm:w-39 md:w-auto md:min-w-0"
-            >
-              <MangaCardSkeleton variant="shelf" />
-            </div>
-          ))}
-        </div>
+        <MangaGridSkeleton count={5} />
       </section>
     </div>
   );

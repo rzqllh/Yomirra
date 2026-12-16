@@ -29,8 +29,8 @@ import {
   selectSpotlightItems,
   type HomeFeedManga,
 } from "./home-feed-selection";
-import { ShelfCard } from "@/components/komik/card";
-import { CompactCard } from "@/components/komik/card/compact-card";
+import { MangaCard } from "@/components/komik/card";
+import { MangaGrid } from "@/components/komik/manga-grid";
 import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
 import { ArrowRight, BookmarkSimple, Compass } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
@@ -270,7 +270,7 @@ export function HomeFeedClient({
           <div className="home-spotlight-grid">
             <div
               data-testid="spotlight-carousel"
-              className="min-w-0"
+              className="flex min-w-0 items-stretch"
               onMouseEnter={() => setIsHoveringSpotlight(true)}
               onMouseLeave={() => setIsHoveringSpotlight(false)}
               onFocusCapture={() => setIsFocusInsideSpotlight(true)}
@@ -343,7 +343,7 @@ export function HomeFeedClient({
               <ViewModeToggle />
               <Link
                 href="/library"
-                className="group inline-flex min-h-11 items-center gap-1 rounded-sm px-1.5 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent"
+                className="group inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <span>Lihat semua</span>
                 <ArrowRight
@@ -356,60 +356,45 @@ export function HomeFeedClient({
             </div>
           </div>
 
-          {listingViewMode === "compact" ? (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {updateHariIni.map((manga) => (
-                <CompactCard
-                  key={`${manga.sourceId}-${manga.id}`}
-                  manga={manga}
-                  sourceId={manga.sourceId}
-                  showSourceBadge
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {updateHariIni.map((manga, idx) => (
-                <div
-                  key={`${manga.sourceId}-${manga.id}`}
-                  className="w-full min-w-0"
-                >
-                  <ShelfCard
-                    manga={manga}
-                    sourceId={manga.sourceId}
-                    showSourceBadge
-                    priority={idx < 4}
-                  />
-                </div>
-              ))}
-              <div className="col-span-full mt-4 flex flex-col items-center justify-center p-6 rounded-2xl border border-dashed border-border-default bg-surface-raised/40 hover:bg-surface-raised/80 hover:border-accent transition-colors text-center">
+          <MangaGrid viewMode={listingViewMode}>
+            {updateHariIni.map((manga, index) => (
+              <MangaCard
+                key={`${manga.sourceId}-${manga.id}`}
+                variant={listingViewMode === "compact" ? "list" : "grid"}
+                manga={manga}
+                sourceId={manga.sourceId}
+                priority={index < 4}
+              />
+            ))}
+            {listingViewMode === "grid" && (
+              <div className="koma-inset col-span-full mt-4 flex flex-col items-center justify-center p-6 text-center">
                 <Compass size={32} className="text-accent mb-2" weight="duotone" />
                 <h3 className="font-bold text-base text-text-primary">Ingin mencari judul lainnya?</h3>
                 <p className="text-xs text-text-muted mt-1 max-w-sm">Cari komik berdasarkan genre, status, atau peringkat.</p>
-                <Button asChild variant="primary" className="mt-4 rounded-xl px-6 min-h-11 font-bold">
+                <Button asChild variant="primary" className="mt-4">
                   <Link href="/search">Cari komik</Link>
                 </Button>
               </div>
-            </div>
-          )}
+            )}
+          </MangaGrid>
         </section>
       )}
-      {catalogState && <section role="status" className="rounded-xl border border-border-subtle bg-surface-raised p-4">
+      {catalogState && <section role="status" className="koma-inset p-4">
         <h2 className="font-semibold text-text-primary">{catalogState === "unavailable" ? "Sumber bacaan belum bisa dimuat" : catalogState === "partial" ? "Sebagian sumber belum bisa dimuat" : "Belum ada hasil dari sumber aktif"}</h2>
         <p className="mt-1 text-sm text-text-secondary">{catalogState === "empty" ? "Sumber sudah merespons, tetapi belum ada komik yang sesuai. Kamu tetap bisa mencari judul atau memeriksa pilihan sumber." : "Ada permintaan katalog yang gagal. Quick Search, Library, dan riwayat di perangkat tetap tersedia."}</p>
         <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
-          <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-lg border border-border-default px-3 focus-visible:outline-2 focus-visible:outline-accent">Coba lagi</button>
-          <Link href="/sources" className="inline-flex min-h-11 items-center rounded-lg px-3 text-accent focus-visible:outline-2 focus-visible:outline-accent">Kelola sumber</Link>
+          <Button type="button" variant="secondary" onClick={() => window.location.reload()}>Coba lagi</Button>
+          <Link href="/sources" className="ink-btn ink-btn-ghost min-h-11 text-xs">Kelola sumber</Link>
         </div>
       </section>}
 
       {historyItems.length === 0 && (
         <aside
           aria-label="Info Library"
-          className="rounded-xl border border-border-subtle/80 bg-surface-raised/40 p-4 sm:p-5 flex items-center justify-between gap-4"
+          className="koma-inset p-4 sm:p-5 flex items-center justify-between gap-4"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="size-9 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
+            <div className="ink-badge size-10 rounded-sm bg-accent-dim text-accent flex items-center justify-center shrink-0">
               <BookmarkSimple size={18} weight="fill" />
             </div>
             <div className="min-w-0">
@@ -423,7 +408,7 @@ export function HomeFeedClient({
           </div>
           <Link
             href="/bookmark"
-            className="inline-flex min-h-11 shrink-0 items-center text-xs font-bold text-accent hover:underline px-3 rounded-lg hover:bg-accent/5 transition-colors"
+            className="ink-btn ink-btn-secondary shrink-0 text-xs"
           >
             Buka Library &rarr;
           </Link>

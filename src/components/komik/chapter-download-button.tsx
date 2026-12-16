@@ -124,9 +124,8 @@ export function ChapterDownloadButton({
     <>
       <IconButton
       variant="ghost"
-      size="sm"
       className={cn(
-        "relative z-20 shrink-0",
+        "relative z-20 shrink-0 border-0 shadow-none hover:transform-none hover:shadow-none active:transform-none active:shadow-none",
         isDownloaded ? "bg-status-success-bg text-status-success-fg" : "text-text-muted hover:text-text-primary"
       )}
       onClick={handleDownload}

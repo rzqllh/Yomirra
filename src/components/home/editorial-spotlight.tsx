@@ -25,56 +25,25 @@ import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-dis
 
 const noop = () => {};
 
-function SpotlightMetadataFallback({
-  manga,
-  sourceName,
-}: {
-  manga: MangaItem;
-  sourceName: string;
-}) {
+function SpotlightMetadataFallback({ manga }: { manga: MangaItem }) {
   const statusLabel = formatDisplayStatus(manga.status);
-  const formatLabel = formatDisplayFormat(manga.format);
-  const hasChapter = Boolean(manga.latestChapter);
-  const hasScore = Number(manga.score) > 0;
-  const genres = Array.isArray((manga as any).genres) ? (manga as any).genres.slice(0, 3) : [];
+  const genres = Array.isArray(manga.genres) ? manga.genres.slice(0, 3) : [];
 
   return (
     <div
-      className="mt-2.5 flex flex-wrap items-center gap-1.5"
+      className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden"
       data-spotlight-slot="synopsis-absent"
     >
       {statusLabel && (
-        <span className="inline-flex items-center rounded-md bg-accent/10 px-2 py-0.5 text-2xs sm:text-xs font-bold uppercase text-accent border border-accent/20">
+        <span className="ink-caption">
           {statusLabel}
         </span>
       )}
-      {formatLabel && (
-        <span className="inline-flex items-center rounded-md bg-surface-base px-2 py-0.5 text-2xs sm:text-xs font-bold uppercase text-text-secondary border border-border-subtle">
-          {formatLabel}
-        </span>
-      )}
-      {hasChapter && (
-        <span className="inline-flex items-center rounded-md bg-surface-base px-2 py-0.5 text-2xs sm:text-xs font-semibold text-text-primary border border-border-subtle">
-          {manga.latestChapter!.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}
-        </span>
-      )}
-      {hasScore && (
-        <span className="inline-flex items-center gap-1 rounded-md bg-status-warning-bg px-2 py-0.5 text-2xs sm:text-xs font-bold text-status-warning-fg border border-semantic-warning/30">
-          <Star size={11} weight="fill" />
-          <span>{Number(manga.score).toFixed(1)}</span>
-        </span>
-      )}
-      {genres.map((g: string) => (
-        <span
-          key={g}
-          className="inline-flex items-center rounded-md bg-surface-base/80 px-2 py-0.5 text-2xs sm:text-xs font-medium text-text-muted border border-border-subtle/60"
-        >
+      {genres.map((g) => (
+        <span key={g} className="ink-caption">
           {g}
         </span>
       ))}
-      <span className="inline-flex items-center rounded-md bg-surface-muted px-2 py-0.5 text-2xs sm:text-xs font-bold text-text-muted border border-border-subtle">
-        {sourceName}
-      </span>
     </div>
   );
 }
@@ -82,12 +51,10 @@ function SpotlightMetadataFallback({
 function SpotlightSynopsis({
   manga,
   sourceId,
-  sourceName,
   initialSynopsis,
 }: {
   manga: MangaItem;
   sourceId: string;
-  sourceName: string;
   initialSynopsis: string;
 }) {
   const hasQueryClient = Boolean(React.useContext(QueryClientContext));
@@ -95,7 +62,7 @@ function SpotlightSynopsis({
   if (initialSynopsis) {
     return (
       <p
-        className="mt-2 line-clamp-2 text-xs leading-relaxed text-text-secondary sm:line-clamp-3 sm:text-sm"
+        className="mt-2 line-clamp-3 text-xs leading-relaxed text-text-secondary sm:line-clamp-5 sm:text-sm"
         data-spotlight-slot="synopsis"
       >
         {initialSynopsis}
@@ -104,20 +71,18 @@ function SpotlightSynopsis({
   }
 
   if (hasQueryClient && sourceId && manga.id) {
-    return <SpotlightLazySynopsis manga={manga} sourceId={sourceId} sourceName={sourceName} />;
+    return <SpotlightLazySynopsis manga={manga} sourceId={sourceId} />;
   }
 
-  return <SpotlightMetadataFallback manga={manga} sourceName={sourceName} />;
+  return <SpotlightMetadataFallback manga={manga} />;
 }
 
 function SpotlightLazySynopsis({
   manga,
   sourceId,
-  sourceName,
 }: {
   manga: MangaItem;
   sourceId: string;
-  sourceName: string;
 }) {
   const { data } = useQuery({
     queryKey: ["manga-card-synopsis", sourceId, manga.id],
@@ -140,12 +105,12 @@ function SpotlightLazySynopsis({
   const synopsis = raw ? normalizeSynopsis(String(raw)).trim() : "";
 
   if (!synopsis) {
-    return <SpotlightMetadataFallback manga={manga} sourceName={sourceName} />;
+    return <SpotlightMetadataFallback manga={manga} />;
   }
 
   return (
     <p
-      className="mt-2 line-clamp-2 text-xs leading-relaxed text-text-secondary sm:line-clamp-3 sm:text-sm"
+      className="mt-2 line-clamp-3 text-xs leading-relaxed text-text-secondary sm:line-clamp-5 sm:text-sm"
       data-spotlight-slot="synopsis"
     >
       {synopsis}
@@ -198,11 +163,11 @@ export function EditorialSpotlight({
     <article
       aria-label={`Sorotan komik: ${manga.title}`}
       className={cn(
-        "koma-panel halftone-zone relative h-67 min-w-0 sm:h-77.5 lg:h-85",
+        "koma-panel halftone-zone relative flex min-h-67 min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85",
         className
       )}
     >
-      <div className="koma-clip relative h-full w-full">
+      <div className="koma-clip relative flex w-full">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-accent/5 via-transparent to-transparent opacity-60"
@@ -220,16 +185,16 @@ export function EditorialSpotlight({
           onUpdate={noop}
           data-testid="editorial-spotlight-slide"
           className={cn(
-            "absolute inset-0 grid min-w-0 grid-cols-[116px_minmax(0,1fr)] sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]",
+            "relative flex w-full min-w-0",
             mounted && !reducedMotion && (direction === 1 ? "koma-wipe-next" : "koma-wipe-prev")
           )}
         >
           <Link
             href={href}
-            className="group flex min-w-0 items-center justify-center p-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:p-3 lg:p-4"
+            className="group flex w-1/3 shrink-0 items-center justify-center p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:p-3 lg:w-2/5 lg:p-4"
             aria-label={`Lihat komik ${manga.title}`}
           >
-            <div className="ink-cover-box aspect-2/3 w-full max-w-25 overflow-hidden rounded-xl bg-surface-muted sm:max-w-32 lg:max-w-44">
+            <div className="ink-cover-box aspect-2/3 w-full max-w-28 overflow-hidden rounded-xl bg-surface-muted sm:max-w-44 lg:max-w-60">
               <MangaCover
                 src={manga.coverUrl}
                 sourceId={sourceId}
@@ -242,8 +207,8 @@ export function EditorialSpotlight({
             </div>
           </Link>
 
-          <div className="relative flex min-w-0 flex-col p-3 sm:p-4 lg:p-5">
-            <div className="flex min-h-0 flex-1 flex-col">
+          <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-4 p-3 sm:p-4 lg:p-5 lg:pl-1">
+            <div className="flex min-w-0 flex-col">
               <p className="mb-1.5">
                 <span className="ink-caption ink-caption-accent">
                   SOROTAN TERBARU
@@ -262,7 +227,6 @@ export function EditorialSpotlight({
               <SpotlightSynopsis
                 manga={manga}
                 sourceId={sourceId}
-                sourceName={sourceName}
                 initialSynopsis={cleanedDescription}
               />
 
@@ -297,11 +261,11 @@ export function EditorialSpotlight({
               </div>
             </div>
 
-            <div className="mt-auto flex min-w-0 items-end justify-between gap-2 border-t border-ink-hairline pt-2.5">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-ink-hairline pt-3">
               <Link
                 href={href}
                 onClick={(e) => spawnComicBurst(e)}
-                className="ink-btn ink-btn-primary ink-btn-sm"
+                className="ink-btn ink-btn-primary whitespace-nowrap px-3 text-xs"
               >
                 <span>Lihat komik</span>
                 <ArrowRight size={14} weight="regular" aria-hidden="true" />

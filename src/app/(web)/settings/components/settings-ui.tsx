@@ -2,12 +2,19 @@ import * as React from "react";
 import { CaretRight } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 
-export function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
+export function SettingsSection({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
+  const headingId = id && `${id}-title`;
   return (
-    <section className="koma-panel">
+    <section
+      id={id}
+      data-settings-section={id}
+      aria-labelledby={headingId}
+      tabIndex={id ? -1 : undefined}
+      className="koma-panel scroll-mt-24 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+    >
       <div className="koma-clip">
         <div className="halftone-header border-b border-ink-primary px-5 py-3.5">
-          <h2 className="ink-caption">
+          <h2 id={headingId} className="font-display text-base font-extrabold leading-snug text-text-primary">
             {title}
           </h2>
         </div>
@@ -88,11 +95,11 @@ export function SettingsItem({
       <div className={cn("flex items-center gap-3", wrapOnMobile ? "w-full sm:w-auto min-w-0" : "min-w-0")}>
         {icon}
         <div className="min-w-0">
-          <div className={cn("text-sm font-bold sm:truncate", danger ? "text-semantic-error" : "text-text-primary")}>
+          <div className={cn("text-sm font-bold", danger ? "text-semantic-error" : "text-text-primary")}>
             {title}
           </div>
           {description && (
-            <div className={cn("text-xs mt-0.5", !wrapOnMobile && "sm:line-clamp-2", danger ? "text-semantic-error/70" : "text-text-secondary max-w-md")}>
+            <div className={cn("mt-1 max-w-md text-xs leading-relaxed", danger ? "text-danger-text" : "text-text-secondary")}>
               {description}
             </div>
           )}

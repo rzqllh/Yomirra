@@ -110,11 +110,11 @@ export function LibraryResults({
   if (!hasIncludedSources) {
     return (
       <EmptyState
-        icon={<HardDrives size={40} className="text-text-muted" weight="duotone" />}
+        icon={<HardDrives size={40} weight="duotone" />}
         title="Belum ada sumber aktif"
         description="Pilih sumber yang mau tampil di Beranda, Jelajah, dan Populer."
         action={
-          <Button onClick={() => router.push("/sources")} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
+          <Button onClick={() => router.push("/sources")} variant="outline" className="mt-4">
             Atur sumber
           </Button>
         }
@@ -125,11 +125,11 @@ export function LibraryResults({
   if (isDisabled) {
     return (
       <EmptyState
-        icon={<HardDrives size={40} className="text-text-muted" weight="duotone" />}
+        icon={<HardDrives size={40} weight="duotone" />}
         title="Sumber ini tidak ditampilkan"
         description="Pilih sumber yang mau tampil di Beranda, Jelajah, dan Populer."
         action={
-          <Button onClick={() => router.push("/sources")} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
+          <Button onClick={() => router.push("/sources")} variant="outline" className="mt-4">
             Atur sumber
           </Button>
         }
@@ -153,7 +153,7 @@ export function LibraryResults({
     const changeSource = shouldChangeCatalogSource(error);
     return (
       <EmptyState
-        icon={<SmileySad size={40} className="text-text-muted" weight="duotone" />}
+        icon={<SmileySad size={40} weight="duotone" />}
         title="Katalog gagal dimuat"
         description={getCatalogErrorMessage(error)}
         action={
@@ -161,7 +161,7 @@ export function LibraryResults({
             onSourceChange && alternatives.length > 0 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="accent" className="mt-4 rounded-xl font-bold">Ganti sumber</Button>
+                  <Button variant="primary" className="mt-4">Ganti sumber</Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="center">
                   {alternatives.map(({ value, label }) => (
@@ -172,12 +172,12 @@ export function LibraryResults({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Button onClick={() => router.push("/sources")} variant="accent" className="mt-4 rounded-xl font-bold">
+              <Button onClick={() => router.push("/sources")} variant="primary" className="mt-4">
                 Atur sumber
               </Button>
             )
           ) : (
-            <Button onClick={() => refetch()} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
+            <Button onClick={() => refetch()} variant="outline" className="mt-4">
               Coba lagi
             </Button>
           )
@@ -274,15 +274,15 @@ export function LibraryResults({
         return (
           <>
             <EmptyState
-              icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
+              icon={<MagnifyingGlass size={40} weight="duotone" />}
               title="Belum ada kecocokan di halaman ini"
               description="Belum ada hasil di halaman ini. Masih ada halaman berikutnya."
               action={
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                  <Button onClick={() => setPage((p) => p + 1)} variant="primary" className="rounded-xl shadow-sm font-bold">
+                  <Button onClick={() => setPage((p) => p + 1)} variant="primary">
                     Halaman berikutnya
                   </Button>
-                  <Button onClick={onResetFilters} variant="outline" className="rounded-xl shadow-sm font-bold">
+                  <Button onClick={onResetFilters} variant="outline">
                     Hapus filter
                   </Button>
                 </div>
@@ -297,15 +297,15 @@ export function LibraryResults({
         return (
           <>
             <EmptyState
-              icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
+              icon={<MagnifyingGlass size={40} weight="duotone" />}
               title="Belum ada kecocokan di halaman ini"
               description="Coba kembali ke halaman sebelumnya atau ubah filter aktif."
               action={
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                  <Button onClick={() => setPage((p) => Math.max(1, p - 1))} variant="primary" className="rounded-xl shadow-sm font-bold">
+                  <Button onClick={() => setPage((p) => Math.max(1, p - 1))} variant="primary">
                     Halaman sebelumnya
                   </Button>
-                  <Button onClick={onResetFilters} variant="outline" className="rounded-xl shadow-sm font-bold">
+                  <Button onClick={onResetFilters} variant="outline">
                     Hapus filter
                   </Button>
                 </div>
@@ -318,11 +318,11 @@ export function LibraryResults({
 
       return (
         <EmptyState
-          icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
+          icon={<MagnifyingGlass size={40} weight="duotone" />}
           title={partial ? "Belum ada hasil terverifikasi" : "Tidak ada yang cocok"}
           description={partial ? "Sebagian sumber belum dapat menerapkan filter ini." : "Coba kata kunci lain atau kurangi filter."}
           action={
-            <Button onClick={onResetFilters} variant="outline" className="mt-4 rounded-xl shadow-sm font-bold">
+            <Button onClick={onResetFilters} variant="outline" className="mt-4">
               Hapus filter
             </Button>
           }
@@ -333,7 +333,7 @@ export function LibraryResults({
     return (
       <>
         <EmptyState
-          icon={<Books size={40} className="text-text-muted" weight="duotone" />}
+          icon={<Books size={40} weight="duotone" />}
           title={hasPagination ? "Belum ada komik di halaman ini" : "Belum ada komik dari sumber ini"}
           description={
             hasNextPage
@@ -345,15 +345,15 @@ export function LibraryResults({
           action={
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
               {hasNextPage ? (
-                <Button onClick={() => setPage((p) => p + 1)} variant="primary" className="rounded-xl shadow-sm font-bold">
+                <Button onClick={() => setPage((p) => p + 1)} variant="primary">
                   Halaman berikutnya
                 </Button>
               ) : page > 1 ? (
-                <Button onClick={() => setPage((p) => Math.max(1, p - 1))} variant="primary" className="rounded-xl shadow-sm font-bold">
+                <Button onClick={() => setPage((p) => Math.max(1, p - 1))} variant="primary">
                   Halaman sebelumnya
                 </Button>
               ) : null}
-              <Button onClick={() => refetch()} variant="outline" className="rounded-xl shadow-sm font-bold">
+              <Button onClick={() => refetch()} variant="outline">
                 Coba lagi
               </Button>
             </div>

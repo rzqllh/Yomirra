@@ -97,31 +97,26 @@ export function MangaSourceSelector({
 
   return (
     <>
-      <div className="flex items-center gap-1.5 flex-wrap">
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          className={cn(
-            "inline-flex min-h-11 items-center gap-1.5 px-3 rounded-full text-2xs font-bold tracking-wide backdrop-blur-md border shadow-xs transition-all cursor-pointer select-none active:scale-95",
-            isCurrentPreferred
-              ? "bg-accent/20 border-accent/40 text-accent"
-              : isTemporaryFallback
-              ? "bg-status-warning-bg border-semantic-warning/40 text-status-warning-fg"
-              : "bg-scrim/60 border-border-glass text-on-cover hover:bg-scrim/80"
-          )}
-        >
-          <Compass size={13} weight="regular" />
-          <span>{currentSourceName}</span>
-          {isCurrentPreferred && (
-            <Star size={12} weight="fill" className="text-accent" />
-          )}
-          {isTemporaryFallback && (
-            <span className="text-3xs bg-status-warning-fg/15 px-1.5 py-0.5 rounded-md uppercase font-black tracking-wider">
-              Sementara
-            </span>
-          )}
-        </button>
-      </div>
+      <Button
+        type="button"
+        variant={isCurrentPreferred ? "accent" : "secondary"}
+        onClick={() => setIsOpen(true)}
+        className={cn(
+          "max-w-full gap-1.5 px-2.5 text-xs",
+          isTemporaryFallback && "bg-status-warning-bg text-status-warning-fg"
+        )}
+      >
+        <Compass size={13} weight="regular" />
+        <span className="truncate">{currentSourceName}</span>
+        {isCurrentPreferred && (
+          <Star size={12} weight="fill" className="text-accent" />
+        )}
+        {isTemporaryFallback && (
+          <span className="text-3xs bg-status-warning-fg/15 px-1.5 py-0.5 rounded-md uppercase font-black tracking-wider">
+            Sementara
+          </span>
+        )}
+      </Button>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-w-md">

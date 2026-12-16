@@ -7,6 +7,7 @@ import { BookOpenText } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { cn } from "@/shared/utils/cn";
+import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
 interface MangaStatusButtonProps {
@@ -54,21 +55,18 @@ export function MangaStatusButton({ sourceId, mangaId }: MangaStatusButtonProps)
 
   return (
     <>
-      <button
+      <Button
+        type="button"
+        variant={readingStatus && mounted ? "accent" : "secondary"}
         onClick={() => setIsOpen(true)}
         aria-label="Atur status baca"
-        className={cn(
-          "flex items-center justify-center gap-1.5 min-h-11 px-2 md:px-3.5 transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent select-none rounded-sm border shadow-xs active:scale-95 bg-surface-raised cursor-pointer",
-          readingStatus && mounted
-            ? "border-accent/40 text-accent font-bold bg-accent-dim"
-            : "border-border-default text-text-secondary hover:text-text-primary hover:border-border-strong hover:bg-surface-hover"
-        )}
+        className="gap-1.5 px-3"
       >
         <BookOpenText size={18} weight={readingStatus && mounted ? "fill" : "regular"} className="shrink-0" />
         <span className="min-w-0 whitespace-normal text-xs font-semibold tracking-tight leading-tight">
           {getLabel()}
         </span>
-      </button>
+      </Button>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-w-sm sm:max-w-md">

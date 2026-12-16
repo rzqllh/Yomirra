@@ -117,21 +117,18 @@ export function MangaCollectionButton({
 
   return (
     <>
-      <button
+      <Button
+        type="button"
+        variant={memberships.length > 0 && mounted ? "accent" : "secondary"}
         onClick={handleOpenClick}
         aria-label="Kelola koleksi"
-        className={cn(
-          "flex items-center justify-center gap-1.5 min-h-11 px-2 md:px-3.5 transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent select-none rounded-sm border shadow-xs active:scale-95 bg-surface-raised cursor-pointer",
-          memberships.length > 0 && mounted
-            ? "border-accent/40 text-accent font-bold bg-accent-dim"
-            : "border-border-default text-text-secondary hover:text-text-primary hover:border-border-strong hover:bg-surface-hover"
-        )}
+        className="gap-1.5 px-3 md:max-w-44"
       >
         <FolderPlus size={18} weight={memberships.length > 0 && mounted ? "fill" : "regular"} className="shrink-0" />
         <span className="min-w-0 truncate text-xs font-semibold tracking-tight leading-tight">
           {getLabel()}
         </span>
-      </button>
+      </Button>
 
       <Dialog open={isOpen} onOpenChange={(open) => {
         setIsOpen(open);

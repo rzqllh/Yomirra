@@ -69,13 +69,6 @@ function pickSessionCovers(candidates: HeroCandidate[], count = 3): HeroCandidat
   return selected;
 }
 
-// Stagger the upright covers without tilting their frames.
-const coverCardStyles = [
-  "right-1/4 sm:right-3/8 lg:right-1/3 top-2 sm:top-5 w-16 sm:w-21 lg:w-24 z-10",
-  "right-1/8 sm:right-1/5 lg:right-1/5 top-0 sm:top-2 w-17 sm:w-24 lg:w-26 z-20",
-  "hidden sm:block right-2 lg:right-3 top-6 sm:top-7 w-19 sm:w-22 lg:w-24 z-10",
-] as const;
-
 const EMPTY_CANDIDATES: HeroCandidate[] = [];
 const EMPTY_DISABLED_SOURCES: string[] = [];
 
@@ -189,24 +182,23 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
         )}
       >
         <div className="koma-clip relative p-4 sm:p-5">
-          <div className="relative z-10 flex max-w-2xl flex-col gap-2.5">
-            <div>
+          <div className="relative z-10 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:gap-5">
+            <div className="flex flex-col items-start gap-2.5">
               <span className="ink-caption ink-caption-accent">
                 LANJUT LAGI DI YOMIRRA
               </span>
+              <h1
+                id={titleId}
+                className="font-display text-lg font-extrabold tracking-tight text-text-primary sm:text-xl"
+              >
+                Mau baca apa hari ini?
+              </h1>
             </div>
-
-            <h1
-              id={titleId}
-              className="font-display text-lg font-extrabold tracking-tight text-text-primary sm:text-xl"
-            >
-              Mau baca apa hari ini?
-            </h1>
 
             <div
               role="search"
               aria-label="Pencarian Beranda"
-              className="relative mt-0.5 w-full max-w-xl"
+              className="relative min-w-0 lg:flex-1"
             >
               <button
                 type="button"
@@ -263,12 +255,12 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
         className
       )}
     >
-      <div className="koma-clip relative min-h-44 w-full sm:min-h-48">
-        {visibleCovers.length > 0 && (
-          <div className="absolute inset-y-0 right-0 z-10 hidden w-1/2 overflow-hidden sm:block lg:w-5/12">
+      <div className="koma-clip relative flex min-h-44 w-full flex-row-reverse items-center sm:min-h-48">
+        {visibleCovers.some((cover) => !failedCovers.has(cover.coverUrl)) && (
+          <div className="relative hidden w-2/5 shrink-0 items-center justify-center gap-2 py-4 pr-5 sm:flex lg:gap-3 lg:pr-7">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 z-30 w-2/5 bg-gradient-to-r from-surface-raised via-surface-raised/65 to-transparent"
+              className="pointer-events-none absolute inset-y-0 left-0 w-1/4 bg-gradient-to-r from-surface-raised to-transparent"
             />
             {visibleCovers.map((cover, index) => {
               if (failedCovers.has(cover.coverUrl)) return null;
@@ -278,8 +270,8 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                   key={`${cover.coverUrl}-${index}`}
                   title={cover.title}
                   className={cn(
-                    "ink-cover-box absolute aspect-2/3 overflow-hidden rounded-lg bg-surface-muted",
-                    coverCardStyles[index] ?? coverCardStyles[2]
+                    "ink-cover-box relative aspect-2/3 min-w-0 overflow-hidden rounded-lg bg-surface-muted",
+                    index === 1 ? "w-30" : "w-26"
                   )}
                 >
                   <img
@@ -303,7 +295,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
           </div>
         )}
 
-        <div className="relative z-10 flex min-h-44 flex-col justify-center p-5 sm:min-h-48 sm:max-w-3/5 sm:p-6 lg:max-w-7/12 lg:px-7">
+        <div className="relative z-10 flex min-h-44 min-w-0 flex-1 flex-col justify-center p-5 sm:min-h-48 sm:p-6 lg:px-7">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="ink-caption ink-caption-accent">
               BACAANMU DIMULAI DI SINI
@@ -324,7 +316,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
             Cari manga, manhwa, dan manhua dari berbagai sumber.
           </p>
 
-          <div className="flex w-full max-w-lg flex-col items-stretch gap-2.5 lg:flex-row lg:items-center">
+          <div className="flex w-full flex-col items-stretch gap-2.5 lg:flex-row lg:items-center">
             <div
               role="search"
               aria-label="Pencarian Beranda"

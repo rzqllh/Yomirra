@@ -82,7 +82,7 @@ export function BookmarkPageView() {
 
           <Link
             href="/updates"
-            className="inline-flex min-h-11 items-center justify-between sm:justify-start gap-2 px-3.5 py-2 rounded-xl bg-surface-raised border border-border-subtle hover:bg-surface-hover hover:border-border-default text-xs font-semibold text-text-secondary transition-colors shrink-0"
+            className="ink-btn ink-btn-secondary min-h-11 flex-wrap justify-between sm:justify-start gap-2 text-xs shrink-0"
           >
             <span className="flex items-center gap-2">
               <CalendarBlank size={16} weight="regular" className="text-text-muted" />

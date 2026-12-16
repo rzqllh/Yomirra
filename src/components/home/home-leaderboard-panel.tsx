@@ -80,12 +80,12 @@ export function HomeLeaderboardPanel({
         className
       )}
     >
-      <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-ink-hairline pb-3">
+      <div className="flex shrink-0 flex-col gap-2 border-b border-ink-hairline pb-3 @lg:flex-row @lg:items-center @lg:justify-between">
         <h3 className="min-w-0 font-display text-sm font-extrabold tracking-tight text-text-primary">
           {title}
         </h3>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 items-center justify-between gap-2">
           {availableSources.length > 1 && activeSourceId ? (
             <CustomSelect
               value={activeSourceId}
@@ -98,7 +98,7 @@ export function HomeLeaderboardPanel({
                 value: source.id,
                 label: source.name,
               }))}
-              buttonClassName="min-h-11 max-w-36 px-2.5 py-0 text-2xs font-bold"
+              buttonClassName="h-11 w-auto min-w-0 max-w-40 gap-1.5 px-2.5 text-xs"
               align="right"
             />
           ) : activeSourceId ? (
@@ -110,9 +110,9 @@ export function HomeLeaderboardPanel({
           {activeSourceId && (
             <Link
               href={targetSeeAllHref}
-              className="ink-btn ink-btn-secondary ink-btn-sm group min-w-11 px-2.5 text-xs @md:px-3"
+              className="ink-btn ink-btn-secondary group h-11 shrink-0 gap-1.5 whitespace-nowrap px-2.5 text-xs @md:px-3"
             >
-              <span className="sr-only @md:not-sr-only">Lihat semua</span>
+              <span>Lihat semua</span>
               <ArrowRight
                 size={13}
                 weight="regular"

@@ -90,11 +90,11 @@ export function ReadingTab({
   if (visibleHistory.length === 0) {
     return (
       <EmptyState
-        icon={<Clock size={48} className="text-text-muted" weight="duotone" />}
+        icon={<Clock size={36} weight="bold" />}
         title="Belum ada bacaan"
         description="Komik yang kamu mulai baca akan muncul di sini."
         action={
-          <Button asChild variant="accent" className="rounded-xl shadow-sm font-bold mt-4">
+          <Button asChild variant="primary">
             <Link href={getLibraryHref()}>
               <Compass size={20} weight="regular" className="mr-1.5" />
               Cari bacaan
@@ -142,7 +142,7 @@ export function ReadingTab({
 
       {filteredHistory.length === 0 ? (
         <EmptyState
-          icon={<MagnifyingGlass size={48} className="text-text-muted" weight="duotone" />}
+          icon={<MagnifyingGlass size={36} weight="bold" />}
           title="Bacaan tidak ditemukan"
           description={`Tidak ada bacaan aktif yang cocok dengan kata kunci "${searchQuery}".`}
           action={

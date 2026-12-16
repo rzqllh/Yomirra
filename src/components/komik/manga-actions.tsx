@@ -5,7 +5,7 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { BookmarkSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { MangaRating } from "./manga-rating";
-import { cn } from "@/shared/utils/cn";
+import { Button } from "@/components/ui/button";
 
 interface MangaActionsProps {
   sourceId: string;
@@ -63,15 +63,12 @@ export function MangaActions({
 
   return (
     <>
-      <button
+      <Button
+        type="button"
+        variant={isInLibrary ? "accent" : "secondary"}
         onClick={handleToggle}
         aria-label={isInLibrary ? "Hapus dari Library" : "Simpan ke Library"}
-        className={cn(
-          "flex items-center justify-center gap-1.5 min-h-11 px-2.5 sm:px-3.5 transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent select-none rounded-sm border shadow-xs active:scale-95 bg-surface-raised cursor-pointer",
-          isInLibrary
-            ? "border-accent/40 text-accent font-bold bg-accent-dim"
-            : "border-border-default text-text-secondary hover:text-text-primary hover:border-border-strong hover:bg-surface-hover"
-        )}
+        className="gap-1.5 px-3"
       >
         <BookmarkSimple
           size={18}
@@ -81,7 +78,7 @@ export function MangaActions({
         <span className="min-w-0 truncate text-xs font-semibold tracking-tight leading-tight">
           {isInLibrary ? "Tersimpan" : "Simpan"}
         </span>
-      </button>
+      </Button>
 
       <MangaRating
         sourceId={sourceId}

@@ -408,11 +408,11 @@ export function CollectionTab({
 
       {totalItemsCount === 0 ? (
         <EmptyState
-          icon={<BookBookmark size={48} className="text-text-muted" weight="duotone" />}
+          icon={<BookBookmark size={32} weight="bold" />}
           title="Belum ada bookmark"
           description="Komik yang kamu simpan akan muncul di sini."
           action={
-            <Button asChild variant="accent" className="rounded-xl shadow-sm font-bold mt-4">
+            <Button asChild variant="primary">
               <Link href={getLibraryHref()}>
                 <Compass size={20} weight="regular" className="mr-1.5" />
                 Jelajahi Katalog
@@ -422,7 +422,7 @@ export function CollectionTab({
         />
       ) : filteredCount === 0 ? (
         <EmptyState
-          icon={<MagnifyingGlass size={48} className="text-text-muted" weight="duotone" />}
+          icon={<MagnifyingGlass size={32} weight="bold" />}
           title="Bookmark tidak ditemukan"
           description={
             hasCollectionFilter
@@ -432,22 +432,20 @@ export function CollectionTab({
           action={
             hasCollectionFilter ? (
               <Button
-                variant="outline"
+                variant="primary"
                 onClick={clearCollectionFilters}
-                className="rounded-xl shadow-sm font-bold mt-4"
               >
                 Tampilkan semua bookmark
               </Button>
             ) : (
-              <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
                   variant="secondary"
                   onClick={onSearchClear}
-                  className="rounded-xl shadow-sm font-semibold"
                 >
                   Hapus pencarian
                 </Button>
-                <Button asChild variant="accent" className="rounded-xl shadow-sm font-bold">
+                <Button asChild variant="primary" className="h-auto whitespace-normal">
                   <Link href={getSearchHref(searchQuery)}>
                     <MagnifyingGlass size={18} weight="bold" className="mr-1.5" />
                     Cari di seluruh katalog
@@ -535,11 +533,15 @@ export function CollectionTab({
                         title: manga.title,
                         coverUrl: manga.coverUrl,
                         status: manga.status,
+                        format: manga.format,
+                        isNsfw: manga.isNsfw,
+                        author: manga.author,
+                        score: manga.userRating,
                       }}
                       sourceId={manga.sourceId}
                       sourceBindings={manga.sourceBindings}
                       canonicalDetailHref={getCanonicalSavedDetailHref(manga.id ?? `${manga.sourceId}::${manga.mangaId}`)}
-                      showBookmarkAction={false}
+                      showBookmarkAction={!isSelectionMode}
                       showSourceBadge={true}
                       savedLibraryCard
                       savedChapterUpdates={savedChapterUpdates}

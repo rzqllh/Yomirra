@@ -56,7 +56,7 @@ export function ChapterRow({
           )}
           <h4 className={cn(
             "truncate font-display text-sm font-extrabold tracking-tight",
-            isLastRead ? "text-accent" : isRead ? "text-text-secondary opacity-75" : "text-text-primary"
+            isLastRead ? "text-accent" : isRead ? "text-text-secondary" : "text-text-primary"
           )}>
             {chapterTitle}
           </h4>
@@ -76,28 +76,21 @@ export function ChapterRow({
               Terakhir
             </span>
           )}
-          {isRead && !isLastRead && (
-            <span className="ink-caption ink-caption-sm shrink-0 opacity-80">
-              Sudah dibaca
-            </span>
-          )}
         </div>
         <p className="mt-0.5 truncate font-mono text-2xs font-medium text-text-muted">{formattedDate}</p>
       </div>
     </>
   );
 
-  const rowContentClass = "flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2.5 sm:px-3 sm:py-3";
+  const rowContentClass = "flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2.5 sm:px-3 sm:py-3";
 
   return (
     <article
       className={cn(
-        "chapter-row-ink flex items-center gap-1 px-1.5",
-        isLastRead
-          ? "chapter-row-ink-reading"
-          : isRead
-          ? "chapter-row-ink-read"
-          : "",
+        "chapter-row-ink flex items-center gap-1 border-b border-b-ink-hairline px-1.5",
+        isLastRead && "chapter-row-ink-reading",
+        isRead && !isLastRead && "chapter-row-ink-read",
+        !isRead && !isLastRead && !isLocked && "chapter-row-ink-new",
         !isLocked && "focus-within:bg-surface-hover"
       )}
     >
