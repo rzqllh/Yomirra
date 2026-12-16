@@ -1691,7 +1691,7 @@ body.reader-active {
   @media (pointer: coarse) {
     .ink-chip, .ink-btn-sm { min-height: 44px !important; }
   }
-  @media (hover: none) {
+  @media (hover: none), (prefers-reduced-motion: reduce) {
     .koma-card:hover { transform: none; box-shadow: 3px 3px 0 var(--ink-shadow); }
     html.dark .koma-card:hover { box-shadow: 0 0 0 0.5px var(--ink-rim); }
     .ink-btn:hover:not(:disabled) { transform: none; box-shadow: 2.5px 3px 0 var(--ink-shadow); }

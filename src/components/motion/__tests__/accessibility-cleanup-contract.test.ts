@@ -37,7 +37,8 @@ describe("accessibility cleanup contracts", () => {
     expect(pageTransition).toContain("useReducedMotion");
     expect(pageTransition).toContain("reducedMotion ? { duration: 0 }");
     expect(mangaCard).toContain("useReducedMotion");
-    expect(mangaCard).toContain("whileHover={reducedMotion ? undefined");
+    expect(mangaCard).toContain("revealIndex={shouldReveal ? index ?? 0 : undefined}");
+    expect(mangaCard).toContain("!reducedMotion");
   });
 
   it("keeps critical close, reset, chapter, onboarding, and reader-error controls at least 44px", () => {
@@ -50,7 +51,8 @@ describe("accessibility cleanup contracts", () => {
 
     expect(dialog).toContain("size-11");
     expect(sheet).toContain("size-11");
-    expect(filterDrawer).toContain("min-h-11 px-3");
+    expect(filterDrawer).toContain("min-h-11");
+    expect(filterDrawer).toContain("px-3");
     expect(chapterDrawer).toContain("min-h-11 rounded-xl");
     expect(readerError).toContain("size-11");
     expect(onboarding).toContain("size-11");
