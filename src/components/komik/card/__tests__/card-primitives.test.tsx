@@ -22,7 +22,7 @@ describe("manga card visual primitives", () => {
     const cover = screen.getByTestId("cover");
     const title = screen.getByRole("heading", { level: 4, name: "Test manga" });
 
-    expect(cover.className).toContain("aspect-[2/3]");
+    expect(cover.className).toContain("aspect-manga");
     expect(cover.className).toContain("rounded-xs");
     expect(title.className).not.toContain("group-hover");
     expect(title.className).not.toContain("focus-visible");

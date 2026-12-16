@@ -376,7 +376,7 @@ describe("MangaCard", () => {
       />
     );
 
-    const rank1Badge = screen.getByText("#1");
+    const rank1Badge = screen.getByText("#01");
     expect(rank1Badge).toBeDefined();
     expect(rank1Badge.className).toContain("ink-caption");
     expect(rank1Badge.className).toContain("ink-caption-accent");
@@ -396,7 +396,7 @@ describe("MangaCard", () => {
       />
     );
 
-    const rank2Badge = screen.getByText("#2");
+    const rank2Badge = screen.getByText("#02");
     expect(rank2Badge.className).toContain("ink-caption");
     expect(rank2Badge.className).toContain("ink-caption-accent");
 
@@ -415,7 +415,7 @@ describe("MangaCard", () => {
       />
     );
 
-    const rank3Badge = screen.getByText("#3");
+    const rank3Badge = screen.getByText("#03");
     expect(rank3Badge.className).toContain("ink-caption");
     expect(rank3Badge.className).toContain("ink-caption-accent");
 
@@ -432,7 +432,7 @@ describe("MangaCard", () => {
         }}
       />
     );
-    expect(screen.getByText("#1").className).toContain("ink-caption-accent");
+    expect(screen.getByText("#01").className).toContain("ink-caption-accent");
 
     // Test rank > 3 default badge
     rerender(

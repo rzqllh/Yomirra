@@ -191,7 +191,7 @@ test("active Jelajah uses snapshot facet counts and keeps exclusions through pag
   await trigger.click();
   const excluded = drawer.getByRole("button", { name: "Action (6), dikecualikan" });
   await expect(excluded).toBeVisible();
-  await drawer.getByRole("button", { name: "Ulangi" }).click();
+  await drawer.getByRole("button", { name: "Reset filter" }).click();
   await expect(drawer.getByRole("button", { name: "Action (6)", exact: true })).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.has("page")).toBe(false);
   expect(legacyFilterRequests).toBe(0);

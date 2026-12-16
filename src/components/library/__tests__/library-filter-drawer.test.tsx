@@ -130,7 +130,7 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
     render(drawer, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: /Saring bacaan.*2/i }));
     expect(await screen.findByRole("button", { name: "English", pressed: true })).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: /^Ulangi/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Reset filter/i }));
     expect(store.getState().selectedLanguages).toEqual([]);
   });
 
@@ -186,10 +186,10 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
     
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Ulangi" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Reset filter" })).toBeDefined();
     });
     
-    fireEvent.click(screen.getByRole("button", { name: "Ulangi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset filter" }));
     fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     
     const state = useLibraryFilterStore.getState();

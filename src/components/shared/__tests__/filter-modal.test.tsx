@@ -164,9 +164,9 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Ulangi" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Reset filter" })).toBeDefined();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Ulangi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset filter" }));
 
     const state = useSearchFilterStore.getState();
     expect(state.genres).toEqual([]);
@@ -427,7 +427,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
 
     // Reset clears selections/exclusions
     fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i, hidden: true }));
-    fireEvent.click(await screen.findByRole("button", { name: "Ulangi" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset filter" }));
     expect(useLibraryFilterStore.getState().excludedGenres).toEqual([]);
   });
 

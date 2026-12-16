@@ -176,12 +176,23 @@ describe("SettingsPage - Update Checker UI", () => {
     expect(useSettingsStore.getState().hideNsfw).toBe(false);
   });
 
-  it("spans the footer utility container across both grid columns from lg breakpoint", async () => {
+  it("links each category to its panel and keeps the guide below the five sections", async () => {
     await renderWithMount();
+    const nav = screen.getByRole("navigation", { name: "Kategori pengaturan" });
+    const panels = [...document.querySelectorAll("[data-settings-content] > section[data-settings-section]")];
+    expect(panels.map(panel => panel.querySelector("h2")?.textContent)).toEqual([
+      "1. Akun & Sinkronisasi",
+      "2. Tampilan & Gaya Komik",
+      "3. Pengalaman Membaca",
+      "4. Pembaruan & Konten",
+      "5. Penyimpanan & Zona Berbahaya",
+    ]);
+    expect([...nav.querySelectorAll("a")].map(link => link.hash)).toEqual(panels.map(panel => "#" + panel.id));
+    expect(panels[1].querySelectorAll(".surface-choice[aria-pressed=true] svg")).toHaveLength(1);
+    expect(panels[2].querySelector(".settings-canvas-preview")).toBeTruthy();
+    expect(panels[4].querySelectorAll(".settings-danger .ink-btn-hazard")).toHaveLength(3);
     const guideButton = screen.getByRole("button", { name: "Tampilkan panduan saat ke Beranda" });
-    const footer = guideButton.parentElement;
-    expect(footer?.className).toContain("lg:col-span-2");
-    expect(footer?.className).not.toContain("xl:col-span-2");
+    expect(panels[4].nextElementSibling).toBe(guideButton.closest("footer"));
   });
 
   it("invalidates reader/detail query caches when the reading preference changes", async () => {

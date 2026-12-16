@@ -124,10 +124,10 @@ describe("Seamless Continuity Contracts (WS5)", () => {
     });
   });
 
-  describe("Editorial Spotlight Empty State & Fixed Height Contract (WS4 Contract)", () => {
-    it("ensures EditorialSpotlight maintains fixed height and avoids placeholder string", () => {
+  describe("Editorial Spotlight responsive layout and empty state", () => {
+    it("can stretch to the adjacent leaderboard and avoids placeholder copy", () => {
       const spotlight = read("src/components/home/editorial-spotlight.tsx");
-      expect(spotlight).toContain("h-67 min-w-0 sm:h-77.5 lg:h-85");
+      expect(spotlight).toContain("min-h-67 min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85");
       expect(spotlight).toContain("koma-clip");
       expect(spotlight).not.toContain("Sinopsis belum tersedia");
       expect(spotlight).toContain("SpotlightMetadataFallback");

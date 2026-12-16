@@ -79,7 +79,7 @@ describe("FilterDrawerShell Anatomy", () => {
     // Verify Title is present
     expect(screen.getByText("Filter Pencarian")).toBeDefined();
     // Verify Reset is present and keeps the shared 44px minimum target.
-    const resetButton = screen.getByRole("button", { name: /Ulangi/i });
+    const resetButton = screen.getByRole("button", { name: /Reset filter/i });
     expect(resetButton).toBeDefined();
     expect(resetButton.className).toContain("min-h-11");
     // Verify Apply button is present
