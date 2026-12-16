@@ -47,7 +47,7 @@ export function MangaDetailErrorState({
     ? "Sumber ini sedang dinonaktifkan. Aktifkan kembali dari halaman Sumber untuk membaca komik ini."
     : isNotFound
     ? `Komik ini tidak ditemukan di ${sourceName}. Kamu bisa mencarinya di sumber lain.`
-    : `${sourceName} sedang tidak dapat digunakan. Coba lagi beberapa saat lagi.`;
+    : `${sourceName} sedang tidak dapat digunakan saat ini. Kamu bisa mencoba lagi atau mencari komik ini di sumber lain.`;
 
   return (
     <div className="min-h-screen flex flex-col w-full relative pb-24">
@@ -79,35 +79,43 @@ export function MangaDetailErrorState({
 
           <div className="flex flex-col sm:flex-row gap-3 w-full justify-center">
             {isDisabled ? (
-              <Button asChild variant="primary" className="gap-2 w-full sm:w-auto font-bold">
+              <Button asChild variant="primary" className="gap-2 w-full sm:w-auto min-h-11 font-bold">
                 <Link href="/sources">
                   <HardDrives size={18} weight="regular" />
                   Buka Sumber
                 </Link>
               </Button>
             ) : isNotFound ? (
-              <Button asChild variant="primary" className="gap-2 w-full sm:w-auto font-bold">
+              <Button asChild variant="primary" className="gap-2 w-full sm:w-auto min-h-11 font-bold">
                 <Link href={`/search?q=${encodeURIComponent(mangaId.replace(/[-_]/g, ' '))}`}>
                   <MagnifyingGlass size={18} weight="regular" />
                   Cari di Sumber Lain
                 </Link>
               </Button>
             ) : (
-              <Button
-                variant="primary"
-                onClick={handleRetry}
-                loading={isRetrying}
-                className="gap-2 w-full sm:w-auto font-bold"
-              >
-                <ArrowClockwise size={18} weight="regular" />
-                Coba Lagi
-              </Button>
+              <>
+                <Button
+                  variant="primary"
+                  onClick={handleRetry}
+                  loading={isRetrying}
+                  className="gap-2 w-full sm:w-auto min-h-11 font-bold"
+                >
+                  <ArrowClockwise size={18} weight="regular" />
+                  Coba Lagi
+                </Button>
+                <Button asChild variant="outline" className="gap-2 w-full sm:w-auto min-h-11">
+                  <Link href={`/search?q=${encodeURIComponent(mangaId.replace(/[-_]/g, ' '))}`}>
+                    <MagnifyingGlass size={18} weight="regular" />
+                    Cari di Sumber Lain
+                  </Link>
+                </Button>
+              </>
             )}
 
             <Button
               variant="outline"
               onClick={() => router.back()}
-              className="gap-2 w-full sm:w-auto"
+              className="gap-2 w-full sm:w-auto min-h-11"
             >
               <ArrowLeft size={18} />
               Kembali

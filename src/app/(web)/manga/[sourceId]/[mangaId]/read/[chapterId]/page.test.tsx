@@ -40,7 +40,11 @@ vi.mock("@/server/lib/sign-proxy-url", () => ({
 }));
 vi.mock("@/components/reader/reader-view", () => ({ ReaderView: () => null }));
 vi.mock("@/components/reader/reader-shell", () => ({ ReaderShell: ({ children }: { children: ReactNode }) => children }));
-vi.mock("@/components/komik/dead-source-recovery", () => ({ DeadSourceRecovery: () => null }));
+vi.mock("@/components/komik/dead-source-recovery", () => ({
+  DeadSourceRecovery: ({ health }: { health?: { status?: string; errorCode?: string } }) => (
+    <div data-testid="dead-source-recovery" data-status={health?.status} data-code={health?.errorCode} />
+  ),
+}));
 
 type ReaderProps = ComponentProps<typeof ReaderView>;
 const chapter = { id: "chapter", mangaId: "title", number: 1, title: "One", date: "" };
@@ -144,6 +148,44 @@ describe("Reader page prefetch", () => {
     const result = renderReader();
     await vi.advanceTimersByTimeAsync(250);
     expect((await result).props.initialPages).toBeNull();
+  });
+
+  it("routes NOT_CONFIGURED reader failures to DeadSourceRecovery without querying catalog", async () => {
+    vi.mocked(loadSourceChapters).mockRejectedValue(
+      new SourceError("Kebijakan akses MangaDex belum tersedia", {
+        code: "NOT_CONFIGURED",
+        sourceId: "mangadex",
+        stage: "pages",
+        statusCode: 503,
+      }),
+    );
+
+    render(await renderReader({}, { ...primary, sourceId: "mangadex" }));
+
+    const recoveryEl = screen.getByTestId("dead-source-recovery");
+    expect(recoveryEl.getAttribute("data-status")).toBe("DEGRADED");
+    expect(recoveryEl.getAttribute("data-code")).toBe("NOT_CONFIGURED");
+    expect(queryCatalogIndex).not.toHaveBeenCalled();
+  });
+
+  it("renders both Kembali ke Detail and Cari di sumber lain in fallback EmptyState for UNKNOWN errors", async () => {
+    vi.mocked(loadSourceDetail).mockRejectedValue(
+      new SourceError("Unexpected failure", {
+        code: "UNKNOWN",
+        sourceId: primary.sourceId,
+        stage: "detail",
+        statusCode: 500,
+      }),
+    );
+
+    render(await renderReader());
+
+    expect(screen.getByRole("link", { name: "Kembali ke Detail" }).getAttribute("href")).toBe(
+      `/manga/${primary.sourceId}/${primary.mangaId}`,
+    );
+    expect(screen.getByRole("link", { name: /Cari di sumber lain/i }).getAttribute("href")).toBe(
+      "/search?q=title",
+    );
   });
 });
 

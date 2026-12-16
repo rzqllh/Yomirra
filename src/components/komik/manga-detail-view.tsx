@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useDeferredValue, useEffect } from "react";
-import { Play, SortAscending, SortDescending, Book } from "@phosphor-icons/react";
+import { Play, SortAscending, SortDescending, Book, MagnifyingGlass } from "@phosphor-icons/react";
 import { MangaCover } from "@/components/komik/manga-cover";
 import Link from "next/link";
 import { useMounted } from "@/shared/hooks/use-mounted";
@@ -529,7 +529,17 @@ function MangaDetailContent({
             {chapterLoadError ? (
               <div role="status" className="my-6 space-y-3 rounded-lg border border-border-subtle p-4">
                 <p className="text-sm leading-relaxed text-text-secondary">{chapterLoadError}</p>
-                <Button variant="outline" onClick={() => router.refresh()}>Muat ulang chapter</Button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button variant="outline" className="min-h-11" onClick={() => router.refresh()}>
+                    Muat ulang chapter
+                  </Button>
+                  <Button asChild variant="primary" className="min-h-11 gap-2">
+                    <Link href={`/search?q=${encodeURIComponent(detail.title)}`}>
+                      <MagnifyingGlass size={16} weight="regular" />
+                      Cari di sumber lain
+                    </Link>
+                  </Button>
+                </div>
               </div>
             ) : !chapters || chapters.length === 0 ? (
               <EmptyState

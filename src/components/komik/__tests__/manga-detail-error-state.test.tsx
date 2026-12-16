@@ -45,6 +45,9 @@ describe("MangaDetailErrorState", () => {
     const backBtns = screen.getAllByRole("button", { name: /Kembali/i });
     fireEvent.click(backBtns[backBtns.length - 1]);
     expect(mockBack).toHaveBeenCalled();
+
+    const searchLink = screen.getByRole("link", { name: /Cari di Sumber Lain/i });
+    expect(searchLink.getAttribute("href")).toBe("/search?q=solo%20leveling");
   });
 
   it("renders not_found with search other sources option", () => {

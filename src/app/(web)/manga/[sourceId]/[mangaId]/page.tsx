@@ -7,7 +7,8 @@ import { getManifestUrlFromCookie } from "@/server/lib/sources/server-manifest";
 import { DeadSourceRecovery } from "@/components/komik/dead-source-recovery";
 import { MangaDetailErrorState } from "@/components/komik/manga-detail-error-state";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
-import { SourceError, getFriendlyErrorMessage, type SourceErrorCode } from "@/server/lib/sources/error";
+import { SourceError, type SourceErrorCode } from "@/server/lib/sources/error";
+import { formatChapterLoadError } from "@/server/lib/sources/chapter-error-copy";
 import { loadMangaUpdatesReference } from "@/server/lib/metadata/manga-updates";
 import type { SourceReadOptions } from "@/shared/sources/source-types";
 
@@ -101,7 +102,8 @@ export default async function MangaDetailPage({
       getCachedSourceDetail(normalizedSourceId, mangaId, manifestUrl, readOptions),
       loadSourceChapters(source, mangaId, readOptions).then((items) => ({ items, error: undefined as string | undefined })).catch((error: unknown) => {
         const classified = SourceError.classify(error, normalizedSourceId, "chapters");
-        return { items: [], error: classified.code === "CHAPTER_UNAVAILABLE" ? classified.message : `Daftar chapter ${getFriendlyErrorMessage(classified.code)}.` };
+        const sourceName = getSourceMetadata(normalizedSourceId)?.name ?? "sumber ini";
+        return { items: [], error: formatChapterLoadError(classified, sourceName) };
       }),
     ]);
     detail = loadedDetail;

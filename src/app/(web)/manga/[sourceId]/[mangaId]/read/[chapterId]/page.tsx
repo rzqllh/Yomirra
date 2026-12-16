@@ -1,7 +1,7 @@
 import { Metadata, Viewport } from "next";
 import { cache } from "react";
 import Link from "next/link";
-import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { MagnifyingGlass, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { findMangaChapter, getServerReadOptions, loadSourceDetail, loadSourceChapters, loadSourcePages } from "@/server/lib/sources/content-access";
 import { ReaderView } from "@/components/reader/reader-view";
@@ -155,7 +155,9 @@ export default async function ReaderPage({
       const recoveryStatus =
         classified.code === "RATE_LIMITED"
           ? "RATE_LIMITED"
-          : classified.code === "UPSTREAM_TIMEOUT" || classified.code === "UPSTREAM_BLOCKED"
+          : classified.code === "UPSTREAM_TIMEOUT" ||
+              classified.code === "UPSTREAM_BLOCKED" ||
+              classified.code === "NOT_CONFIGURED"
             ? "DEGRADED"
             : ["SOURCE_DOWN", "DOMAIN_CHANGED", "ROUTE_CHANGED", "PARSER_BROKEN", "SCHEMA_CHANGED", "DECRYPT_FAILURE"].includes(classified.code)
               ? "BROKEN"
@@ -189,11 +191,21 @@ export default async function ReaderPage({
                   ? "Sumber sedang membatasi permintaan. Coba kembali nanti."
                   : "Chapter belum bisa dimuat dari sumber ini. Progres baca tetap tersimpan."}
             action={
-              <Button asChild variant="outline" className="min-h-11 rounded-sm shadow-sm mt-2 font-bold">
-                <Link href={detailHref} replace>
-                  Kembali ke Detail
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mt-2">
+                <Button asChild variant="outline" className="min-h-11 rounded-sm shadow-sm font-bold">
+                  <Link href={detailHref} replace>
+                    Kembali ke Detail
+                  </Link>
+                </Button>
+                {classified.code !== "SOURCE_DISABLED" && (
+                  <Button asChild variant="primary" className="min-h-11 gap-2 rounded-sm shadow-sm font-bold">
+                    <Link href={`/search?q=${encodeURIComponent(detail?.title || mangaId.replace(/[-_]/g, " "))}`}>
+                      <MagnifyingGlass size={16} weight="regular" />
+                      Cari di sumber lain
+                    </Link>
+                  </Button>
+                )}
+              </div>
             }
           />
         </div>
