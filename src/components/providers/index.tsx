@@ -14,6 +14,7 @@ const themeClasses = { light: "light", dark: "dark", oled: "dark" };
 function ThemeColorSync() {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const accent = useSettingsStore((state) => state.accentPalette);
+  const motionMode = useSettingsStore((state) => state.motionMode);
 
   useLayoutEffect(() => {
     if (!theme || !resolvedTheme) return;
@@ -29,14 +30,23 @@ function ThemeColorSync() {
     root.classList.toggle("dark", resolvedTheme !== "light");
     root.dataset.surface = theme;
     root.dataset.accent = useSettingsStore.getState().accentPalette;
+    const media = typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+    const syncMotion = () => {
+      root.dataset.motion = motionMode === "calm" || Boolean(media?.matches) ? "calm" : "active";
+    };
+    syncMotion();
+    media?.addEventListener?.("change", syncMotion);
     const color = getComputedStyle(root).getPropertyValue("--surface-base").trim();
     if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
     const frame = requestAnimationFrame(() => { delete root.dataset.changingInk });
     return () => {
       cancelAnimationFrame(frame);
+      media?.removeEventListener?.("change", syncMotion);
       delete root.dataset.changingInk;
     };
-  }, [theme, resolvedTheme, setTheme, accent]);
+  }, [theme, resolvedTheme, setTheme, accent, motionMode]);
 
   return null;
 }

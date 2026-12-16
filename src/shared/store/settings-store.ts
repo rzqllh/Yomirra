@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { normalizeAccent, type AccentPalette } from "@/shared/config/appearance";
+import {
+  normalizeAccent,
+  normalizeMotionMode,
+  type AccentPalette,
+  type MotionMode,
+} from "@/shared/config/appearance";
 import { persist } from "zustand/middleware";
 import { getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
 import { CONTENT_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
@@ -61,6 +66,8 @@ export type SearchDockPosition = "right" | "left";
 interface SettingsState {
   accentPalette: AccentPalette;
   setAccentPalette: (accent: AccentPalette) => void;
+  motionMode: MotionMode;
+  setMotionMode: (mode: MotionMode) => void;
   searchDockPosition: SearchDockPosition;
   setSearchDockPosition: (position: SearchDockPosition) => void;
   dataSaver: boolean;
@@ -115,6 +122,8 @@ export const useSettingsStore = create<SettingsState>()(
     (set, get) => ({
       accentPalette: "aka-shu",
       setAccentPalette: (accentPalette) => set({ accentPalette }),
+      motionMode: "active",
+      setMotionMode: (motionMode) => set({ motionMode: normalizeMotionMode(motionMode) }),
       searchDockPosition: "right",
       setSearchDockPosition: (searchDockPosition) => set({ searchDockPosition }),
       dataSaver: false,
@@ -268,6 +277,7 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...state,
           accentPalette: normalizeAccent(state?.accentPalette),
+          motionMode: normalizeMotionMode(state?.motionMode),
           searchDockPosition: state?.searchDockPosition === "left" ? "left" : "right",
         };
       },

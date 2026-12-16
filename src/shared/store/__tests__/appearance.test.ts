@@ -3,9 +3,12 @@ import { appearanceBoot, pigments, surfaces } from "@/shared/config/appearance";
 import { useSettingsStore } from "../settings-store";
 
 const root = document.documentElement;
-function boot(dark = false) {
+function boot(darkOrOpts: boolean | { dark?: boolean; reducedMotion?: boolean } = false) {
+  const opts = typeof darkOrOpts === "boolean" ? { dark: darkOrOpts, reducedMotion: false } : darkOrOpts;
   root.classList.remove("light", "dark");
-  vi.stubGlobal("matchMedia", () => ({ matches: dark }));
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("reduced-motion") ? Boolean(opts.reducedMotion) : Boolean(opts.dark),
+  }));
   new Function(appearanceBoot)();
 }
 
@@ -15,6 +18,7 @@ afterEach(() => {
   root.removeAttribute("class");
   delete root.dataset.surface;
   delete root.dataset.accent;
+  delete root.dataset.motion;
   document.querySelector('meta[name="theme-color"]')?.remove();
 });
 
@@ -70,11 +74,26 @@ describe("appearance before hydration", () => {
     expect(meta?.getAttribute("content")).toBe("#f7f2e7");
   });
 
-  it("persists the pigment and thumb side together", () => {
+  it("persists the pigment, thumb side, and motion mode together", () => {
     useSettingsStore.getState().setAccentPalette("kitsune-gold");
     useSettingsStore.getState().setSearchDockPosition("left");
+    useSettingsStore.getState().setMotionMode("calm");
     expect(JSON.parse(localStorage.getItem("yomirra-settings")!).state).toMatchObject({
-      accentPalette: "kitsune-gold", searchDockPosition: "left",
+      accentPalette: "kitsune-gold", searchDockPosition: "left", motionMode: "calm",
     });
+  });
+
+  it("sets data-motion to calm when saved calm or OS prefers-reduced-motion matches", () => {
+    localStorage.setItem("yomirra-settings", JSON.stringify({ version: 7, state: { motionMode: "calm" } }));
+    boot({ dark: false, reducedMotion: false });
+    expect(root.dataset.motion).toBe("calm");
+
+    localStorage.setItem("yomirra-settings", JSON.stringify({ version: 7, state: { motionMode: "active" } }));
+    boot({ dark: true, reducedMotion: true });
+    expect(root.dataset.motion).toBe("calm");
+
+    localStorage.setItem("yomirra-settings", JSON.stringify({ version: 7, state: { motionMode: "invalid" } }));
+    boot({ dark: true, reducedMotion: false });
+    expect(root.dataset.motion).toBe("active");
   });
 });

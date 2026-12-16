@@ -43,9 +43,10 @@ describe("design-token contrast", () => {
   ).replace(/\r\n/g, "\n");
   const darkBlock = css.match(/:root, \.dark \{([\s\S]*?)\n  \}/)?.[1] ?? "";
   const lightBlock = css.match(/\.light \{([\s\S]*?)\n  \}/)?.[1] ?? "";
+  const oledBlock = css.match(/html\[data-surface="oled"\] \{([\s\S]*?)\n  \}/)?.[1] ?? "";
 
   it.each([
-    ["dark accent button", darkBlock, "color-accent", "text-on-accent"],
+    ["dark accent button", darkBlock, "accent-fill", "accent-on-fill"],
     ["dark muted metadata", darkBlock, "text-muted", "surface-base"],
     ["dark secondary metadata", darkBlock, "text-secondary", "surface-base"],
     ["dark muted raised", darkBlock, "text-muted", "surface-raised"],
@@ -54,12 +55,22 @@ describe("design-token contrast", () => {
     ["dark warning status", darkBlock, "status-warning-fg", "status-warning-bg"],
     ["dark error status", darkBlock, "status-error-fg", "status-error-bg"],
     ["dark info status", darkBlock, "status-info-fg", "status-info-bg"],
-    ["dark hover accent on-accent", darkBlock, "color-accent-hover", "text-on-accent"],
+    ["dark hazard button text", darkBlock, "danger-text", "danger-paper"],
+    ["dark notice info", darkBlock, "info-text", "info-paper"],
+    ["dark notice warn", darkBlock, "warn-text", "warn-paper"],
+    ["dark hover accent on-accent", darkBlock, "accent-fill-hover", "accent-on-fill"],
     ["dark hover surface primary", darkBlock, "text-primary", "surface-hover"],
     ["dark hover surface muted", darkBlock, "text-muted", "surface-hover"],
     ["dark accent text on hover surface", darkBlock, "color-accent", "surface-hover"],
     ["dark hover accent text on hover surface", darkBlock, "color-accent-hover", "surface-hover"],
-    ["light accent button", lightBlock, "color-accent", "text-on-accent"],
+    ["oled muted metadata", oledBlock, "text-muted", "surface-base"],
+    ["oled secondary metadata", oledBlock, "text-secondary", "surface-base"],
+    ["oled hover surface primary", oledBlock, "text-primary", "surface-hover"],
+    ["oled hover surface muted", oledBlock, "text-muted", "surface-hover"],
+    ["oled hazard button text", oledBlock, "danger-text", "danger-paper"],
+    ["oled notice info", oledBlock, "info-text", "info-paper"],
+    ["oled notice warn", oledBlock, "warn-text", "warn-paper"],
+    ["light accent button", lightBlock, "accent-fill", "accent-on-fill"],
     ["light muted metadata", lightBlock, "text-muted", "surface-base"],
     ["light secondary metadata", lightBlock, "text-secondary", "surface-base"],
     ["light muted raised", lightBlock, "text-muted", "surface-raised"],
@@ -68,7 +79,9 @@ describe("design-token contrast", () => {
     ["light warning status", lightBlock, "status-warning-fg", "status-warning-bg"],
     ["light error status", lightBlock, "status-error-fg", "status-error-bg"],
     ["light info status", lightBlock, "status-info-fg", "status-info-bg"],
-    ["light hover accent on-accent", lightBlock, "color-accent-hover", "text-on-accent"],
+    ["light hazard button text", lightBlock, "danger-text", "danger-paper"],
+    ["light notice info", lightBlock, "info-text", "info-paper"],
+    ["light notice warn", lightBlock, "warn-text", "warn-paper"],
     ["light hover surface primary", lightBlock, "text-primary", "surface-hover"],
     ["light hover surface muted", lightBlock, "text-muted", "surface-hover"],
     ["light accent text on hover surface", lightBlock, "color-accent", "surface-hover"],
@@ -78,18 +91,17 @@ describe("design-token contrast", () => {
     ).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(Object.keys(pigments))("%s keeps ink and filled labels readable across surfaces", (accent) => {
+  it.each(Object.keys(pigments))("%s keeps ink and filled labels readable across all surfaces", (accent) => {
     const recipe = css.split(`[data-accent="${accent}"]`)[1].split("}")[0];
-    const oled = css.split('html[data-surface="oled"]')[1].split("}")[0];
-    for (const paper of [lightBlock, darkBlock, oled]) {
+    for (const paper of [lightBlock, darkBlock, oledBlock]) {
       const day = paper === lightBlock;
       const ink = token(recipe, day ? "ink-day" : "ink-night");
-      const fill = accent === "kitsune-gold" ? token(recipe, "pigment") : ink;
-      const label = accent === "kitsune-gold" ? token(recipe, "label-ink") : day ? "#ffffff" : "#14151a";
-      if (accent === "kitsune-gold") expect(label).toBe("#14151a");
+      const fill = token(recipe, day ? "fill-day" : "fill-night");
+      const label = token(recipe, day ? "on-fill-day" : "on-fill-night");
+      if (accent === "kitsune-gold") expect(label.toUpperCase()).toBe("#16161B");
       expect(contrastRatio(label, fill)).toBeGreaterThanOrEqual(4.5);
       for (const role of ["base", "raised", "overlay", "muted", "hover"]) {
-        const bg = paper === oled && role === "base" ? token(css, "paper-oled") : token(paper, "surface-" + role);
+        const bg = token(paper, "surface-" + role);
         expect(contrastRatio(ink, bg)).toBeGreaterThanOrEqual(4.5);
       }
     }
