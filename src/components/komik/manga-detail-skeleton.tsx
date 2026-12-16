@@ -2,6 +2,7 @@ import * as React from "react";
 import { PageHeader } from "@/components/chrome/header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MangaDetailLayout } from "./manga-detail-layout";
+import { MangaCardSkeleton } from "./manga-card-skeleton";
 
 export function MangaDetailSkeleton() {
   return (
@@ -96,13 +97,9 @@ export function MangaDetailSkeleton() {
       recommendations={
         <div className="mt-6 flex flex-col gap-3">
           <Skeleton className="h-5 w-36 rounded-md" />
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+          <div className="flex gap-3 overflow-hidden p-1 pb-4 md:gap-4">
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="flex flex-col gap-2">
-                <Skeleton className="w-full aspect-[2/3] rounded-sm" />
-                <Skeleton className="h-3.5 w-3/4 rounded-md" />
-                <Skeleton className="h-3 w-1/2 rounded-md" />
-              </div>
+              <div key={i} className="w-45 shrink-0"><MangaCardSkeleton variant="grid" /></div>
             ))}
           </div>
         </div>

@@ -15,5 +15,5 @@ export interface CompactCardProps extends BaseCardProps {
 }
 
 export function CompactCard(props: CompactCardProps) {
-  return <MangaCard variant="discovery" viewMode="compact" {...props} />;
+  return <MangaCard variant="list" {...props} />;
 }

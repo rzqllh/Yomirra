@@ -9,8 +9,7 @@ import { WarningCircle, MagnifyingGlass } from "@phosphor-icons/react";
 import { SearchResultSkeleton } from "@/components/skeletons/search-result-skeleton";
 import { EmptyState } from "@/components/states/empty-state";
 import { MangaGrid } from "@/components/komik/manga-grid";
-import { ShelfCard } from "@/components/komik/card";
-import { CompactCard } from "@/components/komik/card/compact-card";
+import { MangaCard } from "@/components/komik/card";
 import { Button } from "@/components/ui/button";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useLibraryStore } from "@/shared/store/library-store";
@@ -234,35 +233,19 @@ export function SearchResults({
             )}
             <LayoutGroup id="search-listing-cards">
               <MangaGrid viewMode={listingViewMode}>
-                {searchMangas.map((item, index) =>
-                  listingViewMode === "compact" ? (
-                    <CompactCard
-                      key={item.canonicalKey ?? JSON.stringify([item.sourceId, item.manga.id])}
-                      sourceId={item.sourceId}
-                      explicitSearchSourceIds={explicitSearchSourceIds}
-                      manga={item.manga}
-                      sourceBindings={item.sourceBindings || (item.manga as any)?.sourceBindings}
-                      canonicalDetailHref={canonicalHrefFor(item)}
-                      showSourceBadge={true}
-                      priority={false}
-                      index={index}
-                      animateReveal={true}
-                    />
-                  ) : (
-                    <ShelfCard
-                      key={item.canonicalKey ?? JSON.stringify([item.sourceId, item.manga.id])}
-                      sourceId={item.sourceId}
-                      explicitSearchSourceIds={explicitSearchSourceIds}
-                      manga={item.manga}
-                      sourceBindings={item.sourceBindings || (item.manga as any)?.sourceBindings}
-                      canonicalDetailHref={canonicalHrefFor(item)}
-                      showSourceBadge={true}
-                      priority={false}
-                      index={index}
-                      animateReveal={true}
-                    />
-                  )
-                )}
+                {searchMangas.map((item, index) => (
+                  <MangaCard
+                    key={item.canonicalKey ?? JSON.stringify([item.sourceId, item.manga.id])}
+                    variant={listingViewMode === "compact" ? "list" : "grid"}
+                    sourceId={item.sourceId}
+                    explicitSearchSourceIds={explicitSearchSourceIds}
+                    manga={item.manga}
+                    sourceBindings={item.sourceBindings}
+                    canonicalDetailHref={canonicalHrefFor(item)}
+                    index={index}
+                    animateReveal
+                  />
+                ))}
               </MangaGrid>
             </LayoutGroup>
 

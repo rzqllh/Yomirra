@@ -4,7 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { WarningCircle, ArrowUpRight } from "@phosphor-icons/react";
-import { EditorialCard } from "@/components/komik/card";
+import { MangaCard } from "@/components/komik/card";
+import { MangaGrid } from "@/components/komik/manga-grid";
+import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
+import { useSettingsStore } from "@/shared/store/settings-store";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { ChipRail } from "@/components/ui/chip-rail";
@@ -27,6 +30,7 @@ export interface PopularPageViewProps {
 
 export function PopularPageView({ feeds, mal }: PopularPageViewProps) {
   const searchParams = useSearchParams();
+  const viewMode = useSettingsStore((state) => state.listingViewMode);
   const mode = searchParams?.get("tab") === "mal" ? "mal" : "local";
   const localTabRef = React.useRef<HTMLButtonElement>(null);
   const selectedSourceId = searchParams?.get("source") ?? "all";
@@ -73,10 +77,13 @@ export function PopularPageView({ feeds, mal }: PopularPageViewProps) {
 
   return (
     <Tabs value={mode} onValueChange={(value) => setMode(value as "local" | "mal")} className="space-y-4">
-      <TabsList aria-label="Peringkat populer" className="grid h-auto w-full grid-cols-2 rounded-xl sm:inline-grid sm:w-auto">
-        <TabsTrigger value="local" ref={localTabRef} className="min-h-11 whitespace-normal">Populer di Yomirra</TabsTrigger>
-        <TabsTrigger value="mal" className="min-h-11 whitespace-normal">Tren MyAnimeList</TabsTrigger>
-      </TabsList>
+      <div className="flex flex-wrap items-center justify-end gap-3 sm:justify-between">
+        <TabsList aria-label="Peringkat populer" className="grid h-auto w-full grid-cols-2 rounded-xl sm:inline-grid sm:w-auto">
+          <TabsTrigger value="local" ref={localTabRef} className="min-h-11 whitespace-normal">Populer di Yomirra</TabsTrigger>
+          <TabsTrigger value="mal" className="min-h-11 whitespace-normal">Tren MyAnimeList</TabsTrigger>
+        </TabsList>
+        <ViewModeToggle />
+      </div>
 
       <TabsContent value="mal">
         <MalPopularSection feed={mal} onSwitchToLocal={() => {
@@ -135,10 +142,11 @@ export function PopularPageView({ feeds, mal }: PopularPageViewProps) {
           )}
 
           {ranking.length > 0 ? (
-            <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            <MangaGrid viewMode={viewMode}>
               {ranking.slice(0, 36).map(({ manga, sourceId, sourceBindings }, index) => (
-                <EditorialCard
+                <MangaCard
                   key={`${sourceId}::${manga.id}`}
+                  variant={viewMode === "compact" ? "list" : "grid"}
                   manga={manga}
                   rank={index + 1}
                   sourceId={sourceId}
@@ -148,7 +156,7 @@ export function PopularPageView({ feeds, mal }: PopularPageViewProps) {
                   animateReveal
                 />
               ))}
-            </div>
+            </MangaGrid>
           ) : (
             <EmptyState
               icon={<WarningCircle size={40} weight="duotone" />}

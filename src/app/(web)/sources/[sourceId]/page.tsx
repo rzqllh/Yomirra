@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { PageHeader } from "@/components/chrome/header";
 import { ShelfCard } from "@/components/komik/card";
+import { MangaGrid } from "@/components/komik/manga-grid";
 import { MangaGridSkeleton } from "@/components/komik/manga-grid-skeleton";
 import { useSearchParams } from "next/navigation";
 import { WarningCircle, Compass } from "@phosphor-icons/react/dist/ssr";
@@ -157,7 +158,7 @@ export default function SourceBrowsePage({
         ) : !sourceInfo || status === "pending" ? (
           <MangaGridSkeleton
             count={12}
-            className="gap-y-6 sm:gap-y-8 md:gap-y-10"
+            viewMode="grid"
           />
         ) : status === "error" ? (
           <div className="flex flex-col items-center justify-center py-20 text-center bg-surface-raised rounded-xl border border-border-subtle">
@@ -172,7 +173,7 @@ export default function SourceBrowsePage({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-8 md:grid-cols-4 md:gap-x-5 md:gap-y-10 lg:grid-cols-5 xl:grid-cols-6 flex-1 content-start">
+            <MangaGrid className="flex-1 content-start">
               {data.mangas.map((manga) => (
                 <ShelfCard
                   key={manga.id}
@@ -180,7 +181,7 @@ export default function SourceBrowsePage({
                   sourceId={sourceId}
                 />
               ))}
-            </div>
+            </MangaGrid>
 
             {/* Pagination Controls */}
             <div className="mt-10 flex items-center justify-center gap-4 py-4">

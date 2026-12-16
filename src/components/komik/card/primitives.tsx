@@ -29,7 +29,7 @@ export function MangaCardCoverFrame({ className, ...props }: CoverFrameProps) {
   return (
     <div
       className={cn(
-        "relative aspect-[2/3] shrink-0 overflow-hidden rounded-xs border border-ink-primary bg-surface-muted",
+        "relative aspect-manga shrink-0 overflow-hidden rounded-xs border border-ink-primary bg-surface-muted",
         className
       )}
       {...props}

@@ -6,7 +6,9 @@ import Link from "next/link";
 import Image from "next/image";
 import type { MalPopularFeed, MalRankingType } from "@/shared/types/mal";
 import { getSearchHref } from "@/shared/lib/routes";
-import { ArrowRight, Sparkle, ArrowSquareOut, Star, SpinnerGap } from "@phosphor-icons/react";
+import { ArrowRight, Sparkle, ArrowSquareOut, SpinnerGap } from "@phosphor-icons/react";
+import { MangaCardLayout } from "@/components/komik/card/manga-card";
+import { MANGA_COMPACT_GRID_CLASS, MANGA_GRID_CLASS } from "@/components/komik/manga-grid";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states/empty-state";
 import { ChipRail } from "@/components/ui/chip-rail";
@@ -49,6 +51,7 @@ export function MalPopularSection({
   onSwitchToLocal?: () => void;
 }) {
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
+  const viewMode = useSettingsStore((state) => state.listingViewMode);
   const [loadedFeed, setLoadedFeed] = React.useState<ReadyFeed>();
   const [selectedFormat, setSelectedFormat] = React.useState<FormatFilter>("all");
   const [sortBy, setSortBy] = React.useState<SortCriteria>("popularity");
@@ -249,65 +252,39 @@ export function MalPopularSection({
           />
         </div>
       ) : (
-        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ol className={viewMode === "compact" ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS}>
           {visibleWorks.map((work) => (
-            <li
-              key={work.malId}
-              className="koma-card flex gap-4 p-4"
-            >
-              {work.coverUrl && (
-                <div className="ink-cover-box relative h-28 w-20 shrink-0 overflow-hidden rounded-lg bg-surface-muted">
-                  <Image
-                    unoptimized
-                    src={work.coverUrl}
-                    alt=""
-                    fill
-                    loading="lazy"
-                    className="object-cover"
-                  />
-                </div>
-              )}
-              <div className="min-w-0 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="ink-caption ink-caption-sm ink-caption-accent">
-                      #{work.rank} · MAL
-                    </span>
-                    {typeof work.score === "number" && work.score > 0 && (
-                      <span className="inline-flex items-center gap-1 font-mono text-2xs font-bold text-accent">
-                        <Star size={12} weight="fill" className="text-accent" />
-                        {work.score.toFixed(1)}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="mt-1.5 font-display text-sm font-extrabold leading-snug text-text-primary line-clamp-2">
-                    {work.title}
-                  </h3>
-                  {work.members !== null && (
-                    <p className="mt-1 font-mono text-xs text-text-muted">
-                      {work.members.toLocaleString("id-ID")} anggota
-                    </p>
-                  )}
-                </div>
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink-hairline pt-2.5">
-                  <Link
-                    href={getSearchHref(work.title)}
-                    className="ink-btn ink-btn-secondary ink-btn-sm gap-1"
-                  >
-                    <span>Cari di Sumber</span>
-                    <ArrowRight size={12} />
+            <li key={work.malId} className="min-w-0">
+              <MangaCardLayout
+                variant={viewMode === "compact" ? "list" : "grid"}
+                title={work.title}
+                rank={work.rank}
+                score={work.score}
+                cover={work.coverUrl ? (
+                  <Image unoptimized src={work.coverUrl} alt="" fill loading="lazy" className="object-cover" />
+                ) : (
+                  <span className="flex h-full items-center justify-center p-2 text-center text-xs text-text-secondary">
+                    Sampul tidak tersedia
+                  </span>
+                )}
+                metadata={<span className="text-xs font-bold text-accent">MyAnimeList</span>}
+                chapter={work.members !== null && `${work.members.toLocaleString("id-ID")} anggota`}
+              >
+                <div className="mx-3 flex flex-wrap items-center justify-between gap-1 border-t border-ink-hairline py-2">
+                  <Link href={getSearchHref(work.title)} className="ink-btn ink-btn-secondary min-h-11 flex-1 px-2 text-xs">
+                    Cari di Sumber
                   </Link>
                   <a
                     href={`https://myanimelist.net/manga/${work.malId}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-1 px-1.5 text-2xs font-semibold text-text-muted hover:text-text-primary"
+                    aria-label={`Buka ${work.title} di MyAnimeList`}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-xs text-text-secondary hover:bg-surface-hover"
                   >
-                    <span>MAL</span>
-                    <ArrowSquareOut size={12} />
+                    <ArrowSquareOut size={18} />
                   </a>
                 </div>
-              </div>
+              </MangaCardLayout>
             </li>
           ))}
         </ol>

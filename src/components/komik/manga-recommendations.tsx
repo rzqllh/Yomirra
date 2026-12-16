@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { ShelfCard } from "@/components/komik/card/shelf-card";
+import { MangaCardSkeleton } from "./manga-card-skeleton";
 import { MangaItem } from "@/shared/types/source";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
 import { useHistoryStore } from "@/shared/store/history-store";
@@ -277,10 +278,10 @@ export function MangaRecommendations({
     return (
       <div className="mt-6 mb-2">
         <h3 className="text-2xs font-black text-text-muted uppercase tracking-widest block mb-3">Komik Serupa</h3>
-        <div className="flex gap-3 md:gap-4">
-          <div className="h-48.5 w-32.5 md:w-35 bg-surface-raised animate-pulse rounded-sm shrink-0" />
-          <div className="h-48.5 w-32.5 md:w-35 bg-surface-raised animate-pulse rounded-sm shrink-0" />
-          <div className="h-48.5 w-32.5 md:w-35 bg-surface-raised animate-pulse rounded-sm shrink-0 hidden sm:block" />
+        <div className="flex gap-3 overflow-hidden p-1 pb-4 md:gap-4">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="w-45 shrink-0"><MangaCardSkeleton variant="grid" /></div>
+          ))}
         </div>
       </div>
     );
@@ -294,10 +295,10 @@ export function MangaRecommendations({
       <div
         ref={dragScrollRef}
         {...dragProps}
-        className="flex gap-3 md:gap-4 overflow-x-auto pb-4 snap-x snap-mandatory scroll-px-4 scrollbar-thin select-none active:cursor-grabbing"
+        className="flex gap-3 md:gap-4 overflow-x-auto p-1 pb-4 snap-x snap-mandatory scroll-px-1 scrollbar-thin select-none active:cursor-grabbing"
       >
         {recommendations.map((item) => (
-          <div key={`${item.sourceId}-${item.manga.id}`} className="w-32.5 md:w-35 shrink-0 snap-start">
+          <div key={`${item.sourceId}-${item.manga.id}`} className="w-45 shrink-0 snap-start">
             <ShelfCard
               sourceId={item.sourceId}
               manga={item.manga}

@@ -9,16 +9,11 @@ export interface MangaGridProps extends React.HTMLAttributes<HTMLDivElement> {
   viewMode?: "grid" | "compact";
 }
 
-/**
- * Container-aware listing density derived from the existing supported-width matrix:
- * shelf cards stay at roughly 156–193px, while compact rows keep enough room
- * for cover, metadata, and the 44px bookmark target.
- */
 export const MANGA_GRID_CLASS =
   "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 md:grid-cols-4 md:gap-x-5 md:gap-y-7 xl:grid-cols-5 xl:gap-y-8";
 
 export const MANGA_COMPACT_GRID_CLASS =
-  "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3";
+  "grid grid-cols-1 gap-4 lg:grid-cols-2";
 
 export const MangaGrid = React.forwardRef<HTMLDivElement, MangaGridProps>(
   ({ children, className, viewMode = "grid", ...props }, ref) => {

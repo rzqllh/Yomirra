@@ -4,6 +4,7 @@ import * as React from "react";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import type { MangaItem } from "@/shared/types/source";
 import { useLibraryStore } from "@/shared/store/library-store";
+import { getReadingOwnerRevision, getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
 import { cn } from "@/shared/utils/cn";
 import { BookmarkSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
@@ -73,9 +74,14 @@ export function BookmarkButton({
     e.preventDefault();
     e.stopPropagation();
 
-    const wasSaved = isInLibrary;
+    const owner = getLocalDataOwnerUid();
+    const revision = getReadingOwnerRevision();
+    const library = useLibraryStore.getState();
+    const wasSaved = library.isInLibrary(sourceId, manga.id);
+    const savedItem = wasSaved ? library.getLibraryItem(sourceId, manga.id) : undefined;
     const payload = buildPayload();
     toggleLibrary(payload);
+    const after = useLibraryStore.getState().getLibraryItem(sourceId, manga.id);
 
     if (variant === "shiori") {
       if (!reducedMotion && typeof window !== "undefined") {
@@ -99,7 +105,13 @@ export function BookmarkButton({
       {
         action: {
           label: "Batalkan",
-          onClick: () => toggleLibrary(buildPayload()),
+          onClick: () => {
+            if (owner !== getLocalDataOwnerUid() || revision !== getReadingOwnerRevision()) return;
+            const current = useLibraryStore.getState();
+            if (current.getLibraryItem(sourceId, manga.id) !== after) return;
+            if (savedItem) current.addToLibrary({ ...savedItem, updatedAt: new Date().toISOString() });
+            else current.removeFromLibrary(sourceId, manga.id);
+          },
         },
       }
     );

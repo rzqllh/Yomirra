@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   Star,
-  TrendUp,
   Play,
   DotsThreeVertical,
   BookOpen,
@@ -67,7 +66,7 @@ import {
 
 export { CollapsibleBadgeRow, type CollapsibleBadgeRowProps };
 
-export type MangaCardVariant = "discovery" | "rank" | "progress";
+export type MangaCardVariant = "grid" | "list" | "discovery" | "rank" | "progress";
 
 export interface MangaCardProps extends BaseCardProps {
   variant?: MangaCardVariant;
@@ -101,7 +100,7 @@ export function MangaCard({
   viewMode = "grid",
   priority = false,
   displayScore,
-  showSourceBadge = false,
+  showSourceBadge = true,
   savedLibraryCard = false,
   savedChapterUpdates,
   sourceBindings,
@@ -543,526 +542,130 @@ export function MangaCard({
     );
   }
 
-  // Rank variant for popular items
-  if (variant === "rank") {
-    const timeText = getRelativeTime(effectiveTime);
-    const staggerDelay = typeof index === "number" && index < 12 ? index * 0.04 : 0;
-
-    return (
-      <motion.article
-        initial={shouldReveal ? { opacity: 0, y: 16 } : undefined}
-        whileInView={shouldReveal ? { opacity: 1, y: 0 } : undefined}
-        viewport={shouldReveal ? { once: true, amount: 0.1 } : undefined}
-        whileHover={reducedMotion ? undefined : { y: -2 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-        transition={{
-          ease: "easeOut",
-          duration: 0.25,
-          delay: shouldReveal ? staggerDelay : 0,
-        }}
-        className={cn(
-          mangaCardSurface({ kind: "enclosed" }),
-          "group flex min-h-28 w-full min-w-0",
-          className
-        )}
-        style={vtStyle}
-      >
-        <div className="koma-clip flex min-w-0 flex-1">
-          <Link
-            href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
-            prefetch={false}
-            className={cn(
-              mangaCardInteraction.link,
-              "flex min-w-0 flex-1 gap-2.5",
-              noEligibleSource && !allowCatalogNavigation ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-            )}
-            aria-label={noEligibleSource || isMultiSource ? cardAriaLabel : `Baca ${manga.title}`}
-            aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-            aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-            onClick={handleCardOpen}
-          >
-            {/* Cover Frame with Ranking Badge Overlay */}
-            <MangaCardCoverFrame className="vt-hover h-full w-18.5 rounded-none border-y-0 border-l-0 border-r-2 border-ink-primary">
-              <MangaCover
-                src={manga.coverUrl}
-                sourceId={sourceId}
-                mangaId={manga.id}
-                alt={manga.title}
-                fallbackTitle={manga.title}
-                iconSize={24}
-                priority={priority}
-                imageClassName={mangaCardInteraction.coverImage}
-              />
-
-              {/* Top-3 Visual Escalation Badge */}
-              {effectiveRank !== undefined && (
-                <span
-                  className={cn(
-                    "ink-caption ink-caption-sm absolute top-1.5 left-1.5 z-10",
-                    Number(effectiveRank) <= 3 && "ink-caption-accent"
-                  )}
-                >
-                  {`#${effectiveRank}`}
-                </span>
-              )}
-            </MangaCardCoverFrame>
-
-            {/* Info Section */}
-            <div className="flex flex-1 flex-col justify-center bg-transparent p-3 min-w-0 transition-all motion-reduce:transition-none">
-              {/* Capped Badge Row */}
-              <CollapsibleBadgeRow
-                maxVisible={2}
-                className="mb-2"
-                badges={[
-                  publicationStatusLabel ? (
-                    <span key="status" className="ink-caption ink-caption-sm ink-caption-accent shrink-0">
-                      {publicationStatusLabel}
-                    </span>
-                  ) : null,
-                  formatDisplayFormat(manga.format) ? (
-                    <span key="format" className="ink-caption ink-caption-sm shrink-0">
-                      {formatDisplayFormat(manga.format)}
-                    </span>
-                  ) : null,
-                ]}
-              />
-
-              <MangaCardTitle
-                as="h4"
-                lines={2}
-                className={cn("vt-title-hover font-display font-extrabold leading-snug", mangaCardInteraction.title)}
-                title={manga.title}
-              >
-                {manga.title}
-              </MangaCardTitle>
-
-              <div className="mt-1.5 flex items-center justify-between">
-                <MangaCardMeta className="truncate pr-2">{manga.latestChapter || "Bab terbaru belum tersedia"}</MangaCardMeta>
-                {timeText && <MangaCardMeta className="whitespace-nowrap text-2xs text-text-muted">{timeText}</MangaCardMeta>}
-              </div>
-              {noEligibleSource && <MangaCardMeta className="text-status-error-fg font-semibold">Sumber tidak tersedia</MangaCardMeta>}
-            </div>
-          </Link>
-
-          {/* Bookmark & Rating Column */}
-          <div className="relative flex w-13 shrink-0 flex-col items-center justify-center gap-2 bg-transparent pr-1.5">
-            {showBookmarkAction && <BookmarkButton sourceId={cardSourceId} manga={cardManga} className="size-11" />}
-            <div className="h-px w-6 bg-ink-hairline" />
-            {Number(scoreToDisplay) > 0 ? (
-              <div className="flex flex-col items-center gap-0.5 text-semantic-warning">
-                <Star weight="fill" size={12} aria-hidden="true" />
-                <span className="font-mono text-2xs font-black" suppressHydrationWarning>
-                  {Number(scoreToDisplay).toFixed(1)}
-                </span>
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        {opensSourcePicker && (
-          <CanonicalSourceDialog
-            open={isSourceDialogOpen}
-            onOpenChange={setIsSourceDialogOpen}
-            title={manga.title}
-            sourceBindings={availableBindings}
-            returnTo={fullPath}
-          />
-        )}
-
-        {noEligibleSource && !allowCatalogNavigation && (
-          <DeadSourceFallbackDialog
-            open={isFallbackDialogOpen}
-            onOpenChange={setIsFallbackDialogOpen}
-            title={manga.title}
-            sourceName={sourceDisplayName}
-          />
-        )}
-      </motion.article>
-    );
-  }
-
-  // Discovery variant for compact and list view
-  if (viewMode === "compact") {
-    const mangaFormat = formatDisplayFormat(manga.format || (manga as any).type);
-    const isOngoing = publicationStatus === "ongoing";
-    const isCompleted = publicationStatus === "completed";
-
-    const rawDesc = manga.description || (manga as any)?.synopsis || (manga as any)?.summary || (manga as any)?.excerpt;
-    const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)) : "";
-
-    const badgesList: React.ReactNode[] = [
-      publicationStatusLabel ? (
-        <span
-          key="status"
-          className={cn(
-            "font-bold text-2xs px-2 py-0.5 rounded-xs tracking-wide border shrink-0",
-            isOngoing && "border-status-info-fg/20 bg-status-info-bg text-status-info-fg",
-            isCompleted && "border-status-success-fg/20 bg-status-success-bg text-status-success-fg",
-            !isOngoing && !isCompleted && "border-border-subtle bg-surface-base text-text-secondary"
-          )}
-        >
-          {publicationStatusLabel}
-        </span>
-      ) : null,
-      mangaFormat ? (
-        <span key="format" className="text-3xs font-black uppercase tracking-wider px-1.5 py-0.5 rounded-xs bg-surface-base border border-border-subtle/80 text-text-muted shrink-0">
-          {mangaFormat}
-        </span>
-      ) : null,
-      readingStatus ? (
-        <span key="reading" className="text-3xs font-bold px-1.5 py-0.5 rounded-xs bg-accent/20 text-accent uppercase tracking-wider shrink-0">
-          {readingStatus === "reading" ? "Dibaca" : readingStatus === "completed" ? "Selesai" : readingStatus}
-        </span>
-      ) : null,
-      isMultiSource ? (
-        <span key="sources" className="text-3xs font-bold text-accent px-1.5 py-0.5 rounded-xs bg-accent/10 border border-accent/20 shrink-0">
-          {availableBindings.length} Sumber
-        </span>
-      ) : null,
-    ];
-
-    const staggerDelay = typeof index === "number" && index < 12 ? index * 0.04 : 0;
-
-    return (
-      <motion.article
-        initial={shouldReveal ? { opacity: 0, y: 16 } : undefined}
-        whileInView={shouldReveal ? { opacity: 1, y: 0 } : undefined}
-        viewport={shouldReveal ? { once: true, amount: 0.1 } : undefined}
-        whileHover={reducedMotion ? undefined : { y: -2 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.99 }}
-        transition={{
-          ease: "easeOut",
-          duration: 0.25,
-          delay: shouldReveal ? staggerDelay : 0,
-        }}
-        className={cn(
-          mangaCardSurface({ kind: "enclosed" }),
-          "group relative flex w-full p-3 sm:p-3.5",
-          className
-        )}
-        style={vtStyle}
-      >
-        <div className="flex w-full items-stretch gap-3 sm:gap-4">
-          <div className="w-21 shrink-0 sm:w-24 md:w-26">
-            <Link
-              href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
-              prefetch={false}
-              className={cn("block h-full rounded-sm outline-none", noEligibleSource && !allowCatalogNavigation ? "cursor-not-allowed opacity-60" : "cursor-pointer")}
-              aria-label={cardAriaLabel}
-              aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-              aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-              onClick={handleCardOpen}
-            >
-              <MangaCardCoverFrame className="ink-cover-box vt-hover h-full w-full rounded-lg">
-                <MangaCover
-                  src={manga.coverUrl}
-                  sourceId={sourceId}
-                  mangaId={manga.id}
-                  alt={manga.title}
-                  priority={priority}
-                  imageClassName={mangaCardInteraction.coverImage}
-                />
-              </MangaCardCoverFrame>
-            </Link>
-          </div>
-
-          <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-            <div>
-              <div className="flex items-start justify-between gap-2">
-                <Link
-                  href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
-                  prefetch={false}
-                  className={cn(mangaCardInteraction.link, "min-w-0 flex-1 rounded-sm", noEligibleSource && !allowCatalogNavigation && "cursor-not-allowed opacity-60")}
-                  aria-label={cardAriaLabel}
-                  aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-                  aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-                  onClick={handleCardOpen}
-                >
-                  <MangaCardTitle lines={2} className={cn("vt-title-hover font-display font-extrabold", mangaCardInteraction.title)} title={manga.title}>
-                    {manga.title}
-                  </MangaCardTitle>
-                </Link>
-
-                <div className="relative z-10 -mt-0.5 -mr-1 shrink-0">
-                  <BookmarkButton
-                    sourceId={cardSourceId}
-                    manga={cardManga}
-                    className="size-11"
-                  />
-                </div>
-              </div>
-
-            <div className="mt-1 flex flex-col items-start gap-1">
-              <MangaCardMeta className="font-semibold">
-                {manga.latestChapter || "Bab terbaru belum tersedia"}
-              </MangaCardMeta>
-              {noEligibleSource && (
-                <MangaCardMeta className="font-semibold text-status-error-fg">
-                  Sumber tidak tersedia
-                </MangaCardMeta>
-              )}
-              {badgesList.some(Boolean) && (
-                <div className="flex flex-wrap items-center gap-1.5">{badgesList}</div>
-              )}
-              {noEligibleSource && !allowCatalogNavigation && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="min-h-11"
-                  aria-haspopup="dialog"
-                  onClick={() => setIsFallbackDialogOpen(true)}
-                >
-                  Cari sumber lain
-                </Button>
-              )}
-            </div>
-
-            {/* Row 3: Metrics */}
-            <div className="flex items-center gap-3 mt-1.5 flex-wrap text-xs">
-              {scoreToDisplay !== undefined && Number(scoreToDisplay) > 0 && (
-                <span className="flex items-center gap-1 font-black text-semantic-warning">
-                  <Star weight="fill" size={13} className="text-semantic-warning shrink-0" />
-                  <span>{Number(scoreToDisplay).toFixed(1)}</span>
-                </span>
-              )}
-
-              {(manga as any).views && (
-                <span className="flex items-center gap-1 text-text-muted font-medium">
-                  <Eye size={13} weight="regular" className="shrink-0" />
-                  <span>{typeof (manga as any).views === "number" ? `${((manga as any).views / 1000).toFixed(1)}k` : (manga as any).views}</span>
-                </span>
-              )}
-
-              {sourceName && (
-                <span className="text-2xs font-semibold text-text-muted px-1.5 py-0.5 rounded-xs bg-surface-base/80 border border-border-subtle/50">
-                  {sourceName}
-                </span>
-              )}
-            </div>
-
-            {/* Row 4: Sanitized Synopsis */}
-            {cleanedDescription ? (
-              <MangaCardMeta as="p" className="mt-1.5 line-clamp-2 leading-relaxed text-text-muted md:line-clamp-3">
-                {cleanedDescription}
-              </MangaCardMeta>
-            ) : (
-              <LazySynopsisPreview
-                sourceId={cardSourceId}
-                mangaId={cardMangaId}
-                author={manga.author}
-              />
-            )}
-          </div>
-          </div>
-        </div>
-
-        {opensSourcePicker && (
-          <CanonicalSourceDialog
-            open={isSourceDialogOpen}
-            onOpenChange={setIsSourceDialogOpen}
-            title={manga.title}
-            sourceBindings={availableBindings}
-            returnTo={fullPath}
-          />
-        )}
-
-        {noEligibleSource && !allowCatalogNavigation && (
-          <DeadSourceFallbackDialog
-            open={isFallbackDialogOpen}
-            onOpenChange={setIsFallbackDialogOpen}
-            title={manga.title}
-            sourceName={sourceDisplayName}
-            promptSourceChoice
-          />
-        )}
-      </motion.article>
-    );
-  }
-
-  // Discovery variant for grid view
-  const readingStatusMap: Record<string, { label: string; bg: string }> = {
-    reading: { label: "Dibaca", bg: "bg-accent-dim text-accent" },
-    completed: { label: "Selesai", bg: "bg-status-success-bg text-status-success-fg" },
-    "on-hold": { label: "Ditunda", bg: "bg-status-warning-bg text-status-warning-fg" },
-    dropped: { label: "Dihentikan", bg: "bg-status-error-bg text-status-error-fg" },
-    "plan-to-read": { label: "Rencana", bg: "bg-surface-raised text-text-primary" },
+  const isList = variant === "list" || variant === "rank" || (variant === "discovery" && viewMode === "compact");
+  const unavailable = noEligibleSource && !allowCatalogNavigation;
+  const extras = manga as typeof manga & {
+    type?: string;
+    synopsis?: string;
+    summary?: string;
+    excerpt?: string;
+    views?: string | number;
   };
-
-  const currentReadingConfig = readingStatus ? readingStatusMap[readingStatus] : null;
-  const staggerDelay = typeof index === "number" && index < 12 ? index * 0.04 : 0;
+  const description = isList && (manga.description || extras.synopsis || extras.summary || extras.excerpt);
+  const synopsis = description ? normalizeSynopsis(description) : "";
+  const format = formatDisplayFormat(manga.format || extras.type);
+  const time = isList && getRelativeTime(effectiveTime);
+  const readingLabel = readingStatus && {
+    reading: "Dibaca",
+    completed: "Selesai",
+    "on-hold": "Ditunda",
+    dropped: "Dihentikan",
+    "plan-to-read": "Rencana",
+  }[readingStatus];
+  const source = noEligibleSource
+    ? savedLibraryCard ? "Sumber belum tersedia" : "Sumber tidak tersedia"
+    : isMultiSource
+      ? savedLibraryCard
+        ? `${sourceDisplayName} · +${availableBindings.length - 1} sumber`
+        : `${availableBindings.length} Sumber`
+      : sourceName;
 
   return (
-    <motion.article
-      initial={shouldReveal ? { opacity: 0, y: 16 } : undefined}
-      whileInView={shouldReveal ? { opacity: 1, y: 0 } : undefined}
-      viewport={shouldReveal ? { once: true, amount: 0.1 } : undefined}
-      whileHover={reducedMotion ? undefined : { y: -2 }}
-      whileTap={reducedMotion ? undefined : { scale: 0.985 }}
-      transition={{
-        ease: "easeOut",
-        duration: 0.25,
-        delay: shouldReveal ? staggerDelay : 0,
-      }}
-      className={cn(mangaCardSurface({ kind: "enclosed" }), "group relative flex w-full flex-col", className)}
+    <MangaCardLayout
+      variant={isList ? "list" : "grid"}
+      title={manga.title}
+      rank={effectiveRank}
+      score={scoreToDisplay}
       style={vtStyle}
-    >
-      <div className="koma-clip flex flex-1 flex-col">
-        <Link
-          href={noEligibleSource && !allowCatalogNavigation ? "#" : cardDetailHref}
-          prefetch={false}
-          transitionTypes={["nav-forward"]}
-          className={cn(mangaCardInteraction.link, "group flex flex-1 flex-col", noEligibleSource && !allowCatalogNavigation && "cursor-not-allowed opacity-60")}
-          aria-label={cardAriaLabel}
-          aria-disabled={(noEligibleSource && !allowCatalogNavigation) || undefined}
-          aria-haspopup={opensSourcePicker ? "dialog" : undefined}
-          onClick={handleCardOpen}
-        >
-          <MangaCardCoverFrame className="w-full rounded-none border-x-0 border-t-0 border-b-2 border-ink-primary vt-hover">
-            <MangaCover
-              src={manga.coverUrl}
-              sourceId={sourceId}
-              mangaId={manga.id}
-              alt={manga.title}
-              priority={priority}
-              fallbackTitle={manga.title}
-              imageClassName={mangaCardInteraction.coverImage}
-            />
-
-            {/* Over-cover Badges */}
-            <div className="absolute top-2 left-2 z-20 flex max-w-4/5 flex-col items-start gap-1.5 pr-1">
-              {isUnread && (
-                <span className="ink-caption ink-caption-sm ink-caption-accent">
-                  Baru
-                </span>
-              )}
-
-              {isMultiSource && !savedLibraryCard && (
-                <span className="ink-caption ink-caption-sm">
-                  {availableBindings.length} Sumber
-                </span>
-              )}
-
-              {effectiveRank !== undefined && (
-                <span
-                  className={cn(
-                    "ink-caption ink-caption-sm",
-                    Number(effectiveRank) <= 3 && "ink-caption-accent"
-                  )}
-                >
-                  <TrendUp weight="regular" size={11} aria-hidden="true" />
-                  <span>#{effectiveRank}</span>
-                </span>
-              )}
-
-              {currentReadingConfig && (
-                <span
-                  className={cn(
-                    "ink-caption ink-caption-sm",
-                    currentReadingConfig.bg,
-                    readingStatus === "reading" && "ink-caption-accent"
-                  )}
-                >
-                  {currentReadingConfig.label}
-                </span>
-              )}
-            </div>
-
-            {noEligibleSource && !savedLibraryCard && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-surface-base/75 p-2 text-center opacity-90 backdrop-blur-xs transition-opacity group-hover:opacity-100">
-                <div className="ink-badge ink-badge-warn rounded-xs px-2 py-0.5 text-2xs font-bold">
-                  Sumber Nonaktif
-                </div>
-                <span className="mt-1 text-3xs font-semibold text-text-muted">
-                  Cari alternatif &rarr;
-                </span>
-              </div>
-            )}
-          </MangaCardCoverFrame>
-
-          <div className="flex flex-1 flex-col p-3 pb-4">
-            {/* Capped Badge / Metadata Row — single line strictly fixed height */}
-            <CollapsibleBadgeRow
-              maxVisible={2}
-              className="mb-1.5"
-              badges={[
-                formatDisplayFormat(manga.format) ? (
-                  <MangaCardMeta key="format" className="shrink-0 font-mono font-bold">
-                    {formatDisplayFormat(manga.format)}
-                  </MangaCardMeta>
-                ) : null,
-                showSourceBadge && (sourceName || isMultiSource || noEligibleSource) ? (
-                  noEligibleSource ? (
-                    <MangaCardMeta key="source" className="truncate font-semibold text-status-warning-fg">
-                      {savedLibraryCard ? "Sumber belum tersedia" : `${sourceDisplayName} · Nonaktif`}
-                    </MangaCardMeta>
-                  ) : isMultiSource ? (
-                    <MangaCardMeta key="source" className="truncate font-mono font-bold text-accent">
-                      {savedLibraryCard && availableBindings.length > 1
-                        ? `${sourceDisplayName} · +${availableBindings.length - 1} sumber`
-                        : `${availableBindings.length} Sumber`}
-                    </MangaCardMeta>
-                  ) : sourceName ? (
-                    <MangaCardMeta key="source" className="truncate font-mono font-bold text-accent">
-                      {sourceName}
-                    </MangaCardMeta>
-                  ) : null
-                ) : null,
-                publicationStatusLabel ? (
-                  <MangaCardMeta key="status" className="shrink-0 font-medium text-text-muted">
-                    {publicationStatusLabel}
-                  </MangaCardMeta>
-                ) : null,
-              ]}
-            />
-
-            {/* Title - 2 lines fixed height with title attribute for native tooltip fallback */}
-            <MangaCardTitle
-              lines={2}
-              className={cn("vt-title-hover mb-2 min-h-10 font-display font-extrabold", mangaCardInteraction.title)}
-              title={manga.title}
-            >
-              {manga.title}
-            </MangaCardTitle>
-
-            {/* Bottom Row - keep clear of bottom-right dog-ear corner */}
-            <div className="mt-auto flex min-h-5 items-center justify-between gap-2 pr-4 font-mono">
-              {(gridLatestChapter || !savedLibraryCard) && (
-                <MangaCardMeta className="max-w-3/4 truncate font-bold text-xs">
-                  {gridLatestChapter || "Bab terbaru belum tersedia"}
-                </MangaCardMeta>
-              )}
-              {Number(scoreToDisplay) > 0 ? (
-                <span className="flex shrink-0 items-center gap-1 text-xs font-bold tracking-tight text-text-secondary">
-                  <Star weight="fill" className="text-semantic-warning text-sm" aria-hidden="true" />
-                  <span suppressHydrationWarning>
-                    {Number(scoreToDisplay).toFixed(1)}
+      className={className}
+      revealIndex={shouldReveal ? index ?? 0 : undefined}
+      link={{
+        href: unavailable ? "#" : cardDetailHref,
+        "aria-label": variant === "rank" && !noEligibleSource && !isMultiSource ? `Baca ${manga.title}` : cardAriaLabel,
+        "aria-disabled": unavailable || undefined,
+        "aria-haspopup": opensSourcePicker ? "dialog" : undefined,
+        onClick: handleCardOpen,
+      }}
+      cover={
+        <MangaCover
+          src={manga.coverUrl}
+          sourceId={sourceId}
+          mangaId={manga.id}
+          alt={manga.title}
+          priority={priority}
+          imageClassName={mangaCardInteraction.coverImage}
+        />
+      }
+      stamps={
+        <>
+          {isUnread && <span className="ink-caption ink-caption-sm ink-caption-accent">Baru</span>}
+          {readingLabel && <span className="ink-caption ink-caption-sm">{readingLabel}</span>}
+          {publicationStatusLabel && !readingLabel && (
+            <span className="ink-caption ink-caption-sm">{publicationStatusLabel}</span>
+          )}
+        </>
+      }
+      metadata={
+        <>
+          {source && (
+            <MangaCardMeta className={cn("truncate font-bold", noEligibleSource ? "text-status-warning-fg" : "text-accent")} title={source}>
+              {source}
+            </MangaCardMeta>
+          )}
+          {format && <MangaCardMeta className="shrink-0 font-semibold">{format}</MangaCardMeta>}
+        </>
+      }
+      chapter={gridLatestChapter || (!savedLibraryCard && "Bab terbaru belum tersedia")}
+      details={
+        isList && (
+          <>
+            {Boolean(time || extras.views) && (
+              <MangaCardMeta as="div" className="flex flex-wrap items-center gap-x-3" suppressHydrationWarning>
+                {time}
+                {Boolean(extras.views) && (
+                  <span className="inline-flex items-center gap-1">
+                    <Eye size={13} />
+                    {typeof extras.views === "number" ? extras.views.toLocaleString("id-ID") : extras.views}
                   </span>
-                </span>
-              ) : null}
-            </div>
-          </div>
-        </Link>
-      </div>
-
+                )}
+              </MangaCardMeta>
+            )}
+            {synopsis ? (
+              <MangaCardMeta as="p" className="line-clamp-2 wrap-anywhere">{synopsis}</MangaCardMeta>
+            ) : !noEligibleSource && variant !== "rank" && rank === undefined ? (
+              <LazySynopsisPreview sourceId={cardSourceId} mangaId={cardMangaId} author={manga.author} />
+            ) : null}
+          </>
+        )
+      }
+    >
       {showBookmarkAction && (
         <BookmarkButton
           variant="shiori"
           sourceId={cardSourceId}
           manga={cardManga}
-          className={workIdentityActions ? "shiori-btn-with-menu" : undefined}
+          className={isList ? "left-15 right-auto sm:left-20" : workIdentityActions ? "shiori-btn-with-menu" : undefined}
         />
+      )}
+
+      {isList && unavailable && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mx-3 mb-3 min-h-11 self-end"
+          aria-haspopup="dialog"
+          onClick={() => setIsFallbackDialogOpen(true)}
+        >
+          Cari sumber lain
+        </Button>
       )}
 
       {workIdentityActions && (
         <div className="absolute right-2 top-2 z-20 flex items-center justify-center">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Opsi untuk ${manga.title}`}
-                className="ink-btn ink-btn-icon size-11"
-              >
+              <button type="button" aria-label={`Opsi untuk ${manga.title}`} className="ink-btn ink-btn-icon size-11">
                 <DotsThreeVertical size={18} weight="bold" />
               </button>
             </DropdownMenuTrigger>
@@ -1072,8 +675,6 @@ export function MangaCard({
           </DropdownMenu>
         </div>
       )}
-
-      <div className="dogear-bottom" aria-hidden="true" />
 
       {opensSourcePicker && (
         <CanonicalSourceDialog
@@ -1085,14 +686,104 @@ export function MangaCard({
         />
       )}
 
-      {noEligibleSource && !allowCatalogNavigation && (
+      {unavailable && (
         <DeadSourceFallbackDialog
           open={isFallbackDialogOpen}
           onOpenChange={setIsFallbackDialogOpen}
           title={manga.title}
           sourceName={sourceDisplayName}
+          promptSourceChoice={isList && variant !== "rank"}
         />
       )}
+    </MangaCardLayout>
+  );
+}
+
+// External rankings share the same slots without acquiring a reading-source identity.
+interface MangaCardLayoutProps {
+  variant: "grid" | "list";
+  title: string;
+  cover: React.ReactNode;
+  metadata: React.ReactNode;
+  chapter?: React.ReactNode;
+  score?: number | null;
+  rank?: number;
+  stamps?: React.ReactNode;
+  details?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+  revealIndex?: number;
+  link?: Pick<React.ComponentProps<typeof Link>, "href" | "aria-label" | "aria-disabled" | "aria-haspopup" | "onClick">;
+}
+
+export function MangaCardLayout({
+  variant, title, cover, metadata, chapter, score, rank, stamps, details,
+  children, className, style, revealIndex, link,
+}: MangaCardLayoutProps) {
+  const list = variant === "list";
+  const body = (
+    <>
+      <MangaCardCoverFrame className={cn(
+        "vt-hover",
+        list ? "w-24 self-start rounded-none border-l-0 border-t-0 sm:w-29" : "w-full rounded-none border-x-0 border-t-0 border-b-2"
+      )}>
+        {cover}
+        {rank !== undefined && (
+          <span className={cn("ink-caption ink-caption-sm absolute top-1.5 left-1.5", Number(rank) <= 3 && "ink-caption-accent")}>
+            {`#${String(rank).padStart(2, "0")}`}
+          </span>
+        )}
+        <div className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+          {stamps}
+        </div>
+      </MangaCardCoverFrame>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 pb-4">
+        <div className={cn("flex min-h-5 min-w-0 items-center gap-x-2 gap-y-1", list ? "flex-wrap" : "overflow-hidden")}>
+          {metadata}
+        </div>
+        <MangaCardTitle lines={2} className={cn("vt-title-hover min-h-11 font-display font-extrabold", mangaCardInteraction.title)} title={title}>
+          {title}
+        </MangaCardTitle>
+        <div className={cn("flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-3", !list && "mt-auto")}>
+          {chapter && <MangaCardMeta className="line-clamp-2 wrap-anywhere font-bold">{chapter}</MangaCardMeta>}
+          {Number(score) > 0 && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-text-secondary">
+              <Star weight="fill" size={14} className="text-semantic-warning" aria-hidden="true" />
+              {Number(score).toFixed(1)}
+            </span>
+          )}
+        </div>
+        {details}
+      </div>
+    </>
+  );
+  const layout = cn("flex min-w-0 flex-1", !list && "flex-col");
+
+  return (
+    <motion.article
+      data-manga-card={variant}
+      initial={revealIndex !== undefined ? { opacity: 0, y: 16 } : undefined}
+      whileInView={revealIndex !== undefined ? { opacity: 1, y: 0 } : undefined}
+      viewport={{ once: true, amount: 0.1 }}
+      transition={{ ease: "easeOut", duration: 0.25, delay: revealIndex !== undefined && revealIndex < 12 ? revealIndex * 0.04 : 0 }}
+      className={cn(mangaCardSurface({ kind: "enclosed" }), "group relative flex h-full w-full min-w-0 flex-col", className)}
+      style={style}
+    >
+      <div className="koma-clip flex min-w-0 flex-1 flex-col">
+        {link ? (
+          <Link
+            {...link}
+            prefetch={false}
+            transitionTypes={["nav-forward"]}
+            className={cn(layout, mangaCardInteraction.link, "focus-visible:ring-inset", link["aria-disabled"] && "cursor-not-allowed")}
+          >
+            {body}
+          </Link>
+        ) : <div className={layout}>{body}</div>}
+      </div>
+      {children}
+      <div className="dogear-bottom" aria-hidden="true" />
     </motion.article>
   );
 }

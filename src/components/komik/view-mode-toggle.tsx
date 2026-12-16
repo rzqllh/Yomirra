@@ -44,16 +44,16 @@ export function ViewModeToggle({ className, value, onChange }: ViewModeTogglePro
         aria-label="Tampilan Card Grid"
         aria-pressed={activeMode === "grid"}
         className={cn(
-          "relative flex items-center justify-center h-8 w-8 rounded-xs transition-colors duration-150 z-10 cursor-pointer",
+          "relative z-10 flex size-11 cursor-pointer items-center justify-center rounded-xs transition-colors duration-150",
           activeMode === "grid"
-            ? "text-accent-on"
+            ? "text-accent-on-fill"
             : "text-text-muted hover:text-text-primary hover:bg-surface-hover/50"
         )}
       >
         {activeMode === "grid" && (
           <motion.div
             layoutId={reducedMotion ? undefined : `viewmode-pill-${indicatorId}`}
-            className="absolute inset-0 bg-accent rounded-xs border border-ink-primary -z-10"
+            className="absolute inset-0 -z-10 rounded-xs border border-ink-primary bg-accent-fill"
             transition={reducedMotion ? { duration: 0 } : transitions.layout}
           />
         )}
@@ -66,16 +66,16 @@ export function ViewModeToggle({ className, value, onChange }: ViewModeTogglePro
         aria-label="Tampilan Kompak"
         aria-pressed={activeMode === "compact"}
         className={cn(
-          "relative flex items-center justify-center h-8 w-8 rounded-xs transition-colors duration-150 z-10 cursor-pointer",
+          "relative z-10 flex size-11 cursor-pointer items-center justify-center rounded-xs transition-colors duration-150",
           activeMode === "compact"
-            ? "text-accent-on"
+            ? "text-accent-on-fill"
             : "text-text-muted hover:text-text-primary hover:bg-surface-hover/50"
         )}
       >
         {activeMode === "compact" && (
           <motion.div
             layoutId={reducedMotion ? undefined : `viewmode-pill-${indicatorId}`}
-            className="absolute inset-0 bg-accent rounded-xs border border-ink-primary -z-10"
+            className="absolute inset-0 -z-10 rounded-xs border border-ink-primary bg-accent-fill"
             transition={reducedMotion ? { duration: 0 } : transitions.layout}
           />
         )}

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MangaCardSkeleton } from "@/components/komik/manga-card-skeleton";
+import { MangaGridSkeleton } from "@/components/komik/manga-grid-skeleton";
 import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { DestinationHeader } from "@/components/chrome/header";
@@ -13,13 +13,7 @@ export function PopularFeedSkeleton({ cardCount = 8 }: { cardCount?: number }) {
         <Skeleton className="h-4 w-20 rounded-md" />
       </div>
 
-      <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        {Array.from({ length: cardCount }).map((_, i) => (
-          <div key={i} className="w-full">
-            <MangaCardSkeleton variant="editorial" />
-          </div>
-        ))}
-      </div>
+      <MangaGridSkeleton count={cardCount} />
     </section>
   );
 }

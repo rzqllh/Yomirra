@@ -20,5 +20,5 @@ export interface ShelfCardProps extends BaseCardProps {
 }
 
 export function ShelfCard(props: ShelfCardProps) {
-  return <MangaCard variant="discovery" viewMode="grid" {...props} />;
+  return <MangaCard variant="grid" {...props} />;
 }

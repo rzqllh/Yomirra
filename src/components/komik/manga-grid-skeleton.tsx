@@ -1,3 +1,6 @@
+"use client";
+
+import { useSettingsStore } from "@/shared/store/settings-store";
 import { MangaCardSkeleton } from "./manga-card-skeleton";
 import { MANGA_GRID_CLASS, MANGA_COMPACT_GRID_CLASS } from "@/components/komik/manga-grid";
 import { cn } from "@/shared/utils/cn";
@@ -11,10 +14,12 @@ export interface MangaGridSkeletonProps {
 export function MangaGridSkeleton({
   count = 12,
   className,
-  viewMode = "grid",
+  viewMode,
 }: MangaGridSkeletonProps) {
-  const gridClass = viewMode === "compact" ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS;
-  const variant = viewMode === "compact" ? "compact" : "shelf";
+  const storedView = useSettingsStore((state) => state.listingViewMode);
+  const list = (viewMode ?? storedView) === "compact";
+  const gridClass = list ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS;
+  const variant = list ? "list" : "grid";
 
   return (
     <div className={cn(gridClass, className)}>
