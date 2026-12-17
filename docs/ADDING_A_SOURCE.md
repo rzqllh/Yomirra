@@ -1,196 +1,44 @@
-# Adding a Source
+# Menambahkan sumber komik
 
-[Dokumentasi](README.md) · [Developer Guide](README_DEV.md) · [Testing](TESTING.md)
+[Dokumentasi](README.md) · [Arsitektur](ARCHITECTURE.md) · [Aturan kontribusi](../CONTRIBUTING.md)
 
-Yomirra punya dua jalur source:
+Mulai dengan memeriksa hak akses, izin integrasi, batas permintaan, kebutuhan atribusi, dan izin unduh. Jika izin atau cara akses belum jelas, hentikan integrasi pada tahap peninjauan. Jangan melewati autentikasi, pembatasan wilayah, pembayaran, atau keputusan penarikan konten.
 
-1. built-in TypeScript adapter;
-2. dynamic JSON manifest untuk API yang sudah mengembalikan normalized Yomirra shapes.
+## Pilih bentuk integrasi
 
-Gunakan built-in adapter jika perlu HTML parsing, custom headers, referer, normalization, filter mapping, atau response shape khusus.
+| Kebutuhan | Jalur yang sesuai |
+| --- | --- |
+| Respons memerlukan normalisasi khusus dan kode yang ditinjau | Adapter TypeScript di [direktori adapter server](../src/server/lib/sources/adapters/) |
+| Penerbit tepercaya menyediakan JSON dalam bentuk yang didukung | [Skema manifes](../src/shared/sources/dynamic-source-registry.ts) dan [adapter dinamis](../src/server/lib/sources/adapters/dynamic/index.ts) |
 
-## Sebelum mulai
+Manifes mendeskripsikan data. Jangan menambahkan evaluasi skrip, kode transformasi jarak jauh, atau jalur keluar yang melewati [kebijakan jaringan](../src/server/lib/security/outbound-policy.ts). Validasi skema URL saja belum membuktikan tujuan aman.
 
-Pastikan:
+## Adapter bawaan
 
-- integrasi source diperbolehkan;
-- tidak membutuhkan credential/cookie private yang harus dikomit;
-- request mengikuti access policy source;
-- rate limit dan terms dipahami;
-- manga/chapter memiliki stable IDs.
+1. Tentukan ID unik yang stabil. Periksa [registri metadata publik](../src/shared/sources/source-registry.ts) dan [daftar adapter](../src/server/lib/sources/adapters/index.ts). Hindari ID cadangan atau ID yang pernah mewakili sumber lain.
+2. Implementasikan [`MangaSource`](../src/shared/sources/source-types.ts). Gunakan utilitas HTTP dan normalisasi yang sudah tersedia. Buat contoh respons sintetis untuk pengujian lokal.
+3. Cocokkan metadata, kemampuan, bahasa, klasifikasi, dan status pemasangan dengan implementasi. Periksa [pilihan saat aplikasi berjalan](../src/server/lib/sources/runtime-sources.ts) dan [resolusi sumber](../src/server/lib/sources/source-manager.ts).
+4. Teruskan `SourceReadOptions` per permintaan. Ambil izin terbatas dari keputusan server. Jangan menaruh preferensi pengguna pada adapter bersama atau mengambil izin dari parameter klien.
+5. Uji kegagalan secara terisolasi sebelum membuka akses. Satu sumber yang belum dikonfigurasi tidak boleh menggagalkan pembuatan registri lain.
 
-## Built-in adapter
+| Metode | Kontrak penting |
+| --- | --- |
+| `getPopular`, `getLatest`, `search` | Kembalikan `mangas`, `hasNextPage`, dan `partial` jika cakupan tidak penuh. Pertahankan ID asli dan tautan yang stabil. |
+| `getFilters` | Petakan pilihan katalog ke ID sumber. Pertahankan kombinasi yang berbeda dan uji [aturan genre](CATALOG_FILTERS.md). |
+| `getDetail` | Isi deskripsi, genre, dan status yang dinormalisasi. Jangan mengarang rating, tanggal, atau bahasa. |
+| `getChapters` | Urutkan terbaru dahulu. Pertahankan ID, hubungan judul, dan `isLocked`. Gunakan `number: null` bila nomor tidak diketahui. |
+| `getPages` | Kembalikan `chapterId`, halaman berurutan dan atribusi yang berlaku. Jaga batas akses dan kebijakan offline. |
+| `getHealthSample`, `getRelated` | Opsional. Laporkan hanya tingkat pemeriksaan yang benar-benar berhasil. |
 
-Lokasi:
+## Manifes dinamis
 
-```text
-src/server/lib/sources/adapters/<source>/
-```
+Skema mewajibkan `id`, `name`, `baseUrl`, dan `version`. Periksa juga `lang`, `nsfw`, `capabilities`, dan pemetaan `endpoints`. Gunakan hanya tujuan tepercaya yang diizinkan. Jangan menyertakan cookie, token, atau parameter privat dalam manifes. Uji manifes invalid, benturan ID, pengalihan, waktu tunggu, dan respons berukuran berlebihan.
 
-Implement `MangaSource` dari `src/shared/sources/source-types.ts`. Contoh berikut hanya metode; interface sebenarnya juga mewarisi metadata sumber dan menerima opsi per request:
+## Bukti untuk peninjauan
 
-```ts
-interface MangaSource {
-  getPopular(page: number, options?: SourceReadOptions): Promise<MangaPageResult>;
-  getLatest(page: number, options?: SourceReadOptions): Promise<MangaPageResult>;
-  search(
-    query: string,
-    page: number,
-    filters?: Record<string, string | string[]>,
-    options?: SourceReadOptions
-  ): Promise<MangaPageResult>;
-  getDetail(mangaId: string, options?: SourceReadOptions): Promise<MangaDetail>;
-  getChapters(mangaId: string, options?: SourceReadOptions): Promise<Chapter[]>;
-  getPages(chapterId: string, options?: SourceReadOptions): Promise<ChapterPages>;
-  getFilters(): FilterList | Promise<FilterList>;
-}
-```
+- Tunjukkan halaman pertama, halaman berikutnya, hasil kosong, data hilang, dua bahasa, dan pilihan genre bertentangan.
+- Uji ID judul yang sama di dua sumber, chapter tanpa nomor, chapter terkunci, serta perubahan urutan. Pastikan [progres](IDENTITY.md) tetap terkait dengan sumber yang benar.
+- Simulasikan kegagalan jaringan, batas permintaan, pencabutan akses, dan pemeriksaan konten yang tidak tersedia. Gagal memeriksa izin harus menghentikan jalur yang membutuhkan izin itu.
+- Bedakan hasil katalog, daftar chapter, referensi halaman, dan gambar yang benar-benar dapat dimuat. Hapus informasi pribadi dari contoh respons.
 
-`SourceReadOptions` membawa preferensi per request (bahasa, data saver, policy konten, dan konteks manga). Jangan mengubah instance adapter bersama dengan state pengguna. Metadata/capability publik berada di `src/shared/sources/source-registry.ts`; implementasi privileged tetap di server.
-
-Optional capability seperti `getRelated` atau `resolveDomain` hanya dipakai jika source memang mendukungnya.
-
-## Normalize di boundary
-
-Remote type tetap lokal di adapter. Generic UI hanya menerima shared Yomirra type.
-
-Jangan memakai array index sebagai manga/chapter/page ID.
-
-Sanitasi error upstream sebelum dikirim ke client.
-
-## Pagination
-
-Kembalikan:
-
-```ts
-{
-  mangas: MangaItem[];
-  hasNextPage: boolean;
-  partial?: boolean;
-}
-```
-
-Gunakan pagination metadata upstream bila tersedia. Jangan menghitung `hasNextPage` dari jumlah baris setelah filter lokal: halaman kosong dapat memiliki halaman berikutnya. Laporkan `partial` jika taxonomy yang dibutuhkan tidak tersedia. Jangan menjalankan pemindaian katalog tak terbatas.
-
-## Search filters
-
-Canonical keys:
-
-```text
-genre[]
-genreIncludeMode
-genreExcludeMode
-format[]
-status
-sort
-```
-
-`getFilters()` mengembalikan facet provider, dengan ID native yang stabil. `mergeFilters` menyimpan canonical label, `supportedBy`, dan `sourceValues`; compound tag tetap terpisah kecuali ada alias eksplisit. Capability tidak menjamin semua operator tersedia. Lihat [Catalog Filters](CATALOG_FILTERS.md).
-
-`search()` memetakan canonical value ke parameter upstream. Untuk explicit hard filter, jangan mengabaikan filter lalu mengembalikan hasil longgar.
-
-Jika upstream tidak mendukung operator tertentu tetapi metadata result cukup, gunakan `matchesGenreFilter` untuk enforcement deterministik pada halaman upstream. Default include AND dan exclude OR; exclusion memakai prefiks `-` pada nilai `genre[]`. Metadata genre yang tidak diketahui tidak membuktikan inclusion maupun exclusion; tandai `partial` atau tolak filter yang tidak dapat dievaluasi. Jangan mengubah capability tanpa bukti.
-
-## Chapters
-
-Kembalikan daftar secara deterministik dari chapter terbaru ke terlama. `reader-shell.tsx` memakai index - 1 untuk chapter berikutnya dan index + 1 untuk sebelumnya; drawer membalik daftar untuk tampilan ascending. Uji angka desimal, volume, chapter khusus, duplikasi, dan tie-breaker. Jangan mengandalkan kebetulan urutan response upstream.
-
-Locked/early-access chapter dapat memakai `isLocked`.
-
-## Pages dan referer
-
-```ts
-{
-  chapterId,
-  pages: [
-    {
-      index: 0,
-      url: "https://cdn.example/page.jpg",
-      referer: "https://example.com"
-    }
-  ]
-}
-```
-
-`referer` hanya diisi jika dibutuhkan. Jangan masukkan cookie/token/authorization header ke `PageItem`.
-
-## Register adapter
-
-Tambahkan adapter ke:
-
-```text
-src/server/lib/sources/adapters/index.ts
-```
-
-Metadata public juga harus konsisten dengan registry source.
-
-Source ID harus unique dan stable.
-
-## Tests
-
-Gunakan fixture yang boleh dibagikan; jangan merekam cookie, credential, karya lengkap, atau respons pribadi. Minimum coverage:
-
-- metadata/capabilities;
-- popular/latest normalization;
-- pagination;
-- text search;
-- canonical filter mapping;
-- detail;
-- chapters;
-- pages;
-- empty/malformed response;
-- important upstream failure.
-
-Run:
-
-```bash
-pnpm typecheck
-pnpm lint
-pnpm test -- --run
-pnpm build
-```
-
-Lalu smoke-test discovery → search → detail → chapter → reader.
-
-## Dynamic manifest
-
-Dynamic manifest cocok untuk trusted JSON API yang sudah normalized. Ia bukan tempat menjalankan arbitrary parser code atau memasang ekstensi biner pihak ketiga. Type internal `DynamicSourceManifest` murni mendefinisikan kontrak data endpoint JSON.
-
-Manifest mendefinisikan source metadata dan endpoint seperti:
-
-```json
-{
-  "id": "example-api",
-  "name": "Example API",
-  "baseUrl": "https://api.example.com",
-  "lang": "en",
-  "version": "1.0.0",
-  "capabilities": ["popular", "latest", "search", "detail", "chapters", "pages"],
-  "endpoints": {
-    "popular": "/popular?page={page}",
-    "latest": "/latest?page={page}",
-    "search": "/search?q={q}&page={page}",
-    "detail": "/manga/{id}",
-    "chapters": "/manga/{id}/chapters",
-    "pages": "/chapter/{id}/pages"
-  },
-  "nsfw": false
-}
-```
-
-Schema berada di `src/shared/sources/dynamic-source-registry.ts`; adapter JSON berada di `src/server/lib/sources/adapters/dynamic/index.ts`. Contoh domain di atas adalah placeholder dokumentasi, bukan sumber siap pakai. API harus mengembalikan `MangaPageResult`, `MangaDetail`, `Chapter[]`, dan `ChapterPages` sesuai endpoint, bukan payload provider mentah.
-
-Dynamic source harus berasal dari publisher/API yang dipercaya. Untuk source yang perlu transform/parsing custom, gunakan built-in adapter.
-
-## PR checklist
-
-- [ ] integrasi source diperbolehkan;
-- [ ] tidak ada secret/private cookie;
-- [ ] stable source/manga/chapter IDs;
-- [ ] normalized output;
-- [ ] pagination benar;
-- [ ] filter capability jujur;
-- [ ] failure terisolasi;
-- [ ] focused tests + full verification lulus;
-- [ ] browser flow diverifikasi;
-- [ ] docs/changelog diperbarui bila public behavior berubah.
+Jalankan `pnpm exec vitest run source-registry-public-contract dynamic-source-registry` beserta tes adapter yang diubah. Catat pengujian langsung secara terpisah dan lakukan hanya dengan otorisasi. [Panduan pengujian](TESTING.md) · [Lisensi dan atribusi](REFERENCE_LICENSING_REVIEW.md)

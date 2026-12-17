@@ -1,107 +1,47 @@
-# Identity
+# Identitas judul dan posisi baca
 
-Yomirra memisahkan identitas judul yang disimpan user dari identitas fisik judul pada satu source.
+[Dokumentasi](README.md) · [Skema penyimpanan](SCHEMA.md) · [Panduan pembaca](USER_GUIDE.md#saat-sumber-berhenti-bekerja)
 
-Tujuannya: Library dan progress tidak ikut rusak hanya karena source pindah domain, down, atau diganti.
+Dua sumber bisa menerbitkan karya yang sama dengan urutan chapter berbeda. Pisahkan pertanyaan “karya apa ini?”, “judul mana yang disimpan pembaca?”, dan “dari sumber mana halaman ini dibaca?”.
 
-## SavedTitleId
+## Memilih kunci
 
-`SavedTitleId` adalah identity lokal yang durable untuk satu judul di Library.
+| Objek | Identitas | Pemakaian |
+| --- | --- | --- |
+| Entri sumber | Pasangan `sourceId` dan `mangaId` | Mengambil detail dari sumber tertentu. |
+| Karya katalog | ID karya dan referensi yang dapat dibuktikan | Menghubungkan entri untuk penemuan. Skor kemiripan hanya membantu menemukan kandidat. |
+| Judul tersimpan | `SavedTitleId`, disimpan sebagai `LibraryItem.id` | Menjaga referensi pribadi saat sumber utama berubah. Alias membantu menemukan entri lama. |
+| Posisi chapter | `sourceId`, `mangaId`, `chapterId` | Menghubungkan posisi halaman ke chapter yang tepat. Nomor chapter bisa kosong atau berulang. |
 
-- item lama dapat memakai bentuk legacy `sourceId::mangaId`;
-- item baru dapat memakai UUID;
-- setelah dibuat, ID diperlakukan sebagai opaque string;
-- ID tidak berubah hanya karena primary source berubah.
+Gunakan [fungsi pembentuk identitas](../src/shared/lib/canonical-identity.ts) dan [rekonsiliasi Library](../src/shared/lib/library-identity.ts) sesuai konteks. Hindari membangun ulang kunci dengan pemisah buatan. Sebagian kunci lama tetap dibaca untuk kompatibilitas.
 
-Rekonsiliasi Library menggabungkan entri yang memiliki referensi sumber terverifikasi yang sama, mencatat ID entri lain sebagai alias, atau memiliki `canonicalWorkId` terverifikasi yang sama tanpa konflik referensi dalam satu sumber. `savedTitleAliases` membantu tautan dan referensi koleksi lama menemukan entri hasil rekonsiliasi. Kemiripan judul saja tidak cukup untuk menggabungkan bookmark.
+## Contoh pergantian sumber
 
-## SourceRef
+Pembaca menyimpan judul dari sumber A dan berhenti pada chapter 12 halaman 8. Sumber B menyebut sebuah prolog sebagai chapter 1. Walau A dan B terverifikasi memuat karya yang sama, chapter bernomor 12 bisa berisi materi berbeda.
 
-Satu SavedTitle dapat punya beberapa source reference.
+1. Gunakan bukti hubungan karya untuk menawarkan sumber B. Pertahankan ID judul tersimpan dan akses melalui tautan lama.
+2. Bila posisi tidak dapat dipetakan, biarkan pembaca memilih chapter di B. Jangan menyalin halaman 8 secara otomatis.
+3. Simpan posisi B terpisah. Saat kembali ke A, gunakan progres A. Perubahan sumber sementara tidak boleh diam-diam mengganti sumber utama.
+4. Jika pembaca menyatakan kedua entri berbeda, hormati keputusan itu pada pengelompokan berikutnya.
 
-```ts
-type SourceRef = {
-  sourceId: string;
-  mangaId: string;
-  addedAt: number;
-  matchConfidence:
-    | "CONFIRMED"
-    | "HIGH_CONFIDENCE"
-    | "AMBIGUOUS"
-    | "NO_MATCH";
-};
-```
+## Keputusan pribadi dan bukti katalog
 
-Library item menyimpan:
+[Keputusan identitas pribadi](../src/shared/lib/library-identity-overlay.ts) mencatat kelompok, sumber utama, pasangan yang ditolak atau dipisahkan, serta saran yang disembunyikan. Operasi tersebut dapat mengubah pengelompokan yang terlihat tanpa menulis ulang riwayat asli. Keputusan seorang pengguna tidak boleh masuk ke katalog bersama.
 
-- `primarySourceId` + `primaryMangaId` untuk source baca aktif;
-- `linkedSources` untuk alternate/previous source;
-- legacy `sourceId` + `mangaId` untuk compatibility.
+Untuk akun, baca dokumen tunggal `users/{uid}/preferences/libraryIdentity` dari server. Penulisan transaksional membandingkan revisi yang diharapkan dan memeriksa pemilik. Bila revisi sudah berubah, muat keputusan terbaru sebelum mencoba lagi. Pisahkan keadaan tamu, akun lama, dan akun baru. [Tes isolasi dan konflik](../src/shared/lib/__tests__/library-identity-overlay.test.ts).
 
-## Match confidence
+## Posisi terbaru dan pencapaian tertinggi
 
-| Nilai | Arti |
-| --- | --- |
-| `CONFIRMED` | link sudah dikonfirmasi/terverifikasi |
-| `HIGH_CONFIDENCE` | heuristic kuat, tetap perlu keputusan user sebelum relink |
-| `AMBIGUOUS` | kandidat belum aman |
-| `NO_MATCH` | tidak cukup bukti |
+Riwayat membaca ulang boleh memperbarui posisi terakhir tanpa menurunkan pencapaian tertinggi. [Aturan penyimpanan riwayat](../src/shared/lib/history-retention.ts) mempertahankan hingga 512 catatan terperinci dan dapat menyimpan ringkasan posisi terbaru serta pencapaian tertinggi per judul di luar batas tersebut. Gunakan `progressPercent` untuk chapter dan `seriesProgressPercent` untuk kemajuan judul bila tersedia.
 
-Heuristic tidak boleh diam-diam mengubah match menjadi `CONFIRMED`.
+[Penentu chapter lanjutan](../src/shared/lib/chapter-continuity.ts) mencari ID stabil dalam daftar terbaru dahulu. Di bawah 95% tetap pada chapter itu. Mulai 95%, hanya maju ke tetangga yang lebih baru bila tersedia dan tidak terkunci. Jika daftar berubah dan ID tidak ditemukan, pertahankan ID lama. Ambang ini berlaku untuk pemilihan lanjutan, terpisah dari tanda selesai.
 
-## History
+## Uji sebelum mengubah rekonsiliasi
 
-History tetap menyimpan provenance chapter fisik:
+- Dua karya dengan judul sama tetapi bukti identitas bertentangan.
+- Dua sumber karya yang sama dengan urutan chapter berbeda dan progres masing-masing.
+- Baca ulang pada perangkat kedua, lalu gabungkan posisi baru dengan pencapaian yang lebih tinggi.
+- Pemisahan, pembatalan, perubahan sumber utama, dan pemulihan cadangan lama.
+- Pergantian akun ketika permintaan atau aksi **Batalkan** masih tertunda.
 
-```text
-sourceId + mangaId + chapterId
-```
-
-`HistoryItem.savedTitleId` adalah convenience link ke SavedTitle. Jika field ini tidak ada, Yomirra dapat mencoba resolve kembali melalui primary/linked source di Library.
-
-History yang tidak bisa di-resolve tidak boleh dihapus hanya karena identity migration gagal.
-
-Penghapusan Library/History yang disinkronkan menulis tombstone pada data cloud agar perangkat yang tertinggal tidak mengunggah ulang item lama. Delete menang pada timestamp yang sama, sedangkan re-add atau progress eksplisit dengan timestamp lebih baru dapat dipertahankan. Aturan ini tidak mengubah `SavedTitleId` yang opaque.
-
-## Collections dan Updates
-
-User-created collection membership menggunakan SavedTitle-compatible key.
-
-Smart Collections berbeda: ia derived dari Library + History dan tidak menulis membership otomatis ke persisted collection state.
-
-Bookmark harus ditambahkan secara eksplisit; rating dan membership koleksi tidak boleh otomatis membuat bookmark. Custom collections/membership dapat disinkronkan, sedangkan `readingStatusByManga` masih local-only.
-
-## Source recovery
-
-Detail judul tersimpan dapat membuka referensi sumber yang sudah terverifikasi atau menawarkan pencarian kandidat untuk dikonfirmasi. Membuka alternatif mempertahankan pilihan sumber utama. Pengguna dapat mengubah pilihan melalui **Jadikan utama**.
-
-Field progres utama merujuk ke pasangan sumber dan ID judul utama pada record. Progres sumber lain berada di `progressBySource`, dengan kunci pasangan sumber dan ID judul fisik. Chapter dari sumber lain hanya dapat dipakai jika pemetaannya sesuai.
-
-## Canonical search identity
-
-Canonical result di Search bukan global permanent work ID. Ia adalah clustering identity untuk menggabungkan hasil source yang cukup yakin merepresentasikan judul yang sama.
-
-Collision harus dipisahkan ketika title sama ternyata karya berbeda.
-
-## Backup
-
-Backup schema v3 membawa field identity v2 Library:
-
-- `id`;
-- `schemaVersion: 2`;
-- `primarySourceId`;
-- `primaryMangaId`;
-- `linkedSources`.
-
-Backup v1/v2 tetap didukung oleh import layer untuk compatibility yang sudah diimplementasikan.
-
-## Rule utama
-
-- Jangan menganggap satu title = satu source.
-- Jangan mengarang chapter progress saat relink.
-- Jangan menghapus unresolved history.
-- Jangan memakai canonical search key sebagai pengganti SavedTitleId milik user.
-
-## Identitas saat backup dan restore
-
-Ekspor mempertahankan ID judul, hubungan sumber, identitas history, serta milestone tertinggi. Merge membandingkan identitas tetap sebelum memakai fallback sumber dan manga. Restore berulang tidak boleh membuat salinan judul yang sama. Mode ganti menggunakan ID judul sebagai kunci sehingga referensi koleksi tidak terputus. History hasil restore mengikuti [retensi 512 detail dan ringkasan](READING_DATA.md).
+Lihat [tes progres lintas sumber](../src/shared/lib/__tests__/library-identity-progress.test.ts), [tes deduplikasi](../src/shared/lib/__tests__/library-deduplication.test.ts), dan [tombol simpan](../src/components/komik/bookmark-button.tsx).

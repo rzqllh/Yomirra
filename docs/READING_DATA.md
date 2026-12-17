@@ -1,49 +1,57 @@
-# Riwayat, sinkronisasi, dan cadangan
+# Data bacaan dan cadangan
 
-[Dokumentasi](README.md) · [Langkah ekspor/pulihkan](USER_GUIDE.md#cadangkan-dan-pulihkan-data) · [Bantuan](TROUBLESHOOTING.md)
+[Semua panduan](README.md) · [Pengaturan](https://www.yomirra.web.id/settings) · [Akun](https://www.yomirra.web.id/account)
 
-Yomirra menyimpan posisi baca di perangkat. Akun yang terhubung dapat menyinkronkan data itu ke cloud. Penyimpanan perangkat dan keberhasilan sinkronisasi adalah dua kondisi berbeda.
+**Masih punya perangkat lama? Ekspor cadangan dulu.** Jangan hapus data situs, ganti akun, atau mencopot aplikasi sebelum memeriksa hasil pemindahan.
 
-## Apa yang disimpan
+## Pindah perangkat
 
-Riwayat menyimpan paling banyak 512 entri chapter dengan detail lengkap. Di luar batas itu, tiap judul mempertahankan ringkasan posisi baca terakhir dan chapter tertinggi yang pernah dicapai. Jika keduanya menunjuk chapter yang sama, cukup satu catatan ringkas. Jumlah total catatan dapat melebihi 512 karena ringkasan tidak ikut dibuang.
+1. Di perangkat lama, buka **Library → Tersimpan**. Catat satu judul, sumber, dan chapter terakhir agar mudah memeriksa hasilnya.
+2. Buka **Pengaturan → Penyimpanan & Zona Berbahaya → Kelola cadangan → Ekspor cadangan**. Tunggu sampai berkas JSON selesai diunduh. Simpan salinan di tempat pribadi di luar browser.
+3. Jika memakai akun, periksa bahwa akun yang tampil sudah benar. Saat terhubung ke internet, pilih **Sinkronkan sekarang** di **Akun**. Tunggu sampai proses selesai.
+4. Di perangkat baru, masuk dengan akun yang sama bila kamu memakai sinkronisasi. Periksa judul contoh tadi. Jika memakai mode tamu atau ada data yang belum terbawa, pulihkan dari berkas.
+5. Buka judul dari **Library**, cocokkan sumber serta posisi baca, lalu cek koleksi. Unduh kembali chapter yang ingin dibaca tanpa jaringan.
 
-Ringkasan menyimpan identitas judul dan sumber, chapter, posisi halaman, waktu baca, serta informasi yang dibutuhkan untuk menentukan milestone. Membaca ulang chapter lama tidak seharusnya menghapus milestone yang lebih tinggi. Data chapter lain di luar jendela detail dapat diringkas; ini bukan arsip lengkap seluruh chapter yang pernah dibaca.
+## Memulihkan berkas
 
-Bookmark yang terverifikasi sebagai judul yang sama dapat digabung saat Library direkonsiliasi. Koleksi dan tautan lama tetap merujuk judul yang tersimpan. Progres tiap sumber ikut disimpan, sehingga membuka sumber alternatif tidak memakai ID chapter dari sumber utama sebagai posisi baca.
+**Cadangkan juga perangkat tujuan** bila sudah berisi bacaan. Pilih **Kelola cadangan → Pulihkan dari cadangan**, lalu pilih berkas JSON asli. Periksa jumlah data yang akan ditambah atau diperbarui dan baca peringatannya sebelum memilih **Pulihkan data**.
 
-Progres ringkas tidak kedaluwarsa berdasarkan umur. Aturan penghapusan setelah tiga bulan belum diaktifkan karena definisi ketidakaktifan akun atau judul belum diputuskan. Tindakan penghapusan oleh pengguna tetap berlaku.
+| Pilihan | Gunakan ketika | Dampak |
+| --- | --- | --- |
+| **Gabungkan** | Kedua perangkat punya bacaan yang ingin dipertahankan | Menyatukan data yang cocok. Untuk judul tersimpan yang sama, data lebih baru diutamakan. Sebagian preferensi ikut diterapkan dari berkas. |
+| **Ganti data saat ini** | Salinan sudah diperiksa dan kamu memang ingin mengganti data lokal | Isi lokal yang tercakup diganti. Judul atau koleksi yang hanya ada di perangkat tujuan bisa hilang. |
 
-## Saat jaringan bermasalah
+Pemulihan memeriksa format dan ukuran berkas. Batasnya 10 MB. Jika muncul galat, simpan berkas asli, periksa apakah unduhan selesai dan pastikan aplikasi sudah diperbarui. Hindari mengubah nomor versi di dalam berkas. [Bantuan pemulihan](TROUBLESHOOTING.md#cadangan-ditolak).
 
-Perubahan progres diterapkan ke state dan penyimpanan lokal lebih dulu. Penulisan posisi scroll ke cloud digabungkan dengan jeda 1,5 detik, dengan penundaan maksimum 5 detik saat membaca terus-menerus. Saat halaman ditinggalkan, aplikasi mencoba mengirim posisi tertunda. Browser tetap dapat menghentikan permintaan jaringan ketika aplikasi ditutup.
+## Apa yang ikut berpindah?
 
-Kegagalan cloud tidak mengembalikan seluruh riwayat ke snapshot lama. Data lokal tetap tersedia untuk sinkronisasi berikutnya, termasuk ketika koneksi kembali. Penulisan riwayat terikat ke akun asal; operasi lama tidak boleh berpindah ke akun lain setelah pengguna berganti akun. Penghapusan yang gagal hanya memulihkan entri terkait yang belum berhasil dihapus di cloud, tanpa menimpa progres baru atau penghapusan berikutnya. Jika sebagian batch sudah berhasil, bagian itu tetap terhapus dan aplikasi melaporkan kegagalan sebagian.
+| Data | Yang perlu diketahui |
+| --- | --- |
+| Judul dan riwayat | Ekspor mencakup judul tersimpan, referensi sumber, dan riwayat yang masih disimpan aplikasi. Riwayat lama dapat diringkas untuk menjaga posisi baca. |
+| Koleksi dan pembaruan | Cadangan terbaru mencakup koleksi, keanggotaan, status baca, serta entri pembaruan. Isi berkas lama dapat berbeda. |
+| Preferensi | Sejumlah pengaturan baca, sumber, dan tampilan ikut diekspor. OLED Ink tersimpan sebagai tema gelap. Pilih kembali OLED, warna tinta, posisi Cari, dan gerak antarmuka di perangkat baru bila perlu. |
+| Kategori 18+ | Entri Library dan riwayat yang ditandai dewasa disaring dari penyimpanan lokal kedua daftar itu dan dari ekspor keduanya. Berkas tetap bisa memuat informasi pribadi seperti nama koleksi. |
+| Gambar, ZIP, dan sesi masuk | Cadangan JSON tidak berisi halaman unduhan atau sesi masuk. Pindahkan ZIP secara terpisah jika diizinkan. |
 
-Penyimpanan browser tetap bergantung pada ruang tersedia dan kebijakan perangkat. Menghapus data situs, memakai mode privat, atau kehilangan perangkat dapat menghilangkan data yang belum dicadangkan atau disinkronkan.
+Siapa pun yang memperoleh berkas JSON dapat membaca isinya. Jangan mengunggah berkas ke laporan publik, layanan pemeriksa JSON, atau percakapan dukungan.
 
-## Rekonsiliasi cloud
+## Tamu, akun, dan sinkronisasi
 
-Sinkronisasi penuh menggabungkan data lokal dan cloud sebelum menerapkan batas detail. Ringkasan tetap berupa catatan history yang dapat dibaca aplikasi. Chapter lama yang sudah tidak dibutuhkan untuk posisi terakhir atau milestone diganti dengan marker `_compacted`, bukan penanda penghapusan pengguna. Marker tidak ditampilkan sebagai riwayat dan mencegah detail lama muncul lagi dari snapshot yang lebih tua.
+Data tamu terikat pada penyimpanan browser. Profil browser lain, mode privat, atau aplikasi terpasang dapat memiliki ruang penyimpanan berbeda. Saat berganti akun, periksa identitas yang tampil sebelum memulihkan berkas. Hindari membawa cadangan pribadi ke akun orang lain.
 
-Batas 512 berlaku setelah rekonsiliasi, bukan sebagai kuota database yang langsung berlaku pada setiap penulisan dari semua perangkat. Marker lama tidak dihapus otomatis. Klien versi lama belum memahami marker ini; muat ulang aplikasi pada semua perangkat sebelum mengandalkan perilaku retensi baru.
+Sinkronisasi memerlukan jaringan dan akun yang cocok. Jika koneksi terputus, simpan salinan dari perangkat dengan progres terlengkap. Periksa kembali **Akun** saat jaringan pulih. Sinkronisasi juga dapat membawa perubahan dan penghapusan ke perangkat lain. Pertahankan cadangan bertanggal jika ingin bisa kembali ke keadaan sebelumnya.
 
-Sinkronisasi penuh menulis batch secara berurutan dan berhenti saat satu batch gagal. Migrasi library lama memakai penanda per akun, yang baru dicatat setelah seluruh penulisan berhasil. Data lama yang belum ada di library baru tetap diperiksa walaupun library baru sudah berisi judul.
+## Membersihkan perangkat
 
-## Ekspor dan pemulihan
+Di **Pengaturan → Penyimpanan & Zona Berbahaya**, pilih tindakan terkecil yang sesuai.
 
-Cadangan JSON menyertakan library, hubungan sumber, posisi baca, milestone, koleksi, status baca, dan preferensi yang masuk daftar ekspor. Konten NSFW tetap dikecualikan sesuai kebijakan penyimpanan yang sudah berlaku. Gambar unduhan dan kredensial tidak disertakan.
+| Tindakan | Dampak pada perangkat |
+| --- | --- |
+| **Bersihkan cache** | Menghapus gambar sementara. Riwayat dan unduhan offline tetap disimpan. |
+| **Hapus unduhan** | Menghapus salinan chapter offline di aplikasi. Untuk membacanya lagi tanpa jaringan, unduh ulang. |
+| **Hapus data lokal** | Menghapus riwayat dan bookmark lokal. Unduhan tetap ada. Data akun dapat muncul kembali setelah sinkronisasi. |
+| **Bersihkan perangkat** | Mengeluarkan akun dan menghapus data baca lokal, koleksi, unduhan, serta cache aplikasi. Data di akun tetap ada. |
 
-Format ekspor tetap schema 3 dengan field progres tambahan yang opsional. Impor menerima schema 1, 2, dan 3. Tidak ada batas 1.000 judul untuk library; batas ukuran berkas tetap 10 MB dan berlaku juga saat ekspor. Batas domain lain, seperti jumlah koleksi, tetap mengikuti schema. Aplikasi memakai versi package saat mencatat versi ekspor.
+Pada perangkat bersama, periksa juga folder unduhan browser. Hapus atau pindahkan sendiri berkas JSON dan ZIP yang tersimpan di luar aplikasi. Keluar dari akun saja dapat meninggalkan data lokal.
 
-Mode gabung membandingkan data berdasarkan identitas judul tetap dan timestamp. Untuk status baca, identitas judul disatukan lebih dulu: status yang sudah ada di perangkat dipertahankan; status dari cadangan ditambahkan jika judul itu belum memiliki status lokal. Jika satu dataset memuat status dengan ID judul tetap sekaligus alias lama sumber/manga, status pada ID tetap diprioritaskan. Kunci identitas seperti `constructor` dan `toString` tetap diperlakukan sebagai data status. Memulihkan cadangan yang sama berulang kali tidak boleh menambah salinan judul. Mode ganti memulihkan library dengan kunci identitas yang sama sehingga referensi koleksi tetap terhubung. Riwayat hasil impor mengikuti kebijakan 512 detail dan ringkasan progres.
-
-Pemulihan cadangan mengubah data lokal. Itu bukan bukti bahwa perubahan sudah tersimpan ke cloud. Verifikasi hasil pemulihan sebelum menjalankan sinkronisasi; mode ganti lokal tidak menghapus seluruh isi akun cloud.
-
-## Unduhan offline
-
-Engine memeriksa keberadaan respons gambar di Cache Storage ketika melanjutkan unduhan. Halaman dengan metadata `cached` tetapi gambar hilang harus diunduh ulang. Chapter baru ditandai selesai setelah seluruh halaman memiliki respons gambar yang valid di cache. Browser masih dapat membuang cache setelah pemeriksaan; cadangan JSON tidak memulihkan gambar tersebut.
-
-## Batas verifikasi
-
-Tes otomatis mencakup retensi, identitas backup, pemulihan berulang, kegagalan cloud, dan cache yang hilang. Uji Firebase dua perangkat nyata serta iPhone/iPad dengan PWA terpasang tetap merupakan pemeriksaan terpisah. Lihat [Testing](TESTING.md) dan [register bugs & refinement](bugs&refinement/FINDINGS.md).
+[Memahami progres dan sumber](USER_GUIDE.md#menyesuaikan-layar-baca) · [Melaporkan akses data yang keliru](../SECURITY.md)

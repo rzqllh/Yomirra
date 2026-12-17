@@ -1,57 +1,33 @@
 # Dokumentasi Yomirra
 
-Mulai dari [README proyek](../README.md) untuk gambaran produk. Pilih panduan berdasarkan pekerjaan berikutnya.
-
-**Navigasi produk:** **Jelajah** (`/library`) adalah katalog lintas sumber; **Library** (`/bookmark`) menyimpan bacaan pribadi; **Cari** (`/search`) untuk penelusuran langsung. Ketiga istilah ini tidak saling menggantikan.
+[Beranda aplikasi](https://www.yomirra.web.id/) · [Bantuan di aplikasi](https://www.yomirra.web.id/help) · [README proyek](../README.md)
 
 ## Untuk pembaca
 
-| Tujuan | Panduan |
+| Saya ingin… | Panduan |
 | --- | --- |
-| Mulai membaca, cari judul, atau simpan bacaan | [Panduan pembaca](USER_GUIDE.md) |
-| Genre, AND/OR, hasil parsial, dan pagination | [Penyaringan katalog](USER_GUIDE.md#menyaring-katalog-dengan-genre) · [FAQ filter](TROUBLESHOOTING.md#filter-genre-atau-halaman-kosong) |
-| Pindah sumber judul tersimpan atau pasang PWA | [Pemulihan sumber](USER_GUIDE.md#saat-sumber-berhenti-bekerja) · [PWA dan offline](USER_GUIDE.md#unduhan-pemasangan-pwa-dan-offline) |
-| Sumber/gambar gagal, offline bermasalah, atau perlu melaporkan bug | [Bantuan dan FAQ](TROUBLESHOOTING.md) |
-| Pindah perangkat, ekspor/pulihkan, atau memahami cloud sync | [Data bacaan dan cadangan](READING_DATA.md) |
-| Laporkan kerentanan atau masalah hak konten | [Security](../SECURITY.md) · [Hak konten](CONTENT_RIGHTS_REPORTING.md) |
+| Menemukan judul, menyaring genre, menyimpan komik, atau mengganti sumber | [Mulai membaca](USER_GUIDE.md) |
+| Memasang aplikasi dan menyiapkan chapter untuk perjalanan | [Unduhan dan pemasangan](USER_GUIDE.md#unduhan-pemasangan-pwa-dan-offline) |
+| Memahami perbedaan browser, aplikasi terpasang, tamu, dan akun | [Fitur dan batasannya](FEATURE_PARITY.md) |
+| Memindahkan progres atau membersihkan perangkat bersama | [Data bacaan dan cadangan](READING_DATA.md) |
+| Memperbaiki masalah atau melaporkan bug | [Pemecahan masalah](TROUBLESHOOTING.md) |
+| Melaporkan materi yang diduga melanggar hak | [Laporan hak konten](CONTENT_RIGHTS_REPORTING.md) |
+| Melaporkan akses ke data orang lain atau masalah keamanan | [Pelaporan privat](../SECURITY.md) |
 
-## Untuk contributor
+## Untuk kontributor
 
-Mulai dari [Developer Guide](README_DEV.md), [Contributing](../CONTRIBUTING.md), dan [Testing](TESTING.md).
+Mulai dengan [menjalankan proyek](README_DEV.md). Pilih panduan sesuai bagian yang berubah, lalu ikuti [panduan pengujian](TESTING.md) dan [alur kontribusi](../CONTRIBUTING.md).
 
-- [Architecture](ARCHITECTURE.md) — runtime, client/server boundary, sumber, cache, dan state.
-- [Adding a Source](ADDING_A_SOURCE.md) — adapter, manifest, normalisasi, dan pengujian sumber.
-- [Catalog Filters](CATALOG_FILTERS.md) — kontrak canonical, operator, pagination, cakupan provider, dan bukti patch terbaru.
-- [Identity](IDENTITY.md) — identitas judul, linked source, riwayat, dan migrasi.
-- [Schema](SCHEMA.md) — types, store, persistence, dan kontrak API.
-- [Stack](STACK.md) — dependency dan perannya.
-- [Components](COMPONENTS.md) · [Design](DESIGN.md) — komponen, layout, motion, dan overlay.
-- [Feature Parity](FEATURE_PARITY.md) — matriks kapabilitas fitur web/PWA, batasan teknis, dan status implementasi.
-- [Reference & Licensing](REFERENCE_LICENSING_REVIEW.md) — kepatuhan lisensi independen dan batas penggunaan ulang karya.
-- [Changelog](../CHANGELOG.md) — perubahan repository dan batas verifikasi yang dicatat saat perubahan.
+| Bagian | Panduan |
+| --- | --- |
+| Alur permintaan, batas server dan browser, penyimpanan sementara | [Arsitektur](ARCHITECTURE.md) · [Teknologi](STACK.md) |
+| Kartu komik, navigasi, dialog, tema, dan aksesibilitas | [Komponen](COMPONENTS.md) · [Desain](DESIGN.md) |
+| Katalog, sumber, dan penyaringan | [Filter katalog](CATALOG_FILTERS.md) · [Menambahkan sumber](ADDING_A_SOURCE.md) |
+| Judul yang sama di beberapa sumber, progres, dan sinkronisasi | [Identitas judul](IDENTITY.md) · [Skema data](SCHEMA.md) |
+| Istilah, hak penggunaan, dan kerja sama | [Glosarium](../GLOSSARY.md) · [Lisensi](REFERENCE_LICENSING_REVIEW.md) · [Pedoman komunitas](../CODE_OF_CONDUCT.md) |
 
-## Untuk maintainer dan operasi
+## Acuan
 
-[Architecture: cache dan Redis](ARCHITECTURE.md#9-cache-dan-redis) menjelaskan liveness versus readiness. [Testing](TESTING.md) memuat pemeriksaan Redis, sumber, browser, dan perangkat. [Runbook validasi stabilisasi](ops/VALIDATION_RUNBOOK_2026-11.md) memuat prosedur production dan acceptance fisik/lintas perangkat. Ikuti instruksi environment terisolasi sebelum menjalankan pemeriksaan yang melakukan mutasi.
+Panduan ini mengikuti kode pada [990dff7a](https://github.com/rzqllh/Yomirra/commit/990dff7a889705e103163a8aac624a3c9721b539), ditinjau 17 Desember 2026. Ketersediaan layanan bergantung pada konfigurasi dan sumber. [Riwayat perubahan](../CHANGELOG.md) mencatat perkembangan proyek.
 
-Folder `ops/`, `handoff/`, `internal/`, paket `Yomirra_UX_Remediation_Execution_Pack_v2_2026-11-09/`, tracker, dan catatan bertanggal menyimpan bukti atau konteks pekerjaan tertentu. Paket historis, usulan, dan handoff tidak menggantikan panduan aktif di atas; untuk patch katalog gunakan [CATALOG_FILTERS.md](CATALOG_FILTERS.md). Status insiden, draft PR, dan gate di dalamnya adalah catatan pada waktunya, bukan status layanan saat ini atau panduan pembaca. Bukti baru dicatat terpisah; riwayat tidak dihapus untuk membuat status terlihat hijau.
-
-## Source of truth
-
-Jika docs dan repository berbeda, urutan prioritasnya:
-
-1. implementation + tests terbaru;
-2. `package.json` dan runtime config;
-3. `docs/DESIGN.md` untuk design contract;
-4. public docs lain.
-
-Jangan mempertahankan dokumentasi yang sudah tidak sesuai hanya karena pernah benar.
-
-## Prinsip dokumentasi
-
-- Dokumentasikan behavior yang benar-benar ada.
-- Bedakan feature yang deterministic, optional, source-dependent, dan experimental.
-- Jangan klaim browser/PWA behavior hanya dari unit test.
-- Jangan tulis credential, private URL, cookie, token, atau secret header.
-- Update docs dalam PR yang sama saat public contract berubah.
-- Hindari pembandingan dengan merek atau produk lain dalam copy publik. Pertahankan nama teknologi, kanal login, atribusi, dan lisensi jika dibutuhkan untuk akurasi atau kepatuhan.
+Saat mengubah perilaku, cocokkan kembali panduan terkait dengan kode dan tes, termasuk nama tombol, tautan, batas data, dan cara memulihkan kesalahan.

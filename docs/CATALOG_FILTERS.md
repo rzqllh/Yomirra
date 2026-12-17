@@ -1,69 +1,54 @@
-# Kontrak filter katalog
+# Filter dan cakupan katalog
 
-[Dokumentasi](README.md) · [Panduan pembaca](USER_GUIDE.md#menyaring-katalog-dengan-genre) · [Adding a Source](ADDING_A_SOURCE.md)
+[Dokumentasi](README.md) · [Petunjuk untuk pembaca](USER_GUIDE.md#menyaring-katalog-dengan-genre) · [Kontrak sumber](ADDING_A_SOURCE.md)
 
-Status: implementasi patch [#183](https://github.com/rzqllh/Yomirra/pull/183), digabung ke main pada 2026-12-02 di commit [4135a32](https://github.com/rzqllh/Yomirra/commit/4135a32691d16161fbfb7dcfd5c2e670d86a994b). Ini kontrak katalog saat ini, bukan desain Unified Catalog masa depan.
+Tujuan filter adalah mempertahankan pilihan pembaca ketika hasil berpindah dari satu sumber, halaman, atau jalur pencarian ke jalur lain.
 
-## Behavior dan ownership
+## Tiga cakupan pencarian
 
-- Cari (`/search`) dan Jelajah (`/library`) berbagi `UnifiedFilterDrawer` / `FilterDrawerShell`, bukan satu store. Library pribadi tetap `/bookmark`.
-- Genre netral → include → exclude → netral. Include AND berarti seluruh pilihan harus ada; OR berarti minimal satu. Exclude OR menolak judul dengan salah satu pilihan; Exclude AND menolak judul dengan semua pilihan sekaligus. Default: include AND, exclude OR.
-- Chip aktif menunjukkan label pilihan. Tag query yang dikenali adalah intent dari query; ubah teks untuk menghapus tag milik query. Perubahan filter/query mereset halaman; navigasi halaman tidak mereset intent. Pergantian sumber di Jelajah memiliki reset filter sumber yang eksplisit.
-- `mergeFilters` menggabungkan metadata yang diketahui, menyimpan `supportedBy` dan `sourceValues`. Label yang diketahui diprioritaskan dibanding ID opaque. Catch-all tidak menjadi genre; compound tag sah dipertahankan. Opsi yang tersedia mengikuti sumber dan kebijakan visibilitas konten, bukan kamus genre universal.
-- Hard filter yang tidak dapat dipenuhi tidak boleh diam-diam dihilangkan. Jika hanya sebagian alternatif OR dapat dipenuhi, hasil dapat parsial. Metadata hilang bukan bukti genre tidak ada. `matchesGenreFilter` tidak menerima taxonomy unknown sebagai match.
-- Filter/pagination/cache key menyertakan intent terkait. Native filtering lebih disukai. Sebagian adapter melakukan predicate lokal per halaman upstream; `hasNextPage` mengikuti pagination upstream, bukan jumlah hasil setelah filter. Halaman kosong yang masih mempunyai next page dapat dinavigasi. Ini belum implementasi indeks katalog lengkap atau pagination global yang padat.
-- Browser-only manifest pada Jelajah menggunakan endpoint source-scoped yang telah divalidasi. Global endpoint hanya menerima registry server. Tidak ada perubahan akses konten, hak akses, atau kebijakan outbound.
+[Aturan pemilihan sumber](../src/shared/sources/discovery-source-policy.ts) membedakan kelayakan sistem, pilihan pengguna, dan kemampuan pencarian.
 
-## Payload
+- Beranda, Jelajah, dan Populer memperhitungkan sumber yang dipilih untuk penjelajahan.
+- Pencarian cepat mengikuti konteks Jelajah dan kemampuan pencarian sumber tersebut.
+- Cari dapat menjangkau sumber lain yang memenuhi syarat pencarian. Preferensi konten dan izin akses tetap berlaku.
 
-| Key | Arti |
-| --- | --- |
-| `genre[]` | ID asli provider; awalan `-` berarti exclude |
-| `genreIncludeMode` | AND (default), OR |
-| `genreExcludeMode` | OR (default), AND |
-| `format[]` | Pilihan format provider |
-| `status` | Status rilis provider |
-| `sort` | Pengurutan provider |
+## Dari kontrol ke permintaan
 
-Mode non-default hanya perlu dikirim bila lebih dari satu pilihan terkait. `MangaPageResult.partial?` dan group global `partial?` menandai cakupan tidak lengkap. Jangan menyamakan hasil kosong dengan katalog habis ketika metadata tidak diketahui.
+[Panel bersama](../src/components/shared/unified-filter-drawer.tsx) menyimpan perubahan sementara. Setiap genre berpindah dari netral ke disertakan, dikecualikan, lalu kembali netral. Tag yang berasal dari ekspresi pencarian dapat mengunci pilihan. Pisahkan tindakan menerapkan, membatalkan, dan mereset filter.
 
-## Cakupan provider
-
-Status di bawah berasal dari registry/adapters dan [diagnostic bounded](https://github.com/rzqllh/Yomirra/actions/runs/46784413044) untuk head teruji `09d9d68`. Ini sampel tanggal 2026-12-02, bukan status kesehatan real-time.
-
-| Sumber | Filter capability | Implementasi / bukti live |
-| --- | --- | --- |
-| MangaDex | Ya | Operator native; satu sampel hasil terverifikasi |
-| Shinigami | Ya | Predicate per halaman; satu sampel hasil terverifikasi |
-| Komiku II | Ya | Predicate per halaman; satu sampel hasil terverifikasi |
-| Asura Scans | Ya | Predicate per halaman; satu sampel hasil terverifikasi |
-| Komikindo | Ya, terbatas | Operator yang tidak didukung ditolak; upstream blocked pada diagnostic |
-| Doujindesu | Ya | Metadata taxonomy-only; genre tidak tersedia pada sampel |
-| Komiku | Tidak | Transport unfiltered teramati; kontrak filter belum diimplementasikan |
-| KomikNesia | Tidak | Taxonomy-only; tidak ada genre teramati |
-| WestManga | Tidak | Upstream HTTP 403 |
-| Dynamic manifest | Tergantung manifest | Evaluasi hanya pada metadata listing yang diketahui; belum ada sertifikasi universal |
-
-Keempat sampel terverifikasi membuktikan satu kecocokan detail masing-masing, bukan semua row, operator, dan halaman. Tiga built-in belum memiliki filter capability. Pengaturan visibilitas konten tetap berlaku; tidak ada akses baca ke sumber terbatas pada diagnostic.
-
-## Kontrak Taksonomi Tertutup & Q4/Q13 (Katalog Terpadu)
-
-Pemetaan dari kosakata sumber ke taksonomi kanonik katalog terpadu dikunci di `src/server/lib/catalog/taxonomy-contract.ts` dengan prinsip Q4 dan Q13:
-
-| Sumber | Endpoint Kosakata / Detail | Kebijakan `taxonomy_known` | Tag Tidak Terpetakan & Adult Warning |
+| Konsep | Kontrol | Parameter katalog | Nilai awal |
 | --- | --- | --- | --- |
-| MangaDex | Detail `/manga/{id}` (`attributes.tags`) | Lengkap hanya jika berasal dari payload detail dengan minimal 1 term kanonik | Tag asing disimpan sebagai `category: "raw"` dengan provenance sumber; tidak pernah dipromosikan otomatis |
-| Shinigami | Detail `/v1/manga/detail/{id}` + `/v1/taxonomy/list` | Lengkap hanya jika berasal dari detail endpoint dengan minimal 1 term kanonik | Tag dewasa/Peringatan (seperti `Adult`, `Smut`, `Hentai`) mencegah status rating tetap `safe` (diturunkan minimal ke `suggestive`) |
-| Asura Scans | Detail `/series/{slug}` + `/genres` | Lengkap hanya jika berasal dari detail endpoint dengan minimal 1 term kanonik | Genre yang tidak ada di peta tertutup tetap di `category: "raw"` per sumber |
-| Komiku II | Detail `/comics/{slug}` + `/comics/filters` | Lengkap hanya jika berasal dari detail endpoint dengan minimal 1 term kanonik | Tag di luar peta tertutup tetap di `category: "raw"`; kartu listing saja selalu `taxonomy_known = 0` |
+| Genre yang wajib cocok | Cocokkan genre | `genres`, `genreMode` | `and` |
+| Genre yang harus dihindari | Kecualikan genre | `excludedGenres`, `genreExcludeMode` | `or` |
+| Pembatas lain | Format, status, bahasa, sumber | `formats`, `statuses`, `languages`, `sources` | Daftar kosong sebelum penerapan konteks |
+| Urutan | Urutkan | `sort` | Salah satu dari `relevance`, `popular`, `latest`, `title` jika ditentukan |
 
-Aturan semantik yang wajib dipertahankan:
-1. Metadata listing tanpa detail tidak pernah menetapkan `taxonomy_known = true` atau memverifikasi kelengkapan tag.
-2. Tag yang belum dipetakan atau tidak diketahui tidak memenuhi kecocokan positif maupun pengecualian (`excludeGenres` tetap menghormati Q13).
-3. Tidak ada pemindahan sinopsis mentah dari sumber ke `synopsis_verified`.
+Contoh permintaan untuk lingkungan lokal dengan katalog aktif dan ID genre yang sesuai
 
-## Verification
+```http
+GET /api/catalog/query?surface=jelajah&genres=action,comedy&genreMode=and&excludedGenres=horror&genreExcludeMode=or&page=1&pageSize=24
+```
 
-[CI #46784412683](https://github.com/rzqllh/Yomirra/actions/runs/46784412683) untuk `09d9d68`: build, typecheck, lint, design tokens, unit/integration, browser smoke dan production dependency audit lulus. Fixture browser bukan bukti fungsi setiap provider. Merge incremental dilakukan atas otorisasi owner; independent review dan acceptance live semua sumber belum lengkap. Verifikasi deployment dan perangkat fisik dicatat terpisah; tidak diklaim PASS di sini.
+Judul dengan aksi dan komedi lolos kecuali juga memiliki horor. Untuk dua genre yang dikecualikan, `and` membuang judul yang memuat keduanya sekaligus. `or` membuang judul yang memuat salah satu atau keduanya.
 
-Implementation owners: `src/shared/utils/genre-filter.ts`, `src/shared/utils/filter-helpers.ts`, `src/shared/lib/search-intelligence.ts`, `src/shared/hooks/use-search-catalog.ts`, `src/shared/hooks/use-library-catalog.ts`, `src/components/shared/unified-filter-drawer.tsx`, `src/server/lib/sources/adapters/`.
+[Penangan kueri](../src/app/api/catalog/query/route.ts) menerima daftar berulang atau dipisahkan koma. `page` mulai dari 1 hingga 1000. `pageSize` mulai dari 1 hingga 100 dengan nilai awal 24. Di [helper filter sumber](../src/shared/utils/genre-filter.ts), nama opsinya `genreIncludeMode` dan `genreExcludeMode` dengan nilai huruf besar `AND` atau `OR`. Petakan keduanya secara eksplisit.
+
+## Cakupan katalog
+
+[Adapter penjelajahan](../src/shared/catalog/discovery-adapter.ts) membaca `YOMIRRA_UNIFIED_CATALOG_MODE`. Periksa mode efektif dan cakupan snapshot sebelum memilih jalur.
+
+| Mode | Perilaku |
+| --- | --- |
+| `off` | Memakai jalur sumber yang sudah ada. Endpoint kueri katalog dapat mengembalikan respons kosong yang aman. |
+| `shadow` | Membandingkan hasil bila memungkinkan sambil mempertahankan hasil dan halaman jalur lama bagi pembaca. |
+| `active` | Memakai hasil katalog sesuai cakupannya. Sumber yang belum terwakili dapat tetap memakai permintaan langsung yang diizinkan. |
+
+Saat menggabungkan hasil, pertahankan sumber yang bisa dibaca, metadata langsung yang relevan, dan pilihan pengguna. Hubungkan identitas hanya jika buktinya memadai. Jangan memperlakukan kegagalan layanan atau penolakan akses sebagai hasil sukses tanpa judul. Lihat [tes cakupan gabungan](../src/shared/catalog/__tests__/hybrid-coverage-routing.test.tsx).
+
+## Kasus regresi
+
+1. Terapkan dua genre dan satu pengecualian. Pergantian halaman harus mempertahankan ketiganya. Perubahan kueri harus mencegah respons lama menimpa hasil baru.
+2. Uji sumber dengan ID genre berbeda untuk label serupa. Pemetaan jangan menghilangkan pilihan yang tidak didukung. Saat metadata genre hilang, kecocokan belum dapat dibuktikan.
+3. Bila suatu halaman menjadi kosong setelah penyaringan tetapi `hasNextPage` masih benar, pertahankan navigasi berikutnya. Bedakan cakupan parsial dari hasil kosong yang benar-benar diketahui.
+4. Uji permintaan tidak valid, pembatasan frekuensi, serta kegagalan layanan. [Tes API](../src/app/api/catalog/query/__tests__/route.test.ts) memeriksa respons `400`, `429`, `503` serta pemisahan cache publik dan privat.
+5. Ulangi dari [pencarian dan Jelajah di browser](../e2e/discovery-search-contract.spec.ts), termasuk reset tag dan sumber.

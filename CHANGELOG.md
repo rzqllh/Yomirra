@@ -1,4 +1,24 @@
-# Changelog
+# Riwayat perubahan Yomirra
+
+[Panduan pembaca](docs/USER_GUIDE.md) · [Dokumentasi](docs/README.md) · [Kontribusi](CONTRIBUTING.md)
+
+## 17 Desember 2026 · Dokumentasi publik
+
+- Panduan pembaca kini menjelaskan cara memilih sumber, menyaring genre, dan melanjutkan bacaan.
+- [Panduan pindah perangkat](docs/READING_DATA.md) membedakan isi cadangan, sinkronisasi akun, dan gambar offline. [Pemecahan masalah](docs/TROUBLESHOOTING.md) mengurutkan langkah dari pemeriksaan yang tidak menghapus data.
+- Panduan kontributor mencakup penyiapan lokal, kartu bersama, cakupan katalog, identitas judul, skema penyimpanan, dan pengujian terisolasi.
+
+## 16 Desember 2026 · Tampilan dan navigasi
+
+- Pengaturan menyediakan empat pilihan permukaan, lima warna tinta, pengurangan gerak, dan posisi tombol Cari. Lima kategori memisahkan akun, tampilan, membaca, pembaruan, serta penyimpanan.
+- Bilah ponsel memisahkan Cari dari empat tujuan utama. Pembaca bisa menggeser jari untuk berpindah dan menyentuh bilah yang mengecil untuk membukanya kembali.
+- Kartu katalog dan peringkat memakai tata letak bersama. Komik Serupa dapat digeser mendatar. Kontrol genre menjelaskan pilihan **Harus semua** dan **Salah satunya** untuk penyertaan serta pengecualian.
+- Indeks Pengaturan tetap terlihat saat menggulir di desktop. Sudut tab dan penanda aktif diselaraskan. Perbaikan juga mencakup kontras ikon, navigasi keyboard, dan gerak kartu.
+- Batas versi dependensi transitif `semver` diperbarui untuk [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6). [Perubahan kode](https://github.com/rzqllh/Yomirra/compare/42b8e9c8...990dff7a).
+
+## Arsip perubahan sebelumnya
+
+Entri berikut mempertahankan tanggal, istilah, dan status saat dicatat. Gunakan [indeks dokumentasi](docs/README.md) untuk petunjuk versi saat ini.
 
 ## Unreleased — Filter katalog dan interaksi drawer (2026-12-02)
 
@@ -36,7 +56,7 @@
 - Runner staging drill diperkeras: fail-closed dengan penolakan domain/alias produksi, pembatalan streaming per-chunk saat melewati batas 25 MiB, batas waktu request adaptif terhadap deadline 15 menit, serta strict nonzero exit codes.
 - Continuous Reader menghitung penyelesaian chapter terakhir berdasarkan ujung konten komik terukur (`checkComicEndReached`) dengan toleransi 48px dan guard webtoon strip panjang 10.000px tanpa auto-complete prematur saat mount.
 - Penambahan Edge CDN Cache-Control headers (`s-maxage=604800`) untuk aset statis berat (`apple-icon.png`, `icon.png`, `/covers/`, `favicon.ico`) untuk meredam Fast Origin Transfer ke Vercel edge network.
-- Catatan stabilisasi historis merangkum 18 temuan. Label `LOCAL_VERIFIED` di laporan saat itu bukan bukti seluruh acceptance, layanan eksternal, atau perangkat sudah lulus; status yang lebih baru harus disertai bukti per pemeriksaan. Lihat [rekonsiliasi dokumentasi 8 November 2026](docs/handoff/public-documentation-refresh.md).
+- Catatan stabilisasi historis merangkum 18 temuan. Label `LOCAL_VERIFIED` di laporan saat itu hanya mencakup pemeriksaan lokal. Lihat [arsip rekonsiliasi dokumentasi 8 November 2026](https://github.com/rzqllh/Yomirra/blob/990dff7a889705e103163a8aac624a3c9721b539/docs/handoff/public-documentation-refresh.md).
 - Pertahankan status baca perangkat saat menggabungkan cadangan dengan alias identitas judul berbeda; prioritaskan ID tetap atas alias lama sebelum menyelesaikan konflik status.
 - Batasi permintaan halaman dinamis per instance. Kuota sensitif mencatat counter dan masa berlaku dalam satu operasi Redis.
 - Batasi payload sesi admin dan pekerjaan AI bersamaan. Perketat validasi alamat upstream dan kirim kunci Gemini melalui header.

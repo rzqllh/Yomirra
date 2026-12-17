@@ -1,29 +1,22 @@
-# Code of Conduct
+# Pedoman komunitas
 
-Yomirra menerima kontribusi yang dilakukan dengan hormat dan itikad baik.
+Yomirra menerima pembaca dan kontributor dengan beragam latar belakang dan pengalaman. Pedoman ini berlaku di repositori, issue, peninjauan kode, percakapan proyek, dan ruang lain saat seseorang mewakili Yomirra.
 
-## Yang diharapkan
+## Saat berdiskusi
 
-- Bahas code, behavior, dan bukti; bukan menyerang orangnya.
-- Kritik harus spesifik dan membantu menyelesaikan masalah.
-- Terima perbedaan teknis tanpa harassment.
-- Hormati privacy, source terms, dan intellectual-property boundary.
-- Beri kredit pada ide dan kontribusi orang lain.
-- Jaga issue dan pull request tetap fokus pada scope.
+- Jelaskan perilaku yang kamu amati dan langkah untuk mengulanginya. Sampaikan kritik pada keputusan atau perubahan yang sedang dibahas.
+- Beri ruang untuk pertanyaan dan perbedaan pendapat. Jelaskan istilah yang mungkin belum dikenal pembaca lain.
+- Hormati privasi, hak cipta, ketentuan sumber, dan pilihan orang lain untuk mengakhiri percakapan.
+- Beri kredit untuk ide, kode, dan materi yang digunakan. Jaga diskusi tetap sesuai topik.
 
-## Yang tidak diterima
+## Perilaku yang tidak diterima
 
-- harassment, ancaman, diskriminasi, atau personal attack;
-- menyebarkan informasi private tanpa izin;
-- komentar seksual/degrading yang diarahkan ke contributor;
-- sengaja mengganggu project atau diskusi;
-- berulang kali mengabaikan boundary maintainer;
-- mengirim credential, stolen code, atau copyrighted material tanpa izin.
+Pelecehan, ancaman, diskriminasi, serangan pribadi, serta komentar seksual atau merendahkan tidak dapat diterima. Larangan ini juga mencakup penyebaran informasi pribadi tanpa izin, gangguan yang disengaja, pengabaian berulang terhadap batas yang ditetapkan pengelola, serta pengiriman kredensial atau materi tanpa hak penggunaan.
 
-## Enforcement
+## Melaporkan kejadian
 
-Maintainer dapat mengedit/menghapus komentar, menutup diskusi, menolak kontribusi, atau membatasi partisipasi bila perilaku merugikan project atau komunitas.
+Hubungi pengelola secara privat melalui kontak di [profil GitHub](https://github.com/rzqllh). Sampaikan lokasi, waktu, dan ringkasan kejadian secukupnya. Jangan memublikasikan detail sensitif atau meneruskan percakapan pribadi ke ruang terbuka.
 
-Laporkan conduct concern secara private kepada maintainer. Jangan menaruh detail sensitif di public issue.
+Pengelola dapat menyunting atau menghapus komentar, menutup diskusi, menolak kontribusi, atau membatasi partisipasi sesuai dampak kejadian.
 
-Policy ini berlaku di repository, review, project chat, dan ruang lain ketika seseorang mewakili Yomirra.
+[Kerentanan keamanan](SECURITY.md) · [Hak konten](docs/CONTENT_RIGHTS_REPORTING.md) · [Panduan kontribusi](CONTRIBUTING.md)

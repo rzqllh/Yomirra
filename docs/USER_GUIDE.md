@@ -1,103 +1,94 @@
 # Panduan pembaca
 
-[Dokumentasi](README.md) · [Bantuan](TROUBLESHOOTING.md) · [Data dan cadangan](READING_DATA.md)
+[Semua panduan](README.md) · [Buka Yomirra](https://www.yomirra.web.id/)
 
-Panduan ini mengikuti fitur di repository. Tampilan dan ketersediaan sumber dapat berubah sesuai versi deployment dan kondisi layanan pihak ketiga.
+## Baca komik pertama
 
-## Cari dan simpan bacaan pertama
+1. Buka [Cari](https://www.yomirra.web.id/search) dan ketik sebagian judul. Coba judul asli atau terjemahan lain jika hasilnya sedikit.
+2. Buka kartu komik. Jika ada beberapa sumber, pilih yang menyediakan bahasa dan chapter yang kamu cari.
+3. Tekan **Mulai Baca** atau pilih satu entri di **Daftar chapter**. Di layar baca, ketuk bagian tengah untuk menampilkan kontrol.
+4. Untuk menyimpan komik, tekan **Simpan** di detail atau pita di atas sampul kartu. Periksa **Library → Tersimpan**. Jika tidak sengaja melepas pita, pilih **Batalkan** saat pemberitahuan masih terlihat.
+5. Setelah membaca, buka **Lanjut Baca** di Beranda atau **Library → Sedang dibaca**.
 
-1. Buka [Yomirra](https://www.yomirra.web.id/) dan cari judul dari Beranda atau Cari. Coba judul alternatif bila hasil belum sesuai. Tag diawali `#` membantu memilih genre, format, atau status yang didukung.
-2. Periksa judul, cover, bahasa, dan sumber. Judul mirip belum tentu karya atau edisi yang sama; hasil lintas sumber tidak selalu dapat digabungkan.
-3. Buka detail komik dan pilih chapter yang tersedia. Chapter terkunci atau belum tersedia tetap mengikuti pembatasan sumber.
-4. Gunakan tombol bookmark untuk menyimpan judul ke **Library**. Rating atau koleksi tidak otomatis membuat bookmark.
+Kamu bisa membaca sebagai tamu. Data tamu tersimpan di browser yang kamu pakai. [Buat cadangan](READING_DATA.md) sebelum berpindah perangkat.
 
-**Jelajah** (`/library`) menampilkan katalog sumber, sedangkan **Library** (`/bookmark`) menampung bacaan pribadi. Koleksi buatan sendiri membantu mengelompokkan judul; Smart Collections seperti Lanjut Dibaca dihitung dari data Library pribadi dan riwayat, tanpa membuat salinan judul baru.
+## Memilih tempat mencari
 
-**Library → Tersimpan** menampilkan satu entri jika beberapa bookmark terverifikasi sebagai judul yang sama. Tautan bookmark lama tetap membuka judul tersimpan. Progres chapter tetap dicatat per sumber. Chapter terbaru ditampilkan jika datanya tersedia untuk sumber dan judul yang cocok.
+- **[Jelajah](https://www.yomirra.web.id/library)** menampilkan katalog dari sumber pilihanmu. Ubah pilihan di [Sumber](https://www.yomirra.web.id/sources).
+- **Pencarian cepat** melalui `Ctrl+K` mengikuti konteks sumber Jelajah yang tersedia. Tekan `Esc` untuk menutupnya.
+- **[Cari](https://www.yomirra.web.id/search)** dapat menjangkau sumber lain yang mendukung pencarian, termasuk sumber yang kamu sembunyikan dari Jelajah.
+- **[Populer](https://www.yomirra.web.id/popular)** menampilkan peringkat. Gunakan **Tampilan Card Grid** untuk melihat deretan sampul atau **Tampilan Kompak** untuk membaca rincian dalam daftar. Tab tren memerlukan layanan tambahan.
 
-Gunakan **Kembali** di halaman detail untuk menuju katalog asal. Jika data katalog masih tersedia di tab dan pengaturannya sama, pencarian, filter, halaman, dan posisi scroll dapat dipulihkan.
+Di ponsel, empat tujuan di bilah bawah berurutan **Beranda**, **Jelajah**, **Populer**, dan **Library**. Geser jari di sepanjang bilah lalu lepaskan pada tujuan. Tombol **Cari** berdiri sendiri. Jika bilah mengecil saat menggulir, sentuh bilah atau gulir ke atas untuk membesarkannya.
 
 ## Menyaring katalog dengan genre
 
-1. Buka **Cari** atau **Jelajah**. Pilih sumber atau cakupan Semua Sumber sesuai kebutuhan.
-2. Buka **Filter**. Pada genre, ketuk sekali untuk menyertakan, dua kali untuk mengecualikan, dan ketiga kali untuk kembali netral. Tanda centang dan minus membedakan pilihan. Pilih format atau status rilis jika tersedia.
-3. Tentukan operator **Include** dan **Exclude** secara terpisah. Default-nya Include AND dan Exclude OR.
-4. Tekan **Terapkan Filter**. Nama filter aktif terlihat di katalog; gunakan tombol hapus pada chip atau Reset untuk mengubah pilihan.
+Bila sudah tahu yang dicari, coba ketik `#fantasi #tamat` di **Cari**. Tambahkan `-#horor` untuk mengecualikan horor. Sisakan spasi antartag. Kamu juga bisa mengetik sebagian judul sebelum tag. Tag yang tidak dikenali bisa ikut dicari sebagai kata biasa.
 
-| Operator | Contoh Action dan Fantasy |
+Buka **Saring Bacaan** di Jelajah atau Cari. Tekan satu genre berulang kali untuk berpindah dari netral ke **disertakan** (centang), **dikecualikan** (minus), lalu kembali netral.
+
+| Pilihan | Harus semua | Salah satunya |
+| --- | --- | --- |
+| Cocokkan genre | Komik harus memuat semua genre yang dicentang. | Cukup memuat satu atau lebih genre yang dicentang. |
+| Kecualikan genre | Sembunyikan komik jika semua genre bertanda minus muncul bersamaan. | Sembunyikan komik jika satu saja genre bertanda minus muncul. |
+
+Misalnya, untuk mencari petualangan yang juga lucu, centang **Petualangan** dan **Komedi** jika tersedia. Pilih **Harus semua** pada **Cocokkan genre**. Beri tanda minus pada **Horor** untuk menghindarinya. Tekan **Tampilkan Komik**.
+
+Gunakan **Reset filter** atau **Reset** untuk memulai lagi. Bila sebuah pilihan dikunci oleh tag pencarian, ubah tag di kolom pencarian. Nama genre dan kelengkapan informasi bisa berbeda antarsumber. [Jika hasilnya kosong atau parsial](TROUBLESHOOTING.md#filter-genre-atau-halaman-kosong).
+
+## Mengatur bacaan
+
+Di [Library](https://www.yomirra.web.id/bookmark), buka **Tersimpan** untuk melihat judul yang kamu simpan. Gunakan **Koleksi** pada detail komik untuk mengelompokkan judul, atau **Status baca** untuk menandai rencana dan kemajuanmu. Status rilis seperti **Berlanjut** dan **Tamat** menjelaskan penerbitan komik.
+
+Untuk membuat daftar sendiri, pilih **Buat Koleksi** dan beri nama, misalnya *Bacaan akhir pekan*. Menghapus koleksi tetap menyisakan komiknya di Library. Kelompok seperti **Belum Dibaca** atau **Baru Ditambahkan** muncul otomatis saat ada judul yang cocok.
+
+Buka [Jadwal rilis mingguan](https://www.yomirra.web.id/updates) dari Library untuk memeriksa pembaruan. Waktu chapter muncul juga bergantung pada sumber. Di **Pengaturan → Pembaruan & Konten**, pilih kapan aplikasi memeriksa pembaruan atau jalankan pemeriksaan manual.
+
+## Menyesuaikan layar baca
+
+Pilih **Pengaturan → Pengalaman Membaca → Bahasa utama** untuk memprioritaskan Bahasa Indonesia atau English. Pilihan ini mengutamakan terjemahan yang sudah disediakan sumber. Jika bahasa yang dicari belum ada, periksa sumber lain untuk judul tersebut.
+
+Di **Pengaturan pembaca**, pilih **Khusus judul ini** bila hanya satu komik yang perlu arah baca berbeda. Pilih **Semua komik** untuk mengubah pengaturan umum. Coba gulir vertikal untuk halaman panjang atau arah mendatar sesuai urutan panel. Atur ukuran gambar, jarak, dan indikator progres sesuai kebutuhan.
+
+| Pintasan di layar baca | Fungsi |
 | --- | --- |
-| Include AND | Keduanya harus ada. |
-| Include OR | Minimal salah satu harus ada. |
-| Exclude AND | Judul ditolak jika keduanya ada bersama. |
-| Exclude OR | Judul ditolak jika salah satu ada. |
+| `M` | Tampilkan atau sembunyikan kontrol saat tidak ada dialog terbuka. |
+| `F` | Masuk atau keluar dari layar penuh jika browser mendukungnya. |
+| `Spasi` dan `Shift+Spasi` | Gulir turun atau naik pada mode vertikal berkelanjutan. |
+| `←` dan `→` | Pindah halaman pada mode per halaman. Arah maju mengikuti arah baca. |
 
-Di Cari, tag `#` yang dikenali dalam query juga menjadi bagian dari filter; edit query untuk mengubah tag yang berasal dari teks. Pilihan genre mengikuti metadata sumber dan pengaturan visibilitas konten. Tidak semua sumber mendukung setiap filter atau operator.
-
-Jika muncul **Hasil parsial**, sebagian sumber atau facet belum dapat dipastikan. Halaman kosong tidak selalu berarti semua judul sudah habis: gunakan halaman berikutnya jika tersedia, atau kembali ke halaman sebelumnya. Ubah filter hanya jika memang ingin memperluas hasil. Lihat [FAQ filter](TROUBLESHOOTING.md#filter-genre-atau-halaman-kosong).
-
-Pada layar kecil, search bar diprioritaskan di atas kontrol lain. Drawer filter dapat digulir dan ditutup dengan gestur; di desktop dapat tampil sebagai panel. Pada Reader, daftar chapter dan pengaturan memiliki drag handle untuk menutup panel mobile. Dukungan gestur bergantung pada browser.
-
-## Pilih sumber dan bahasa
-
-Buka **Sumber** untuk melihat layanan dan preferensi penjelajahan. Toggle penjelajahan mengubah Beranda, Jelajah, dan Populer. Cari global tetap mencari di sumber yang tersedia, termasuk sumber yang toggle penjelajahannya dimatikan.
-
-Status **Maintenance** atau **Dijeda sementara** menunjukkan masalah operasional sumber. Detail judul tersimpan masih bisa dibuka saat sumber utama nonaktif. Ketersediaan chapter bergantung pada sumber yang dipakai.
-
-Di **Pengaturan → Bahasa utama**, pilih prioritas bahasa chapter. Ini hanya memengaruhi sumber yang mendukung preferensi bahasa; pilihan tersebut tidak menerjemahkan halaman komik.
-
-## Atur Reader dan lanjutkan progres
-
-Buka kontrol Reader dan **Pengaturan pembaca**. Pilih cakupan **Khusus judul ini** atau **Semua komik** sebelum menyesuaikan latar belakang, ukuran gambar, jarak antar halaman, arah baca, kontrol pembaca, dan muat awal gambar. Mode vertikal mengikuti scroll; arah LTR/RTL memakai navigasi halaman.
-
-Posisi halaman disimpan secara lokal. Kembali ke Beranda dan periksa **Lanjut Baca**, atau buka bacaan dari Library. Posisi terakhir dan milestone chapter tertinggi adalah catatan berbeda: membaca ulang chapter lama tidak seharusnya menghapus milestone lebih tinggi. Membuka chapter saja bukan bukti seluruh chapter sudah dibaca.
-
-Pilih tema **Terang**, **Gelap**, atau **Sistem** di Pengaturan. Animasi yang mendukungnya mengikuti preferensi pengurangan gerakan sistem. Zoom mengikuti browser/perangkat. Bila kontrol, fokus keyboard, atau pembaca layar bermasalah, [laporkan konteks dan langkahnya](TROUBLESHOOTING.md#melaporkan-bug); panduan ini bukan klaim sertifikasi aksesibilitas.
+**% chapter** menunjukkan posisi dalam chapter yang dibuka. **% judul** memperkirakan kemajuan seluruh komik berdasarkan data yang tersedia. Jika progres chapter mencapai 95%, **Lanjut Baca** dapat menawarkan chapter berikutnya bila tersedia dan tidak terkunci. Periksa nomor chapter saat berganti sumber.
 
 ## Saat sumber berhenti bekerja
 
-1. Periksa status di **Sumber** dan coba lagi setelah jeda. Hindari request berulang saat sumber membatasi akses.
-2. Dari detail judul tersimpan, buka sumber alternatif yang sudah terverifikasi bila tersedia. Jika belum ada, pilih **Cari alternatif**.
-3. Bandingkan judul, penulis, bahasa atau edisi, dan chapter kandidat. Pilih **Tambahkan sumber ini** setelah cocok.
-4. Periksa chapter dan progres pada sumber yang dibuka. Jika penomoran berbeda, pilih chapter secara manual.
+1. Buka detail judul dari **Library → Tersimpan** agar pilihan sumber tetap terkait dengan judul yang benar.
+2. Lihat sumber alternatif atau pilih **Cari sumber lain** jika tersedia.
+3. Cocokkan judul, kreator, bahasa, dan isi chapter. Nomor edisi, prolog, atau chapter khusus dapat berbeda.
+4. Pilih chapter secara manual jika ragu. Gunakan **Jadikan sumber utama** jika ingin terus membaca di sana. Simpan catatan posisi lama sampai kamu yakin.
 
-Pilihan sumber utama tetap tersimpan saat alternatif dibuka. Gunakan **Jadikan utama** jika ingin mengganti pilihan tersebut. Unduhan lama tetap terikat pada chapter asal. Jika alternatif belum tersedia, pertahankan cadangan data dan tunggu perbaikan atau laporkan masalah sumber.
+### Jika satu komik tersimpan dua kali
+
+Di **Tersimpan**, buka menu pada kartu. Pilih **Gabungkan judul** jika tersedia dan periksa kedua entri sebelum menyetujui. Gunakan **Kelola sumber** untuk meninjau sumber yang terhubung. Jika ternyata edisinya berbeda, gunakan **Batalkan penggabungan** saat tersedia atau **Pisahkan sumber** pada kelompok tersebut.
 
 ## Unduhan, pemasangan PWA, dan offline
 
-| Cara membuka aplikasi | Hasil tombol unduh chapter |
-| --- | --- |
-| Tab browser biasa | Berkas ZIP diunduh ke perangkat; bukan entri offline di halaman Unduhan aplikasi |
-| PWA terpasang yang dibuka dalam mode standalone | Chapter masuk antrean aplikasi dan menyimpan gambar ke penyimpanan browser |
+Untuk membaca tanpa jaringan di dalam aplikasi, buka Yomirra dari ikon aplikasi terpasang.
 
-Untuk mencoba pembacaan offline di aplikasi:
+- Di **iPhone atau iPad**, buka menu **Bagikan** di Safari, pilih **Tambahkan ke Layar Utama**, lalu buka ikon Yomirra.
+- Di **Android atau desktop**, gunakan **Instal aplikasi** di menu browser jika tersedia. Nama perintah bergantung pada perangkat.
 
-1. Gunakan menu pemasangan aplikasi browser jika tersedia. Pada Safari iOS, gunakan menu berbagi lalu opsi penambahan ke Layar Utama. Nama menu mengikuti bahasa dan versi browser.
-2. Buka Yomirra dari ikon aplikasi terpasang, lalu unduh chapter saat online.
-3. Buka **Unduhan** saat online agar shell halaman tersedia. Tunggu hingga chapter selesai; antrean yang baru dimulai belum berarti semua gambar tersimpan.
-4. Matikan jaringan, kembali ke **Unduhan**, lalu buka chapter selesai. Pembacaan lokal tersedia untuk unduhan dengan klasifikasi aman terverifikasi pada sumber non-NSFW.
-5. Jika unduhan lama meminta verifikasi konten, buka chapter melalui Reader saat online, kemudian periksa lagi. Jika gambar hilang, sambungkan jaringan dan periksa atau unduh ulang.
+Di aplikasi terpasang, tekan ikon unduh di samping chapter yang mendukungnya. Buka [Unduhan](https://www.yomirra.web.id/downloads), tunggu hingga selesai, lalu coba buka chapter tanpa jaringan sebelum berangkat. Pastikan beberapa halaman, termasuk halaman terakhir, bisa tampil.
 
-Pemasangan PWA tidak menyimpan seluruh katalog atau semua halaman yang pernah dibaca. Tidak semua chapter dapat dibuka offline. Browser dapat membuang cache saat ruang menipis atau data situs dihapus; mode privat tidak cocok untuk penyimpanan jangka panjang. Cadangan JSON dan cloud sync tidak menyertakan gambar. Uji satu chapter pada perangkat yang akan dipakai sebelum mengandalkan offline saat bepergian.
+Di tab browser biasa, tombol unduh membuat berkas ZIP. Buka berkas itu dari pengelola berkas perangkat. Unduhan dalam aplikasi membutuhkan halaman lengkap dan klasifikasi konten yang sesuai. Sebagian sumber hanya mendukung baca daring. Ruang penyimpanan yang hampir habis dapat membuat browser membuang data offline.
 
-## Akun dan sinkronisasi
+## Mengatur tampilan dan privasi
 
-Membaca dan menyimpan data lokal dapat dilakukan tanpa akun. Buka **Pengaturan → Kelola akun & sinkronisasi** atau **Buka akun**, lalu **Masuk dengan Google** untuk sinkronisasi opsional. Tinjau pilihan penggabungan bila ditampilkan; simpan cadangan sebelum mengganti data.
+Buka [Pengaturan](https://www.yomirra.web.id/settings) dan pilih kategori di kiri layar atau geser daftar kategori di bagian atas ponsel.
 
-Di **Akun & Sinkronisasi**, periksa status dan pilih **Sinkronkan sekarang** bila perlu. Pastikan aplikasi melaporkan selesai, lalu periksa beberapa judul pada perangkat lain dengan akun sama. Login saja tidak membuktikan seluruh data tersinkron.
+1. **Akun & Sinkronisasi** menampilkan akun dan status sinkronisasi.
+2. **Tampilan & Gaya Komik** menyediakan Ikuti Sistem, Washi Paper, Sumi Ink, atau OLED Ink. Pilih warna tinta, posisi tombol Cari di kiri atau kanan, serta **Tenang** untuk mengurangi animasi.
+3. **Pengalaman Membaca** berisi bahasa utama, pratinjau latar kanvas Reader, mode hemat data, dan pilihan agar layar tetap menyala.
+4. **Pembaruan & Konten** mengatur sumber, pemeriksaan chapter, dan preferensi kategori 18+. Klasifikasi yang belum tersedia belum menjamin bacaan sesuai untuk semua usia.
+5. **Penyimpanan & Zona Berbahaya** memisahkan pembersihan cache, cadangan, dan penghapusan data. [Baca dampak setiap tombol sebelum menghapus](READING_DATA.md#membersihkan-perangkat).
 
-Domain yang didukung mencakup Library/bookmark, riwayat/progres, preferensi sumber, dan koleksi. Status baca masih lokal; gambar unduhan tidak ikut sinkron. Jika gagal, pertahankan data perangkat dan ikuti [bantuan sinkronisasi](TROUBLESHOOTING.md#sinkronisasi-gagal-atau-data-berbeda).
-
-## Cadangkan dan pulihkan data
-
-1. Buka **Pengaturan → Ekspor / pulihkan cadangan data → Ekspor cadangan**. Simpan JSON di tempat pribadi yang aman.
-2. Untuk memulihkan, pilih **Pulihkan dari cadangan**, lalu pilih cadangan Yomirra.
-3. Periksa pratinjau validasi dan konflik. **Gabungkan** menggabungkan data; **Ganti data saat ini** menimpa data lokal yang dipulihkan. Ekspor data perangkat lebih dulu sebelum mode ganti.
-4. Pilih **Pulihkan data**, lalu periksa Library, koleksi, dan beberapa posisi baca. Sinkronisasi cloud adalah langkah terpisah; pemulihan lokal tidak menghapus seluruh akun cloud.
-
-Batas berkas 10 MB; schema cadangan Yomirra 1–3 diterima. Berkas cadangan dirancang spesifik untuk format data internal Yomirra dan tidak menjamin kompatibilitas dengan aplikasi pihak ketiga. Gambar unduhan dan kredensial tidak disertakan; konten NSFW dikecualikan sesuai kebijakan ekspor. Cadangan mengandung informasi bacaan pribadi: jangan unggah ke issue publik. [Kontrak data bacaan](READING_DATA.md) menjelaskan retensi dan konflik.
-
-## Membersihkan perangkat
-
-Pengaturan memisahkan **Bersihkan cache gambar sementara**, **Hapus semua bab offline**, **Hapus riwayat & bookmark lokal**, dan **Bersihkan untuk perangkat bersama**. Baca dialog konfirmasi karena dampaknya berbeda. Penghapusan lokal bukan penghapusan cloud; data cloud dapat muncul lagi setelah sinkronisasi.
-
-Untuk perangkat bersama, ekspor cadangan bila diperlukan lalu gunakan pembersihan perangkat bersama. Opsi itu keluar dari akun dan mencoba menghapus data baca lokal, unduhan, serta cache. Jika aplikasi melaporkan gagal, ulangi dan periksa hasil sebelum menyerahkan perangkat.
+[Butuh bantuan?](TROUBLESHOOTING.md) · [Bandingkan fitur browser dan aplikasi terpasang](FEATURE_PARITY.md)

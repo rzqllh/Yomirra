@@ -1,132 +1,33 @@
-# Contributing to Yomirra
+# Berkontribusi ke Yomirra
 
-Kontribusi sebaiknya kecil, jelas, dan bisa diverifikasi tanpa membawa cleanup yang tidak berhubungan.
+Terima kasih sudah membantu pembaca menemukan, menyimpan, atau melanjutkan komik dengan lebih mudah. Satu perubahan yang bisa direproduksi dan diuji akan memudahkan peninjauan.
 
-## Sebelum mulai
+| Tujuan | Mulai di sini |
+| --- | --- |
+| Melaporkan masalah tampilan atau perilaku | [Format laporan bug](docs/TROUBLESHOOTING.md#melaporkan-bug) |
+| Melaporkan risiko keamanan atau kebocoran data | [Kanal privat](SECURITY.md) |
+| Melaporkan dugaan pelanggaran hak | [Laporan hak konten](docs/CONTENT_RIGHTS_REPORTING.md) |
+| Memperbaiki panduan | [Indeks dokumentasi](docs/README.md) dan [glosarium](GLOSSARY.md) |
 
-1. Cek issue dan pull request yang sudah ada.
-2. Branch dari `main` terbaru.
-3. Baca dokumen yang sesuai:
-   - [Architecture](docs/ARCHITECTURE.md)
-   - [Components](docs/COMPONENTS.md)
-   - [Design](docs/DESIGN.md)
-   - [Testing](docs/TESTING.md)
-   - [Adding a Source](docs/ADDING_A_SOURCE.md)
-4. Untuk perubahan contract publik atau arsitektur besar, jelaskan scope sebelum implementasi.
+## Sebelum menulis kode
 
-Contoh nama branch:
+1. Cari issue atau usulan perubahan yang sudah membahas masalah itu. Untuk perubahan besar pada arsitektur, kontrak publik, atau penyimpanan, jelaskan dampak dan rencana kompatibilitas lebih dahulu.
+2. Buat branch dari `main` terbaru. Gunakan nama yang menggambarkan tugas, misalnya `fix/posisi-baca` atau `docs/panduan-cadangan`.
+3. Ikuti [persiapan lokal](docs/README_DEV.md). Reproduksi masalah dengan data sintetis. Simpan contoh terkecil yang membedakan perilaku benar dan keliru.
+4. Batasi perubahan pada satu masalah. Gunakan utilitas dan komponen yang ada. Hindari dependensi, pemformatan ulang, atau pemindahan berkas yang tidak diperlukan.
 
-```text
-feat/source-example
-fix/search-pagination
-docs/release-notes
-refactor/filter-controller
-```
+## Pilih kontrak yang perlu dijaga
 
-## Setup lokal
+- **Antarmuka.** Gunakan [komponen bersama](docs/COMPONENTS.md) dan [token desain](docs/DESIGN.md). Periksa layar sempit, label panjang, fokus keyboard, pengurangan gerak, serta keadaan kosong dan gagal. Pertahankan rute publik `/manga/…` meski direktori komponen bernama `komik`.
+- **Sumber.** Letakkan perilaku khusus penyedia di adapter server. Jaga ID stabil, penyaringan, urutan chapter, batas akses, dan isolasi kegagalan. Sertakan contoh respons yang diizinkan dan sudah disamarkan. Baca [panduan adapter](docs/ADDING_A_SOURCE.md).
+- **Data pembaca.** Uji data lama, perubahan akun di tengah operasi, pemulihan, dan penghapusan. Perubahan pada [skema](docs/SCHEMA.md) harus menjelaskan dampaknya terhadap [identitas judul](docs/IDENTITY.md) dan [cadangan](docs/READING_DATA.md).
+- **Server.** Pertahankan [batas klien dan server](docs/ARCHITECTURE.md). Jangan mengimpor implementasi privat ke komponen klien. Ikuti [kebijakan keamanan](SECURITY.md) untuk log, cache, kredensial, dan permintaan keluar.
+- **Materi pihak ketiga.** Jelaskan asal, versi, izin, perubahan, dan atribusi. Sertakan pemberitahuan lisensi yang diperlukan. Ikuti [panduan lisensi](docs/REFERENCE_LICENSING_REVIEW.md) dan [pedoman komunitas](CODE_OF_CONDUCT.md).
 
-Ikuti [Developer Guide](docs/README_DEV.md) untuk Node.js 22/pnpm 10.20.0, salinan `.env`, dan konfigurasi sesuai fitur. Setelah environment lokal siap:
+## Menguji dan mengajukan perubahan
 
-```bash
-pnpm install --frozen-lockfile
-pnpm dev
-```
+Jalankan tes terfokus lebih dahulu. Ikuti [daftar pemeriksaan](docs/TESTING.md) sesuai dampak, termasuk tes browser bila perilaku bergantung pada tata letak atau penyimpanan. Laporkan bila layanan atau perangkat tertentu belum diuji.
 
-Untuk bug penggunaan, ikuti [panduan laporan](docs/TROUBLESHOOTING.md#melaporkan-bug). Kerentanan mengikuti [Security Policy](SECURITY.md); masalah hak konten memakai [kanal hak konten](docs/CONTENT_RIGHTS_REPORTING.md).
+Perbarui panduan terkait dalam perubahan yang sama ketika label, konfigurasi, kontrak, atau langkah pemulihan berubah. Catat perubahan yang berdampak bagi pengguna di [riwayat perubahan](CHANGELOG.md). Untuk perubahan dokumentasi, periksa semua tautan relatif, judul bagian, contoh perintah, dan kedua tes dokumentasi publik.
 
-## Prinsip perubahan
-
-- Satu PR menyelesaikan satu masalah yang koheren.
-- Jangan format ulang file yang tidak perlu.
-- Reuse primitive, helper, dan contract yang sudah ada sebelum membuat abstraksi baru.
-- Source-specific behavior tetap di adapter/server boundary.
-- Client tidak boleh import implementasi dari `src/server/`.
-- Import UI production dari owner canonical di `components/chrome`, `components/overlays`, `components/home`, atau `components/komik`; jangan menambah compatibility proxy atau barrel tanpa consumer nyata.
-- Nama grouping internal `komik` tidak mengubah public route `/manga/*` atau mewajibkan mass rename type/component `Manga*`.
-- Zustand dipakai untuk state lokal/persisted yang sudah established; TanStack Query untuk remote request state.
-- Jangan menambah dependency hanya untuk mengganti util kecil yang sudah bisa ditangani platform atau dependency existing.
-- Perubahan schema persisted/backup harus menjaga backward compatibility secara sengaja.
-- Jangan mencampur refactor struktural dengan redesign besar kecuali memang satu scope.
-
-## UI
-
-Gunakan primitive canonical sebelum membuat komponen baru, misalnya:
-
-- `PageHeader`
-- `SearchInput`
-- `FilterChip`
-- `FilterDrawerShell`
-- `MangaCover`
-- `ReadingProgress`
-- `MangaGrid`
-- `ReaderPanelShell`
-
-Gunakan token desain Yomirra; jangan menambah raw color/glow/gradient baru tanpa alasan. Detail desain ada di [DESIGN.md](docs/DESIGN.md).
-
-## Source adapter
-
-Adapter harus:
-
-- mengembalikan type Yomirra yang sudah dinormalisasi;
-- punya stable manga/chapter IDs;
-- memetakan filter canonical ke parameter source sesuai [kontrak filter katalog](docs/CATALOG_FILTERS.md), mempertahankan hard-filter intent dan melaporkan metadata yang belum diketahui;
-- gagal secara terisolasi tanpa memutus source lain;
-- tidak menyimpan credential/cookie private;
-- punya focused tests untuk parsing, pagination, filter, dan failure penting.
-
-## Verification
-
-Untuk perubahan broad atau release-sensitive:
-
-```bash
-pnpm typecheck
-pnpm lint
-pnpm check:design-tokens
-pnpm test -- --run
-pnpm build
-pnpm audit --prod
-git diff --check
-```
-
-UI yang menyentuh responsive layout, overlay, navigation, PWA, atau reader tetap membutuhkan browser/device smoke test bila behavior tersebut tidak bisa dibuktikan oleh jsdom.
-
-Jangan menyebut perubahan “aman” atau “tanpa behavior change” hanya karena typecheck/lint lulus.
-
-## Commit dan PR
-
-Gunakan commit message yang menjelaskan perubahan:
-
-```text
-feat(search): add canonical tag filters
-fix(reader): keep active chapter visible
-docs(schema): update SavedTitle identity
-test(source): cover filter mapping
-```
-
-PR sebaiknya menjelaskan:
-
-- masalah yang diselesaikan;
-- scope yang sengaja disentuh dan tidak disentuh;
-- verification yang benar-benar dijalankan;
-- screenshot untuk perubahan visual penting;
-- known limitation/follow-up bila ada.
-
-Jangan commit `.env`, token, cookie, credential source, worktree, atau scratch artifact.
-
-## Dokumentasi
-
-Update public docs bila perubahan menyentuh setup, environment variable, route/behavior, architecture boundary, component contract, source contract, schema, security assumption, atau testing requirement.
-
-Tambahkan perubahan penting ke `CHANGELOG.md`.
-
-## Lisensi dan konten pihak ketiga
-
-Kontribusi mengikuti Apache License 2.0. Jangan mengirim source code, credential, atau konten berhak cipta yang tidak boleh didistribusikan.
-
-## Perubahan data pengguna
-
-Perubahan history, library, atau backup harus menyertakan regresi untuk data lama dan pemulihan. Ikuti [kontrak data bacaan](docs/READING_DATA.md), perbarui public docs serta tracker dalam PR yang sama, dan pisahkan bukti CI dari pengujian layanan atau perangkat nyata.
-
-## Asal kode dan materi pihak ketiga
-
-Implementasikan ide referensi secara independen. Jika PR memakai ulang kode, patch, terjemahan, gambar, atau aset, cantumkan asal, versi/commit, lisensi, perubahan, serta notice yang perlu dipertahankan. Jangan menyalin materi hanya karena repository atau situsnya publik. Nama referensi bukan izin penggunaan ulang; baca [tinjauan referensi dan lisensi](docs/REFERENCE_LICENSING_REVIEW.md). Lisensi aplikasi tidak mencakup hak konten sumber pihak ketiga.
+Gunakan pesan commit yang menyebut hasilnya, misalnya `fix(reader): pertahankan posisi saat pindah chapter`. Isi [templat pull request](.github/PULL_REQUEST_TEMPLATE.md) dengan langkah reproduksi, ruang lingkup, bukti pengujian, risiko yang tersisa, serta tangkapan layar yang sudah disamarkan jika relevan. Pisahkan hasil lokal, CI, perangkat fisik, dan layanan eksternal.

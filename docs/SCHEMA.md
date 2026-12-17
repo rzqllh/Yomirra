@@ -1,199 +1,51 @@
-# Schema
+# Skema data dan kompatibilitas
 
-Ringkasan contract data utama Yomirra. Untuk detail field terbaru, type source code tetap menjadi source of truth.
+[Dokumentasi](README.md) · [Identitas](IDENTITY.md) · [Cadangan untuk pembaca](READING_DATA.md)
 
-## Source contract
+Gunakan tabel ini untuk menemukan pemilik skema sebelum mengubah data. Versi penyimpanan browser, versi entri Library, versi dokumen akun, dan versi berkas cadangan berkembang secara terpisah.
 
-Shared source types berada di `src/shared/sources/source-types.ts`.
+## Penyimpanan browser
 
-### SourceMetadata
+| Kunci | Versi atau format | Rujukan |
+| --- | --- | --- |
+| `yomirra-library` | 1. Entri judul, sumber, dan progres | [Library](../src/shared/store/library-store.ts) |
+| `yomirra-history` | 2. Riwayat dan posisi chapter | [Riwayat](../src/shared/store/history-store.ts) |
+| `yomirra-library-identity` | 1. Keputusan pengelompokan milik pengguna | [Identitas](../src/shared/store/library-identity-store.ts) |
+| `yomirra-collections` | 1. Koleksi, keanggotaan, dan status baca | [Koleksi](../src/shared/store/collection-store.ts) |
+| `yomirra-source-preferences` | 2. Sumber yang dinonaktifkan atau disembunyikan | [Preferensi sumber](../src/shared/store/source-preferences-store.ts) |
+| `yomirra-updates` | 2. Pembaruan chapter | [Pembaruan](../src/shared/store/update-store.ts) |
+| `yomirra-settings` | 7. Pengaturan aplikasi, termasuk aksen, gerak, dan posisi Cari | [Pengaturan](../src/shared/store/settings-store.ts) |
+| `theme` | String milik next-themes, dibaca sebelum tampilan pertama | [Konfigurasi tampilan](../src/shared/config/appearance.ts) |
+| `manga-reader-settings` | Preferensi tampilan halaman baca | [Pembaca](../src/shared/store/reader-store.ts) |
 
-Metadata penting:
+Library dan riwayat menyaring entri dengan `isNsfw` bernilai benar melalui `partialize`. Pertahankan filter ini ketika menambah kolom atau memigrasikan data. Penyaringan pada dua daftar tersebut tidak menjamin seluruh data perangkat bebas informasi pribadi.
 
-- `id`, `name`, `language`;
-- `baseUrl`, `healthCheckUrl`, `upstreamDomain`;
-- `isEnabled`, `isInstalled`, `isDynamic`;
-- `isNsfw`;
-- `capabilities`;
-- status: `online | slow | unavailable | unknown | in-dev | in-fix`.
+## Firestore
 
-### MangaItem
+Semua jalur berikut relatif terhadap `users/{uid}/`. Periksa [aturan akses](../firestore.rules), [ikatan pemilik lokal](../src/shared/lib/local-data-owner.ts), dan [operasi sinkronisasi](../src/shared/lib/sync-utils.ts).
 
-List/search item dapat membawa:
+| Jalur | Peran |
+| --- | --- |
+| `libraryV2/{savedTitleId}` | Judul tersimpan dengan ID stabil. Periksa alias dan penanda penghapusan saat menggabungkan data. |
+| `library/{legacyId}` | Kompatibilitas klien lama, termasuk propagasi penghapusan. |
+| `history/{id}` | Posisi dan aktivitas chapter per pemilik. |
+| `preferences/sources` | Sumber pilihan dan versi kebijakan. |
+| `preferences/collections` | Koleksi, keanggotaan, dan status baca yang didukung. |
+| `preferences/libraryIdentity` | Satu dokumen keputusan pribadi, dengan `schemaVersion: 1`, `revision`, `clusters`, dan `notSamePairs`. |
 
-- `id`, `title`, `coverUrl`;
-- `originalTitle`, `alternativeTitles`;
-- `author`, `description`;
-- `status`, `format`, `language`;
-- `latestChapter`, `score`, `rank`.
+Saat mengubah [dokumen identitas](../src/shared/lib/library-identity-overlay.ts), pertahankan pemeriksaan revisi dan konfirmasi pemilik. Abaikan hasil operasi lama jika pengguna berubah. Penanda penghapusan mencegah perangkat lama memunculkan kembali entri yang sudah dihapus.
 
-### Chapter
+## Berkas cadangan
 
-```ts
-interface Chapter {
-  id: string;
-  mangaId: string;
-  number: number;
-  title: string;
-  date: string;
-  scanlator?: string;
-  isLocked?: boolean;
-  url?: string;
-}
-```
+[Mesin cadangan](../src/shared/lib/backup-engine.ts) menulis `schemaVersion: 3`, `appVersion`, `exportedAt`, dan `data`. [Skema validasi](../src/shared/lib/backup-schema.ts) mengenali versi 1, 2, dan 3. Versi yang lebih baru ditolak. Ukuran maksimum yang diperiksa adalah `10 × 1024 × 1024` byte.
 
-### PageItem
+1. `performDryRun` membaca dan memvalidasi berkas serta menghitung dampaknya tanpa mengubah store.
+2. `executeCoordinatedRestore` menghitung keadaan tujuan untuk mode `merge` atau `replace`. Konflik judul menggunakan waktu pembaruan. Jika nilainya sama, versi lokal dipertahankan saat penggabungan.
+3. Pemulihan menerapkan pengaturan yang tercantum dalam skema. Dialog [ekspor dan pemulihan](../src/components/settings/backup-restore-modal.tsx) memetakan OLED ke `dark`. Berkas tidak memuat gambar unduhan.
+4. Kegagalan saat penerapan memicu pemulihan keadaan dalam memori. Impor lokal dan sinkronisasi akun adalah operasi terpisah.
 
-```ts
-interface PageItem {
-  index: number;
-  url: string;
-  referer?: string;
-  width?: number;
-  height?: number;
-}
-```
+Sebelum mengubah format, uji contoh lama, data rusak, versi mendatang, duplikat, kolom opsional, penghapusan, dan kegagalan di tengah pemulihan. [Tes mesin cadangan](../src/shared/lib/__tests__/backup-engine.test.ts).
 
-## Library
+## API sumber
 
-`LibraryItem` berada di `src/shared/store/library-store.ts`.
-
-Field identity utama:
-
-```ts
-type LibraryItem = {
-  id?: string;
-  schemaVersion?: 2;
-  primarySourceId?: string;
-  primaryMangaId?: string;
-  linkedSources?: SourceRef[];
-  canonicalWorkId?: string;
-  savedTitleAliases?: string[];
-  progressBySource?: Record<string, LibrarySourceProgress>;
-
-  sourceId: string;
-  mangaId: string;
-  title: string;
-  addedAt: string;
-  updatedAt: string;
-
-  lastReadChapterId?: string;
-  lastReadChapterTitle?: string;
-  lastReadAt?: string;
-  userRating?: number;
-  status?: string;
-  format?: string;
-};
-```
-
-Library tidak memiliki eviction otomatis berdasarkan jumlah judul. Batas 1.000 judul pada impor backup telah dihapus; batas berkas tetap 10 MB.
-
-`progressBySource` memakai kunci referensi sumber dan ID judul fisik untuk menyimpan posisi chapter dan milestone sumber selain sumber utama. Alias judul dan progres per sumber bersifat opsional pada cadangan schema v3.
-
-## History
-
-History disimpan per physical chapter dan dapat membawa `savedTitleId` untuk menghubungkan chapter tersebut ke SavedTitle.
-
-Progress dapat mencakup page progress, series progress, chapter index, total chapters, dan `readAt`.
-
-## Collections
-
-Persisted collection state menyimpan:
-
-- `collections`;
-- `membershipsByManga`;
-- `readingStatusByManga`.
-
-Smart Collections tidak masuk schema persisted ini. `readingStatusByManga` saat ini lokal dan belum termasuk kontrak Cloud Sync.
-
-## Cloud Sync dan tombstone
-
-Canonical Library tersimpan di `users/{uid}/libraryV2/{savedTitleId}`, History di `users/{uid}/history/{historyId}`. Penghapusan disinkronkan sebagai tombstone dengan `_deleted: true` dan `deletedAt` (timestamp numerik); dokumen `users/{uid}/library` legacy menerima penanda penghapusan untuk kompatibilitas.
-
-Saat full/realtime merge, delete menang pada timestamp sama; re-add atau progress eksplisit yang lebih baru dapat menang. Tombstone adalah representasi data sync, bukan field wajib dari `LibraryItem` lokal. Firestore rules per UID tetap wajib. Preferensi sumber dan koleksi buatan user memakai dokumen preference akun yang sesuai.
-
-## Source preferences
-
-Store menyimpan:
-
-- `disabledSources`;
-- `hiddenFromHomeSources`.
-
-Global Search tidak memakai disabled-source preference sebagai filter user.
-
-## API response
-
-Normal API route memakai:
-
-```ts
-{ data: T }
-```
-
-Error public:
-
-```ts
-{
-  error: {
-    code: string;
-    message: string;
-  }
-}
-```
-
-## Search filters
-
-Canonical filter keys:
-
-```text
-genre[]
-genreIncludeMode
-genreExcludeMode
-format[]
-status
-sort
-```
-
-`genre[]` membawa ID native hasil mapping, dengan awalan `-` untuk exclusion. Mode default Include AND dan Exclude OR; mode non-default dikirim bila relevan. `format[]` dan status alternatif mengikuti dukungan sumber. `FilterList` berisi `genres`, `formats`, `statuses`, `sorts`; setiap pilihan memiliki `id` dan `name`. `MangaPageResult` berisi `mangas`, `hasNextPage`, dan `partial?`; global search menyimpan hasil, error, pagination, dan partial per sumber. Lihat [kontrak filter](CATALOG_FILTERS.md).
-
-## Search catalog
-
-Redis catalog dapat menyimpan metadata manga publik yang ditemukan dari trusted source flow, termasuk canonical key, source bindings, title metadata, filter metadata, optional embedding, dan timestamp.
-
-Catalog tidak boleh menyimpan private user state.
-
-## Backup
-
-Current backup schema: **v3**.
-
-v3 menambahkan identity fields Library sambil mempertahankan import compatibility untuk v1/v2 yang didukung.
-
-## Environment
-
-Validated di `src/env.ts`.
-
-Server/runtime variables:
-
-```text
-REDIS_URL
-IMAGE_PROXY_SECRET
-TELEGRAM_BOT_TOKEN
-TELEGRAM_CHAT_ID
-TELEGRAM_ALLOWED_CHAT_IDS
-OPS_CRON_SECRET
-CRON_SECRET
-TELEGRAM_WEBHOOK_SECRET
-VERCEL_DEPLOY_SECRET
-GEMINI_API_KEY
-```
-
-Public/browser config menggunakan `NEXT_PUBLIC_*`, termasuk app URL dan Firebase config.
-
-Jika env contract berubah, update `src/env.ts`, `.env.example`, dan dokumen terkait dalam PR yang sama.
-
-## Retensi progres dan schema backup
-
-History persistence menggunakan versi 2. Migrasi mempertahankan 512 entri detail terbaru dan catatan ringkas posisi terakhir serta milestone tiap judul. `HistoryItem.isCompact` membedakan ringkasan dari detail. `savedTitleId` menyatukan judul lintas sumber bila identitas itu tersedia. Tidak ada TTL ketidakaktifan.
-
-Backup schema tetap v3 dan menerima field opsional `savedTitleId`, `chapterNumber`, `status`, `isCompact` pada history; serta milestone tertinggi, `isBookmarked`, dan `releaseDay` pada library. Restore memakai `LibraryItem.id` sebagai kunci bila tersedia, dengan fallback untuk backup lama. Koleksi tetap merujuk ID judul yang sama.
-
-Sinkronisasi penuh mengganti detail chapter lama yang tidak lagi dipertahankan dengan marker `_compacted` berisi identitas chapter dan timestamp. Pembaca cloud mengabaikan marker sebagai entri history dan menghormati timestamp saat rekonsiliasi. Marker tidak sama dengan `_deleted` dari penghapusan pengguna. Lihat [kontrak data bacaan](READING_DATA.md).
+Gunakan [tipe sumber](../src/shared/sources/source-types.ts) untuk data katalog, detail, chapter, halaman, dan atribusi. Validasi masukan di batas HTTP. Pemetaan ID eksternal, ID karya, dan ID sumber harus tetap eksplisit. [Contoh kontrak filter](CATALOG_FILTERS.md#dari-kontrol-ke-permintaan).

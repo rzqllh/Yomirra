@@ -1,47 +1,28 @@
-# Yomirra — Tinjauan Lisensi dan Batasan Hak Mandiri
+# Lisensi, referensi, dan atribusi
 
-**Status Dokumen:** Kebijakan lisensi produk independen dan tata kelola kode bersih (clean-room). Dokumen ini menguraikan batasan lisensi kode, independensi arsitektur, dan kepatuhan hak konten tanpa ketergantungan pada produk lain.
+[Dokumentasi](README.md) · [Kontribusi](../CONTRIBUTING.md) · [Melaporkan masalah hak](CONTENT_RIGHTS_REPORTING.md)
 
----
+Gunakan panduan ini saat menambahkan kode, desain, aset, data, atau integrasi. [LICENSE](../LICENSE) memuat Apache-2.0 untuk kode yang dicakup proyek. Setiap dependensi, set data, logo, ilustrasi, sampul, terjemahan, dan halaman komik memiliki ketentuan masing-masing.
 
-## 1. Arsitektur Bersih & Lisensi Mandiri (Clean-room Implementation)
+## Implementasi independen
 
-Yomirra dikembangkan secara independen sebagai aplikasi web/PWA pembaca komik modern dengan prinsip **Clean-room implementation**:
-- **Lisensi Proyek**: Kode sumber Yomirra didistribusikan di bawah lisensi terbuka [Apache-2.0](../LICENSE).
-- **Independensi Kode**: Seluruh implementasi komponen UI, state store, pembaca (reader engine), dan service worker ditulis secara mandiri mengikuti standar web terbuka (Next.js, React 19, TypeScript, Serwist), tanpa mengadopsi atau menyalin basis kode aplikasi native eksternal.
-- **Netralitas Antarmuka**: Yomirra tidak berafiliasi dengan, tidak didukung oleh, dan tidak bertindak sebagai port resmi dari aplikasi pembaca pihak ketiga mana pun.
+**Clean-room** berarti merumuskan kebutuhan dari perilaku yang dapat diamati dan spesifikasi yang boleh digunakan, lalu menulis implementasi serta tes sendiri. Tulis kebutuhan secara fungsional, misalnya menjaga posisi baca ketika pengguna kembali ke daftar. Hindari menyalin kode, tata letak khas, teks, ilustrasi, atau aset yang tidak diizinkan.
 
----
+Jika penggunaan ulang memang diizinkan, catat asal, versi atau commit, lisensi, bagian yang berubah, dan pemberitahuan yang harus dipertahankan. Pisahkan materi pihak ketiga dari hasil implementasi sendiri. Akses publik saja tidak memberikan izin untuk menyalin atau mendistribusikan materi.
 
-## 2. Pemisahan Hak Kode dan Hak Konten
+## Sebelum memasukkan materi
 
-Lisensi terbuka **Apache-2.0** pada repositori ini secara ketat **hanya mencakup kode sumber aplikasi**, dan tidak memberikan hak cipta atau lisensi atas materi pihak ketiga:
-1. **Bukan Penyedia atau Pemilik Konten**: Yomirra tidak menghosting, menerbitkan, atau mendistribusikan chapter komik, pindaian, gambar sampul, terjemahan, atau logo pihak ketiga.
-2. **Kepatuhan Sumber**: Interaksi dengan sumber katalog dilakukan melalui adaptor publik atau dynamic manifest yang terisolasi. Ketersediaan konten sepenuhnya tunduk pada ketentuan layanan dan hak cipta pemilik konten asli.
-3. **Kanal Pelaporan**: Yomirra menyediakan saluran pelaporan hak konten di [CONTENT_RIGHTS_REPORTING.md](CONTENT_RIGHTS_REPORTING.md) bagi pemegang hak cipta yang ingin meminta peninjauan atau pemblokiran domain sumber.
+| Materi | Yang diperiksa |
+| --- | --- |
+| Kode, dependensi, dan potongan contoh | Lisensi versi yang digunakan, kompatibilitas distribusi, pemberitahuan hak cipta, dan kewajiban saat mengubah berkas. |
+| Ikon, font, gambar, serta tangkapan layar | Hak penggunaan, izin modifikasi dan distribusi, atribusi, serta informasi pribadi yang mungkin terlihat. |
+| Metadata | Asal data, ketentuan pencocokan, penggunaan ulang, dan atribusi saat hasil ditampilkan. |
+| Konten bacaan | Izin akses, batas unduhan dan cache, kredit kreator atau penerjemah, serta mekanisme penarikan konten. |
 
----
+Jika pencocokan metadata MangaBaka diaktifkan, pertahankan [atribusi di Bantuan](../src/app/%28web%29/help/page.tsx) dan periksa [lisensi data](https://mangabaka.org/about/data-license). Pencocokan metadata tidak memberikan izin untuk mengambil halaman komik dari layanan lain.
 
-## 3. Privasi Data & Penyimpanan Lokal
+## Bukti dalam usulan perubahan
 
-1. **Prioritas Penyimpanan Lokal**: Pengaturan membaca, riwayat chapter, dan koleksi komik tersimpan secara lokal di peramban pengguna (LocalStorage & Cache Storage).
-2. **Sinkronisasi Opsional**: Sinkronisasi cloud hanya aktif jika pengguna secara eksplisit menghubungkan akun autentikasi mereka. Data cadangan JSON yang diekspor pengguna tidak menyertakan kredensial rahasia atau informasi pelacak invasif.
-3. **Kepatuhan Privasi**: Yomirra dirancang tanpa pelacak iklan komersial atau pengumpulan data telemetri yang tidak transparan.
+Sertakan tautan asal, bagian yang dipakai, dasar izin, perubahan yang dibuat, serta lokasi atribusi. Gunakan data sintetis untuk pengujian apabila materi asli tidak boleh dibagikan. Jika haknya belum jelas, keluarkan materi itu dari usulan sampai ada dasar penggunaan yang dapat diperiksa.
 
----
-
-## 4. Standar Dokumentasi Publik
-
-| Dokumen | Ruang Lingkup | Ketentuan Pembuktian |
-|---|---|---|
-| `README.md` | Gambaran umum Yomirra, kapabilitas web/PWA, quickstart, dan referensi lisensi | Klaim selaras dengan perilaku nyata yang teruji |
-| `LICENSE` | Berkas lisensi resmi Apache-2.0 | Mempertahankan integritas teks lisensi resmi tanpa modifikasi |
-| `docs/FEATURE_PARITY.md` | Matriks kapabilitas fitur web/PWA, batasan teknis platform, dan status nyata | Verifikasi fungsional nyata melalui pengujian unit dan kontrak |
-| `docs/ADDING_A_SOURCE.md` | Panduan penambahan adapter sumber data terisolasi | Kepatuhan kebijakan keamanan outbound dan batasan SSRF |
-| `docs/READING_DATA.md` | Kontrak skema data bacaan, cadangan JSON, dan sinkronisasi | Validasi skema Zod dan migrasi data mundur kompatibel |
-
----
-
-## 5. Ringkasan Kepatuhan
-
-Seluruh kontribusi kode di repositori ini wajib memenuhi standar integritas kode mandiri: tidak menyalin kode berlisensi non-kompatibel (misalnya GPL yang viral), menjaga atribusi dependensi pihak ketiga di `package.json`, dan memastikan Yomirra tetap menjadi platform web-first mandiri yang bersih dan terpercaya.
+Panduan ini membantu peninjauan teknis. Penetapan hak atas suatu karya memerlukan pemeriksaan tersendiri.
