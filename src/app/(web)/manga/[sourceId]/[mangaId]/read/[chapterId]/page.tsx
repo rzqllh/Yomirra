@@ -1,3 +1,4 @@
+import { comicPreview } from "@/shared/lib/social-preview";
 import { Metadata, Viewport } from "next";
 import { cache } from "react";
 import Link from "next/link";
@@ -49,11 +50,15 @@ export async function generateMetadata({
   const mangaId = decodeURIComponent(rawParams.mangaId);
   const chapterId = decodeURIComponent(rawParams.chapterId);
   try {
-    const { metadata } = await readerMetadataInputs(sourceId, mangaId);
+    const { metadata, source, manifestUrl } = await readerMetadataInputs(sourceId, mangaId);
     const [detail, chapters] = await Promise.all(metadata);
-    const chapterTitle = chapters.find((c: any) => c.id === chapterId)?.title || "Chapter";
+    const chapter = chapters.find(c => c.id === chapterId);
+    const chapterTitle = chapter?.title?.trim() || (chapter?.number != null ? `Chapter ${chapter.number}` : "Chapter");
     return {
       title: `${chapterTitle} - ${detail.title} - Yomirra`,
+      ...(chapter && !source.isNsfw && !manifestUrl
+        ? comicPreview(sourceId, mangaId, detail, `Baca ${chapterTitle} dari ${detail.title} di Yomirra.`,
+            { id: chapterId, label: chapterTitle }) : {}),
     };
   } catch {
     return { title: "Membaca - Yomirra" };

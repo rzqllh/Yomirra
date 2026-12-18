@@ -1,3 +1,4 @@
+import { socialPreview } from "@/shared/lib/social-preview";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
@@ -23,6 +24,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  ...socialPreview(),
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://www.yomirra.web.id"),
   title: "Yomirra",
   description: "Baca komik dari berbagai sumber dalam satu aplikasi.",
