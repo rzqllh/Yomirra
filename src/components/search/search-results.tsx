@@ -26,7 +26,6 @@ import {
   PaginationPrevious10,
   PaginationEllipsis,
 } from "@/components/ui/pagination";
-import { cn } from "@/shared/utils/cn";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
 import type { SourceMetadata } from "@/shared/sources/source-types";
 import { SearchSourceErrorSummary } from "./source-error-summary";
@@ -186,6 +185,11 @@ export function SearchResults({
               icon={<WarningCircle size={40} className="text-accent" weight="duotone" />}
               title="Pilih sumber untuk mulai mencari"
               description="Aktifkan setidaknya satu sumber pencarian."
+              action={
+                <Button asChild variant="outline" className="mt-4">
+                  <Link href="/sources">Kelola sumber</Link>
+                </Button>
+              }
             />
           </motion.div>
         ) : !hasSearchIntent ? (
@@ -200,6 +204,11 @@ export function SearchResults({
               icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
               title="Cari komik"
               description="Ketik judul atau kreator untuk mulai mencari."
+              action={
+                <Button asChild variant="outline" className="mt-4">
+                  <Link href="/library">Jelajahi komik</Link>
+                </Button>
+              }
             />
           </motion.div>
         ) : searchMangas.length > 0 || hasNextPage || page > 1 ? (
@@ -256,15 +265,13 @@ export function SearchResults({
                   <PaginationItem>
                     <PaginationPrevious10
                       onClick={() => setPage((p) => Math.max(1, p - 10))}
-                      className={cn(page <= 10 && "opacity-50 pointer-events-none")}
-                      aria-disabled={page <= 10}
+                      disabled={page <= 10}
                     />
                   </PaginationItem>
                   <PaginationItem>
                     <PaginationPrevious
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className={cn(page === 1 && "opacity-50 pointer-events-none")}
-                      aria-disabled={page === 1}
+                      disabled={page === 1}
                     />
                   </PaginationItem>
 
@@ -304,15 +311,13 @@ export function SearchResults({
                   <PaginationItem>
                     <PaginationNext
                       onClick={() => setPage((p) => p + 1)}
-                      className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
-                      aria-disabled={!hasNextPage}
+                      disabled={!hasNextPage}
                     />
                   </PaginationItem>
                   <PaginationItem>
                     <PaginationNext10
                       onClick={() => setPage((p) => p + 10)}
-                      className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
-                      aria-disabled={!hasNextPage}
+                      disabled={!hasNextPage}
                     />
                   </PaginationItem>
                 </PaginationContent>

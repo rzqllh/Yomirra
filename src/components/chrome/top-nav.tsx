@@ -15,6 +15,7 @@ import { useMounted } from "@/shared/hooks/use-mounted";
 import { spawnHankoPress } from "@/shared/lib/ink-fx";
 import { transitions } from "@/shared/lib/motion/tokens";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { Surface } from "@/components/ui/surface";
 import {
   DropdownMenu,
@@ -104,7 +105,7 @@ export function TopNav() {
                   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("open-command-menu"));
                 }}
                 aria-keyshortcuts={modifier === "⌘" ? "Meta+K" : "Control+K"}
-                className="ink-input-wrap w-full justify-between text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer select-none outline-none disabled:opacity-45"
+                className="ink-input-wrap w-full justify-between text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-45"
               >
                 <span className="flex items-center gap-2.5 min-w-0 flex-1">
                   <MagnifyingGlass size={16} weight="regular" className="text-text-muted shrink-0" aria-hidden="true" />
@@ -125,18 +126,18 @@ export function TopNav() {
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button
+                <IconButton
                   type="button"
+                  variant="surface"
                   aria-label="Profil pengguna"
-                  onClick={(event) => spawnHankoPress(event)}
-                  className="ink-btn ink-btn-icon overflow-hidden p-0 outline-none"
+                  className="overflow-hidden p-0"
                 >
                   {user.photoURL ? (
                     <img src={user.photoURL} alt="" className="object-cover size-full" referrerPolicy="no-referrer" />
                   ) : (
-                    <UserCircle size={22} weight="regular" className="text-text-primary" />
+                    <UserCircle size={22} weight="regular" className="text-text-primary" aria-hidden="true" />
                   )}
-                </button>
+                </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"

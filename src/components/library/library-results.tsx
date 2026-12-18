@@ -193,15 +193,13 @@ export function LibraryResults({
           <PaginationItem className="hidden sm:block">
             <PaginationPrevious10
               onClick={() => setPage(p => Math.max(1, p - 10))}
-              className={cn(page <= 10 && "opacity-50 pointer-events-none")}
-              aria-disabled={page <= 10}
+              disabled={page <= 10}
             />
           </PaginationItem>
           <PaginationItem>
             <PaginationPrevious
               onClick={() => setPage(p => Math.max(1, p - 1))}
-              className={cn(page === 1 && "opacity-50 pointer-events-none")}
-              aria-disabled={page === 1}
+              disabled={page === 1}
             />
           </PaginationItem>
 
@@ -241,15 +239,13 @@ export function LibraryResults({
           <PaginationItem>
             <PaginationNext
               onClick={() => setPage(p => p + 1)}
-              className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
-              aria-disabled={!hasNextPage}
+              disabled={!hasNextPage}
             />
           </PaginationItem>
           <PaginationItem className="hidden sm:block">
             <PaginationNext10
               onClick={() => setPage(p => p + 10)}
-              className={cn(!hasNextPage && "opacity-50 pointer-events-none")}
-              aria-disabled={!hasNextPage}
+              disabled={!hasNextPage}
             />
           </PaginationItem>
         </PaginationContent>

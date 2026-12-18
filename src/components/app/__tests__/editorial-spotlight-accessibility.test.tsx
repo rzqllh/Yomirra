@@ -48,8 +48,9 @@ describe("EditorialSpotlight accessibility", () => {
       />
     );
 
-    expect(screen.getByText("SOROTAN TERBARU")).toBeTruthy();
+    expect(screen.queryByText("SOROTAN TERBARU")).toBeNull();
     expect(screen.getByText("Source A")).toBeTruthy();
+    expect(screen.getByText("Manhwa")).toBeTruthy();
     expect(screen.queryByText("source-a")).toBeNull();
 
     const article = screen.getByRole("article", {
@@ -57,7 +58,10 @@ describe("EditorialSpotlight accessibility", () => {
     });
     expect(article.closest("a")).toBeNull();
 
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(
+      screen.queryByRole("link", { name: "Lihat komik Manga A" })
+    ).toBeNull();
     expect(
       screen.getByRole("button", { name: "Komik sebelumnya" }).className
     ).toContain("size-11");
@@ -65,10 +69,12 @@ describe("EditorialSpotlight accessibility", () => {
       screen.getByRole("button", { name: "Komik berikutnya" }).className
     ).toContain("size-11");
 
-    const coverImage = container.querySelector(
-      'a[aria-label="Lihat komik Manga A"] img'
-    );
+    const coverImage = container.querySelector('img[alt=""]');
+    expect(coverImage).toBeTruthy();
+    expect(coverImage?.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(coverImage?.closest("a")).toBeNull();
     expect(coverImage?.className).not.toContain("group-hover:scale");
+    expect(container.querySelector('[data-spotlight-slot="metadata"]')?.tagName).toBe("UL");
   });
 
   it("renders normalized synopsis when alternate fields like synopsis or summary are provided", () => {

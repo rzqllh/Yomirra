@@ -186,7 +186,9 @@ describe("Yomirra Editorial Home Components", () => {
       expect(screen.queryByText(/Rating belum terverifikasi/)).toBeNull();
       expect(container.querySelector('img[src*="unverified-spotlight"]')).toBeTruthy();
       expect(screen.getByText("Unreviewed synopsis")).toBeTruthy();
-      expect(screen.getByRole("link", { name: "Lihat komik Unknown home" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Unknown home" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Lihat komik" })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Lihat komik Unknown home" })).toBeNull();
     });
 
     it("does not render a confirmed adult-only provider or restricted title with NSFW OFF", () => {
@@ -417,7 +419,7 @@ describe("Yomirra Editorial Home Components", () => {
           name: /sorotan & peringkat/i,
         })
       ).toBeTruthy();
-      expect(screen.getByText("SOROTAN TERBARU")).toBeTruthy();
+      expect(screen.queryByText("SOROTAN TERBARU")).toBeNull();
     });
 
     it("cycles through carousel items manually and wraps in both directions", () => {

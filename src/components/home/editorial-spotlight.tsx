@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, CaretLeft, CaretRight, Star } from "@phosphor-icons/react";
+import { ArrowRight, CaretLeft, CaretRight, Pause, Play, Star } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { useQuery, QueryClientContext } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
@@ -11,8 +11,9 @@ import {
   shouldRetryCardDetailEnrichment,
 } from "@/shared/lib/card-detail-enrichment";
 import { MangaCover } from "@/components/komik/manga-cover";
+import { IconButton } from "@/components/ui/icon-button";
 import { getCatalogWorkHref, getMangaDetailHref } from "@/shared/lib/routes";
-import { spawnComicBurst, spawnHankoPress } from "@/shared/lib/ink-fx";
+import { spawnComicBurst } from "@/shared/lib/ink-fx";
 import { transitions } from "@/shared/lib/motion/tokens";
 import { cn } from "@/shared/utils/cn";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
@@ -125,8 +126,11 @@ export interface EditorialSpotlightProps {
   direction?: 1 | -1;
   currentIndex?: number;
   totalCount?: number;
+  isPaused?: boolean;
+  announcement?: string;
   onNext?: () => void;
   onPrev?: () => void;
+  onTogglePause?: () => void;
   className?: string;
 }
 
@@ -137,8 +141,11 @@ export function EditorialSpotlight({
   direction = 1,
   currentIndex = 0,
   totalCount = 1,
+  isPaused = false,
+  announcement = "",
   onNext,
   onPrev,
+  onTogglePause,
   className,
 }: EditorialSpotlightProps) {
   const reducedMotion = useReducedMotion();
@@ -183,32 +190,25 @@ export function EditorialSpotlight({
             mounted && !reducedMotion && (direction === 1 ? "koma-wipe-next" : "koma-wipe-prev")
           )}
         >
-          <Link
-            href={href}
-            className="group flex w-1/3 shrink-0 items-center justify-center p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:p-3 lg:w-2/5 lg:p-4"
-            aria-label={`Lihat komik ${manga.title}`}
+          <div
+            aria-hidden="true"
+            className="flex w-1/3 shrink-0 items-center justify-center p-2 sm:p-3 lg:w-2/5 lg:p-4"
           >
             <div className="ink-cover-box aspect-2/3 w-full max-w-28 overflow-hidden rounded-xl bg-surface-muted sm:max-w-44 lg:max-w-60">
               <MangaCover
                 src={manga.coverUrl}
                 sourceId={sourceId}
                 mangaId={manga.id}
-                alt={manga.title}
+                alt=""
                 fallbackTitle={manga.title}
                 className="size-full"
                 imageClassName="size-full object-cover"
               />
             </div>
-          </Link>
+          </div>
 
           <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-4 p-3 sm:p-4 lg:p-5 lg:pl-1">
             <div className="flex min-w-0 flex-col">
-              <p className="mb-1.5">
-                <span className="ink-caption ink-caption-accent">
-                  SOROTAN TERBARU
-                </span>
-              </p>
-
               <Link
                 href={href}
                 className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -224,35 +224,26 @@ export function EditorialSpotlight({
                 initialSynopsis={cleanedDescription}
               />
 
-              <div
-                className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-2xs font-bold text-text-muted sm:text-xs"
+              <ul
+                className="ink-meta-list mt-2.5 flex flex-wrap items-center gap-y-1 font-mono text-xs font-bold text-text-muted"
                 data-spotlight-slot="metadata"
               >
                 {Number(manga.score) > 0 && (
-                  <>
-                    <span className="inline-flex items-center gap-1 font-bold text-semantic-warning">
-                      <Star size={13} weight="fill" aria-hidden="true" />
-                      <span>{Number(manga.score).toFixed(1)}</span>
-                    </span>
-                    <span aria-hidden="true" className="text-border-default/80">&bull;</span>
-                  </>
+                  <li className="gap-1 font-bold text-semantic-warning">
+                    <Star size={13} weight="fill" aria-hidden="true" />
+                    <span>{Number(manga.score).toFixed(1)}</span>
+                  </li>
                 )}
                 {manga.latestChapter && (
-                  <>
-                    <span className="text-text-primary">
-                      {manga.latestChapter.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}
-                    </span>
-                    <span aria-hidden="true" className="text-border-default/80">&bull;</span>
-                  </>
+                  <li className="text-text-primary">
+                    {manga.latestChapter.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}
+                  </li>
                 )}
-                <span className="font-bold text-accent">{sourceName}</span>
+                <li className="font-bold text-accent">{sourceName}</li>
                 {formatLabel && (
-                  <>
-                    <span aria-hidden="true" className="text-border-default/80">&bull;</span>
-                    <span className="text-2xs uppercase tracking-wider text-text-muted">{formatLabel}</span>
-                  </>
+                  <li className="text-xs text-text-muted">{formatLabel}</li>
                 )}
-              </div>
+              </ul>
             </div>
 
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-ink-hairline pt-3">
@@ -267,39 +258,48 @@ export function EditorialSpotlight({
 
               {totalCount > 1 && (
                 <div
-                  className="hidden shrink-0 items-center gap-1.5 sm:flex"
+                  className="flex min-w-0 flex-wrap items-center gap-1.5"
                   role="region"
                   aria-label="Kontrol sorotan"
                 >
-                  <span
-                    className="hidden font-mono text-2xs font-bold tabular-nums text-text-muted sm:inline"
-                    aria-live="polite"
-                  >
+                  <span className="hidden font-mono text-2xs font-bold tabular-nums text-text-muted sm:inline">
                     {String(currentIndex + 1).padStart(2, "0")} /{" "}
                     {String(totalCount).padStart(2, "0")}
                   </span>
-                  <button
+                  <IconButton
                     type="button"
-                    onClick={(e) => {
-                      spawnHankoPress(e);
-                      onPrev?.();
-                    }}
+                    variant="surface"
+                    onClick={() => onPrev?.()}
                     aria-label="Komik sebelumnya"
-                    className="ink-btn ink-btn-icon size-11"
                   >
                     <CaretLeft size={16} weight="regular" aria-hidden="true" />
-                  </button>
-                  <button
+                  </IconButton>
+                  <IconButton
                     type="button"
-                    onClick={(e) => {
-                      spawnHankoPress(e);
-                      onNext?.();
-                    }}
+                    variant="surface"
+                    onClick={() => onNext?.()}
                     aria-label="Komik berikutnya"
-                    className="ink-btn ink-btn-icon size-11"
                   >
                     <CaretRight size={16} weight="regular" aria-hidden="true" />
-                  </button>
+                  </IconButton>
+                  {!reducedMotion && onTogglePause && (
+                    <IconButton
+                      type="button"
+                      variant="surface"
+                      onClick={() => onTogglePause()}
+                      aria-label="Jeda sorotan otomatis"
+                      aria-pressed={isPaused}
+                    >
+                      {isPaused ? (
+                        <Play size={16} weight="fill" aria-hidden="true" />
+                      ) : (
+                        <Pause size={16} weight="fill" aria-hidden="true" />
+                      )}
+                    </IconButton>
+                  )}
+                  <span className="sr-only" aria-live="polite" aria-atomic="true">
+                    {announcement}
+                  </span>
                 </div>
               )}
             </div>

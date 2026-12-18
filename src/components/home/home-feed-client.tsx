@@ -164,6 +164,8 @@ export function HomeFeedClient({
   const [isFocusInsideSpotlight, setIsFocusInsideSpotlight] = React.useState(false);
   const [isTouchingSpotlight, setIsTouchingSpotlight] = React.useState(false);
   const [isDocumentHidden, setIsDocumentHidden] = React.useState(false);
+  const [isSpotlightPaused, setIsSpotlightPaused] = React.useState(false);
+  const [spotlightAnnouncement, setSpotlightAnnouncement] = React.useState("");
   const touchStartX = React.useRef<number | null>(null);
 
   const totalSpotlights = spotlightItems.length;
@@ -195,7 +197,23 @@ export function HomeFeedClient({
     [totalSpotlights]
   );
 
+  const moveSpotlightManually = React.useCallback(
+    (direction: 1 | -1) => {
+      if (totalSpotlights <= 1) return;
+      const nextIndex = (spotlightIndex + direction + totalSpotlights) % totalSpotlights;
+      const nextItem = spotlightItems[nextIndex];
+      moveSpotlight(direction);
+      if (nextItem) {
+        setSpotlightAnnouncement(
+          `Sorotan ${nextIndex + 1} dari ${totalSpotlights}: ${nextItem.title}`
+        );
+      }
+    },
+    [moveSpotlight, spotlightIndex, spotlightItems, totalSpotlights]
+  );
+
   const isAutoplayPaused =
+    isSpotlightPaused ||
     isHoveringSpotlight ||
     isFocusInsideSpotlight ||
     isTouchingSpotlight ||
@@ -297,7 +315,7 @@ export function HomeFeedClient({
                 const delta = startX - endX;
 
                 if (Math.abs(delta) < SWIPE_THRESHOLD_PX) return;
-                moveSpotlight(delta > 0 ? 1 : -1);
+                moveSpotlightManually(delta > 0 ? 1 : -1);
               }}
               onTouchCancel={() => {
                 touchStartX.current = null;
@@ -311,8 +329,11 @@ export function HomeFeedClient({
                 direction={spotlightDirection}
                 currentIndex={spotlightIndex}
                 totalCount={totalSpotlights}
-                onNext={() => moveSpotlight(1)}
-                onPrev={() => moveSpotlight(-1)}
+                isPaused={isSpotlightPaused}
+                announcement={spotlightAnnouncement}
+                onNext={() => moveSpotlightManually(1)}
+                onPrev={() => moveSpotlightManually(-1)}
+                onTogglePause={() => setIsSpotlightPaused((paused) => !paused)}
               />
             </div>
 
@@ -401,7 +422,7 @@ export function HomeFeedClient({
               <p className="text-xs sm:text-sm font-semibold text-text-primary truncate">
                 Simpan &amp; tandai komik favoritmu di Library
               </p>
-              <p className="text-2xs sm:text-xs text-text-muted truncate">
+              <p className="text-xs text-text-muted truncate">
                 Data tersimpan otomatis di perangkatmu, tanpa perlu akun.
               </p>
             </div>
@@ -410,7 +431,8 @@ export function HomeFeedClient({
             href="/bookmark"
             className="ink-btn ink-btn-secondary shrink-0 text-xs"
           >
-            Buka Library &rarr;
+            <span>Buka Library</span>
+            <ArrowRight size={14} weight="regular" aria-hidden="true" />
           </Link>
         </aside>
       )}

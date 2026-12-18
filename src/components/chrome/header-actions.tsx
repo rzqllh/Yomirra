@@ -18,7 +18,7 @@ import { useMounted } from "@/shared/hooks/use-mounted"
 import { UpdatesBell } from "@/components/overlays/updates-bell"
 import { useAuth } from "@/shared/hooks/use-auth"
 import { Button } from "@/components/ui/button"
-import { spawnHankoPress } from "@/shared/lib/ink-fx"
+import { IconButton } from "@/components/ui/icon-button"
 import { cn } from "@/shared/utils/cn"
 
 export function HeaderActions({ className }: { className?: string } = {}) {
@@ -71,23 +71,20 @@ export function HeaderActions({ className }: { className?: string } = {}) {
     <div className={cn("relative flex items-center gap-2 shrink-0", className)} ref={menuRef}>
       <UpdatesBell />
 
-      <button
+      <IconButton
         type="button"
-        onClick={(event) => {
-          spawnHankoPress(event)
+        variant={isSettingsActive ? "primary" : "surface"}
+        onClick={() => {
           setIsMenuOpen((prev) => !prev)
         }}
         aria-label="Buka menu akun"
         aria-expanded={isMenuOpen}
-        className={cn(
-          "ink-btn ink-btn-icon relative overflow-hidden p-0 outline-none select-none shrink-0",
-          isSettingsActive && "ink-btn-primary"
-        )}
+        className={cn("relative overflow-hidden p-0 select-none shrink-0")}
       >
         {user?.photoURL ? (
           <img
             src={user.photoURL}
-            alt={user.displayName || "User"}
+            alt=""
             className="size-full object-cover"
             referrerPolicy="no-referrer"
           />
@@ -96,9 +93,10 @@ export function HeaderActions({ className }: { className?: string } = {}) {
             size={20}
             weight={isSettingsActive ? "fill" : isMenuOpen ? "bold" : "regular"}
             className="shrink-0"
+            aria-hidden="true"
           />
         )}
-      </button>
+      </IconButton>
 
       {/* Dropdown Menu Popover */}
       <AnimatePresence>

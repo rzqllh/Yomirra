@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { MangaCover } from "@/components/komik/manga-cover"
 import { cn } from "@/shared/utils/cn"
-import { spawnHankoPress } from "@/shared/lib/ink-fx"
+import { IconButton } from "@/components/ui/icon-button"
 import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 
 export function UpdatesBell({ className }: { className?: string } = {}) {
@@ -95,16 +95,14 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
   return (
     <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
-        <button
+        <IconButton
           type="button"
-          onClick={(event) => spawnHankoPress(event)}
-          className={cn(
-            "ink-btn ink-btn-icon relative outline-none select-none shrink-0 cursor-pointer",
-            className
-          )}
+          variant="surface"
+          className={cn("relative overflow-visible select-none shrink-0", className)}
           aria-label={accessibleLabel}
         >
           <motion.span
+            aria-hidden="true"
             animate={isWiggling && !reducedMotion ? { rotate: [0, -8, 8, -6, 6, 0] } : { rotate: 0 }}
             transition={{ duration: 0.4, ease: "easeInOut" }}
             className="flex items-center justify-center shrink-0 origin-top"
@@ -135,7 +133,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
               </motion.div>
             )}
           </AnimatePresence>
-        </button>
+        </IconButton>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
@@ -197,10 +195,10 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
                       <p className="text-xs font-extrabold text-text-primary line-clamp-2 wrap-anywhere group-hover:text-accent transition-colors">
                         {item.mangaTitle || item.mangaId}
                       </p>
-                      <p className="text-2xs font-bold text-text-secondary truncate mt-0.5">
+                      <p className="text-xs font-semibold text-text-secondary truncate mt-0.5">
                         {chapterLabel}
                       </p>
-                      <p className="text-2xs text-text-muted mt-0.5">
+                      <p className="text-xs text-text-muted mt-0.5">
                         {relativeTime}
                       </p>
                     </div>
@@ -218,10 +216,10 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
             <Link
               href="/updates"
               onClick={() => setIsOpen(false)}
-              className="ink-btn ink-btn-sm ink-btn-secondary w-full flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-extrabold cursor-pointer outline-none"
+              className="ink-btn ink-btn-sm ink-btn-secondary w-full flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-extrabold cursor-pointer"
             >
               <span>Tampilkan semua notifikasi</span>
-              <ArrowRight size={14} weight="bold" />
+              <ArrowRight size={14} weight="bold" aria-hidden="true" />
             </Link>
           </DropdownMenuItem>
         </div>

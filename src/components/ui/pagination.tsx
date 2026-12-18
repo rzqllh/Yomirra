@@ -36,29 +36,48 @@ PaginationItem.displayName = "PaginationItem"
 type PaginationLinkProps = {
   isActive?: boolean
 } & Pick<ButtonProps, "size"> &
-  React.ComponentProps<"a">
+  Omit<React.ComponentProps<"button">, "type">
 
 const PaginationLink = ({
   className,
-  isActive,
+  isActive = false,
   size = "icon",
+  children,
   ...props
 }: PaginationLinkProps) => {
   const isNavButton = size === "default" || size === "sm";
+  const baseClassName = cn(
+    isNavButton
+      ? "ink-btn ink-btn-sm min-h-9"
+      : "ink-chip min-w-9 min-h-9 px-2.5 font-mono text-xs",
+    isActive && "bg-accent text-accent-on",
+    className
+  );
+
+  if (isActive) {
+    return (
+      <span
+        aria-current="page"
+        data-state="active"
+        className={cn(baseClassName, "cursor-default")}
+      >
+        {children}
+      </span>
+    );
+  }
+
   return (
-    <a
-      aria-current={isActive ? "page" : undefined}
-      data-state={isActive ? "active" : "inactive"}
+    <button
+      type="button"
+      data-state="inactive"
       className={cn(
-        isNavButton
-          ? "ink-btn ink-btn-sm min-h-9"
-          : "ink-chip min-w-9 min-h-9 px-2.5 font-mono text-xs",
-        isActive && "bg-accent text-accent-on",
-        "cursor-pointer no-underline",
-        className
+        baseClassName,
+        "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none"
       )}
       {...props}
-    />
+    >
+      {children}
+    </button>
   );
 }
 PaginationLink.displayName = "PaginationLink"
@@ -73,7 +92,7 @@ const PaginationPrevious = ({
     className={cn("gap-1 pl-2.5", className)}
     {...props}
   >
-    <CaretLeft size={16} weight="regular" />
+    <CaretLeft size={16} weight="regular" aria-hidden="true" />
     <span className="sr-only sm:not-sr-only sm:text-xs">Sebelumnya</span>
   </PaginationLink>
 )
@@ -90,7 +109,7 @@ const PaginationNext = ({
     {...props}
   >
     <span className="sr-only sm:not-sr-only sm:text-xs">Berikutnya</span>
-    <CaretRight size={16} weight="regular" />
+    <CaretRight size={16} weight="regular" aria-hidden="true" />
   </PaginationLink>
 )
 PaginationNext.displayName = "PaginationNext"
@@ -105,7 +124,7 @@ const PaginationPrevious10 = ({
     className={cn("ink-btn-icon-sm", className)}
     {...props}
   >
-    <CaretDoubleLeft size={16} weight="regular" />
+    <CaretDoubleLeft size={16} weight="regular" aria-hidden="true" />
   </PaginationLink>
 )
 PaginationPrevious10.displayName = "PaginationPrevious10"
@@ -120,7 +139,7 @@ const PaginationNext10 = ({
     className={cn("ink-btn-icon-sm", className)}
     {...props}
   >
-    <CaretDoubleRight size={16} weight="regular" />
+    <CaretDoubleRight size={16} weight="regular" aria-hidden="true" />
   </PaginationLink>
 )
 PaginationNext10.displayName = "PaginationNext10"
@@ -130,12 +149,11 @@ const PaginationEllipsis = ({
   ...props
 }: React.ComponentProps<"span">) => (
   <span
-    aria-hidden
+    aria-hidden="true"
     className={cn("flex h-9 w-9 items-center justify-center", className)}
     {...props}
   >
-    <DotsThree size={16} weight="regular" className="text-text-muted" />
-    <span className="sr-only">Halaman lainnya</span>
+    <DotsThree size={16} weight="regular" className="text-text-muted" aria-hidden="true" />
   </span>
 )
 PaginationEllipsis.displayName = "PaginationEllipsis"

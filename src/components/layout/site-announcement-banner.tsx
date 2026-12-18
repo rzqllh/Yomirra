@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Info, Warning, WarningOctagon, X, ArrowSquareOut } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
+import { IconButton } from "@/components/ui/icon-button";
 import type { SiteConfig, AnnouncementType } from "@/shared/types/site-config";
 
 import { usePathname } from "next/navigation";
@@ -151,14 +152,15 @@ export function SiteAnnouncementBanner() {
           </div>
         </div>
 
-        <button
+        <IconButton
           type="button"
+          variant="ghost"
           onClick={handleDismiss}
           aria-label="Tutup pengumuman"
-          className="size-6 shrink-0 rounded-md flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-raised/40 transition-colors focus:outline-none"
+          className="-my-2.5 -mr-2.5 shrink-0 text-text-secondary hover:text-text-primary"
         >
-          <X size={14} weight="regular" />
-        </button>
+          <X size={16} weight="regular" aria-hidden="true" />
+        </IconButton>
       </div>
     </aside>
   );

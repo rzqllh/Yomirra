@@ -1221,6 +1221,24 @@ body.reader-active {
     transform: translate(2.5px, 3px);
     box-shadow: 0 0 0 var(--ink-shadow);
   }
+  .ink-btn:focus-visible,
+  .ink-chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .ink-meta-list > li {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .ink-meta-list > li + li::before {
+    content: "·";
+    margin-inline: 0.45rem;
+    color: var(--border-default);
+    opacity: 0.8;
+  }
+
   .ink-btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;

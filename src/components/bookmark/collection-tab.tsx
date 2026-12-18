@@ -233,10 +233,10 @@ export function CollectionTab({
           {/* Row 1: System Reading Status (Smart Collections) */}
           <div>
             <div className="mb-2 flex items-center gap-2 px-0.5">
-              <span className="text-2xs font-bold uppercase tracking-wider text-text-muted">
+              <span className="text-xs font-semibold text-text-muted">
                 Otomatis
               </span>
-              <span className="text-2xs text-text-muted">
+              <span className="text-xs text-text-muted">
                 Dari aktivitas bacamu
               </span>
             </div>
@@ -288,7 +288,7 @@ export function CollectionTab({
           {/* Row 2: User Custom Collections */}
           <div>
             <div className="mb-2 flex items-center gap-2 px-0.5">
-              <span className="text-2xs font-bold uppercase tracking-wider text-text-muted">
+              <span className="text-xs font-semibold text-text-muted">
                 Koleksi Kamu
               </span>
             </div>
@@ -586,8 +586,7 @@ export function CollectionTab({
                   <PaginationItem>
                     <PaginationPrevious
                       onClick={() => setCollectionPage((p) => Math.max(1, p - 1))}
-                      className={cn(collectionPage === 1 && "opacity-50 pointer-events-none")}
-                      aria-disabled={collectionPage === 1}
+                      disabled={collectionPage === 1}
                     />
                   </PaginationItem>
 
@@ -622,10 +621,7 @@ export function CollectionTab({
                   <PaginationItem>
                     <PaginationNext
                       onClick={() => setCollectionPage((p) => Math.min(totalPages, p + 1))}
-                      className={cn(
-                        collectionPage === totalPages && "opacity-50 pointer-events-none"
-                      )}
-                      aria-disabled={collectionPage === totalPages}
+                      disabled={collectionPage === totalPages}
                     />
                   </PaginationItem>
                 </PaginationContent>
