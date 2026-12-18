@@ -1,3 +1,4 @@
+import { socialPreview } from "@/shared/lib/social-preview";
 import {cache, Suspense} from "react";
 import type {Metadata} from "next";
 import Link from "next/link";
@@ -106,6 +107,10 @@ export async function generateMetadata({params}:{params:Promise<{workId:string}>
     return {
       title:`${item.title} - Yomirra`,
       description:buildCatalogWorkDescription(item),
+      ...(verifiedBindings.length ? socialPreview({
+        title: item.title + " — Yomirra", description: buildCatalogWorkDescription(item),
+        path: "/catalog/work/" + encodeURIComponent(workId), coverUrl: verifiedBindings.find(binding => binding.coverUrl)?.coverUrl,
+      }) : {}),
       alternates:{canonical:"/catalog/work/"+encodeURIComponent(workId)},
       robots:verifiedBindings.length>0
         ? {index:true,follow:true}

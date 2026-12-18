@@ -1,3 +1,4 @@
+import { comicPreview } from "@/shared/lib/social-preview";
 import { cache } from "react";
 import { Metadata } from "next";
 import { sourceManager } from "@/server/lib/sources/source-manager";
@@ -50,16 +51,17 @@ export async function generateMetadata({
     ]);
     const detail = await getCachedSourceDetail(normalizedSourceId, mangaId, manifestUrl, readOptions);
     const cleanedDescription = detail.description?.replace(/\s+/g, " ").trim();
-    return {
-      title: `${detail.title} - Yomirra`,
-      description: cleanedDescription
+    const description = cleanedDescription
         ? cleanedDescription.length > 150
           ? `${cleanedDescription.slice(0, 150)}...`
           : cleanedDescription
-        : `Baca ${detail.title} di Yomirra.`,
-      openGraph: {
-        images: detail.coverUrl ? [detail.coverUrl] : []
-      }
+        : `Baca ${detail.title} di Yomirra.`;
+    const source = getSourceMetadata(normalizedSourceId);
+    return {
+      title: `${detail.title} - Yomirra`,
+      description,
+      ...(source && !source.isNsfw && !source.isDynamic && !manifestUrl
+        ? comicPreview(normalizedSourceId, mangaId, detail, description) : {}),
     };
   } catch {
     return { title: "Komik tidak ditemukan - Yomirra" };

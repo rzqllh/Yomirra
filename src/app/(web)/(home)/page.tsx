@@ -1,3 +1,4 @@
+import { socialPreview } from "@/shared/lib/social-preview";
 import { getServerReadOptions } from "@/server/lib/sources/content-access";
 import { isSourceContentVisible } from "@/shared/sources/content-policy";
 import { Metadata } from "next";
@@ -10,6 +11,7 @@ import { catalogSnapshotScope } from "@/shared/lib/catalog-snapshot-scope";
 import { parseDisabledSourceIdsCookie, selectDiscoverySources } from "@/shared/sources/discovery-source-policy";
 
 export const metadata: Metadata = {
+  ...socialPreview(),
   title: "Yomirra - Reader Komik Multi-Sumber",
   description: "Baca manga, manhwa, dan manhua dari berbagai sumber.",
 };
