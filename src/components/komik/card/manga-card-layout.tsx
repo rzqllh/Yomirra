@@ -94,7 +94,7 @@ export function MangaCardLayout({
           {metadata}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
-          {chapter && <MangaCardMeta className={row ? "min-w-0 truncate text-2xs text-text-muted sm:text-xs" : "line-clamp-2 wrap-anywhere"}>{chapter}</MangaCardMeta>}
+          {chapter && <MangaCardMeta className={row ? "min-w-0 truncate text-xs text-text-muted" : "line-clamp-2 wrap-anywhere"}>{chapter}</MangaCardMeta>}
           {Number(score) > 0 && (
             <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums text-text-secondary">
               <span className="sr-only">Nilai </span>

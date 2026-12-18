@@ -110,7 +110,7 @@ export function MangaCover({
         <div className="cover-placeholder absolute inset-0 flex h-full w-full flex-col items-center justify-center-safe gap-1 p-2 text-center">
           <ImageBroken size={Math.min(iconSize, 28)} aria-hidden="true" className="shrink-0 text-text-muted" />
           {fallbackTitle && <span className="w-full wrap-anywhere text-xs font-semibold leading-tight text-text-secondary">{fallbackTitle}</span>}
-          <span className="text-2xs text-text-muted">Sampul tidak tersedia</span>
+          <span className="text-xs text-text-muted">Sampul tidak tersedia</span>
         </div>
       ) : null}
     </div>

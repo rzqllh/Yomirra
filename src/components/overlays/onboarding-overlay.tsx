@@ -28,7 +28,7 @@ const STEPS: OnboardingStep[] = [
     series: "Solo Leveling",
     creator: "DUBU (REDICE STUDIO)",
     glowColor: "var(--color-accent)",
-    tip: "Gunakan tombol panah keyboard ← → untuk navigasi cepat",
+    tip: "Gunakan tombol panah kiri dan kanan untuk navigasi cepat",
   },
   {
     eyebrow: "KUSTOMISASI & KENYAMANAN",
@@ -307,13 +307,13 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
             </div>
 
             {/* Volume Attribution & Counter — Cleanly Positioned Outside & Below Artwork */}
-            <div className="w-28 sm:w-60 md:w-72 mt-1 sm:mt-3 flex items-center justify-between px-1 text-text-muted text-2xs sm:text-xs">
+            <div className="w-28 sm:w-60 md:w-72 mt-1 sm:mt-3 flex items-center justify-between px-1 text-text-muted text-xs">
               <div className="flex items-center gap-1.5 truncate pr-2">
                 <span className="font-semibold text-text-secondary truncate">{current.series}</span>
                 <span className="text-text-muted select-none">·</span>
                 <span className="text-text-muted truncate">{current.creator}</span>
               </div>
-              <span className="shrink-0 rounded-full bg-surface-raised border border-border-subtle px-1.5 sm:px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-text-secondary">
+              <span className="shrink-0 rounded-full bg-surface-raised border border-border-subtle px-1.5 sm:px-2 py-0.5 text-2xs font-bold text-text-secondary">
                 0{step + 1} / 0{STEPS.length}
               </span>
             </div>
@@ -326,7 +326,7 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
             <div aria-live="polite" className="flex flex-col gap-1.5 sm:gap-4 md:gap-6 min-h-0 sm:min-h-48 justify-center [@media(max-height:600px)]:min-h-0 [@media(max-height:600px)]:gap-1.5">
               
               {/* Eyebrow Label */}
-              <p className="text-2xs sm:text-xs font-bold tracking-wider text-accent uppercase">
+              <p className="text-xs font-bold text-accent">
                 {current.eyebrow}
               </p>
 
@@ -451,7 +451,7 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
                     </button>
                   </div>
                 ) : (
-                  <div className="hidden [@media(min-width:768px)_and_(hover:hover)_and_(pointer:fine)]:flex min-h-6 items-center gap-2 text-2xs text-text-muted px-1">
+                  <div className="hidden [@media(min-width:768px)_and_(hover:hover)_and_(pointer:fine)]:flex min-h-6 items-center gap-2 text-xs text-text-muted px-1">
                     <Keyboard size={14} className="shrink-0 text-text-muted/80" />
                     <span className="truncate">{current.tip}</span>
                   </div>

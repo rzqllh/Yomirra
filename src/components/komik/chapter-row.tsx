@@ -77,7 +77,7 @@ export function ChapterRow({
             </span>
           )}
         </div>
-        <p className="mt-0.5 truncate font-mono text-2xs font-medium text-text-muted">{formattedDate}</p>
+        <p className="mt-0.5 truncate font-mono text-xs font-medium text-text-muted">{formattedDate}</p>
       </div>
     </>
   );

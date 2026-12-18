@@ -22,7 +22,7 @@ interface FilterSectionProps {
 export function FilterSection({ title, layout = "wrap", className, children }: FilterSectionProps) {
   return (
     <div className={className}>
-      <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest mb-2.5">{title}</h3>
+      <h3 className="text-xs font-semibold text-text-muted mb-2.5">{title}</h3>
       <div
         className={cn(
           "gap-2",

@@ -47,7 +47,7 @@ export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(
         {showCheck && <Check size={14} weight="regular" />}
         {showMinus && <span className="mr-1 font-black">-</span>}
         {label}
-        {showDownBadge && <span className="text-2xs uppercase tracking-wider ml-1 bg-semantic-error text-accent-on px-1.5 py-0.5 rounded-xs">Down</span>}
+        {showDownBadge && <span className="text-2xs font-semibold ml-1 bg-semantic-error text-accent-on px-1.5 py-0.5 rounded-xs">Down</span>}
       </button>
     );
   }

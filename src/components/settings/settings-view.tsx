@@ -19,6 +19,7 @@ import {
   CaretLeft,
   DownloadSimple,
   BookOpen,
+  ArrowRight,
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
 import { useAuth } from "@/shared/hooks/use-auth";
@@ -337,8 +338,8 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
               <Button asChild variant="secondary" className="h-auto min-h-11 justify-between whitespace-normal px-4 text-xs">
                 <Link href="/account">
-                  Kelola akun &amp; sinkronisasi
-                  <span aria-hidden="true">&rarr;</span>
+                  <span>Kelola akun &amp; sinkronisasi</span>
+                  <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </Button>
             </div>
@@ -615,7 +616,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             description="Pilih sumber komik untuk Jelajah dan pencarian cepat."
             right={
               <Button asChild variant="secondary" className="w-full sm:w-auto">
-                <Link href="/sources">Kelola sumber <span aria-hidden="true">&rarr;</span></Link>
+                <Link href="/sources"><span>Kelola sumber</span><ArrowRight size={14} aria-hidden="true" /></Link>
               </Button>
             }
           />

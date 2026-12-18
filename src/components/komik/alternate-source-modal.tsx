@@ -61,7 +61,7 @@ const confidenceConfig: Record<
 function ConfidenceBadge({ confidence }: { confidence: MatchConfidence }) {
   const cfg = confidenceConfig[confidence];
   return (
-    <span className={cn("text-2xs font-bold px-2 py-0.5 rounded-sm border", cfg.className)}>
+    <span className={cn("text-xs font-semibold px-2 py-0.5 rounded-sm border", cfg.className)}>
       {cfg.label}
     </span>
   );
@@ -208,11 +208,11 @@ export function AlternateSourceModal({
                           <p className="text-text-muted text-xs mt-0.5 truncate">{c.author}</p>
                         )}
                         <div className="flex items-center gap-2 mt-2 flex-wrap">
-                          <span className="text-2xs font-bold text-text-secondary bg-surface-base px-2 py-0.5 rounded-sm border border-border-subtle">
+                          <span className="text-xs font-semibold text-text-secondary bg-surface-base px-2 py-0.5 rounded-sm border border-border-subtle">
                             {c.sourceDisplayName}
                           </span>
                           <ConfidenceBadge confidence={c.confidence} />
-                          {score.score!==null&&<span className="text-2xs text-text-secondary">Kualitas sumber {score.score}/100 · {score.coverage}% bukti · {scope==="monitor"?"monitor":"perangkat"}</span>}
+                          {score.score!==null&&<span className="text-xs text-text-secondary">Kualitas sumber {score.score}/100 · {score.coverage}% bukti · {scope==="monitor"?"monitor":"perangkat"}</span>}
                         </div>
                       </div>
                       {isSelected && (

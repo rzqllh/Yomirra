@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { Warning, MagnifyingGlass, ArrowClockwise, BookOpen, ArrowLeft } from "@phosphor-icons/react";
+import { Warning, MagnifyingGlass, ArrowClockwise, BookOpen, ArrowLeft, ArrowRight } from "@phosphor-icons/react";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useDownloadStore } from "@/shared/store/download-store";
@@ -262,7 +262,10 @@ export function DeadSourceRecovery({ sourceId, mangaId, health = { status: "BROK
                   className="flex min-h-11 items-center justify-between py-2.5 hover:text-accent transition-colors"
                 >
                   <span className="text-sm font-medium">{ch.chapterTitle}</span>
-                  <span className="text-xs text-accent">Baca Offline &rarr;</span>
+                  <span className="inline-flex items-center gap-1 text-xs text-accent">
+                    <span>Baca Offline</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </span>
                 </Link>
               ))}
             </div>

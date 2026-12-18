@@ -203,7 +203,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
             </div>
 
             {source.healthStats && (source.healthStats.latency !== "-" || source.healthStats.uptime !== "-") ? (
-              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-2xs text-text-muted">
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-text-muted">
                 {source.healthStats.latency !== "-" && (
                   <span>Latensi: {source.healthStats.latency}</span>
                 )}
@@ -228,7 +228,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
                       : "Pemeriksaan gagal, tetapi sumber mungkin masih bisa dibaca.")}
                   </p>
                   {source.healthStats?.lastChecked && source.healthStats.lastChecked !== "Belum diperiksa" && (
-                    <p className="mt-1 text-2xs text-text-muted">Diperiksa: {source.healthStats.lastChecked}</p>
+                    <p className="mt-1 text-xs text-text-muted">Diperiksa: {source.healthStats.lastChecked}</p>
                   )}
                 </div>
                 <button
@@ -264,7 +264,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
               <p className="text-xs font-bold text-text-primary">
                 {source.maintenance ? "Dijeda" : !source.isEnabled ? "Dinonaktifkan pengelola" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
               </p>
-              <p className="truncate text-2xs text-text-muted">
+              <p className="truncate text-xs text-text-muted">
                 {!isPreferenceEnabled && DEFAULT_DISABLED_SOURCE_IDS.some(id => id === source.id)
                   ? "Belum lulus uji baca lengkap"
                   : "Pengaturan sumber untuk Jelajah"}

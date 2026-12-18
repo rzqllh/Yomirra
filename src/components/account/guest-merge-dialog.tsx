@@ -130,7 +130,7 @@ export function GuestMergeDialog() {
                 <DialogDescription className="text-xs text-text-muted mt-1 leading-relaxed">
                   Yomirra mendeteksi akunmu memiliki sesi aktif, tetapi informasi akun belum dapat dimuat untuk verifikasi penggabungan: <strong className="text-status-error-fg">{mergeError.errorMessage}</strong>.
                 </DialogDescription>
-                <p className="text-2xs text-text-secondary mt-1.5">
+                <p className="text-xs text-text-secondary mt-1.5">
                   Data bacaan lokalmu di perangkat ini tetap aman dan tidak diubah. Sinkronisasi diblokir sampai data cloud berhasil diverifikasi.
                 </p>
               </div>
@@ -295,7 +295,7 @@ export function GuestMergeDialog() {
                 <DialogTitle className="text-lg font-bold text-text-primary">
                   Penyelarasan Data Tamu &amp; Akun
                 </DialogTitle>
-                <span className="text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">
                   Data lokal terlindungi
                 </span>
               </div>
@@ -314,7 +314,7 @@ export function GuestMergeDialog() {
               <Bookmarks size={15} weight="regular" className="text-accent" />
               <span>Data Lokal (Tamu)</span>
             </div>
-            <div className="text-2xs text-text-muted space-y-0.5">
+            <div className="text-xs text-text-muted space-y-0.5">
               <p><strong className="text-text-primary">{guestLibCount}</strong> komik tersimpan</p>
               <p><strong className="text-text-primary">{guestHistCount}</strong> riwayat baca</p>
               <p><strong className="text-text-primary">{Object.keys(guestSnapshot.preferredSources ?? {}).length}</strong> sumber utama</p>
@@ -326,7 +326,7 @@ export function GuestMergeDialog() {
               <CloudCheck size={16} weight="regular" className="text-accent" />
               <span>Data Akun Cloud</span>
             </div>
-            <div className="text-2xs text-text-muted space-y-0.5">
+            <div className="text-xs text-text-muted space-y-0.5">
               <p><strong className="text-text-primary">{cloudLibCount}</strong> komik di cloud</p>
               <p><strong className="text-text-primary">{cloudHistCount}</strong> riwayat di cloud</p>
               <p><strong className="text-text-primary">{Object.keys(cloudSnapshot.preferredSources ?? {}).length}</strong> sumber utama</p>
@@ -341,14 +341,14 @@ export function GuestMergeDialog() {
               <ShieldCheck size={16} weight="regular" className="text-accent" />
               <span>Penggabungan Riwayat Aman</span>
             </div>
-            <p className="text-2xs text-text-secondary leading-relaxed">
+            <p className="text-xs text-text-secondary leading-relaxed">
               Ditemukan {diff.conflictingLibrary.length} komik tumpang-tindih. Jika memilih <strong>Gabungkan</strong>, Yomirra mempertahankan milestone tertinggi yang terverifikasi dan kursor chapter independen tanpa kehilangan progres bacaan.
             </p>
             <div className="max-h-24 overflow-y-auto space-y-1 pr-1">
               {diff.conflictingLibrary.map((c) => (
-                <div key={c.id} className="text-2xs p-1.5 rounded bg-surface-base/60 border border-border-subtle/40 flex items-center justify-between">
+                <div key={c.id} className="text-xs p-1.5 rounded bg-surface-base/60 border border-border-subtle/40 flex items-center justify-between">
                   <span className="font-semibold text-text-primary truncate max-w-7/12">{c.title}</span>
-                  <span className="text-2xs text-accent font-medium">{c.resolvedMilestoneChapter}</span>
+                  <span className="text-xs text-accent font-medium">{c.resolvedMilestoneChapter}</span>
                 </div>
               ))}
             </div>
@@ -425,11 +425,11 @@ export function GuestMergeDialog() {
                 <span className="text-xs font-bold text-text-primary">
                   1. Gabungkan Data (Direkomendasikan)
                 </span>
-                <span className="text-3xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-status-success-bg text-status-success-fg border border-status-success-fg/30">
+                <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-status-success-bg text-status-success-fg border border-status-success-fg/30">
                   Aman
                 </span>
               </div>
-              <p className="text-2xs text-text-muted mt-1 leading-relaxed">
+              <p className="text-xs text-text-muted mt-1 leading-relaxed">
                 Menggabungkan Library dan riwayat di perangkat ini tanpa mengubah data cloud.
               </p>
             </div>
@@ -460,11 +460,11 @@ export function GuestMergeDialog() {
                 <span className="text-xs font-bold text-text-primary">
                   2. Gunakan Data Cloud (Timpa Data Lokal)
                 </span>
-                <span className="text-3xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-status-warning-bg text-status-warning-fg border border-status-warning-fg/30">
+                <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-status-warning-bg text-status-warning-fg border border-status-warning-fg/30">
                   Destruktif
                 </span>
               </div>
-              <p className="text-2xs text-text-muted mt-1 leading-relaxed">
+              <p className="text-xs text-text-muted mt-1 leading-relaxed">
                 Abaikan data yang dibuat selama sesi tamu di perangkat ini, dan gunakan data akun Google sepenuhnya. Salinan cadangan sesi tamu akan disimpan secara lokal.
               </p>
             </div>
@@ -478,7 +478,7 @@ export function GuestMergeDialog() {
               <Warning size={16} weight="regular" />
               <span>Konfirmasi Tindakan Destruktif</span>
             </div>
-            <p className="text-2xs text-text-secondary leading-relaxed">
+            <p className="text-xs text-text-secondary leading-relaxed">
               Tindakan ini akan menggantikan data sesi tamu lokal dengan data akun Google. Cadangan lokal otomatis dibuat sebelum penggantian.
             </p>
             <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
@@ -489,7 +489,7 @@ export function GuestMergeDialog() {
                 onChange={(e) => setConfirmedDestructive(e.target.checked)}
                 className="mt-0.5 rounded border-border-default text-accent focus:ring-accent"
               />
-              <span className="text-2xs font-semibold text-text-primary">
+              <span className="text-xs font-semibold text-text-primary">
                 Saya mengerti bahwa data lokal sesi tamu akan digantikan data cloud.
               </span>
             </label>

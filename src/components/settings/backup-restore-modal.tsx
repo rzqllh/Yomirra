@@ -168,7 +168,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
           >
             {/* Selected File Box */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-2xs font-bold text-text-muted uppercase tracking-wider pl-1">Berkas dipilih</span>
+              <span className="text-xs font-semibold text-text-muted pl-1">Berkas dipilih</span>
               <div className="flex items-center justify-between p-3 rounded-xl bg-surface-raised border border-border-subtle shadow-xs">
                 <div className="flex items-center gap-3 overflow-hidden">
                   <div className="size-8 rounded-md bg-accent/10 flex items-center justify-center shrink-0">
@@ -179,7 +179,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
                 <button
                   type="button"
                   onClick={resetState}
-                  className="text-2xs font-bold text-text-secondary hover:text-text-primary px-3 py-1.5 min-h-11 rounded-md bg-surface-base border border-border-subtle hover:bg-surface-hover transition-colors shrink-0 cursor-pointer"
+                  className="text-xs font-bold text-text-secondary hover:text-text-primary px-3 py-1.5 min-h-11 rounded-md bg-surface-base border border-border-subtle hover:bg-surface-hover transition-colors shrink-0 cursor-pointer"
                 >
                   Batal
                 </button>
@@ -200,29 +200,29 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col justify-center p-3.5 rounded-xl bg-surface-raised border border-border-subtle shadow-xs">
-                    <span className="text-2xs uppercase font-bold text-text-muted mb-0.5">Data valid</span>
+                    <span className="text-xs font-semibold text-text-muted mb-0.5">Data valid</span>
                     <div className="flex items-baseline gap-2">
                       <span className="text-2xl font-extrabold text-text-primary">{dryRun.validLibraryCount + dryRun.validHistoryCount}</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-2xs font-bold mt-1">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold mt-1">
                       <span className="text-semantic-success bg-semantic-success/10 px-1.5 py-0.5 rounded-md">+{dryRun.addedCount} baru</span>
                       <span className="text-accent bg-accent/10 px-1.5 py-0.5 rounded-md">{dryRun.replacedCount} diperbarui</span>
                     </div>
                   </div>
 
                   <div className="flex flex-col justify-center p-3.5 rounded-xl bg-surface-raised border border-border-subtle shadow-xs">
-                    <span className="text-2xs uppercase font-bold text-text-muted mb-0.5">Data yang perlu diperiksa</span>
+                    <span className="text-xs font-semibold text-text-muted mb-0.5">Data yang perlu diperiksa</span>
                     <div className="flex items-baseline gap-2">
                       <span className="text-2xl font-extrabold text-text-primary">{dryRun.existingConflictCount + dryRun.duplicateInPayloadCount}</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-2xs font-bold mt-1">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold mt-1">
                       <span className="text-semantic-warning bg-semantic-warning/10 px-1.5 py-0.5 rounded-md">{dryRun.existingConflictCount} konflik</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-2 mt-1">
-                  <span className="text-2xs font-bold text-text-muted uppercase tracking-wider block pl-1">Cara memulihkan</span>
+                  <span className="text-xs font-semibold text-text-muted block pl-1">Cara memulihkan</span>
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
@@ -235,7 +235,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
                       )}
                     >
                       <span className={cn("block text-xs font-bold", importMode === "merge" ? "text-accent" : "text-text-primary")}>Gabungkan</span>
-                      <span className="block text-2xs text-text-muted mt-1 leading-relaxed">
+                      <span className="block text-xs text-text-muted mt-1 leading-relaxed">
                         Data lama tetap aman. Tambahkan item baru.
                       </span>
                     </button>
@@ -250,7 +250,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
                       )}
                     >
                       <span className={cn("block text-xs font-bold", importMode === "replace" ? "text-semantic-error" : "text-text-primary")}>Ganti data saat ini</span>
-                      <span className="block text-2xs text-text-muted mt-1 leading-relaxed">
+                      <span className="block text-xs text-text-muted mt-1 leading-relaxed">
                         Hapus semua data lokal, timpa dari berkas cadangan.
                       </span>
                     </button>

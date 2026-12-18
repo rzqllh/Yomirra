@@ -108,7 +108,7 @@ export function CollapsibleBadgeRow({
       ))}
       {overflowCount > 0 && (
         <span
-          className="shrink-0 text-3xs font-bold px-1.5 py-0.5 rounded-xs bg-surface-muted text-text-muted border border-border-subtle"
+          className="shrink-0 text-2xs font-bold px-1.5 py-0.5 rounded-xs bg-surface-muted text-text-muted border border-border-subtle"
           title={`+${overflowCount} badge lainnya`}
         >
           +{overflowCount}
@@ -175,11 +175,11 @@ export function LazySynopsisPreview({
           {synopsis}
         </MangaCardMeta>
       ) : author ? (
-        <MangaCardMeta as="p" className="mt-1.5 truncate text-2xs text-text-muted">
+        <MangaCardMeta as="p" className="mt-1.5 truncate text-xs text-text-muted">
           Karya: {author}
         </MangaCardMeta>
       ) : (
-        <MangaCardMeta as="p" className="mt-1.5 text-2xs text-text-muted">
+        <MangaCardMeta as="p" className="mt-1.5 text-xs text-text-muted">
           Sinopsis belum tersedia
         </MangaCardMeta>
       )}

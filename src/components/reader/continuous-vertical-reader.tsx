@@ -727,7 +727,7 @@ export function ContinuousVerticalReader({
                   : `Akhir ${chapterTitle}`}
               </span>
             </div>
-            <span className="text-2xs font-mono text-text-muted shrink-0">
+            <span className="text-xs font-mono text-text-muted shrink-0">
               {pages.length} halaman
             </span>
           </div>

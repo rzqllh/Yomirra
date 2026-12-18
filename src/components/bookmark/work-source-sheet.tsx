@@ -73,7 +73,7 @@ export function WorkSourceSheet({
                       {src.sourceName}
                     </span>
                     {src.isPrimary && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-accent/15 px-1.5 py-0.5 text-2xs font-bold text-accent">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-semibold text-accent">
                         <CheckCircle size={12} weight="fill" />
                         Sumber utama
                       </span>

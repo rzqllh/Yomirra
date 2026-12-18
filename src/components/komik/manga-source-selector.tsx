@@ -112,7 +112,7 @@ export function MangaSourceSelector({
           <Star size={12} weight="fill" className="text-accent" />
         )}
         {isTemporaryFallback && (
-          <span className="text-3xs bg-status-warning-fg/15 px-1.5 py-0.5 rounded-md uppercase font-black tracking-wider">
+          <span className="text-xs bg-status-warning-fg/15 px-1.5 py-0.5 rounded-md font-semibold">
             Sementara
           </span>
         )}
@@ -136,11 +136,11 @@ export function MangaSourceSelector({
               <div className="flex flex-col">
                 <span className="text-sm font-bold text-text-primary flex items-center gap-1.5">
                   {currentSourceName}
-                  <span className="text-2xs px-2 py-0.5 rounded-md bg-accent/15 text-accent font-semibold border border-accent/20">
+                  <span className="text-xs px-2 py-0.5 rounded-md bg-accent/15 text-accent font-semibold border border-accent/20">
                     Sedang Dibuka
                   </span>
                 </span>
-                <span className="text-2xs text-text-muted mt-0.5">
+                <span className="text-xs text-text-muted mt-0.5">
                   Digunakan untuk membaca judul ini
                 </span>
               </div>
@@ -159,7 +159,7 @@ export function MangaSourceSelector({
             {/* Linked Alternates */}
             {linkedSources.length > 0 ? (
               <div className="flex flex-col gap-2 mt-2">
-                <span className="text-2xs font-bold text-text-muted uppercase tracking-wider px-1">
+                <span className="text-xs font-semibold text-text-muted px-1">
                   Sumber lain
                 </span>
 
@@ -175,13 +175,13 @@ export function MangaSourceSelector({
                       <div className="flex flex-col">
                         <span className="text-sm font-bold text-text-primary flex items-center gap-1.5">
                           {linkedName}
-                          <span className="text-2xs px-1.5 py-0.5 rounded-md bg-surface-raised text-text-muted font-medium border border-border-subtle">
+                          <span className="text-xs px-1.5 py-0.5 rounded-md bg-surface-raised text-text-muted font-medium border border-border-subtle">
                             {getMatchLabel(linked.matchConfidence)}
                           </span>
                         </span>
                         <Link
                           href={`/manga/${linked.sourceId}/${linked.mangaId}`}
-                          className="text-2xs text-accent hover:underline flex items-center gap-1 mt-0.5"
+                          className="text-xs text-accent hover:underline flex items-center gap-1 mt-0.5"
                           onClick={() => setIsOpen(false)}
                         >
                           <span>Buka versi ini</span>

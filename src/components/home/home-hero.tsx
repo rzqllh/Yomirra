@@ -224,7 +224,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
 
             {/* Contextual navigation pills for returning readers */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-text-muted">
-              <span className="text-2xs font-bold uppercase tracking-wider text-text-muted">Pintas:</span>
+              <span className="text-xs font-semibold text-text-muted">Navigasi cepat</span>
               <Link
                 href="/popular"
                 className="ink-btn ink-btn-secondary ink-btn-sm"

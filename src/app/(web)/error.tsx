@@ -97,7 +97,7 @@ export default function GlobalError({
       >
         <div className="flex items-center gap-4 py-4 w-full opacity-60">
           <div className="flex-1 h-px bg-border-default"></div>
-          <span className="text-xs font-semibold text-text-muted uppercase tracking-widest">atau</span>
+          <span className="text-xs font-medium text-text-muted">atau</span>
           <div className="flex-1 h-px bg-border-default"></div>
         </div>
 

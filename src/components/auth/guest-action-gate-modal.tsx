@@ -81,7 +81,7 @@ export function GuestActionGateModal({
               )}
             </div>
             <div className="flex flex-col">
-              <span className="text-2xs font-black uppercase tracking-wider text-text-muted">
+              <span className="text-xs font-semibold text-text-muted">
                 {isRating ? "Rating Personal" : "Koleksi Kustom"}
               </span>
               <span className="text-xs font-semibold text-text-secondary flex items-center gap-1">

@@ -277,7 +277,7 @@ export function MangaRecommendations({
   if (isLoading) {
     return (
       <div className="mt-6 mb-2">
-        <h3 className="text-2xs font-black text-text-muted uppercase tracking-widest block mb-3">Komik Serupa</h3>
+        <h3 className="text-xs font-bold text-text-muted block mb-3">Komik Serupa</h3>
         <div className="flex gap-3 overflow-hidden p-1 pb-4 md:gap-4">
           {Array.from({ length: 5 }, (_, index) => (
             <div key={index} className="w-45 shrink-0"><MangaCardSkeleton variant="grid" /></div>
@@ -291,7 +291,7 @@ export function MangaRecommendations({
 
   return (
     <div className="mt-6 mb-2">
-      <h3 className="text-2xs font-black text-text-muted uppercase tracking-widest block mb-3">Komik Serupa</h3>
+      <h3 className="text-xs font-bold text-text-muted block mb-3">Komik Serupa</h3>
       <div
         ref={dragScrollRef}
         {...dragProps}

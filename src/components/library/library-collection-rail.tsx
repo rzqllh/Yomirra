@@ -42,7 +42,7 @@ export function LibraryCollectionRail({
 
   return (
     <div className="mt-6 mb-2">
-      <h3 className="text-xs font-black tracking-widest text-text-muted uppercase mb-3 px-1">
+      <h3 className="text-xs font-bold text-text-muted mb-3 px-1">
         Koleksi
       </h3>
       <ChipRail className="snap-x snap-mandatory">

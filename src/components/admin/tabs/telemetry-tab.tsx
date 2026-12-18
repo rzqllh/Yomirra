@@ -196,7 +196,7 @@ export function TelemetryTab({ initialTelemetry, getToken, onRefresh }: Telemetr
                   Instance saat ini tidak terhubung ke Redis terpusat dan beroperasi dengan in-memory fallback. Variabel lingkungan <code className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-200">REDIS_URL</code> belum disetel atau endpoint tidak dapat dihubungi.
                 </p>
                 <p className="text-[10px] text-zinc-500">
-                  Langkah: Tambahkan connection string Redis (misal dari Upstash Redis / Redis Cloud: <code className="rounded bg-zinc-900 px-1 py-0.5 font-mono text-zinc-300">rediss://default:token@host:port</code>) di Dashboard Vercel &rarr; Settings &rarr; Environment Variables, lalu redeploy.
+                  Langkah: Tambahkan connection string Redis (misal dari Upstash Redis / Redis Cloud: <code className="rounded bg-zinc-900 px-1 py-0.5 font-mono text-zinc-300">rediss://default:token@host:port</code>) di Dashboard Vercel, buka Settings lalu Environment Variables, kemudian redeploy.
                 </p>
               </div>
               <OpsButton

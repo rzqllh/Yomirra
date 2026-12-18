@@ -51,13 +51,13 @@ export function MaintenanceView({ message }: MaintenanceViewProps) {
           </p>
 
           <div className="mt-6 border-t border-border-subtle pt-4">
-            <p className="text-2xs text-text-muted">
+            <p className="text-xs text-text-muted">
               Operasi administrator tetap dapat diakses melalui portal resmi.
             </p>
           </div>
         </div>
 
-        <p className="mt-8 text-2xs text-text-muted">
+        <p className="mt-8 text-xs text-text-muted">
           © {new Date().getFullYear()} Yomirra. Seluruh hak cipta dilindungi.
         </p>
       </div>
