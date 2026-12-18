@@ -2,6 +2,13 @@
 
 [Panduan pembaca](docs/USER_GUIDE.md) · [Dokumentasi](docs/README.md) · [Kontribusi](CONTRIBUTING.md)
 
+## 18 Desember 2026 · Membaca, pembaruan, dan akses offline
+
+- Kontrol pembaca mengikuti warna kanvas. Pratinjau di Pengaturan memperlihatkan latar di bawah gambar, dan daftar chapter langsung menuju chapter yang sedang dibaca.
+- Kartu di katalog, Library, dan Lanjut Baca memakai tata letak bersama. Judul panjang diringkas di kartu dan tampil lengkap di detail. Navigasi ponsel dan tinjauan penggabungan judul diperbarui.
+- Jadwal dan Pengaturan dapat melanjutkan sisa pemeriksaan setelah jeda server. Aplikasi terpasang menyiapkan halaman Unduhan untuk dibuka kembali tanpa jaringan.
+- Pemantauan memeriksa respons layanan, kesiapan aplikasi terpasang, dan hasil pemeriksaan gambar. Panduan dan formulir publik menjelaskan cara melaporkan masalah tanpa mengungkap identitas sumber pihak ketiga.
+
 ## 17 Desember 2026 · Dokumentasi publik
 
 - Panduan pembaca kini menjelaskan cara memilih sumber, menyaring genre, dan melanjutkan bacaan.
@@ -365,7 +372,7 @@ Perubahan penting Yomirra dicatat di sini. Changelog hanya memuat fitur dan peru
   - Mengonsolidasikan primitif `SectionHeading` standar dengan dukungan aksi, subtitle, dan badge yang selaras dengan `PageContainer` dan `PageToolbar`.
 - **Reader Navigation & Chapter Drawer Polish** (`src/components/reader/reader-chapter-drawer.tsx`):
   - Chapter drawer secara otomatis melakukan auto-centering ke chapter yang sedang aktif saat dibuka, menggunakan chip kompak terstruktur, dan memicu intent navigasi instan.
-- **Adapter Reliability & Canonical Multi-Source Hardening** (`src/server/lib/sources/adapters/`, `src/shared/lib/__tests__/canonical-search.test.ts`):
+- **Keandalan adapter dan identitas judul lintas sumber pihak ketiga**:
   - Mengaudit dan memvalidasi dua adapter bawaan prioritas (18 dan 73 regression tests) tanpa kompromi pada outbound policy `safeFetch`.
   - Memverifikasi kontinuitas canonical identity, chapter mapping presisi, dan reading progress saat beralih sumber.
 - **Regression Testing** (`src/shared/lib/__tests__/phase3-reading-experience.test.ts`):

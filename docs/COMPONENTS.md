@@ -6,19 +6,20 @@ Mulai dari tugas pengguna. Jika beberapa halaman membutuhkan perubahan yang sama
 
 ## Kartu komik
 
-[**MangaCard**](../src/components/komik/card/manga-card.tsx) menghubungkan judul ke navigasi, pilihan sumber, dan aksi simpan. `MangaCardLayout` menyusun sampul, judul, metadata, peringkat, dan aksi. Gunakan [MangaGrid](../src/components/komik/manga-grid.tsx) agar lebar kolom mengikuti jenis kartu.
+[**MangaCard**](../src/components/komik/card/manga-card.tsx) menghubungkan judul ke navigasi, pilihan sumber, dan aksi simpan. [MangaCardLayout](../src/components/komik/card/manga-card-layout.tsx) menyusun sampul, judul, metadata, peringkat, dan aksi untuk semua varian. Gunakan [MangaGrid](../src/components/komik/manga-grid.tsx) agar lebar kolom mengikuti jenis kartu.
 
 | Kebutuhan | Komponen atau varian | Tata letak |
 | --- | --- | --- |
 | Katalog standar | `variant="grid"` atau [ShelfCard](../src/components/komik/card/shelf-card.tsx) | 2, 3, 4, lalu maksimal 5 kolom. |
 | Daftar horizontal | `variant="list"` atau [CompactCard](../src/components/komik/card/compact-card.tsx) | Satu kolom, dua mulai `lg`. Nilai preferensi daftar pada grid adalah `compact`. |
 | Peringkat | [Populer](../src/components/popular/popular-page-view.tsx) | Gunakan properti `rank` untuk nomor urut pada kedua mode. |
-| Tren metadata eksternal | [Daftar tren](../src/components/popular/mal-popular-section.tsx) | Gunakan tata letak bersama tanpa membuat identitas sumber baca palsu. |
+| Tren metadata eksternal | [Halaman Populer](../src/components/popular/popular-page-view.tsx) | Gunakan tata letak bersama tanpa membuat identitas sumber baca palsu. |
 | Komik Serupa | [Rekomendasi](../src/components/komik/manga-recommendations.tsx) | Kartu grid selebar 180 piksel dalam baris yang bisa digeser. |
 | Lanjut Baca | [HistoryCard](../src/components/komik/card/history-card.tsx) | Varian progres dengan posisi, konteks chapter, dan aksi melanjutkan. |
+| Jadwal Mingguan | [UpdateCard](../src/components/updates/updates-list.tsx) | Varian `schedule` menempatkan pilihan hari dan aksi baca di bawah sampul serta informasi chapter. |
 | Lima besar di Beranda | [LeaderboardRow](../src/components/komik/card/leaderboard-row.tsx) | Baris ringkas khusus daftar peringkat pendek. |
 
-Pertahankan rasio sampul 3:4 pada kartu katalog, judul paling banyak dua baris, dan ruang untuk sumber serta chapter. Uji rating, tanggal, atau sinopsis yang kosong. Hindari membuat data pengganti agar kartu tampak penuh. Cocokkan juga [kerangka pemuatan](../src/components/komik/manga-card-skeleton.tsx).
+Pertahankan rasio sampul 3:4 pada kartu katalog. Batasi judul hingga dua baris di grid dan tiga baris di daftar horizontal. Tampilkan judul lengkap di halaman detail dan pertahankan nama lengkap pada tautan. Letakkan informasi sumber dan chapter langsung di bawah judul. Uji rating, tanggal, atau sinopsis yang kosong. Cocokkan juga [kerangka pemuatan](../src/components/komik/manga-card-skeleton.tsx).
 
 Pisahkan tautan utama dan [tombol pita](../src/components/komik/bookmark-button.tsx). Menyimpan judul tidak boleh membuka halaman detail. Saat memilih banyak judul di [Koleksi](../src/components/bookmark/collection-tab.tsx), pertahankan perilaku pemilihan. Uji pembatalan setelah pergantian akun dan setelah penyimpanan baru.
 

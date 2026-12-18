@@ -1,6 +1,6 @@
 # Yomirra
 
-Cari komik dari beberapa sumber, simpan judul di **Library**, lalu lanjutkan dari halaman terakhir. Kamu bisa mulai sebagai tamu di browser. Masuk dengan Google jika ingin menyinkronkan data bacaan yang didukung.
+Yomirra adalah agregator komik dari sumber pihak ketiga. Cari judul, simpan di **Library**, lalu lanjutkan dari halaman terakhir. Kamu bisa mulai sebagai tamu di browser. Masuk dengan Google jika ingin menyinkronkan data bacaan yang didukung.
 
 **[Mulai membaca](https://www.yomirra.web.id/)** · [Panduan pembaca](docs/USER_GUIDE.md) · [Pusat Bantuan](https://www.yomirra.web.id/help) · [Semua dokumentasi](docs/README.md)
 

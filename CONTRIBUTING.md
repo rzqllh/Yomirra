@@ -2,6 +2,8 @@
 
 Terima kasih sudah membantu pembaca menemukan, menyimpan, atau melanjutkan komik dengan lebih mudah. Satu perubahan yang bisa direproduksi dan diuji akan memudahkan peninjauan.
 
+Yomirra adalah agregator komik dari sumber pihak ketiga. Dalam dokumentasi, issue, dan deskripsi PR publik, gunakan istilah **sumber pihak ketiga**. Pakai data sintetis dan hapus nama, ID, domain, serta tautan sumber dari contoh, tangkapan layar, dan cuplikan log. Periksa juga bilah alamat browser.
+
 | Tujuan | Mulai di sini |
 | --- | --- |
 | Melaporkan masalah tampilan atau perilaku | [Format laporan bug](docs/TROUBLESHOOTING.md#melaporkan-bug) |
@@ -22,7 +24,7 @@ Terima kasih sudah membantu pembaca menemukan, menyimpan, atau melanjutkan komik
 - **Sumber.** Letakkan perilaku khusus penyedia di adapter server. Jaga ID stabil, penyaringan, urutan chapter, batas akses, dan isolasi kegagalan. Sertakan contoh respons yang diizinkan dan sudah disamarkan. Baca [panduan adapter](docs/ADDING_A_SOURCE.md).
 - **Data pembaca.** Uji data lama, perubahan akun di tengah operasi, pemulihan, dan penghapusan. Perubahan pada [skema](docs/SCHEMA.md) harus menjelaskan dampaknya terhadap [identitas judul](docs/IDENTITY.md) dan [cadangan](docs/READING_DATA.md).
 - **Server.** Pertahankan [batas klien dan server](docs/ARCHITECTURE.md). Jangan mengimpor implementasi privat ke komponen klien. Ikuti [kebijakan keamanan](SECURITY.md) untuk log, cache, kredensial, dan permintaan keluar.
-- **Materi pihak ketiga.** Jelaskan asal, versi, izin, perubahan, dan atribusi. Sertakan pemberitahuan lisensi yang diperlukan. Ikuti [panduan lisensi](docs/REFERENCE_LICENSING_REVIEW.md) dan [pedoman komunitas](CODE_OF_CONDUCT.md).
+- **Kode dan aset pihak ketiga.** Jelaskan asal, versi, izin, perubahan, dan atribusi. Sertakan pemberitahuan lisensi yang diperlukan. Ikuti [panduan lisensi](docs/REFERENCE_LICENSING_REVIEW.md) dan [pedoman komunitas](CODE_OF_CONDUCT.md).
 
 ## Menguji dan mengajukan perubahan
 

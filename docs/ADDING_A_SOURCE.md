@@ -2,22 +2,24 @@
 
 [Dokumentasi](README.md) · [Arsitektur](ARCHITECTURE.md) · [Aturan kontribusi](../CONTRIBUTING.md)
 
+Yomirra adalah agregator komik dari sumber pihak ketiga. Gunakan data sintetis dalam contoh publik. Jangan publikasikan daftar sumber, nama, ID, domain, atau alamat layanan.
+
 Mulai dengan memeriksa hak akses, izin integrasi, batas permintaan, kebutuhan atribusi, dan izin unduh. Jika izin atau cara akses belum jelas, hentikan integrasi pada tahap peninjauan. Jangan melewati autentikasi, pembatasan wilayah, pembayaran, atau keputusan penarikan konten.
 
 ## Pilih bentuk integrasi
 
 | Kebutuhan | Jalur yang sesuai |
 | --- | --- |
-| Respons memerlukan normalisasi khusus dan kode yang ditinjau | Adapter TypeScript di [direktori adapter server](../src/server/lib/sources/adapters/) |
-| Penerbit tepercaya menyediakan JSON dalam bentuk yang didukung | [Skema manifes](../src/shared/sources/dynamic-source-registry.ts) dan [adapter dinamis](../src/server/lib/sources/adapters/dynamic/index.ts) |
+| Respons memerlukan normalisasi khusus dan kode yang ditinjau | Adapter TypeScript di server |
+| Sumber pihak ketiga menyediakan JSON dalam bentuk yang didukung | Manifes tervalidasi dan adapter dinamis |
 
 Manifes mendeskripsikan data. Jangan menambahkan evaluasi skrip, kode transformasi jarak jauh, atau jalur keluar yang melewati [kebijakan jaringan](../src/server/lib/security/outbound-policy.ts). Validasi skema URL saja belum membuktikan tujuan aman.
 
 ## Adapter bawaan
 
-1. Tentukan ID unik yang stabil. Periksa [registri metadata publik](../src/shared/sources/source-registry.ts) dan [daftar adapter](../src/server/lib/sources/adapters/index.ts). Hindari ID cadangan atau ID yang pernah mewakili sumber lain.
+1. Tentukan ID unik yang stabil. Periksa benturan pada registri dan daftar adapter. Hindari ID cadangan atau ID yang pernah mewakili sumber lain.
 2. Implementasikan [`MangaSource`](../src/shared/sources/source-types.ts). Gunakan utilitas HTTP dan normalisasi yang sudah tersedia. Buat contoh respons sintetis untuk pengujian lokal.
-3. Cocokkan metadata, kemampuan, bahasa, klasifikasi, dan status pemasangan dengan implementasi. Periksa [pilihan saat aplikasi berjalan](../src/server/lib/sources/runtime-sources.ts) dan [resolusi sumber](../src/server/lib/sources/source-manager.ts).
+3. Cocokkan metadata, kemampuan, bahasa, klasifikasi, dan status pemasangan dengan implementasi. Pastikan server memilih adapter yang sesuai untuk ID tersebut.
 4. Teruskan `SourceReadOptions` per permintaan. Ambil izin terbatas dari keputusan server. Jangan menaruh preferensi pengguna pada adapter bersama atau mengambil izin dari parameter klien.
 5. Uji kegagalan secara terisolasi sebelum membuka akses. Satu sumber yang belum dikonfigurasi tidak boleh menggagalkan pembuatan registri lain.
 

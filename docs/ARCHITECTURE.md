@@ -2,7 +2,7 @@
 
 [Dokumentasi](README.md) · [Teknologi](STACK.md) · [Skema](SCHEMA.md)
 
-Yomirra memisahkan **penemuan komik**, **akses ke chapter**, dan **data pribadi pembaca**. Pengelompokan hasil katalog tidak memberi akses ke halaman dan tidak boleh mengubah pilihan pribadi pengguna.
+Yomirra adalah agregator komik dari sumber pihak ketiga. Aplikasi memisahkan **penemuan komik**, **akses ke chapter**, dan **data pribadi pembaca**. Pengelompokan hasil katalog tidak memberi akses ke halaman dan tidak boleh mengubah pilihan pribadi pengguna.
 
 ## Ikuti satu perjalanan baca
 
@@ -11,7 +11,7 @@ Yomirra memisahkan **penemuan komik**, **akses ke chapter**, dan **data pribadi 
 | Buka Beranda atau Populer | [Halaman web](../src/app/%28web%29/) → [pemuat katalog server](../src/server/lib/catalog/unified-discovery.ts) | Memilih sumber yang sesuai dan menyusun umpan awal. |
 | Ganti sumber, kata kunci, atau filter | [Jelajah](../src/shared/hooks/use-library-catalog.ts) dan [Cari](../src/shared/hooks/use-search-catalog.ts) | Menentukan cakupan, parameter, halaman, dan kapan memakai hasil katalog atau sumber langsung. |
 | Buka kartu | [MangaCard](../src/components/komik/card/manga-card.tsx) → [rute katalog](../src/app/%28web%29/catalog/) atau [detail sumber](../src/app/%28web%29/manga/) | Meneruskan identitas yang tepat dan konteks untuk navigasi kembali. |
-| Muat detail dan chapter | [API sumber](../src/app/api/sources/) → [pengelola sumber](../src/server/lib/sources/source-manager.ts) → [adapter](../src/server/lib/sources/adapters/) | Memeriksa ketersediaan, menerapkan kebijakan akses, dan mengubah respons menjadi tipe bersama. |
+| Muat detail dan chapter | API → pengelola sumber pihak ketiga → adapter server | Memeriksa ketersediaan, menerapkan kebijakan akses, dan mengubah respons menjadi tipe bersama. |
 | Baca halaman | [Komponen pembaca](../src/components/reader/) dan [kebijakan gambar](../src/server/lib/sign-proxy-url.ts) | Menampilkan halaman, menjaga atribusi dan batas akses, serta mencatat posisi. |
 | Kembali atau pindah perangkat | [Store lokal](../src/shared/store/) dan [sinkronisasi](../src/shared/lib/sync-utils.ts) | Memulihkan progres berdasarkan pemilik, sumber, dan chapter. |
 
@@ -35,6 +35,8 @@ Pada detail komik, [Komik Serupa](../src/components/komik/manga-recommendations.
 
 TanStack Query menyimpan hasil permintaan selama sesi. Zustand menyimpan keadaan yang dipilih per fitur. Cache Storage dipakai untuk respons yang diizinkan oleh [kebijakan PWA](../src/shared/lib/pwa-cache-policy.ts). [Service worker](../src/app/sw.ts) membedakan aset aplikasi, permintaan sensitif, dan halaman offline. Jangan menyamakan keberhasilan permintaan gambar dengan izin menyimpannya.
 
+[Halaman Unduhan](../src/shared/lib/downloads-shell.ts) disiapkan tanpa kredensial agar aplikasi bisa dibuka saat kehilangan jaringan. Jika navigasi ke `/` gagal dan salinan aman tersedia, aplikasi mengarahkan pembaca ke `/downloads`. Respons HTML ini hanya untuk navigasi halaman. Permintaan API dan data komponen server tidak boleh menerimanya.
+
 Di server, [klien Redis](../src/server/lib/cache/redis.ts) melacak koneksi dan menghentikan sementara perintah ketika terjadi kegagalan berulang. Periksa pemanggil untuk mengetahui apakah operasi dapat dilanjutkan dalam kondisi terbatas. Jangan menyimpan informasi akun dalam cache katalog publik. Bedakan bahasa, kebijakan konten, dan opsi yang memengaruhi respons saat menentukan kunci cache.
 
 | Endpoint | Respons | Kesimpulan yang sah |
@@ -44,6 +46,8 @@ Di server, [klien Redis](../src/server/lib/cache/redis.ts) melacak koneksi dan m
 | `/api/health` | `503`, `redis: down` atau `unconfigured` | Layanan melaporkan kondisi terbatas. Periksa koneksi atau konfigurasi. |
 
 Pemeriksaan kesiapan hanya menyertakan pengamatan sumber yang masih baru. Daftar kosong dapat berarti belum ada pengamatan. Endpoint ini tidak menghubungi semua sumber untuk setiap permintaan.
+
+[Pemantauan berkala](../scripts/check-release-health.mjs) memeriksa isi respons, waktu tanggap, konfigurasi PWA, dan anggaran perintah Redis. Ringkasan pembaca membedakan pemeriksaan yang terlambat lebih dari 6 jam, pemeriksaan yang hilang atau berusia lebih dari 12 jam, dan gambar yang belum berhasil dibaca dalam 12 jam terakhir. Hasil pemantauan berupa jumlah agregat.
 
 ## Saat suatu jalur gagal
 

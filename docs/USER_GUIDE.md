@@ -14,6 +14,8 @@ Kamu bisa membaca sebagai tamu. Data tamu tersimpan di browser yang kamu pakai. 
 
 ## Memilih tempat mencari
 
+Yomirra adalah agregator komik dari sumber pihak ketiga. Pilihan bahasa, urutan chapter, dan ketersediaan unduhan bisa berbeda untuk judul yang sama.
+
 - **[Jelajah](https://www.yomirra.web.id/library)** menampilkan katalog dari sumber pilihanmu. Ubah pilihan di [Sumber](https://www.yomirra.web.id/sources).
 - **Pencarian cepat** melalui `Ctrl+K` mengikuti konteks sumber Jelajah yang tersedia. Tekan `Esc` untuk menutupnya.
 - **[Cari](https://www.yomirra.web.id/search)** dapat menjangkau sumber lain yang mendukung pencarian, termasuk sumber yang kamu sembunyikan dari Jelajah.
@@ -44,11 +46,19 @@ Untuk membuat daftar sendiri, pilih **Buat Koleksi** dan beri nama, misalnya *Ba
 
 Buka [Jadwal rilis mingguan](https://www.yomirra.web.id/updates) dari Library untuk memeriksa pembaruan. Waktu chapter muncul juga bergantung pada sumber. Di **Pengaturan → Pembaruan & Konten**, pilih kapan aplikasi memeriksa pembaruan atau jalankan pemeriksaan manual.
 
+Di Jadwal, tekan **Lihat judul** untuk melihat komik yang gagal diperiksa. **Coba lagi** hanya memeriksa judul yang gagal.
+
+Jika server meminta jeda, tunggu hingga tombol aktif kembali. Tekan **Lanjutkan** di Jadwal atau **Lanjutkan pemeriksaan** di Pengaturan untuk memeriksa sisa antrean.
+
 ## Menyesuaikan layar baca
 
 Pilih **Pengaturan → Pengalaman Membaca → Bahasa utama** untuk memprioritaskan Bahasa Indonesia atau English. Pilihan ini mengutamakan terjemahan yang sudah disediakan sumber. Jika bahasa yang dicari belum ada, periksa sumber lain untuk judul tersebut.
 
+Di **Latar kanvas Reader**, pilih **Hitam OLED**, **Terang (Mist)**, **Laguna gelap**, atau **Ikuti tema aplikasi**. Lihat perubahan warna di bawah gambar contoh. Pilihan yang sama tersedia saat membaca.
+
 Di **Pengaturan pembaca**, pilih **Khusus judul ini** bila hanya satu komik yang perlu arah baca berbeda. Pilih **Semua komik** untuk mengubah pengaturan umum. Coba gulir vertikal untuk halaman panjang atau arah mendatar sesuai urutan panel. Atur ukuran gambar, jarak, dan indikator progres sesuai kebutuhan.
+
+**Daftar chapter** langsung menampilkan posisi chapter yang sedang dibaca. Cari nomor atau judul untuk melompat ke chapter lain. Kosongkan pencarian untuk kembali ke posisi semula.
 
 | Pintasan di layar baca | Fungsi |
 | --- | --- |
@@ -68,6 +78,8 @@ Di **Pengaturan pembaca**, pilih **Khusus judul ini** bila hanya satu komik yang
 
 ### Jika satu komik tersimpan dua kali
 
+Jika Library menyarankan dua judul yang mirip, pilih **Tinjau** untuk membandingkan sumbernya. Pilih sumber utama, lalu tekan **Gabungkan**. Riwayat setiap sumber tetap tersimpan. Pilih **Seri berbeda** untuk menolak pasangan itu atau tanda silang untuk melewatinya sementara.
+
 Di **Tersimpan**, buka menu pada kartu. Pilih **Gabungkan judul** jika tersedia dan periksa kedua entri sebelum menyetujui. Gunakan **Kelola sumber** untuk meninjau sumber yang terhubung. Jika ternyata edisinya berbeda, gunakan **Batalkan penggabungan** saat tersedia atau **Pisahkan sumber** pada kelompok tersebut.
 
 ## Unduhan, pemasangan PWA, dan offline
@@ -77,7 +89,9 @@ Untuk membaca tanpa jaringan di dalam aplikasi, buka Yomirra dari ikon aplikasi 
 - Di **iPhone atau iPad**, buka menu **Bagikan** di Safari, pilih **Tambahkan ke Layar Utama**, lalu buka ikon Yomirra.
 - Di **Android atau desktop**, gunakan **Instal aplikasi** di menu browser jika tersedia. Nama perintah bergantung pada perangkat.
 
-Di aplikasi terpasang, tekan ikon unduh di samping chapter yang mendukungnya. Buka [Unduhan](https://www.yomirra.web.id/downloads), tunggu hingga selesai, lalu coba buka chapter tanpa jaringan sebelum berangkat. Pastikan beberapa halaman, termasuk halaman terakhir, bisa tampil.
+Di aplikasi terpasang, tekan ikon unduh di samping chapter yang mendukungnya. Tunggu hingga unduhan selesai. Aplikasi menyiapkan halaman [Unduhan](https://www.yomirra.web.id/downloads) secara otomatis saat masih terhubung.
+
+Sebelum berangkat, matikan jaringan, tutup aplikasi, lalu buka lagi dari ikon. Jika data yang diperlukan sudah tersimpan, aplikasi akan membuka **Unduhan**. Coba baca beberapa halaman, termasuk halaman terakhir.
 
 Di tab browser biasa, tombol unduh membuat berkas ZIP. Buka berkas itu dari pengelola berkas perangkat. Unduhan dalam aplikasi membutuhkan halaman lengkap dan klasifikasi konten yang sesuai. Sebagian sumber hanya mendukung baca daring. Ruang penyimpanan yang hampir habis dapat membuat browser membuang data offline.
 

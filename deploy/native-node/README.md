@@ -26,7 +26,7 @@ Required variables in `/etc/yomirra/yomirra.env` (see `.env.example` for full sc
 | `TRUSTED_PROXY_PROVIDER` | Trusted proxy parser selector | `caddy` |
 | `TRUSTED_PROXY_SECRET` | Shared secret verified against `x-yomirra-proxy-secret` | Random `>= 32` hex characters (must match `caddy.env`) |
 | `YOMIRRA_UNIFIED_CATALOG_MODE` | Catalog query engine mode | `active` |
-| `YOMIRRA_MANGABAKA_METADATA` | Licensed metadata gate | `permitted` |
+| Third-party metadata setting | Enable only after [verifying permission to use the data](../../docs/REFERENCE_LICENSING_REVIEW.md) | `permitted` |
 | `YOMIRRA_TURSO_FREE_CONFIRMED` | Rp0 Turso free-tier gate | `yes` |
 | `YOMIRRA_TURSO_POINTER_ENABLED` | Enable dual-slot atomic switching | `yes` |
 | `YOMIRRA_CATALOG_POINTER_KEY` | Redis active snapshot pointer key | **Staging must use** `yomirra:staging:catalog:active-snapshot:v1` |

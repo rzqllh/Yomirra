@@ -5,21 +5,17 @@ body:
   - type: markdown
     attributes:
       value: |
-        Issue ini publik. Jangan kirim data pribadi sensitif, dokumen identitas, kredensial, percakapan pribadi, atau karya lengkap. Jika bukti rahasia diperlukan, sebutkan ketersediaannya dan tunggu jalur privat dari pengelola. Baca [panduan laporan](https://github.com/rzqllh/Yomirra/blob/main/docs/CONTENT_RIGHTS_REPORTING.md). Formulir ini tidak memberikan persetujuan hukum atau tenggat respons.
+        Laporan ini terbuka untuk umum. Yomirra adalah agregator komik dari sumber pihak ketiga. Jangan cantumkan nama, ID, domain, atau tautan sumber, termasuk dalam judul dan tangkapan layar.
+
+        Jangan unggah data pribadi, kredensial, atau karya lengkap. Jika diperlukan bukti atau tautan khusus, sebutkan bahwa bukti tersedia dan tunggu jalur privat dari pengelola. Baca [panduan laporan](https://github.com/rzqllh/Yomirra/blob/main/docs/CONTENT_RIGHTS_REPORTING.md).
   - type: input
-    id: yomirra-url
+    id: affected-page
     attributes:
-      label: URL Yomirra terkait
-      description: Tautkan halaman atau rute yang dilaporkan.
+      label: Bagian Yomirra yang terdampak
+      description: Sebutkan nama halaman tanpa menyalin alamatnya.
+      placeholder: Misalnya, sampul di halaman detail komik
     validations:
       required: true
-  - type: input
-    id: source-url
-    attributes:
-      label: URL sumber pihak ketiga
-      description: Sertakan tautan publik jika tersedia.
-    validations:
-      required: false
   - type: textarea
     id: affected-content
     attributes:
@@ -37,8 +33,8 @@ body:
   - type: textarea
     id: action
     attributes:
-      label: Tindakan yang diminta dan bukti publik
-      description: Jelaskan permintaan dan sertakan bukti secukupnya tanpa informasi rahasia.
+      label: Tindakan yang diminta
+      description: Jelaskan permintaan dan jenis bukti yang tersedia untuk pemeriksaan privat.
     validations:
       required: true
   - type: checkboxes
@@ -46,5 +42,5 @@ body:
     attributes:
       label: Keamanan laporan publik
       options:
-        - label: Saya memahami issue ini publik dan tidak menyertakan informasi pribadi rahasia atau karya lengkap.
+        - label: Saya sudah menghapus identitas sumber, data pribadi, dan salinan lengkap karya dari laporan publik ini.
           required: true

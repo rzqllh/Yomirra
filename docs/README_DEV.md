@@ -36,7 +36,7 @@ Nilai `NEXT_PUBLIC_*` dapat terlihat di browser. Simpan seluruh kunci privat di 
 pnpm dev
 ```
 
-Buka [Pengaturan lokal](http://localhost:3000/settings). Pilih tema, muat ulang, dan periksa apakah pilihan bertahan. Buka [Jelajah lokal](http://localhost:3000/library) untuk memeriksa katalog. Permintaan ke sumber asli bergantung pada jaringan dan izin akses.
+Buka [Pengaturan lokal](http://localhost:3000/settings). Pilih tema, muat ulang, dan periksa apakah pilihan bertahan. Buka [Jelajah lokal](http://localhost:3000/library) untuk memeriksa katalog. Permintaan ke sumber pihak ketiga bergantung pada jaringan dan izin akses.
 
 | Pemeriksaan | Arti hasil |
 | --- | --- |

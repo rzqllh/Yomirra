@@ -1,5 +1,7 @@
 # Dokumentasi Yomirra
 
+Yomirra adalah agregator komik dari sumber pihak ketiga. Ketersediaan judul, terjemahan, dan chapter bergantung pada masing-masing sumber.
+
 [Beranda aplikasi](https://www.yomirra.web.id/) · [Bantuan di aplikasi](https://www.yomirra.web.id/help) · [README proyek](../README.md)
 
 ## Untuk pembaca
@@ -28,6 +30,6 @@ Mulai dengan [menjalankan proyek](README_DEV.md). Pilih panduan sesuai bagian ya
 
 ## Acuan
 
-Panduan ini mengikuti kode pada [990dff7a](https://github.com/rzqllh/Yomirra/commit/990dff7a889705e103163a8aac624a3c9721b539), ditinjau 17 Desember 2026. Ketersediaan layanan bergantung pada konfigurasi dan sumber. [Riwayat perubahan](../CHANGELOG.md) mencatat perkembangan proyek.
+Panduan ini ditinjau pada 18 Desember 2026. Lihat [riwayat perubahan](../CHANGELOG.md) untuk mengetahui pembaruan aplikasi. Ketersediaan layanan bergantung pada konfigurasi dan sumber pihak ketiga.
 
 Saat mengubah perilaku, cocokkan kembali panduan terkait dengan kode dan tes, termasuk nama tombol, tautan, batas data, dan cara memulihkan kesalahan.

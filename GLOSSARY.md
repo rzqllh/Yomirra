@@ -20,7 +20,7 @@ Gunakan istilah ini di panduan, antarmuka, dan diskusi teknis agar pembaca dapat
 ## Karya dan sumber
 
 - **Karya** adalah komik yang dapat memiliki beberapa edisi atau entri di berbagai sumber. Pengelompokan sementara dalam pencarian belum memastikan dua entri adalah karya yang sama.
-- **Sumber** adalah penyedia katalog atau chapter. **Sumber terpilih** mengikuti pilihan pengguna. **Kondisi sumber** mengikuti hasil pemeriksaan layanan.
+- **Sumber** adalah pihak ketiga yang menyediakan katalog atau chapter. **Sumber terpilih** mengikuti pilihan pengguna. **Kondisi sumber** mengikuti hasil pemeriksaan layanan.
 - **Referensi sumber** (`SourceRef`) menghubungkan karya dengan entri pada satu sumber. Judul dengan nama serupa dapat mempunyai referensi berbeda.
 - **Judul tersimpan** adalah entri pribadi dengan identitas stabil (`SavedTitleId`). Sumber utama dapat berganti tanpa mengubah identitas tersebut.
 - **Sumber alternatif sementara** dipakai untuk membaca tanpa mengubah pilihan utama. **Migrasi sumber** menetapkan hubungan utama yang baru setelah kecocokan diperiksa.

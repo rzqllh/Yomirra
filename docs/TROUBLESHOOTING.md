@@ -57,6 +57,6 @@ Waktu kejadian dan zona waktu
 Terjadi pada satu chapter, satu sumber, atau beberapa sumber
 ```
 
-Sertakan judul, sumber, dan nomor chapter hanya jika aman dipublikasikan. Potong tangkapan layar agar alamat surel, tautan masuk, token, dan bacaan pribadi tidak terlihat. Jangan lampirkan cookie, berkas cadangan, atau log mentah.
+Untuk laporan publik, cukup sebutkan apakah gangguan terjadi pada satu atau beberapa sumber pihak ketiga. Samarkan nama, ID, domain, dan tautan sumber di teks maupun tangkapan layar, termasuk bilah alamat. Hapus alamat surel, tautan masuk, token, serta bacaan pribadi. Jangan lampirkan cookie, berkas cadangan, atau log mentah.
 
 Gunakan [jalur keamanan](../SECURITY.md) untuk kerentanan atau [formulir hak konten](CONTENT_RIGHTS_REPORTING.md) untuk materi yang dipersoalkan.

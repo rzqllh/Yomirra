@@ -33,7 +33,7 @@ Tambahkan command dan hasil penting di sini.
 - [ ] Device/PWA diverifikasi
 - [ ] Hanya code/automated verification
 
-Untuk perubahan UI/runtime, tulis route, viewport/device, screenshot, log, atau evidence yang relevan.
+Untuk perubahan antarmuka, sebutkan halaman, ukuran layar, dan perangkat yang diuji. Gunakan data sintetis. Samarkan nama, ID, domain, dan tautan sumber pihak ketiga pada teks, tangkapan layar, serta cuplikan log.
 
 ## Source Changes
 

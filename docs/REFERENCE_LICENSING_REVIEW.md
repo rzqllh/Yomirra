@@ -19,10 +19,12 @@ Jika penggunaan ulang memang diizinkan, catat asal, versi atau commit, lisensi, 
 | Metadata | Asal data, ketentuan pencocokan, penggunaan ulang, dan atribusi saat hasil ditampilkan. |
 | Konten bacaan | Izin akses, batas unduhan dan cache, kredit kreator atau penerjemah, serta mekanisme penarikan konten. |
 
-Jika pencocokan metadata MangaBaka diaktifkan, pertahankan [atribusi di Bantuan](../src/app/%28web%29/help/page.tsx) dan periksa [lisensi data](https://mangabaka.org/about/data-license). Pencocokan metadata tidak memberikan izin untuk mengambil halaman komik dari layanan lain.
+Jika pencocokan metadata pihak ketiga diaktifkan, pertahankan atribusi dan periksa ketentuan lisensi data di menu Bantuan. Pencocokan metadata tidak memberikan izin untuk mengambil halaman komik dari layanan lain.
 
 ## Bukti dalam usulan perubahan
 
-Sertakan tautan asal, bagian yang dipakai, dasar izin, perubahan yang dibuat, serta lokasi atribusi. Gunakan data sintetis untuk pengujian apabila materi asli tidak boleh dibagikan. Jika haknya belum jelas, keluarkan materi itu dari usulan sampai ada dasar penggunaan yang dapat diperiksa.
+Untuk kode dan aset, sertakan asal, bagian yang dipakai, dasar izin, perubahan yang dibuat, serta lokasi atribusi. Pertahankan pemberitahuan lisensi yang diwajibkan.
+
+Untuk sumber bacaan pihak ketiga, gunakan data sintetis dalam contoh publik. Sampaikan bukti yang mengandung identitas atau alamat sumber melalui jalur privat. Jika haknya belum jelas, keluarkan materi itu dari usulan sampai ada dasar penggunaan yang dapat diperiksa.
 
 Panduan ini membantu peninjauan teknis. Penetapan hak atas suatu karya memerlukan pemeriksaan tersendiri.

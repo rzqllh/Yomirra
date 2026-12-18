@@ -22,7 +22,8 @@ Ukur kontras pada hasil render. Targetkan sedikitnya 4,5:1 untuk teks biasa sert
 
 | Elemen | Perlakuan |
 | --- | --- |
-| Panel utama dan kartu | `.koma-panel` atau `.koma-card` dengan garis tinta 1,75 piksel CSS. Bayangan cetak bergeser di permukaan terang. Tepi dan arsir diagonal menjaga bentuk pada Sumi dan OLED. |
+| Panel utama | `.koma-panel` dengan garis tinta 1,75 piksel CSS. Bayangan cetak bergeser di permukaan terang. Tepi dan arsir diagonal menjaga bentuk pada Sumi dan OLED. |
+| Kartu komik | Bingkai tipis pada sampul di grid, garis pemisah di daftar. Di Lanjut Baca dan Jadwal Mingguan, satu bingkai tipis menyatukan informasi dengan baris aksi. |
 | Isi panel | `.koma-inset` untuk kelompok sekunder. Gunakan garis tipis untuk baris panjang tanpa menumpuk bayangan. |
 | Header | `.halftone-header` untuk tekstur terbatas. Kosongkan area kontrol dari aksen diagonal. |
 | Kelompok pilihan | `.ink-tray` dengan radius 12 piksel, bantalan 4 piksel, dan `.ink-tray-item` dengan radius 8 piksel. Untuk bentuk kapsul, samakan bentuk luar dan dalam. |
@@ -30,6 +31,8 @@ Ukur kontras pada hasil render. Targetkan sedikitnya 4,5:1 untuk teks biasa sert
 | Aksi berbahaya | `.ink-btn-hazard`, ikon, pola peringatan, serta teks yang menyebut data yang akan dihapus. Bedakan dari aksi utama meskipun aksen merah aktif. |
 
 Biarkan pembungkus luar menampilkan bayangan. Pakai `.koma-clip` di lapisan isi bila perlu memotong gambar pada sudut. Hindari memiringkan teks dan panel. Pertahankan kanvas halaman komik terpisah dari tekstur antarmuka.
+
+Gunakan latar netral untuk Washi Paper. Di layar baca, sesuaikan warna panel, kolom pencarian, dan kontrol dengan latar pembaca. Gunakan aksen pilihan pengguna untuk menandai chapter aktif dan pengaturan terpilih. Di halaman detail ponsel, tampilkan judul lengkap selebar halaman di atas sampul dan metadata. Saring konten tersembunyi sebelum menghitung jumlah dan urutan kartu.
 
 ## Interaksi dan aksesibilitas
 
