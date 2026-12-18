@@ -170,7 +170,7 @@ export function HeaderActions({ className }: { className?: string } = {}) {
               <div className="flex items-center gap-1 text-xs font-bold text-text-muted">
                 <span className="sr-only">{currentThemeLabel}</span>
                 <span aria-hidden className={cn("rounded-full w-10 p-1", mounted && resolvedTheme !== "light" ? "bg-accent" : "bg-text-muted")}>
-                  <span className={cn("block size-4 rounded-full bg-white motion-safe:transition-transform", mounted && resolvedTheme !== "light" && "translate-x-4")} />
+                  <span className={cn("block size-4 rounded-full bg-accent-on motion-safe:transition-transform", mounted && resolvedTheme !== "light" && "translate-x-4")} />
                 </span>
               </div>
             </button>
