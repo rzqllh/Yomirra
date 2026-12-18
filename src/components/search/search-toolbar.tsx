@@ -35,17 +35,16 @@ export function SearchToolbar({
   allowLegacyFilterFallback,
 }: SearchToolbarProps) {
   return (
-    <div className="flex flex-wrap gap-2 items-center">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="basis-full min-w-0 sm:basis-auto sm:flex-1">
-      <SearchTagInput
-        value={localQuery}
-        onChange={onQueryChange}
-        onSubmit={onSearchSubmit}
-        onClear={onQueryClear}
-        filters={filters}
-      />
+        <SearchTagInput
+          value={localQuery}
+          onChange={onQueryChange}
+          onSubmit={onSearchSubmit}
+          onClear={onQueryClear}
+          filters={filters}
+        />
       </div>
-      <div className="flex-1 sm:hidden" />
       <ViewModeToggle className="min-h-11" />
       <SearchFilterDrawer
         committedQuery={committedQuery}

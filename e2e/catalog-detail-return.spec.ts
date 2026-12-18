@@ -47,7 +47,8 @@ test("catalog and saved title navigation restore their original entries", async 
     expect(seededRemovals, "requires a disposable Redis removal registry").toBe(true);
     const expiresAt = Date.now() + 120_000;
     await redis.setex(detailKey, 120, JSON.stringify({
-      data: { ...manga, description: "Fixture detail", genres: [] },
+      data: { ...manga, description: "Fixture detail", genres: [], status: "ONGOING", format: "Manga",
+        author: "Kelompok Penulis dan Ilustrator Perpustakaan Kota", originalTitle: manga.title },
       expiresAt,
     }));
     await redis.setex(chaptersKey, 120, JSON.stringify({
@@ -179,6 +180,17 @@ test("catalog and saved title navigation restore their original entries", async 
     await page.setViewportSize({ width: 320, height: 568 });
     const detailTitle = page.getByRole("heading", { name: manga.title, exact: true, level: 1 });
     await expect(detailTitle).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: test.info().outputPath("detail.png"), scale: "css" });
+    const author = page.getByText("Penulis: Kelompok Penulis dan Ilustrator Perpustakaan Kota", { exact: true }).filter({ visible: true });
+    await expect(author).toBeVisible();
+    expect(await author.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(page.getByText(manga.title, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    const compactTitle = page.getByRole("main").locator("header").getByText(manga.title, { exact: true });
+    await expect(compactTitle).toBeHidden();
+    await expect(read).toBeInViewport({ ratio: 1 });
+    const dock = page.getByRole("navigation", { name: "Navigasi utama" });
+    const readBox = (await read.boundingBox())!;
+    expect(readBox.y + readBox.height).toBeLessThan((await dock.boundingBox())!.y);
     expect(await detailTitle.evaluate((heading) => {
       const range = document.createRange();
       range.selectNodeContents(heading);
@@ -187,6 +199,10 @@ test("catalog and saved title navigation restore their original entries", async 
       return text.bottom <= box.bottom && text.right <= box.right &&
         box.left >= 0 && box.right <= document.documentElement.clientWidth;
     })).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect(compactTitle).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(compactTitle).toBeHidden();
     await page.setViewportSize({ width: 390, height: 780 });
     const back = page.getByRole("main").getByRole("button", { name: "Kembali", exact: true });
     await back.click();

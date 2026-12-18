@@ -10,7 +10,7 @@ export function SettingsSection({ id, title, children }: { id?: string; title: s
       data-settings-section={id}
       aria-labelledby={headingId}
       tabIndex={id ? -1 : undefined}
-      className="koma-panel scroll-mt-24 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+      className="koma-panel scroll-mt-(--settings-anchor-gap) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
     >
       <div className="koma-clip">
         <div className="halftone-header border-b border-ink-primary px-5 py-3.5">

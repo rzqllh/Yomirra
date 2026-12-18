@@ -19,7 +19,7 @@ export function SearchPageView() {
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="search" />
 
-        <CatalogControls label="Pencarian dan filter">
+        <CatalogControls label="Pencarian dan filter" className="p-3 sm:p-4">
           <PageToolbar>
             <SearchToolbar
               localQuery={search.localQuery}

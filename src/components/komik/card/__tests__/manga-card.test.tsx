@@ -570,12 +570,12 @@ describe("MangaCard", () => {
   });
 
   it("hides confirmed restricted cached records and source-only adult cards without rendering a title, cover or link", () => {
-    const { rerender } = render(
+    const { container, rerender } = render(
       <MangaCard sourceId="shinigami" manga={{
         id: "restricted", title: "Sensitive title", coverUrl: "https://example.com/sensitive.jpg", contentRating: "erotica",
       }} />
     );
-    expect(screen.getByRole("status").textContent).toContain("Konten disembunyikan");
+    expect(container.childElementCount).toBe(0);
     expect(screen.queryByText("Sensitive title")).toBeNull();
     expect(screen.queryByRole("link", { name: /Sensitive title/ })).toBeNull();
     expect(screen.queryByTestId("unverified-cover")).toBeNull();
@@ -583,7 +583,7 @@ describe("MangaCard", () => {
     rerender(<MangaCard sourceId="doujindesu" manga={{
       id: "source-only", title: "Old source-only title", coverUrl: "https://example.com/source.jpg", contentRating: "safe",
     }} />);
-    expect(screen.getByRole("status").textContent).toContain("Konten disembunyikan");
+    expect(container.childElementCount).toBe(0);
     expect(screen.queryByText("Old source-only title")).toBeNull();
   });
 
@@ -605,11 +605,11 @@ describe("MangaCard", () => {
   });
 
   it("keeps explicit adult titles strictly restricted in safe mode", () => {
-    render(<MangaCard
+    const { container } = render(<MangaCard
       variant="discovery" viewMode="grid" sourceId="shinigami"
       manga={{ id: "adult-title", title: "Adult title", coverUrl: "https://example.com/adult.jpg", contentRating: "erotica" }}
     />);
-    expect(screen.getByRole("status").textContent).toContain("Konten disembunyikan");
+    expect(container.childElementCount).toBe(0);
     expect(screen.queryByText("Adult title")).toBeNull();
   });
 
@@ -680,6 +680,24 @@ describe("MangaCard", () => {
       />
     );
     expect(screen.getByText("60% chapter")).toBeDefined();
+
+    rerender(
+      <HistoryCard
+        clarifyProgress
+        item={{
+          sourceId: "komiku",
+          mangaId: "partial-history",
+          chapterId: "current",
+          mangaTitle: "Posisi halaman tersimpan",
+          chapterTitle: "Chapter 49",
+          pageIndex: 9,
+          totalPages: 14,
+          readAt: 5000,
+        }}
+      />
+    );
+    expect(screen.getByText("64% chapter")).toBeDefined();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("64");
   });
 
 });

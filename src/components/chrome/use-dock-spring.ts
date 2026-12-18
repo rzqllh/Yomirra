@@ -41,7 +41,6 @@ export function useDockSpring(path: string | null, compact: boolean) {
     if (!node) return
     const spring = motion.current
     const calm = isCalmMotion(reduced)
-    const snap = calm || !node.hasAttribute("data-visible")
     if (!link) {
       node.removeAttribute("data-visible")
       cancelAnimationFrame(spring.frame)
@@ -51,6 +50,10 @@ export function useDockSpring(path: string | null, compact: boolean) {
 
     const nextTargetX = overrideX ?? link.offsetLeft
     const nextTargetWidth = link.offsetWidth
+    // The active link already animates its width when scrolling. A second
+    // spring trails that transition and can cover the neighbouring icon.
+    const resizing = !drag.current && spring.x === nextTargetX && spring.targetWidth !== nextTargetWidth
+    const snap = calm || resizing || !node.hasAttribute("data-visible")
     spring.targetX = nextTargetX
     spring.targetWidth = nextTargetWidth
     node.dataset.visible = ""
@@ -136,7 +139,12 @@ export function useDockSpring(path: string | null, compact: boolean) {
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       if (!drag.current) restore()
     })
-    if (dock) observer?.observe(dock)
+    if (dock && observer) {
+      observer.observe(dock)
+      // Switching tabs can move the label without changing the rail's width.
+      const active = dock.querySelector('a[aria-current="page"]')
+      if (active) observer.observe(active)
+    }
 
     const motionObserver = typeof MutationObserver === "undefined"
       ? null

@@ -43,7 +43,9 @@ describe("ReaderPanelShell accessibility", () => {
     const close = screen.getByRole("button", { name: "Tutup panel" });
     const last = screen.getByRole("button", { name: "Aksi terakhir" });
 
-    last.focus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
     fireEvent.keyDown(window, { key: "Tab" });
     expect(document.activeElement).toBe(close);
 

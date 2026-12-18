@@ -280,13 +280,12 @@ function MangaDetailContent({
   const metadata = (
     <div className="flex flex-wrap items-center gap-2">
       {displayFormat && <span className="ink-caption">{displayFormat}</span>}
-      {Number(displayScore) > 0 ? (
+      {Number(displayScore) > 0 && (
         <span className="ink-caption">
           <Star weight="fill" size={12} aria-hidden="true" />
+          <span className="sr-only">Nilai </span>
           <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
         </span>
-      ) : (
-        <span className="ink-caption">Belum dinilai</span>
       )}
       {displayStatus && <span className="ink-caption">{displayStatus}</span>}
       <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} />
@@ -355,32 +354,26 @@ function MangaDetailContent({
             }
           />
         }
+        mobileTitle={
+          <div id="manga-detail-title-mobile" className="min-w-0 space-y-1">
+            <MobileTitleTag className="vt-title-mobile wrap-anywhere text-pretty text-lg leading-tight font-bold tracking-tight text-text-primary sm:text-2xl">
+              {detail.title}
+            </MobileTitleTag>
+            {detail.originalTitle && detail.originalTitle.trim() !== detail.title.trim() && (
+              <p className="wrap-anywhere text-sm text-text-secondary">{detail.originalTitle}</p>
+            )}
+          </div>
+        }
         mobileCoverClassName="vt-cover-mobile"
         mobileCover={
           <MangaCover src={coverUrl} sourceId={sourceId} mangaId={mangaId} alt={detail.title} priority />
         }
         mobileMeta={
           <>
-            <div className="mb-2">
-              <MobileTitleTag id="manga-detail-title-mobile" className="text-lg sm:text-2xl font-black tracking-tight text-text-primary leading-tight wrap-break-word drop-shadow-xs vt-title-mobile pb-1.5">
-                {detail.title}
-              </MobileTitleTag>
-              {detail.originalTitle && (
-                <p className="text-xs font-medium text-text-secondary mt-1 truncate">
-                  {detail.originalTitle}
-                </p>
-              )}
-            </div>
-
+            {authorDisplay && (
+              <p className="wrap-anywhere text-sm font-semibold text-text-primary">{authorDisplay}</p>
+            )}
             {metadata}
-
-            <div className="mt-auto flex flex-col gap-0.5 pt-2.5">
-              {authorDisplay && (
-                <p className="text-sm font-semibold text-text-primary/90 line-clamp-1 drop-shadow-xs">
-                  {authorDisplay}
-                </p>
-              )}
-            </div>
           </>
         }
         desktopCoverClassName="vt-cover-desktop"
@@ -389,11 +382,11 @@ function MangaDetailContent({
         }
         desktopMeta={
           <>
-            <div className="min-w-0">
-              <DesktopTitleTag id="manga-detail-title-desktop" className="text-2xl lg:text-3xl font-bold tracking-tight leading-tight text-text-primary wrap-break-word vt-title-desktop max-w-4xl">
+            <div id="manga-detail-title-desktop" className="min-w-0">
+              <DesktopTitleTag className="text-2xl lg:text-3xl font-bold tracking-tight leading-tight text-text-primary wrap-anywhere vt-title-desktop max-w-4xl">
                 {detail.title}
               </DesktopTitleTag>
-              {detail.originalTitle && detail.originalTitle !== detail.title && (
+              {detail.originalTitle && detail.originalTitle.trim() !== detail.title.trim() && (
                 <p className="mt-1 text-sm text-text-secondary wrap-break-word">
                   {detail.originalTitle}
                 </p>
@@ -462,7 +455,7 @@ function MangaDetailContent({
         }
         chapters={
           <>
-            <div className="sticky top-[var(--chapter-header-sticky-top)] z-20 bg-surface-raised/95 py-3.5 px-0.5 border-b border-border-default/40 flex flex-col gap-3 backdrop-blur-md">
+            <div className="sticky top-(--chapter-header-sticky-top) z-20 flex flex-col gap-3 border-b border-border-default/40 bg-surface-raised/95 px-0.5 py-3.5 backdrop-blur-md">
               <div className="flex items-center justify-between">
                 <h2 id="detail-chapters" className="flex flex-wrap items-center gap-x-2 text-lg font-bold tracking-tight text-text-primary md:text-xl">
                   Daftar chapter

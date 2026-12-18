@@ -9,10 +9,10 @@ export function MangaDetailSkeleton() {
     <MangaDetailLayout
       backdrop={<div className="w-full h-full bg-surface-muted/90" />}
       header={<PageHeader title="Memuat detail komik" showBack mode="detail" variant="transparent" desktopPresentation="compact" />}
+      mobileTitle={<Skeleton className="h-6 w-3/4 rounded-md bg-surface-muted" />}
       mobileCover={<Skeleton className="w-full h-full rounded-none bg-surface-muted" />}
       mobileMeta={
         <>
-          <Skeleton className="w-14 h-4 rounded-lg mb-2 bg-surface-muted" />
           <Skeleton className="w-full h-5 rounded-md mb-1.5 bg-surface-muted" />
           <Skeleton className="w-3/4 h-5 rounded-md mb-2.5 bg-surface-muted" />
           <div className="flex items-center gap-2 flex-wrap mb-2.5">
@@ -74,7 +74,7 @@ export function MangaDetailSkeleton() {
       }
       chapters={
         <>
-          <div className="sticky top-14 z-20 bg-surface-base py-3.5 px-0.5 border-b border-border-default/40 flex flex-col gap-3">
+          <div className="sticky top-(--chapter-header-sticky-top) z-20 bg-surface-base py-3.5 px-0.5 border-b border-border-default/40 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <Skeleton className="h-6 w-28 rounded-md" />
               <Skeleton className="h-6 w-20 rounded-lg" />

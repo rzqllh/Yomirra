@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { CaretLeft, CaretRight, CheckCircle, GitMerge, Prohibit, X } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, GitMerge, X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import {
   Dialog,
   DialogContent,
@@ -75,6 +76,7 @@ export function DuplicateReviewBanner({
   const [activeIndex, setActiveIndex] = React.useState(0);
   const [reviewTarget, setReviewTarget] = React.useState<DuplicateReviewSuggestion | null>(null);
   const [selectedPrimaryKey, setSelectedPrimaryKey] = React.useState<string>("");
+  const reviewButton = React.useRef<HTMLButtonElement>(null);
 
   const visibleSuggestions = React.useMemo(
     () => suggestions.filter((item) => !sessionSkippedKeys.has(item.pairKey)),
@@ -86,6 +88,9 @@ export function DuplicateReviewBanner({
   const safeIndex = Math.min(activeIndex, visibleSuggestions.length - 1);
   const active = visibleSuggestions[safeIndex];
   const candidateOptions = reviewTarget ? getCandidateOptions(reviewTarget) : [];
+  const commonTitle = reviewTarget && reviewTarget.left.title.trim() === reviewTarget.right.title.trim()
+    ? reviewTarget.left.title.trim()
+    : null;
   const selectedPrimary =
     candidateOptions.find((option) => option.key === selectedPrimaryKey)?.ref ??
     candidateOptions[0]?.ref;
@@ -108,90 +113,84 @@ export function DuplicateReviewBanner({
     <>
       <section
         aria-label="Saran penggabungan judul duplikat"
-        className="rounded-xl border border-accent/35 bg-surface-raised p-3.5 shadow-2xs sm:p-4"
+        className="rounded-xl border border-border-default bg-surface-raised px-3 pb-3 sm:px-4 sm:pb-4"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-md bg-accent/15 px-2 py-0.5 text-2xs font-bold text-accent">
-                {REASON_LABELS[active.reason]}
-              </span>
-              {visibleSuggestions.length > 1 && (
-                <div className="inline-flex items-center gap-1">
-                  <span
-                    className="text-2xs font-semibold tabular-nums text-text-secondary"
-                    aria-live="polite"
-                  >
-                    {safeIndex + 1} / {visibleSuggestions.length}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="min-h-11 rounded-lg px-2 text-xs font-semibold"
-                    aria-label="Saran sebelumnya"
-                    disabled={safeIndex === 0}
-                    onClick={() => setActiveIndex(Math.max(0, safeIndex - 1))}
-                  >
-                    <CaretLeft size={14} aria-hidden="true" />
-                    <span className="sr-only sm:not-sr-only sm:ml-0.5">Sebelumnya</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="min-h-11 rounded-lg px-2 text-xs font-semibold"
-                    aria-label="Saran berikutnya"
-                    disabled={safeIndex >= visibleSuggestions.length - 1}
-                    onClick={() =>
-                      setActiveIndex(Math.min(visibleSuggestions.length - 1, safeIndex + 1))
-                    }
-                  >
-                    <span className="sr-only sm:not-sr-only sm:mr-0.5">Berikutnya</span>
-                    <CaretRight size={14} aria-hidden="true" />
-                  </Button>
-                </div>
-              )}
-            </div>
-            <p className="text-xs sm:text-sm font-semibold text-text-primary leading-snug">
-              <span>{active.left.title}</span>{" "}
-              <span className="text-text-secondary font-normal">({formatSourceList(active.left.sourceBindings)})</span>{" "}
-              <span className="text-text-secondary font-normal">dan</span>{" "}
-              <span>{active.right.title}</span>{" "}
-              <span className="text-text-secondary font-normal">({formatSourceList(active.right.sourceBindings)})</span>
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
+        <div className="flex items-center justify-between gap-1">
+          <h3 className="text-xs font-bold text-accent">{REASON_LABELS[active.reason]}</h3>
+          <div className="flex shrink-0 items-center">
+            {visibleSuggestions.length > 1 && (
+              <>
+                <IconButton
+                  type="button"
+                  className="border-0 shadow-none"
+                  aria-label="Saran sebelumnya"
+                  disabled={safeIndex === 0}
+                  onClick={() => setActiveIndex(safeIndex - 1)}
+                >
+                  <CaretLeft aria-hidden="true" />
+                </IconButton>
+                <span className="text-xs tabular-nums text-text-secondary" aria-live="polite">
+                  {safeIndex + 1} / {visibleSuggestions.length}
+                </span>
+                <IconButton
+                  type="button"
+                  className="border-0 shadow-none"
+                  aria-label="Saran berikutnya"
+                  disabled={safeIndex >= visibleSuggestions.length - 1}
+                  onClick={() => setActiveIndex(safeIndex + 1)}
+                >
+                  <CaretRight aria-hidden="true" />
+                </IconButton>
+              </>
+            )}
+            <IconButton
               type="button"
-              size="sm"
-              variant="accent"
-              className="min-h-11 rounded-lg px-3 text-xs font-bold"
-              onClick={() => openReviewDialog(active)}
-            >
-              <GitMerge size={14} className="mr-1.5" aria-hidden="true" />
-              Tinjau
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="min-h-11 rounded-lg px-3 text-xs font-semibold"
-              onClick={() => onMarkNotSame(active)}
-            >
-              <Prohibit size={14} className="mr-1.5" aria-hidden="true" />
-              Bukan seri yang sama
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-text-secondary"
+              className="border-0 shadow-none"
+              aria-label="Lewati"
+              title="Lewati untuk sesi ini"
               onClick={() => handleSessionSkip(active)}
             >
-              <X size={14} className="mr-1" aria-hidden="true" />
-              Lewati
+              <X aria-hidden="true" />
+            </IconButton>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0 space-y-2 wrap-anywhere" aria-live="polite">
+            {active.left.title.trim() === active.right.title.trim() ? (
+              <div>
+                <p className="text-sm font-bold text-text-primary">{active.left.title}</p>
+                <p className="text-xs text-text-secondary">
+                  {formatSourceList(active.left.sourceBindings)} · {formatSourceList(active.right.sourceBindings)}
+                </p>
+              </div>
+            ) : (
+              [active.left, active.right].map((entry) => (
+                <div key={entry.groupKey}>
+                  <p className="text-sm font-bold text-text-primary">{entry.title}</p>
+                  <p className="text-xs text-text-secondary">{formatSourceList(entry.sourceBindings)}</p>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="grid shrink-0 grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="px-2 text-xs"
+              aria-label="Bukan seri yang sama"
+              onClick={() => onMarkNotSame(active)}
+            >
+              Seri berbeda
+            </Button>
+            <Button
+              ref={reviewButton}
+              type="button"
+              variant="primary"
+              className="px-2 text-xs"
+              onClick={() => openReviewDialog(active)}
+            >
+              <GitMerge aria-hidden="true" />
+              Tinjau
             </Button>
           </div>
         </div>
@@ -203,11 +202,18 @@ export function DuplicateReviewBanner({
           if (!open) setReviewTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          className="sm:max-w-md"
+          onCloseAutoFocus={(event) => {
+            if (!reviewButton.current) return;
+            event.preventDefault();
+            reviewButton.current.focus({ preventScroll: true });
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>Tinjau penggabungan judul</DialogTitle>
+            <DialogTitle className="pr-10">Gabungkan judul?</DialogTitle>
             <DialogDescription>
-              Kedua judul ini terlihat berasal dari seri yang sama. Pilih sumber utama sebelum menggabungkannya tanpa menghapus riwayat sumber lain.
+              Pilih sumber utama untuk lanjut membaca. Riwayat tiap sumber tetap tersimpan.
             </DialogDescription>
           </DialogHeader>
 
@@ -215,46 +221,41 @@ export function DuplicateReviewBanner({
             <div
               role="radiogroup"
               aria-label="Pilih sumber utama"
-              className="space-y-2 py-2"
+              className="space-y-2 px-1 py-1"
             >
+              {commonTitle && <p className="mb-3 wrap-anywhere text-sm font-bold text-text-primary">{commonTitle}</p>}
               {candidateOptions.map((option) => {
                 const isSelected = selectedPrimary?.sourceId === option.ref.sourceId &&
                   selectedPrimary?.mangaId === option.ref.mangaId;
                 return (
-                  <button
+                  <label
                     key={option.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => setSelectedPrimaryKey(option.key)}
                     className={cn(
-                      "flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                      "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 focus-within:ring-2 focus-within:ring-accent",
                       isSelected
-                        ? "border-accent bg-accent/10 text-text-primary"
-                        : "border-border-subtle bg-surface-base text-text-secondary hover:bg-surface-hover"
+                        ? "border-accent bg-accent/10"
+                        : "border-border-default hover:bg-surface-hover"
                     )}
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-text-primary">
-                        {option.title}
-                      </p>
-                      <p className="text-xs text-text-secondary">{option.sourceLabel}</p>
-                    </div>
-                    {isSelected && (
-                      <CheckCircle
-                        size={18}
-                        weight="fill"
-                        className="shrink-0 text-accent"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
+                    <input
+                      type="radio"
+                      name="merge-primary"
+                      value={option.key}
+                      checked={isSelected}
+                      onChange={() => setSelectedPrimaryKey(option.key)}
+                      className="size-5 shrink-0 accent-accent"
+                    />
+                    <span className="min-w-0 wrap-anywhere">
+                      <span className="block text-sm font-bold text-text-primary">{option.sourceLabel}</span>
+                      {!commonTitle && <span className="block text-xs text-text-secondary">{option.title}</span>}
+                    </span>
+                  </label>
                 );
               })}
             </div>
           )}
 
-          <DialogFooter className="gap-2 sm:gap-2">
+          <DialogFooter className="grid grid-cols-2 gap-2 px-1 pb-1">
             <Button
               type="button"
               variant="outline"
@@ -265,8 +266,9 @@ export function DuplicateReviewBanner({
             </Button>
             <Button
               type="button"
-              variant="accent"
-              className="min-h-11 font-bold"
+              variant="primary"
+              className="min-h-11 px-2 font-bold"
+              disabled={!selectedPrimary}
               onClick={() => {
                 if (!reviewTarget) return;
                 onMerge(reviewTarget, selectedPrimary);

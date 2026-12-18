@@ -4,11 +4,26 @@ import type { OperationalStatus, SourceHealthEvidence } from "@/shared/sources/h
 // The background listing cache is refreshed on demand every 15 minutes.
 // The scheduled operations digest runs every six hours.
 export const LISTING_FRESHNESS_MS = 15 * 60 * 1000;
-const OPS_READER_FRESHNESS_MS = 2 * 6 * 60 * 60 * 1000;
+const READER_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const OPS_READER_FRESHNESS_MS = 2 * READER_INTERVAL_MS;
 
 export function isRecentEvidence(timestamp: string | undefined, windowMs: number, now = Date.now()): boolean {
   const age = now - Date.parse(timestamp ?? "");
   return age >= 0 && age <= windowMs;
+}
+
+// A recent attempt can still have failed to decode an image. Count them separately.
+export function readerCoverage(ids: string[], snapshots: Record<string, SourceHealthSnapshot>, now = Date.now()) {
+  let late = 0;
+  let overdue = 0;
+  let unverified = 0;
+  for (const id of ids) {
+    const snapshot = snapshots[id]?.sourceId === id ? snapshots[id] : undefined;
+    if (!isRecentEvidence(snapshot?.lastReaderProbeAt, READER_INTERVAL_MS, now)) late++;
+    if (!isRecentEvidence(snapshot?.lastReaderProbeAt, OPS_READER_FRESHNESS_MS, now)) overdue++;
+    if (!isRecentEvidence(snapshot?.lastReaderImageDecodedAt, OPS_READER_FRESHNESS_MS, now)) unverified++;
+  }
+  return { eligible: ids.length, late, overdue, unverified };
 }
 
 export function describeHealthEvidence(

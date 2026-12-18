@@ -55,6 +55,43 @@ for (const [width, theme] of [[320, "light"], [360, "dark"]] as const) {
   });
 }
 
+for (const [width, side, motion] of [[320, "left", "reduce"], [390, "right", "no-preference"]] as const) {
+  test(`scrubbing to Library aligns the full active label at ${width}px with ${motion} motion`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 730 });
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.addInitScript(position => {
+      localStorage.setItem("yomirra-onboarding", JSON.stringify({ version: 0, state: { hasCompletedOnboarding: true } }));
+      localStorage.setItem("yomirra-settings", JSON.stringify({
+        version: 7, state: { checkOnAppStart: false, searchDockPosition: position },
+      }));
+    }, side);
+    await page.goto("/library");
+    await expect(page.getByTestId("splash-screen")).toHaveCount(0);
+    const dock = page.getByRole("navigation", { name: "Navigasi utama" });
+    await expect(dock).toHaveAttribute("data-search-side", side);
+    const rail = dock.locator(".dock-rail");
+    const start = rail.getByRole("link", { name: "Jelajah" });
+    const target = rail.getByRole("link", { name: "Library" });
+    await expect(start).toHaveAttribute("aria-current", "page");
+    const from = (await start.boundingBox())!;
+    const to = (await target.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2 - 7, to.y + to.height / 2, { steps: 9 });
+    const pull = await target.evaluate(link => link.style.getPropertyValue("--pull"));
+    expect(Boolean(pull)).toBe(motion !== "reduce");
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/bookmark$/);
+    await expect(target).toHaveAttribute("aria-current", "page");
+    await expect(target).toHaveText("Library");
+    await expect.poll(() => rail.evaluate(node => {
+      const active = node.querySelector(".dock-current")!.getBoundingClientRect();
+      const pill = node.querySelector(".yomirra-dock-indicator")!.getBoundingClientRect();
+      return Math.max(Math.abs(active.left - pill.left), Math.abs(active.right - pill.right));
+    })).toBeLessThan(1);
+  });
+}
+
 test("desktop onboarding keeps the primary action in view and supports the keyboard", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/settings");

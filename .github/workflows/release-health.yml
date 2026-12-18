@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   measure:
-    if: vars.RELEASE_HEALTH_WATCH_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -24,6 +24,7 @@ jobs:
           node-version: 22
       - run: node scripts/check-release-health.mjs
         env:
+          OPS_CRON_SECRET: ${{ secrets.OPS_CRON_SECRET }}
           UPSTASH_STATS_BASIC: ${{ secrets.UPSTASH_STATS_BASIC }}
           UPSTASH_STATS_DATABASE_ID: ${{ vars.UPSTASH_STATS_DATABASE_ID }}
           UPSTASH_MONTHLY_COMMAND_LIMIT: ${{ vars.UPSTASH_MONTHLY_COMMAND_LIMIT }}

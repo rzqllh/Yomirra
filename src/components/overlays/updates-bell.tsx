@@ -6,6 +6,7 @@ import { Bell, ArrowRight, BookOpen } from "@phosphor-icons/react"
 import { useUpdateStore } from "@/shared/store/update-store"
 import { useSettingsStore } from "@/shared/store/settings-store"
 import { useMounted } from "@/shared/hooks/use-mounted"
+import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility"
 import { getRelativeTime } from "@/shared/utils/date"
 import {
   DropdownMenu,
@@ -21,9 +22,9 @@ import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 
 export function UpdatesBell({ className }: { className?: string } = {}) {
   const mounted = useMounted()
-  const rawUnread = useUpdateStore((state) => state.getUnreadCount?.())
-  const unreadCount = typeof rawUnread === "function" ? (rawUnread as () => number)() : (Number(rawUnread) || 0)
   const itemsMap = useUpdateStore((state) => state.items)
+  const isVisible = useUpdateVisibility(Boolean(itemsMap && Object.keys(itemsMap).length))
+  const unreadCount = useUpdateStore((state) => state.getUnreadCount(isVisible))
   const markAllAsSeen = useUpdateStore((state) => state.markAllAsSeen)
   const reducedMotion = useReducedMotion()
 
@@ -48,7 +49,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open)
     if (open && typeof markAllAsSeen === "function") {
-      markAllAsSeen()
+      markAllAsSeen(isVisible)
     }
   }
 
@@ -56,7 +57,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
   const recentUpdates = React.useMemo(() => {
     if (!itemsMap || typeof itemsMap !== "object") return []
     const list = Object.values(itemsMap).filter(
-      (item) => Boolean(item && item.sourceId && item.mangaId && item.latestChapterId && !item.error)
+      (item) => Boolean(item && item.sourceId && item.mangaId && item.latestChapterId && !item.error && isVisible(item))
     )
 
     const sorted = list.sort((a, b) => {
@@ -83,7 +84,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
     }
 
     return deduped.slice(0, 5)
-  }, [itemsMap])
+  }, [itemsMap, isVisible])
 
   const displayCount = unreadCount > 99 ? "99+" : unreadCount
   const showBadge = mounted && unreadCount > 0
@@ -143,15 +144,15 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
         className="flex w-72 flex-col p-0 z-overlay"
       >
         <div className="koma-clip flex flex-col">
-        <div className="halftone-header shrink-0 flex items-center justify-between px-4 py-3 border-b border-ink-primary">
-          <div className="relative z-10 flex items-center gap-2">
-            <Bell size={16} weight="bold" className="text-accent" />
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-text-primary">
+        <div className="halftone-header flex shrink-0 items-center justify-between gap-2 border-b border-ink-primary px-3 py-3">
+          <div className="relative z-10 flex min-w-0 items-center gap-1.5">
+            <Bell size={16} weight="bold" className="shrink-0 text-accent" />
+            <h3 className="text-xs font-extrabold text-text-primary">
               Notifikasi Pembaruan
             </h3>
           </div>
           {recentUpdates.length > 0 && (
-            <span className="relative z-10 ink-caption ink-caption-sm">
+            <span className="relative z-10 ink-caption ink-caption-sm shrink-0 whitespace-nowrap">
               {recentUpdates.length} terbaru
             </span>
           )}

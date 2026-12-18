@@ -16,7 +16,8 @@ import { getUpdateKey, useUpdateStore } from "@/shared/store/update-store";
 import { useLibraryStore, type SourceRef } from "@/shared/store/library-store";
 import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
 import type { MangaUpdateItem } from "@/shared/types/update";
-import { useUpdateChecker } from "@/shared/hooks/use-update-checker";
+import { useManualUpdateCheck } from "@/shared/hooks/use-manual-update-check";
+import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
@@ -24,15 +25,10 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { MangaCover } from "@/components/komik/manga-cover";
-import {
-  MangaCardCoverFrame,
-  MangaCardMeta,
-  MangaCardTitle,
-  mangaCardInteraction,
-  mangaCardSurface,
-} from "@/components/komik/card";
+import { MangaCardLayout } from "@/components/komik/card/manga-card-layout";
+import { MangaCardMeta, mangaCardInteraction } from "@/components/komik/card/primitives";
+import { getSourceDisplayName } from "@/shared/sources/source-registry";
 import { UpdatesSkeleton } from "@/components/skeletons/updates-skeleton";
-import { cn } from "@/shared/utils/cn";
 import {
   isWeeklyScheduleEligibleStatus,
   normalizePublicationStatus,
@@ -62,6 +58,8 @@ export interface WeeklyMangaItem {
   latestChapterNumber?: number;
   latestChapterTitle?: string;
   latestChapterSource?: { sourceId: string; mangaId: string } | null;
+  detectedSourceId?: string;
+  detectedMangaId?: string;
   detectedAt?: string;
   seenAt?: string;
   error?: string;
@@ -101,13 +99,15 @@ function getWeeklyChapter(update?: MangaUpdateItem, linkedSources?: SourceRef[])
     latestChapterNumber: update?.latestChapterNumber,
     latestChapterTitle: update?.latestChapterTitle,
     latestChapterSource,
+    detectedSourceId: update?.detectedSourceId,
+    detectedMangaId: update?.detectedMangaId,
     detectedAt: update?.detectedAt,
     seenAt: update?.seenAt,
   };
 }
 
 export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: UpdateCardProps) {
-  const hasHistory = Boolean(historyItem);
+  const hasHistory = Boolean(historyItem?.chapterId);
   const detailHref = getMangaDetailHref(item.sourceId, item.mangaId, "/updates");
   const chapterSource = item.latestChapterSource === undefined ? item : item.latestChapterSource;
   let readerHref = detailHref;
@@ -120,115 +120,77 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: 
   const isWithin24h = item.detectedAt
     ? Date.now() - new Date(item.detectedAt).getTime() < 24 * 60 * 60 * 1000
     : false;
-  const isNewRelease = isUnread || isWithin24h;
-  const isCustom = item.releaseDay !== undefined;
-  const dayName = WEEKDAYS.find((day) => day.dayIndex === item.effectiveDay)?.name || (item.effectiveDay === -2 ? "Fleksibel" : "Senin");
-  const scheduleDisplayLabel = isCustom ? `Kustom · ${dayName}` : `Estimasi · ${dayName}`;
+  const isNewRelease = isUnread || (Boolean(item.latestChapterId) && isWithin24h);
+  const dayName = WEEKDAYS.find((day) => day.dayIndex === item.effectiveDay)?.name ?? "Fleksibel";
+  const scheduleDisplayLabel = item.releaseDay !== undefined
+    ? "Otomatis"
+    : item.effectiveDay === -2 ? dayName : `Estimasi · ${dayName}`;
+  const lastRead = historyItem?.chapterTitle?.trim() ||
+    (historyItem?.chapterNumber != null ? `Chapter ${historyItem.chapterNumber}` : undefined);
+  const latest = item.latestChapterTitle?.trim() ||
+    (item.latestChapterNumber != null ? `Chapter ${item.latestChapterNumber}` : undefined);
 
   return (
-    <article
-      className={cn(
-        mangaCardSurface({ kind: "nested" }),
-        "p-3 sm:p-3.5 group flex items-center justify-between gap-3 overflow-hidden hover:border-accent/40 hover:bg-surface-hover/70 motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-200"
+    <MangaCardLayout
+      variant="schedule"
+      title={item.mangaTitle}
+      link={{
+        href: detailHref,
+        "aria-label": `Lihat detail ${item.mangaTitle}`,
+        onClick: () => onMarkSeen?.(item.sourceId, item.mangaId),
+      }}
+      cover={
+        <MangaCover
+          src={item.coverUrl}
+          sourceId={item.sourceId}
+          mangaId={item.mangaId}
+          alt={item.mangaTitle}
+          imageClassName={mangaCardInteraction.coverImage}
+        />
+      }
+      metadata={
+        <>
+          <MangaCardMeta className="wrap-anywhere font-semibold text-accent">
+            {item.sourceName || getSourceDisplayName(item.sourceId) || item.sourceId}
+          </MangaCardMeta>
+          {isNewRelease && <span className="ink-caption ink-caption-sm ink-caption-accent">Baru</span>}
+          {item.publicationStatus === "hiatus" && <span className="ink-caption ink-caption-sm ink-badge-warn">Jeda</span>}
+        </>
+      }
+      chapter={latest || lastRead}
+      details={lastRead && latest && lastRead !== latest && (
+        <MangaCardMeta className="line-clamp-2 wrap-anywhere">Terakhir dibaca · {lastRead}</MangaCardMeta>
       )}
-    >
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        <Link
-          href={detailHref}
-          className={cn("w-13 sm:w-14 shrink-0 rounded-xs", mangaCardInteraction.link)}
-          onClick={() => onMarkSeen?.(item.sourceId, item.mangaId)}
-          aria-label={`Lihat detail ${item.mangaTitle}`}
-        >
-          <MangaCardCoverFrame className="w-full bg-surface-base shadow-xs">
-            <MangaCover
-              src={item.coverUrl}
-              sourceId={item.sourceId}
-              mangaId={item.mangaId}
-              alt={item.mangaTitle}
-              iconSize={18}
-              imageClassName={cn("object-cover w-full h-full", mangaCardInteraction.coverImage)}
-            />
-          </MangaCardCoverFrame>
-        </Link>
-
-        <div className="flex-1 min-w-0 space-y-1">
-          <Link
-            href={detailHref}
-            className={cn("block min-w-0 rounded-xs", mangaCardInteraction.link)}
-          >
-            <MangaCardTitle
-              as="h4"
-              lines={1}
-              className={mangaCardInteraction.title}
-            >
-              {item.mangaTitle}
-            </MangaCardTitle>
-          </Link>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-2xs px-1.5 py-0.5 rounded-sm bg-surface-base border border-border-subtle/70 font-semibold text-text-secondary">
-              {item.sourceName || item.sourceId}
-            </span>
-            {isNewRelease && (
-              <span className="text-2xs px-1.5 py-0.5 rounded-sm bg-semantic-error text-accent-on font-extrabold uppercase tracking-wider shadow-xs">
-                Baru
-              </span>
-            )}
-            {item.publicationStatus === "hiatus" && (
-              <span className="ink-caption ink-caption-sm ink-badge-warn">
-                Jeda
-              </span>
-            )}
-            <MangaCardMeta className="text-text-muted truncate">
-              {item.latestChapterTitle || (item.latestChapterNumber ? `Ch. ${item.latestChapterNumber}` : "Siap dibaca")}
-            </MangaCardMeta>
-          </div>
-
-          <div className="pt-0.5">
+      actions={
+        <>
+          <div className="min-w-0 flex-1 basis-36">
             <CustomSelect
               label={`Jadwal rilis untuk ${item.mangaTitle}`}
               value={item.releaseDay !== undefined ? String(item.releaseDay) : ""}
               onChange={onScheduleChange}
               options={[
                 { value: "", label: scheduleDisplayLabel },
-                { value: "1", label: "Senin" },
-                { value: "2", label: "Selasa" },
-                { value: "3", label: "Rabu" },
-                { value: "4", label: "Kamis" },
-                { value: "5", label: "Jumat" },
-                { value: "6", label: "Sabtu" },
-                { value: "0", label: "Minggu" },
-                { value: "-2", label: "Fleksibel" },
+                ...WEEKDAYS.slice(1).map(day => ({ value: String(day.dayIndex), label: day.name })),
               ]}
-              buttonClassName="min-h-11 px-2.5 py-0 text-2xs font-semibold text-text-muted hover:text-text-primary bg-surface-base hover:bg-surface-hover border border-border-subtle rounded-sm gap-1.5 cursor-pointer shadow-xs"
+              buttonClassName="min-h-11 gap-1.5 px-2.5 text-xs"
               align="left"
             />
           </div>
-        </div>
-      </div>
-
-      <Link
-        href={readerHref}
-        className="min-h-11 px-2.5 sm:px-3 rounded-sm bg-accent text-accent-on hover:bg-accent-hover font-semibold text-xs shadow-xs shrink-0 inline-flex items-center gap-1.5 motion-safe:transition-[transform,background-color,border-color] motion-safe:active:scale-95 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        aria-label={`${hasHistory ? "Lanjut" : "Mulai"} baca ${item.mangaTitle}`}
-      >
-        {hasHistory ? (
-          <Play size={13} weight="fill" />
-        ) : (
-          <BookOpen size={14} weight="regular" />
-        )}
-        <span>
-          {hasHistory
-            ? `Lanjut (Ch. ${historyItem?.chapterNumber ?? item.latestChapterNumber ?? "1"})`
-            : "Mulai Baca"}
-        </span>
-      </Link>
-    </article>
+          <Button asChild variant="primary" className="shrink-0 gap-1.5 px-3 text-xs">
+            <Link
+              href={readerHref}
+              prefetch={false}
+              aria-label={`${hasHistory ? "Lanjut" : "Mulai"} baca ${item.mangaTitle}`}
+            >
+              {hasHistory ? <Play weight="fill" aria-hidden="true" /> : <BookOpen aria-hidden="true" />}
+              {hasHistory ? "Lanjut" : "Mulai"}
+            </Link>
+          </Button>
+        </>
+      }
+    />
   );
 }
-
-// ErrorBanner
-
 
 function ErrorBanner({
   errorItems,
@@ -240,71 +202,57 @@ function ErrorBanner({
   isScanning: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const count = errorItems.length;
-  const label = `${count} komik`;
+  const listId = React.useId();
 
   return (
-    <div className="mb-6 rounded-xl bg-semantic-error/8 border border-semantic-error/20 overflow-hidden shadow-xs">
-      <div className="flex gap-3 items-start p-3.5">
-        <WarningCircle
-          size={18}
-          className="text-semantic-error shrink-0 mt-0.5"
-          weight="fill"
-        />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-text-primary">
-              {label} gagal dimuat
-            </p>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                onClick={() => setExpanded((v) => !v)}
-                className="min-h-11 text-2xs font-semibold text-text-muted hover:text-text-primary transition-colors px-2.5 rounded-sm hover:bg-surface-hover"
-              >
-                {expanded ? "Sembunyikan" : "Lihat detail"}
-              </button>
-              <button
-                onClick={onRetry}
-                disabled={isScanning}
-                className="flex min-h-11 items-center gap-1 text-2xs font-semibold text-semantic-error hover:text-semantic-error/80 transition-colors px-2.5 rounded-sm hover:bg-semantic-error/10 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <ArrowsClockwise
-                  size={12}
-                  weight="regular"
-                  aria-hidden="true"
-                className={isScanning ? "motion-safe:animate-spin" : undefined}
-                />
-                Coba lagi
-              </button>
-            </div>
-          </div>
-          <p className="text-xs text-text-muted mt-0.5">
-            Sumber bacaan mungkin sedang sibuk atau tidak bisa dijangkau.
-          </p>
-        </div>
+    <section className="rounded-xl border border-semantic-error/20 bg-semantic-error/8 p-3">
+      <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
+        <WarningCircle size={18} className="shrink-0 text-semantic-error" weight="fill" aria-hidden="true" />
+        {errorItems.length} komik gagal diperiksa
+      </h3>
+      <p className="mt-1 text-xs text-text-secondary">
+        Jadwal terakhir tetap tersedia. Coba periksa lagi judul yang gagal.
+      </p>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((value) => !value)}
+          className="min-h-11 rounded-sm px-1 text-xs font-semibold text-text-secondary hover:text-text-primary"
+        >
+          {expanded ? "Sembunyikan" : "Lihat judul"}
+        </button>
+        <Button
+          type="button"
+          variant="outline"
+          className="px-3 text-xs"
+          onClick={onRetry}
+          disabled={isScanning}
+        >
+          <ArrowsClockwise aria-hidden="true" />
+          Coba lagi
+        </Button>
       </div>
-
-      {expanded && (
-        <div className="border-t border-semantic-error/15 px-3.5 pb-3.5 pt-2 space-y-1.5 bg-surface-raised/40">
-          {errorItems.map((item) => (
-            <div
-              key={item.key}
-              className="flex items-start gap-2"
+      <ul
+        id={listId}
+        hidden={!expanded}
+        className="mt-3 max-h-60 divide-y divide-border-subtle overflow-y-auto overscroll-contain border-t border-border-default"
+      >
+        {expanded && errorItems.map((item) => (
+          <li key={item.key}>
+            <Link
+              className="block min-h-11 wrap-anywhere py-2 text-sm font-semibold text-text-primary hover:underline"
+              href={getMangaDetailHref(item.sourceId, item.mangaId, "/updates")}
+              prefetch={false}
             >
-              <span className="text-semantic-error/60 text-2xs mt-0.5 shrink-0">•</span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-text-primary truncate">
-                  {item.mangaTitle || item.mangaId}
-                </p>
-                <p className="text-2xs text-text-muted truncate">
-                  {item.sourceName || "Sumber"} · Pemeriksaan terakhir gagal.
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+              {item.mangaTitle || item.mangaId}
+              {item.sourceName && <span className="block text-xs font-normal text-text-secondary">{item.sourceName}</span>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -362,7 +310,7 @@ function buildWeeklyMangaItems(
         mangaId: lib.mangaId,
         mangaTitle,
         coverUrl: lib.coverUrl || upd?.coverUrl,
-        sourceName: lib.sourceName || upd?.sourceName || lib.sourceId,
+        sourceName: lib.sourceName || upd?.sourceName,
         ...chapter,
         detectedAt: chapter.detectedAt || lib.updatedAt || lib.addedAt,
         error: upd?.error,
@@ -455,7 +403,8 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
   const libraryItems = useLibraryStore((state) => state.items || {});
   const updateLibraryItem = useLibraryStore((state) => state.updateLibraryItem);
   const { items: updateItems, markAllAsSeen, markAsSeenById } = useUpdateStore();
-  const { isScanning, triggerScan } = useUpdateChecker();
+  const isVisible = useUpdateVisibility();
+  const { isScanning, triggerScan, refresh, deferred, waiting } = useManualUpdateCheck();
   const getLatestForManga = useHistoryStore((state) => state.getLatestForManga);
   const todayKey = useMemo(() => String(new Date().getDay()), []);
   const [selectedDayKey, setSelectedDayKey] = useState<string>(initialDay ?? todayKey);
@@ -464,11 +413,12 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
 
   // Combine library bookmarks with update store data
   const allItems = useMemo<WeeklyMangaItem[]>(
-    () => buildWeeklyMangaItems(libraryItems, updateItems),
-    [libraryItems, updateItems]
+    () => buildWeeklyMangaItems(libraryItems, updateItems).filter(isVisible),
+    [libraryItems, updateItems, isVisible]
   );
 
   const errorItems = useMemo(() => allItems.filter((i) => i.error), [allItems]);
+  const hasUnread = allItems.some(item => item.latestChapterId && !item.seenAt);
 
   // Filtered list based on selected weekly day
   const displayedItems = useMemo(() => {
@@ -495,7 +445,7 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
   }, [allItems]);
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-3">
       <div className="flex flex-wrap items-center justify-end gap-3">
         {!hideHeader && (
           <div className="mr-auto">
@@ -508,18 +458,42 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
           </div>
         )}
 
+        {deferred && !isScanning && (
+          <p role="status" className="min-w-0 flex-1 text-xs text-text-secondary">
+            {deferred.keys.length} komik belum diperiksa.{" "}
+            {waiting ? "Server meminta jeda sebentar." : "Pemeriksaan bisa dilanjutkan."}
+          </p>
+        )}
+        {hideHeader && isMounted && allItems.length > 0 && !deferred && !hasUnread && (
+          <div className="min-w-0 flex-1 text-xs text-text-secondary">
+            <p className="font-bold text-text-primary">{allItems.length} komik</p>
+            <p>Ubah hari rilis di tiap kartu.</p>
+          </div>
+        )}
+        {hasUnread && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              markAllAsSeen(isVisible);
+              toast.success("Semua pembaruan ditandai telah dilihat");
+            }}
+            className="mr-auto min-h-11 border-0 px-1 text-xs shadow-none"
+          >
+            Tandai semua dilihat
+          </Button>
+        )}
         {renderRefreshButton ? (
           renderRefreshButton({
-            isScanning,
-            onRefresh: () => triggerScan({ forceRefresh: true }),
+            isScanning: isScanning || waiting,
+            onRefresh: refresh,
           })
         ) : (
           <Button
             variant="secondary"
-            size="sm"
-            onClick={() => triggerScan({ forceRefresh: true })}
-            disabled={isScanning}
-            className="gap-2 rounded-xl shrink-0"
+            onClick={refresh}
+            disabled={isScanning || waiting}
+            className="shrink-0 text-xs"
           >
             <ArrowsClockwise
               size={15}
@@ -527,7 +501,7 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
               aria-hidden="true"
               className={isScanning ? "motion-safe:animate-spin" : undefined}
             />
-            <span>{isScanning ? "Memperbarui…" : "Perbarui"}</span>
+            <span>{isScanning ? "Memperbarui…" : deferred ? "Lanjutkan" : "Perbarui"}</span>
           </Button>
         )}
       </div>
@@ -535,8 +509,11 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
       {errorItems.length > 0 && (
         <ErrorBanner
           errorItems={errorItems}
-          onRetry={() => triggerScan({ forceRefresh: true })}
-          isScanning={isScanning}
+          onRetry={() => triggerScan({
+            forceRefresh: true,
+            onlyKeys: errorItems.map((item) => getUpdateKey(item.sourceId, item.mangaId)),
+          })}
+          isScanning={isScanning || Boolean(deferred)}
         />
       )}
 
@@ -560,36 +537,17 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
       ) : (
         <>
           {/* Weekly day rail */}
-          <div className="sticky top-[var(--secondary-sticky-top)] z-20 -mx-1 space-y-2.5 border-b border-border-subtle/60 bg-surface-base/92 px-1 py-2 backdrop-blur-md">
-            <div className="overflow-x-auto [scrollbar-width:thin] pb-1">
-              <div className="flex items-center gap-2">
-                {allItems.some((i) => i.latestChapterId && !i.seenAt) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      markAllAsSeen();
-                      toast.success("Semua pembaruan ditandai telah dilihat");
-                    }}
-                    className="min-h-11 px-3 rounded-sm text-xs font-semibold text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
-                  >
-                    Tandai Semua Dilihat
-                  </button>
-                )}
-                <SegmentedControl
-                  options={quickSegmentOptions}
-                  value={selectedDayKey}
-                  onChange={setSelectedDayKey}
-                  variant="quick-rail"
-                  layoutId="weekly-calendar-pill"
-                  size="sm"
-                  fullWidth
-                  className="min-w-155"
-                />
-              </div>
-            </div>
-            <p className="text-2xs text-text-muted px-1 flex items-center gap-1.5">
-              <span>Kamu bisa mengubah hari rilis dari setiap kartu.</span>
-            </p>
+          <div className="sticky top-(--secondary-sticky-top) z-20 bg-surface-base py-2">
+            <SegmentedControl
+              options={quickSegmentOptions}
+              value={selectedDayKey}
+              onChange={setSelectedDayKey}
+              variant="quick-rail"
+              size="sm"
+              fullWidth
+              scrollable
+              ariaLabel="Hari rilis"
+            />
           </div>
 
           {/* Manga List for Selected Day */}

@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  Star,
   Play,
   DotsThreeVertical,
   BookOpen,
@@ -16,10 +15,10 @@ import {
   SplitHorizontal,
   ArrowCounterClockwise,
 } from "@phosphor-icons/react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
-import { spawnComicBurst } from "@/shared/lib/ink-fx";
+import { IconButton } from "@/components/ui/icon-button";
 import { resolveMangaCardWork } from "@/shared/lib/work-resolution";
 import { MangaCover } from "../manga-cover";
 import { BookmarkButton } from "../bookmark-button";
@@ -50,13 +49,8 @@ import { normalizeSynopsis } from "@/shared/utils/normalize";
 import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 
 import { toast } from "sonner";
-import {
-  MangaCardCoverFrame,
-  MangaCardMeta,
-  MangaCardTitle,
-  mangaCardInteraction,
-  mangaCardSurface,
-} from "./primitives";
+import { MangaCardMeta, mangaCardInteraction } from "./primitives";
+import { MangaCardLayout } from "./manga-card-layout";
 import {
   DeadSourceFallbackDialog,
   CollapsibleBadgeRow,
@@ -64,7 +58,7 @@ import {
   type CollapsibleBadgeRowProps,
 } from "./manga-card-parts";
 
-export { CollapsibleBadgeRow, type CollapsibleBadgeRowProps };
+export { CollapsibleBadgeRow, type CollapsibleBadgeRowProps, MangaCardLayout };
 
 export type MangaCardVariant = "grid" | "list" | "discovery" | "rank" | "progress";
 
@@ -267,13 +261,7 @@ export function MangaCard({
   // Fail closed at render time as well as at the API boundary. This also
   // protects already-mounted and cached lists when NSFW is switched OFF.
   // Do not mount card covers, synopsis queries, bookmark or reader links.
-  if (!isContentAllowed) {
-    return (
-      <article role="status" className={cn("koma-panel flex min-h-24 items-center justify-center p-4 text-center text-sm text-text-secondary", className)}>
-        Konten disembunyikan oleh pengaturan NSFW
-      </article>
-    );
-  }
+  if (!isContentAllowed) return null;
 
   // Progress variant for bookmarks and history
   if (variant === "progress") {
@@ -300,7 +288,7 @@ export function MangaCard({
       (updateItem?.latestChapterId && effChapterId && updateItem.latestChapterId !== effChapterId)
     );
 
-    const isOngoingStatus = historyItem?.status?.toUpperCase() === "ONGOING" || (manga as any).status?.toUpperCase() === "ONGOING";
+    const isOngoingStatus = historyItem?.status?.toUpperCase() === "ONGOING" || manga.status?.toUpperCase() === "ONGOING";
 
     const computeSeriesProgress = () => {
       if (progressPercent !== undefined) return progressPercent;
@@ -352,141 +340,81 @@ export function MangaCard({
     );
 
     return (
-      <article
-        className={cn(
-          "fukidashi-card group relative flex flex-col select-none transition-colors duration-200 motion-reduce:transition-none",
-          className
-        )}
-      >
-        <div
-          className={cn(
-            "koma-clip flex flex-1 min-h-24 sm:min-h-26 gap-3.5 p-3 sm:p-3.5 rounded-xl",
-            mangaCardInteraction.link
-          )}
-        >
-          {/* Cover Frame: Ink print outline + shadow */}
-          <Link
-            href={detailHref}
-            prefetch={false}
-            onClick={() => beginNavigationIntent(detailHref)}
-            aria-label={`Buka katalog ${manga.title}`}
-            className="ink-cover-box relative aspect-2/3 w-18 sm:w-20 shrink-0 self-start overflow-hidden rounded-lg bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <MangaCover
-              src={manga.coverUrl}
-              sourceId={sourceId}
-              mangaId={manga.id}
-              alt={manga.title}
-              className="w-full h-full"
-              imageClassName={cn("w-full h-full object-cover", mangaCardInteraction.coverImage)}
-            />
-          </Link>
-
-          {/* Content Body: Clear 2-tier hierarchy */}
-          <div className="flex flex-col flex-1 min-w-0 justify-between py-0.5">
-            {/* Top Tier: Source Badge & Primary Title */}
-            <div className="min-w-0 pr-8">
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="ink-caption ink-caption-sm truncate">
-                  {sourceBadgeCount > 1
-                    ? `${sourceDisplayName} · +${sourceBadgeCount - 1} sumber`
-                    : sourceDisplayName}
+      <MangaCardLayout
+        variant="progress"
+        className={className}
+        title={manga.title}
+        hasMenu
+        link={{
+          href: detailHref,
+          "aria-label": `Buka katalog ${manga.title}`,
+          onClick: () => beginNavigationIntent(detailHref),
+        }}
+        cover={
+          <MangaCover
+            src={manga.coverUrl}
+            sourceId={sourceId}
+            mangaId={manga.id}
+            alt={manga.title}
+            imageClassName={mangaCardInteraction.coverImage}
+          />
+        }
+        metadata={
+          <>
+            <MangaCardMeta className="wrap-anywhere font-semibold text-accent">
+              {sourceBadgeCount > 1 ? `${sourceDisplayName} · +${sourceBadgeCount - 1} sumber` : sourceDisplayName}
+            </MangaCardMeta>
+            {showNewBadge && <span className="ink-caption ink-caption-sm ink-caption-accent">Baru</span>}
+          </>
+        }
+        chapter={hasMissingPosition ? "Posisi baca belum tersedia" : effChapterTitle}
+        actions={
+          <>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              {!hasMissingPosition && (
+                <span
+                  className={cn("block text-xs font-bold tabular-nums", isCompleted ? "text-status-success-fg status-success" : "text-accent")}
+                  title={progressKind === "series" ? "Perkiraan progres seluruh judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
+                >
+                  {progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "judul" : "chapter"}` : ""}` : "Baru mulai"}
                 </span>
-                {showNewBadge && (
-                  <span className="ink-caption ink-caption-sm ink-caption-accent">
-                    Baru
-                  </span>
-                )}
-              </div>
-
-              <Link href={detailHref} prefetch={false} onClick={() => beginNavigationIntent(detailHref)}
-                className="block min-h-11 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                <h3
-                  className="font-display text-xs sm:text-sm font-extrabold leading-snug text-text-primary line-clamp-2 transition-colors duration-200 group-hover:text-accent motion-reduce:transition-none"
-                  title={manga.title}
-                >
-                  {manga.title}
-                </h3>
-              </Link>
-            </div>
-
-            {/* Bottom Tier: Unified Reading Progress & Primary Ink CTA */}
-            <div className="mt-1 flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-col gap-0.5 text-xs">
-                  {hasMissingPosition ? (
-                    <span className="font-semibold text-text-muted truncate text-2xs sm:text-xs">
-                      Posisi baca belum tersedia
-                    </span>
-                  ) : (
-                    <>
-                      <span className="font-mono font-bold text-text-muted truncate text-2xs sm:text-xs">
-                        {effChapterTitle}
-                      </span>
-                      <span
-                        className={cn(
-                          "font-mono text-2xs font-bold tabular-nums",
-                          isCompleted
-                            ? "text-status-success-fg status-success"
-                            : "text-accent"
-                        )}
-                        title={progressKind === "series" ? "Perkiraan progres seluruh judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
-                      >
-                        {progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "judul" : "chapter"}` : ""}` : "Baru mulai"}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <Link
-                  href={readerHref}
-                  prefetch={false}
-                  onClick={(e) => {
-                    spawnComicBurst(e);
-                    beginNavigationIntent(readerHref);
-                  }}
-                  aria-label={
-                    hasMissingPosition || !effChapterTitle || (resumeHref && !resumeHref.includes("/read/"))
-                      ? `Lanjut baca ${manga.title}`
-                      : `Lanjut baca ${manga.title}, ${effChapterTitle}`
-                  }
-                  className="ink-btn ink-btn-primary ink-btn-sm shrink-0"
-                >
-                  <Play size={11} weight="fill" aria-hidden="true" />
-                  <span>Lanjut</span>
-                </Link>
-              </div>
-
-              {/* Integrated Striped Ink Progress Bar */}
-              <div className="ink-progress-track relative w-full">
+              )}
+              <div className="ink-progress-track">
                 <div
-                  className={cn(
-                    "ink-progress-fill",
-                    isCompleted && "bg-status-success-fg"
-                  )}
+                  className={cn("ink-progress-fill", isCompleted && "bg-status-success-fg")}
                   style={progressStyle}
                   role="progressbar"
-                  aria-label={progressKind === "series" ? "Perkiraan progres judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
+                  aria-label={progressKind === "series" ? "Perkiraan progres judul" : "Posisi baca chapter"}
                   aria-valuenow={progress}
                   aria-valuemin={0}
                   aria-valuemax={100}
                 />
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Compact Dropdown Options Button: 44px Apple HIG touch target on mobile, hover-revealed on desktop */}
-        <div className="absolute right-1.5 top-1.5 z-20">
+            <Button asChild variant="primary" className="shrink-0 px-3 text-xs">
+              <Link
+                href={readerHref}
+                prefetch={false}
+                onClick={() => beginNavigationIntent(readerHref)}
+                aria-label={
+                  hasMissingPosition || !effChapterTitle || (resumeHref && !resumeHref.includes("/read/"))
+                    ? `Lanjut baca ${manga.title}`
+                    : `Lanjut baca ${manga.title}, ${effChapterTitle}`
+                }
+              >
+                <Play weight="fill" aria-hidden="true" />
+                Lanjut
+              </Link>
+            </Button>
+          </>
+        }
+      >
+        <div className="absolute right-1 top-1 z-20">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Opsi untuk ${manga.title}`}
-                className="ink-btn ink-btn-icon ink-btn-secondary size-11 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 data-[state=open]:text-text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 data-[state=open]:opacity-100"
-              >
-                <DotsThreeVertical size={18} weight="bold" />
-              </button>
+              <IconButton type="button" className="border-0 shadow-none" aria-label={`Opsi untuk ${manga.title}`}>
+                <DotsThreeVertical weight="bold" />
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
               <DropdownMenuItem asChild className="cursor-pointer text-xs">
@@ -526,19 +454,7 @@ export function MangaCard({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-
-        {/* Seamless border-matched SVG tail */}
-        <svg className="fukidashi-tail" viewBox="0 0 26 16" aria-hidden="true">
-          <path
-            d="M2 0 L13 13 L24 0"
-            fill="var(--bg-paper)"
-            stroke="var(--ink-primary)"
-            strokeWidth={2}
-            strokeLinejoin="miter"
-          />
-          <line x1="1" y1="0" x2="25" y2="0" stroke="var(--bg-paper)" strokeWidth={3.2} />
-        </svg>
-      </article>
+      </MangaCardLayout>
     );
   }
 
@@ -574,6 +490,7 @@ export function MangaCard({
     <MangaCardLayout
       variant={isList ? "list" : "grid"}
       title={manga.title}
+      hasMenu={Boolean(workIdentityActions)}
       rank={effectiveRank}
       score={scoreToDisplay}
       style={vtStyle}
@@ -608,11 +525,11 @@ export function MangaCard({
       metadata={
         <>
           {source && (
-            <MangaCardMeta className={cn("truncate font-bold", noEligibleSource ? "text-status-warning-fg" : "text-accent")} title={source}>
+            <MangaCardMeta className={cn("wrap-anywhere font-semibold", noEligibleSource ? "text-status-warning-fg" : "text-accent")} title={source}>
               {source}
             </MangaCardMeta>
           )}
-          {format && <MangaCardMeta className="shrink-0 font-semibold">{format}</MangaCardMeta>}
+          {format && <MangaCardMeta className="wrap-anywhere text-text-muted">{format}</MangaCardMeta>}
         </>
       }
       chapter={gridLatestChapter || (!savedLibraryCard && "Bab terbaru belum tersedia")}
@@ -644,7 +561,7 @@ export function MangaCard({
           variant="shiori"
           sourceId={cardSourceId}
           manga={cardManga}
-          className={isList ? "left-15 right-auto sm:left-20" : workIdentityActions ? "shiori-btn-with-menu" : undefined}
+          className={isList ? "left-14 right-auto sm:left-17" : workIdentityActions ? "shiori-btn-with-menu" : undefined}
         />
       )}
 
@@ -665,9 +582,9 @@ export function MangaCard({
         <div className="absolute right-2 top-2 z-20 flex items-center justify-center">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={`Opsi untuk ${manga.title}`} className="ink-btn ink-btn-icon size-11">
-                <DotsThreeVertical size={18} weight="bold" />
-              </button>
+              <IconButton type="button" variant={isList ? "ghost" : "surface"} aria-label={`Opsi untuk ${manga.title}`}>
+                <DotsThreeVertical weight="bold" />
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
               {renderIdentityMenuItems(workIdentityActions)}
@@ -696,94 +613,5 @@ export function MangaCard({
         />
       )}
     </MangaCardLayout>
-  );
-}
-
-// External rankings share the same slots without acquiring a reading-source identity.
-interface MangaCardLayoutProps {
-  variant: "grid" | "list";
-  title: string;
-  cover: React.ReactNode;
-  metadata: React.ReactNode;
-  chapter?: React.ReactNode;
-  score?: number | null;
-  rank?: number;
-  stamps?: React.ReactNode;
-  details?: React.ReactNode;
-  children?: React.ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
-  revealIndex?: number;
-  link?: Pick<React.ComponentProps<typeof Link>, "href" | "aria-label" | "aria-disabled" | "aria-haspopup" | "onClick">;
-}
-
-export function MangaCardLayout({
-  variant, title, cover, metadata, chapter, score, rank, stamps, details,
-  children, className, style, revealIndex, link,
-}: MangaCardLayoutProps) {
-  const list = variant === "list";
-  const body = (
-    <>
-      <MangaCardCoverFrame className={cn(
-        "vt-hover",
-        list ? "w-24 self-start rounded-none border-l-0 border-t-0 sm:w-29" : "w-full rounded-none border-x-0 border-t-0 border-b-2"
-      )}>
-        {cover}
-        {rank !== undefined && (
-          <span className={cn("ink-caption ink-caption-sm absolute top-1.5 left-1.5", Number(rank) <= 3 && "ink-caption-accent")}>
-            {`#${String(rank).padStart(2, "0")}`}
-          </span>
-        )}
-        <div className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
-          {stamps}
-        </div>
-      </MangaCardCoverFrame>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 pb-4">
-        <div className={cn("flex min-h-5 min-w-0 items-center gap-x-2 gap-y-1", list ? "flex-wrap" : "overflow-hidden")}>
-          {metadata}
-        </div>
-        <MangaCardTitle lines={2} className={cn("vt-title-hover min-h-11 font-display font-extrabold", mangaCardInteraction.title)} title={title}>
-          {title}
-        </MangaCardTitle>
-        <div className={cn("flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-3", !list && "mt-auto")}>
-          {chapter && <MangaCardMeta className="line-clamp-2 wrap-anywhere font-bold">{chapter}</MangaCardMeta>}
-          {Number(score) > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-text-secondary">
-              <Star weight="fill" size={14} className="text-semantic-warning" aria-hidden="true" />
-              {Number(score).toFixed(1)}
-            </span>
-          )}
-        </div>
-        {details}
-      </div>
-    </>
-  );
-  const layout = cn("flex min-w-0 flex-1", !list && "flex-col");
-
-  return (
-    <motion.article
-      data-manga-card={variant}
-      initial={revealIndex !== undefined ? { opacity: 0, y: 16 } : undefined}
-      whileInView={revealIndex !== undefined ? { opacity: 1, y: 0 } : undefined}
-      viewport={{ once: true, amount: 0.1 }}
-      transition={{ ease: "easeOut", duration: 0.25, delay: revealIndex !== undefined && revealIndex < 12 ? revealIndex * 0.04 : 0 }}
-      className={cn(mangaCardSurface({ kind: "enclosed" }), "group relative flex h-full w-full min-w-0 flex-col", className)}
-      style={style}
-    >
-      <div className="koma-clip flex min-w-0 flex-1 flex-col">
-        {link ? (
-          <Link
-            {...link}
-            prefetch={false}
-            transitionTypes={["nav-forward"]}
-            className={cn(layout, mangaCardInteraction.link, "focus-visible:ring-inset", link["aria-disabled"] && "cursor-not-allowed")}
-          >
-            {body}
-          </Link>
-        ) : <div className={layout}>{body}</div>}
-      </div>
-      {children}
-      <div className="dogear-bottom" aria-hidden="true" />
-    </motion.article>
   );
 }

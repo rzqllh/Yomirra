@@ -185,8 +185,8 @@ describe("ReaderSettingsDrawer & Per-Title Scope (P0 Q8/Q86)", () => {
 
     render(<ReaderSettingsDrawer isOpen onClose={vi.fn()} sourceId="shinigami" mangaId="solo-leveling" />);
 
-    const dark = screen.getByRole("button", { name: "Gelap" });
-    const light = screen.getByRole("button", { name: "Terang" });
+    const dark = screen.getByRole("button", { name: "Hitam OLED" });
+    const light = screen.getByRole("button", { name: "Terang (Mist)" });
     expect(light.getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: /Semua komik/i }));

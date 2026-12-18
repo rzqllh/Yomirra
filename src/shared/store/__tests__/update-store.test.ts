@@ -16,6 +16,20 @@ describe("UpdateStore (Slice 1.1)", () => {
     expect(key).toBe("srcA::m1");
   });
 
+  it("counts and marks only visible notifications without losing hidden progress", () => {
+    const { upsertUpdate, getUnreadCount, markAllAsSeen, getUpdate } = useUpdateStore.getState();
+    for (const sourceId of ["visible", "hidden"]) {
+      upsertUpdate({ sourceId, mangaId: "1", mangaTitle: "Title", latestChapterId: "ch-1" });
+    }
+    const visible = (item: { sourceId: string }) => item.sourceId === "visible";
+    const hidden = getUpdate("hidden", "1");
+    expect(getUnreadCount(visible)).toBe(1);
+    markAllAsSeen(visible);
+    expect(getUnreadCount(visible)).toBe(0);
+    expect(getUnreadCount()).toBe(1);
+    expect(getUpdate("hidden", "1")).toBe(hidden);
+  });
+
   it("upserts new update record and calculates unread count", () => {
     useUpdateStore.getState().upsertUpdate({
       sourceId: "srcA",

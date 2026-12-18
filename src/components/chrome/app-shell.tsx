@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { usePathname } from "next/navigation"
 import { BottomDock } from "./bottom-dock"
 import { NetworkStatus } from "@/components/overlays/network-status"
@@ -14,6 +15,7 @@ import { PageTransition } from "@/components/motion/page-transition"
 import { StatusBarBlur } from "@/components/ui/status-bar-blur"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useDelayedFlag } from "@/shared/hooks/use-delayed-flag"
+import { useMounted } from "@/shared/hooks/use-mounted"
 import { navigationTiming, transitions } from "@/shared/lib/motion/tokens"
 import {
   cancelLibraryEntryScroll,
@@ -28,6 +30,7 @@ import {
 import { useSidebarStore } from "@/shared/store/sidebar-store"
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const mounted = useMounted()
   const pathname = usePathname()
   const reducedMotion = useReducedMotion()
   const isReader = pathname?.includes("/read/")
@@ -160,9 +163,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           {isReader ? children : <PageTransition>{children}</PageTransition>}
         </main>
-        {!isReader && !isLab && <BottomDock pendingHref={pendingHref} />}
       </div>
 
+      {/* A transformed drawer wrapper must never become the dock's containing block. */}
+      {mounted && !isReader && !isLab && createPortal(<BottomDock pendingHref={pendingHref} />, document.body)}
       <CommandMenu />
     </div>
   )

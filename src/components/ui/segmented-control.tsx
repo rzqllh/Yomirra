@@ -23,6 +23,7 @@ export interface SegmentedControlProps {
   className?: string;
   fullWidth?: boolean;
   layoutId?: string;
+  scrollable?: boolean;
   ariaLabel?: string;
 }
 
@@ -36,11 +37,31 @@ export function SegmentedControl({
   className,
   fullWidth = false,
   layoutId = "segmented-pill",
+  scrollable = false,
   ariaLabel,
 }: SegmentedControlProps) {
   const instanceId = React.useId();
   const reducedMotion = useReducedMotion();
-  const scopedLayoutId = `${layoutId}-${instanceId}`;
+  const scopedLayoutId = reducedMotion || scrollable ? undefined : `${layoutId}-${instanceId}`;
+  const rail = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const container = rail.current;
+    if (!scrollable || !container) return;
+    const active = container.querySelector<HTMLElement>('button[aria-pressed="true"]');
+    if (!active) return;
+    const reveal = () => {
+      const frame = container.getBoundingClientRect();
+      const button = active.getBoundingClientRect();
+      if (button.left < frame.left || button.right > frame.right) {
+        container.scrollLeft += button.left - frame.left - (frame.width - button.width) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [scrollable, value, options]);
   const isPill = shape === "pill";
   const isQuickRail = variant === "quick-rail";
   const isGlass = variant === "glass-floating";
@@ -48,6 +69,7 @@ export function SegmentedControl({
 
   return (
     <div
+      ref={rail}
       role="group"
       aria-label={ariaLabel}
       className={cn(
@@ -55,6 +77,7 @@ export function SegmentedControl({
         isPill && "rounded-full",
         variant === "soft-inset" && "bg-surface-muted",
         fullWidth ? "flex w-full" : "inline-flex",
+        scrollable && "min-w-0 max-w-full overflow-x-auto scrollbar-thin",
         className
       )}
     >
@@ -69,12 +92,14 @@ export function SegmentedControl({
             onClick={() => onChange(option.value)}
             whileTap={reducedMotion ? undefined : { scale: 0.97 }}
             className={cn(
-              "relative z-10 flex min-h-11 items-center justify-center gap-1.5 motion-safe:transition-colors motion-safe:duration-200 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 whitespace-nowrap font-bold",
+              "relative z-10 flex min-h-11 items-center justify-center gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 whitespace-nowrap font-bold",
+              scopedLayoutId && "motion-safe:transition-colors motion-safe:duration-200",
               itemRadiusClass,
               size === "sm" && "py-1.5 px-3 text-xs",
               size === "md" && "py-2 px-3.5 text-xs sm:text-sm",
               size === "lg" && "py-2.5 px-5 text-sm sm:text-base",
               fullWidth ? "flex-1" : "flex-1 sm:flex-none sm:min-w-22.5",
+              scrollable && "min-w-max",
               isActive
                 ? isQuickRail
                   ? "text-accent-on"
@@ -82,10 +107,11 @@ export function SegmentedControl({
                 : "text-text-secondary hover:text-text-primary hover:bg-surface-hover/40"
             )}
             aria-pressed={isActive}
+            aria-label={hasBadge ? `${option.label} ${option.badge}` : undefined}
           >
             {isActive && (
               <motion.div
-                layoutId={reducedMotion ? undefined : scopedLayoutId}
+                layoutId={scopedLayoutId}
                 className={cn(
                   "absolute inset-0 z-0 border border-ink-primary",
                   itemRadiusClass,

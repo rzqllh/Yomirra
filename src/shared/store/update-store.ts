@@ -6,6 +6,8 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 /** @deprecated Use savedTitleId directly. Only valid for legacy pre-Phase-1 titles. */
 export const getUpdateKey = (sourceId: string, mangaId: string) => `${sourceId}::${mangaId}`;
 
+type UpdateFilter = (item: MangaUpdateItem) => boolean;
+
 export interface UpdateState {
   items: Record<string, MangaUpdateItem>;
 
@@ -13,12 +15,12 @@ export interface UpdateState {
   /** @deprecated Pass savedTitleId directly via markAsSeenById */
   markAsSeen: (sourceId: string, mangaId: string) => void;
   markAsSeenById: (savedTitleId: string) => void;
-  markAllAsSeen: () => void;
+  markAllAsSeen: (include?: UpdateFilter) => void;
   /** @deprecated Pass savedTitleId directly via removeUpdateById */
   removeUpdate: (sourceId: string, mangaId: string) => void;
   removeUpdateById: (savedTitleId: string) => void;
   clearUpdates: () => void;
-  getUnreadCount: () => number;
+  getUnreadCount: (include?: UpdateFilter) => number;
   /** @deprecated Use getUpdateById */
   getUpdate: (sourceId: string, mangaId: string) => MangaUpdateItem | undefined;
   getUpdateById: (savedTitleId: string) => MangaUpdateItem | undefined;
@@ -99,12 +101,12 @@ export const useUpdateStore = create<UpdateState>()(
         };
       }),
 
-      markAllAsSeen: () => set((state) => {
+      markAllAsSeen: (include) => set((state) => {
         const nowIso = new Date().toISOString();
         const updatedItems: Record<string, MangaUpdateItem> = {};
 
         Object.entries(state.items).forEach(([key, item]) => {
-          updatedItems[key] = {
+          updatedItems[key] = include && !include(item) ? item : {
             ...item,
             seenAt: nowIso,
           };
@@ -126,7 +128,7 @@ export const useUpdateStore = create<UpdateState>()(
 
       clearUpdates: () => set({ items: {} }),
 
-      getUnreadCount: () => {
+      getUnreadCount: (include) => {
         const { notifyForAllLibraryItems, mutedMangaKeys } = useSettingsStore.getState();
         if (!notifyForAllLibraryItems) return 0;
 
@@ -137,6 +139,7 @@ export const useUpdateStore = create<UpdateState>()(
         return Object.entries(items).filter(([key, item]) => {
           if (!item || !item.sourceId || !item.mangaId || key === "undefined::undefined") return false;
           if (!item.latestChapterId || item.error) return false;
+          if (include && !include(item)) return false;
           if (mutedMangaKeys.includes(key)) return false;
           if (!item.detectedAt) return false;
 

@@ -19,6 +19,7 @@ export interface ScanOptions {
   signal?: AbortSignal;
   maxItems?: number;
   prioritizeRecent?: boolean;
+  onlyKeys?: readonly string[];
 }
 
 export interface ScanError {
@@ -32,6 +33,13 @@ export interface ScanResult {
   updatesDetected: number;
   skippedCooldown: number;
   errors: ScanError[];
+  deferred?: { keys: string[]; retryAt: number; ownerRevision: number };
+}
+
+function retryTimeForLimit(error: unknown): number | null {
+  const failure = error as { status?: number; code?: string; retryAfterSeconds?: number } | null;
+  if (failure?.status !== 429 && failure?.code !== "RATE_LIMITED") return null;
+  return Date.now() + (failure.retryAfterSeconds ?? 60) * 1000;
 }
 
 export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<ScanResult> {
@@ -43,8 +51,10 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
     if (options.signal?.aborted || getReadingOwnerRevision() !== revision) return true;
     try { return readBoundLocalOwner() !== owner; } catch { return true; }
   };
+  const requested = options.onlyKeys && new Set(options.onlyKeys);
   let libraryItems = Object.values(useLibraryStore.getState().items || {})
-    .filter((item) => Boolean(item && item.sourceId && item.mangaId));
+    .filter((item) => item?.sourceId && item.mangaId &&
+      (!requested || requested.has(getUpdateKey(item.sourceId, item.mangaId))));
   const updateItems = useUpdateStore.getState().items || {};
   const getExistingUpdate = (item: LibraryItem) =>
     [
@@ -67,11 +77,6 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
     });
   }
 
-  // Limit number of items to scan if requested
-  if (options.maxItems !== undefined && options.maxItems > 0) {
-    libraryItems = libraryItems.slice(0, options.maxItems);
-  }
-
   // Filter items needing scan
   const itemsToScan: LibraryItem[] = [];
 
@@ -92,14 +97,18 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
     }
 
     itemsToScan.push(item);
+    if (options.maxItems && options.maxItems > 0 && itemsToScan.length >= options.maxItems) break;
   }
+
+  // One shared request budget covers all workers. Leave interrupted titles
+  // untouched so a temporary limit cannot become a saved error per comic.
+  let retryAt = 0;
+  const pending = new Set(itemsToScan);
 
   // Helper for bounded concurrency pool
   async function poolWorker(items: LibraryItem[]) {
     for (const item of items) {
-      if (cancelled()) break;
-
-      result.totalScanned++;
+      if (cancelled() || retryAt) break;
       const existingUpdate = getExistingUpdate(item);
 
       const settings = useSettingsStore.getState();
@@ -175,7 +184,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       const pollErrors: Array<{ sourceId: string; mangaId: string; error: string }> = [];
 
       for (const target of targetsToPoll) {
-        if (cancelled()) break;
+        if (cancelled() || retryAt) return;
         try {
           const chapters = await apiClient.getChapters(target.sourceId, target.mangaId, {
             signal: options.signal,
@@ -202,9 +211,14 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
               });
             }
           }
-        } catch (err: any) {
-          if (err.name === "AbortError" || options.signal?.aborted) break;
-          const msg = err?.message || "Gagal memuat chapter";
+        } catch (err) {
+          if (cancelled() || (err instanceof Error && err.name === "AbortError")) return;
+          const retryTime = retryTimeForLimit(err);
+          if (retryTime) {
+            retryAt = Math.max(retryAt, retryTime);
+            return;
+          }
+          const msg = err instanceof Error ? err.message : "Gagal memuat chapter";
           pollErrors.push({
             sourceId: target.sourceId,
             mangaId: target.mangaId,
@@ -220,7 +234,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       let resolvedCoverUrl = item.coverUrl;
       const isCorruptedTitle = !resolvedTitle || /^chapter\s*\d+/i.test(resolvedTitle.trim());
       const needsHealing = isCorruptedTitle || !resolvedCoverUrl;
-      if (needsHealing) {
+      if (needsHealing && !retryAt) {
         try {
           const detail = await apiClient.getDetail(item.sourceId, item.mangaId, {
             signal: options.signal,
@@ -233,13 +247,16 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
               coverUrl: resolvedCoverUrl,
             });
           }
-        } catch {
-          // Non-blocking fallback
+        } catch (error) {
+          // The optional cover lookup must not discard a completed chapter check.
+          retryAt = Math.max(retryAt, retryTimeForLimit(error) ?? 0);
         }
       }
 
       if (cancelled()) break;
 
+      pending.delete(item);
+      result.totalScanned++;
       // Preserve the cursor's numbering convention. A volume-local and a
       // global chapter number are not directly comparable. For a new cursor,
       // use the primary source's convention (or the only observed convention).
@@ -310,7 +327,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
           detectedAt: resolvedDetectedAt,
           seenAt: resolvedSeenAt,
         });
-      } else if (pollErrors.length > 0) {
+      } else if (pollErrors.length > 0 && pollErrors.length === targetsToPoll.length) {
         // All candidate polls errored -> record isolated error
         const primaryError =
           pollErrors.find((e) => e.sourceId === primary.sourceId && e.mangaId === primary.mangaId)?.error || pollErrors[0].error;
@@ -353,5 +370,12 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
 
   await Promise.all(chunks.map((chunk) => poolWorker(chunk)));
 
+  if (retryAt && pending.size && !cancelled()) {
+    result.deferred = {
+      keys: Array.from(pending, (item) => getUpdateKey(item.sourceId, item.mangaId)),
+      retryAt,
+      ownerRevision: revision,
+    };
+  }
   return result;
 }

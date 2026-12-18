@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./fixtures";
+import { openHomeWithFeed } from "./home-feed";
 
 const mobileEdge = 767;
 const desktopEdge = 768;
@@ -52,9 +53,9 @@ for (const { path, title } of [
   });
 }
 
-test("desktop search follows the active route and the Home hero", async ({ page }) => {
+test("desktop search follows the active route and the Home hero", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: desktopEdge, height: 500 });
-  await openRoute(page, "/");
+  await openHomeWithFeed(page, baseURL);
   const pill = topNav(page).getByRole("button", { name: "Cari komik…", exact: true });
   const hero = page.locator("#home-hero-search");
   await expect(hero).toBeVisible();
@@ -84,7 +85,7 @@ test("desktop search follows the active route and the Home hero", async ({ page 
   await expect(pill).toHaveCount(0);
 });
 
-test("desktop Home search follows the TopNav boundary when an announcement is dismissed", async ({ page }) => {
+test("desktop Home search follows the TopNav boundary when an announcement is dismissed", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: desktopEdge, height: 500 });
   let showAnnouncement = () => {};
   const announcementReady = new Promise<void>((resolve) => { showAnnouncement = resolve; });
@@ -110,7 +111,7 @@ test("desktop Home search follows the TopNav boundary when an announcement is di
 
   let unshiftedBottom: number;
   try {
-    await openRoute(page, "/");
+    await openHomeWithFeed(page, baseURL);
     await expect(hero).toBeVisible();
     unshiftedBottom = await navBottom();
   } finally {

@@ -24,6 +24,39 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
     expect(apiClient.getChapters).not.toHaveBeenCalled();
   });
 
+  it("pauses a large scan without overwriting saved chapters, then resumes just the pending titles", async () => {
+    const now = new Date().toISOString();
+    const entries = Array.from({ length: 142 }, (_, index) => {
+      const mangaId = `title-${index}`;
+      return [`src::${mangaId}`, { sourceId: "src", mangaId, title: mangaId, coverUrl: "cover", addedAt: now, updatedAt: now }];
+    });
+    useLibraryStore.setState({ items: Object.fromEntries(entries) });
+    useUpdateStore.getState().upsertUpdate({
+      sourceId: "src", mangaId: "title-1", mangaTitle: "One", latestChapterId: "ch-7",
+      latestChapterNumber: 7, lastCheckedAt: now,
+    });
+    const initial = useUpdateStore.getState().items["src::title-1"];
+    const getChapters = vi.mocked(apiClient.getChapters);
+    getChapters.mockResolvedValueOnce([]).mockRejectedValue({ status: 429, retryAfterSeconds: 15 });
+    const earliestRetry = Date.now() + 15_000;
+    const result = await scanLibraryUpdates({ forceRefresh: true });
+    expect(getChapters.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(result.totalScanned).toBe(1);
+    expect(result.errors).toEqual([]);
+    expect(result.deferred?.keys).toHaveLength(141);
+    expect(result.deferred?.keys).not.toContain("src::title-0");
+    expect(result.deferred?.retryAt).toBeGreaterThanOrEqual(earliestRetry);
+    expect(useUpdateStore.getState().items["src::title-1"]).toEqual(initial);
+    expect(Object.keys(useUpdateStore.getState().items)).toHaveLength(2);
+
+    getChapters.mockClear().mockResolvedValue([]);
+    const resumed = await scanLibraryUpdates({ forceRefresh: true, onlyKeys: result.deferred?.keys });
+    expect(resumed.deferred).toBeUndefined();
+    expect(resumed.totalScanned).toBe(141);
+    expect(getChapters).not.toHaveBeenCalledWith("src", "title-0", expect.anything());
+    expect(useUpdateStore.getState().items["src::title-1"].latestChapterId).toBe("ch-7");
+  });
+
   it("checks and seeds a new baseline when a saved ID now points to another source reference", async () => {
     const savedTitleId = "relinked-fixture";
     const now = new Date().toISOString();
@@ -163,6 +196,12 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
     expect(res.totalScanned).toBe(1);
     expect(apiClient.getChapters).toHaveBeenCalledTimes(1);
     expect(apiClient.getChapters).toHaveBeenCalledWith("srcA", "m2", expect.any(Object));
+
+    vi.mocked(apiClient.getChapters).mockClear().mockResolvedValue([]);
+    const followup = await scanLibraryUpdates({ maxItems: 1, prioritizeRecent: true });
+    expect(followup.skippedCooldown).toBe(1);
+    expect(apiClient.getChapters).toHaveBeenCalledTimes(1);
+    expect(apiClient.getChapters).toHaveBeenCalledWith("srcA", "m1", expect.any(Object));
   });
 
   it("respects cooldown and skips network calls when scan interval is within cooldown", async () => {

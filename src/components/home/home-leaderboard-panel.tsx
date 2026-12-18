@@ -125,7 +125,7 @@ export function HomeLeaderboardPanel({
       </div>
 
       {displayItems.length > 0 ? (
-        <div className="flex flex-1 flex-col divide-y divide-ink-hairline/50 pt-1 pb-2">
+        <div className="flex flex-1 flex-col pt-1 pb-2">
           {displayItems.map((manga, index) => {
             const rank = index + 1;
 

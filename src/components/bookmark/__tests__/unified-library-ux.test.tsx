@@ -160,7 +160,16 @@ describe("Wave 3 Unified Library UX & Binding Alignment", () => {
     );
 
     expect(screen.getByText("1 / 2")).toBeDefined();
-    expect(screen.getAllByText(/Nano Machine/)).toHaveLength(2);
+    expect(screen.getAllByText(/Nano Machine/)).toHaveLength(1);
+    expect(screen.getByText(/Shinigami · Komiku/i)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Tinjau" }));
+    const sameTitle = within(screen.getByRole("dialog"));
+    expect(sameTitle.getAllByText("Nano Machine")).toHaveLength(1);
+    expect(sameTitle.getByRole("radio", { name: "Shinigami" })).toBeDefined();
+    expect(sameTitle.getByRole("radio", { name: "Komiku" })).toBeDefined();
+    fireEvent.click(sameTitle.getByRole("button", { name: "Batal" }));
+    expect(onMerge).not.toHaveBeenCalled();
+    expect(onMarkNotSame).not.toHaveBeenCalled();
 
     // Step 1 -> 2 locally
     fireEvent.click(screen.getByRole("button", { name: "Saran berikutnya" }));
@@ -171,9 +180,13 @@ describe("Wave 3 Unified Library UX & Binding Alignment", () => {
     // Open review dialog on #2, select right-hand binding (asura / rbs-2) as primary, and confirm merge
     fireEvent.click(screen.getByRole("button", { name: /^Tinjau$/i }));
     const reviewDialog = screen.getByRole("dialog");
+    expect(within(reviewDialog).getByText(suggestions[1].left.title)).toBeDefined();
+    expect(within(reviewDialog).getByText(suggestions[1].right.title)).toBeDefined();
     const radioOptions = within(reviewDialog).getAllByRole("radio");
     expect(radioOptions).toHaveLength(2);
     fireEvent.click(radioOptions[1]);
+    expect((radioOptions[1] as HTMLInputElement).checked).toBe(true);
+    expect(onMerge).not.toHaveBeenCalled();
     fireEvent.click(within(reviewDialog).getByRole("button", { name: "Gabungkan" }));
     expect(onMerge).toHaveBeenCalledTimes(1);
     expect(onMerge).toHaveBeenCalledWith(

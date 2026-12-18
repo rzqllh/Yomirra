@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { SlidersHorizontal, ImageSquare, Layout, Lightning, BoundingBox, ArrowsOutLineVertical } from "@phosphor-icons/react"
+import { SlidersHorizontal, Lightning, BoundingBox, ArrowsOutLineVertical } from "@phosphor-icons/react"
 import { useReaderStore } from "@/shared/store/reader-store"
-import { cn } from "@/shared/utils/cn"
+import { ReaderCanvasPicker } from "./reader-canvas"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { useMediaQuery } from "@/shared/hooks/use-media-query"
 import { ReaderPanelShell } from "./reader-panel-shell"
@@ -14,12 +14,6 @@ interface ReaderSettingsDrawerProps {
   sourceId?: string;
   mangaId?: string;
 }
-
-const BACKGROUNDS = [
-  { name: 'Gelap', value: 'black', color: '#000000', border: 'border-border-subtle' },
-  { name: 'Terang', value: 'mist', color: '#f9f9fb', border: 'border-border-subtle' },
-  { name: 'Ikuti tema aplikasi', value: 'system', color: '', border: 'border-border-default' }
-] as const;
 
 const IMAGE_FITS = [
   { id: 'contained', label: 'Muat layar' },
@@ -59,31 +53,24 @@ function ReaderSettingsOption<T extends string>({
   onChange
 }: ReaderSettingsOptionProps<T>) {
   return (
-    <div className="p-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          {icon}
-          <span className="text-sm font-bold text-text-primary">{title}</span>
-        </div>
-      </div>
-      <div className="flex bg-surface-raised p-1 rounded-xl border border-border-subtle shadow-inner">
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="flex items-center gap-2 text-sm font-bold">
+        {icon}
+        {title}
+      </legend>
+      <div className="reader-options">
         {options.map(mode => (
           <button
+            type="button"
             key={mode.id}
             onClick={() => onChange(mode.id)}
             aria-pressed={value === mode.id}
-            className={cn(
-              "flex-1 min-h-11 py-2 px-2 text-xs font-bold rounded-lg transition-colors outline-none",
-              value === mode.id
-                ? "bg-surface-overlay text-text-primary ring-1 ring-border-default/50"
-                : "text-text-secondary hover:text-text-primary hover:bg-surface-hover"
-            )}
           >
             {mode.label}
           </button>
         ))}
       </div>
-    </div>
+    </fieldset>
   )
 }
 
@@ -147,14 +134,12 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
       title="Pengaturan pembaca"
       icon={<SlidersHorizontal size={20} weight="regular" />}
       desktopMode="side-panel"
-      contentClassName="p-5 space-y-6 overscroll-contain pb-[calc(24px+var(--safe-bottom))]"
+      contentClassName="reader-sheet-body space-y-5 px-4 pt-4"
     >
-
-      {/* Scope Selector: Khusus judul ini vs Semua komik (CHP-08) */}
       {isPerTitleContext && (
-        <div className="p-3 bg-surface-raised rounded-xl border border-border-subtle space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-text-secondary">Cakupan pengaturan</span>
+        <div className="space-y-2 border-b border-border-default pb-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold" id="reader-scope">Cakupan pengaturan</span>
             {hasPerTitleOverride && (
               <button
                 type="button"
@@ -162,153 +147,78 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
                   handleResetTitle();
                   setScope("global");
                 }}
-                className="min-h-11 px-2 text-2xs font-semibold text-accent hover:underline cursor-pointer"
+                className="min-h-11 text-xs font-semibold text-accent hover:underline"
               >
                 Reset ke default
               </button>
             )}
           </div>
-          <div className="flex bg-surface-base p-1 rounded-lg border border-border-subtle">
-            <button
-              type="button"
-              onClick={() => setScope("global")}
-              className={cn(
-                "flex-1 min-h-11 py-1.5 px-2 text-xs font-bold rounded-md transition-colors outline-none cursor-pointer",
-                scope === "global"
-                  ? "bg-accent text-accent-on shadow-xs"
-                  : "text-text-secondary hover:text-text-primary"
-              )}
-            >
+          <div role="group" aria-labelledby="reader-scope" className="reader-options">
+            <button type="button" aria-pressed={scope === "global"} onClick={() => setScope("global")}>
               Semua komik
             </button>
-            <button
-              type="button"
-              onClick={() => setScope("title")}
-              className={cn(
-                "flex-1 min-h-11 py-1.5 px-2 text-xs font-bold rounded-md transition-colors outline-none cursor-pointer",
-                scope === "title"
-                  ? "bg-accent text-accent-on shadow-xs"
-                  : "text-text-secondary hover:text-text-primary"
-              )}
-            >
-              Khusus judul ini {hasPerTitleOverride && "•"}
+            <button type="button" aria-pressed={scope === "title"} onClick={() => setScope("title")}>
+              Khusus judul ini
             </button>
           </div>
-          <p className="text-2xs text-text-muted leading-tight">
+          <p className="text-xs text-text-secondary">
             {scope === "title"
-              ? "Perubahan hanya berlaku untuk komik yang sedang dibaca."
-              : "Perubahan akan menjadi preferensi default untuk semua komik."}
+              ? "Hanya berlaku untuk komik ini."
+              : hasPerTitleOverride
+                ? "Komik ini tetap memakai pengaturan khusus."
+                : "Berlaku untuk semua komik tanpa pengaturan khusus."}
           </p>
         </div>
       )}
 
-      {/* Tampilan */}
-      <div className="space-y-3">
-        <div className="text-xs font-bold tracking-wide text-text-muted px-1 flex items-center gap-1.5">
-          <Layout size={14} weight="regular" /> Tampilan & tema
-        </div>
-
-        {/* Warna Latar Belakang */}
-        <div className="p-4 bg-surface-base rounded-xl border border-border-subtle flex flex-col gap-3">
-          <span className="text-sm font-bold text-text-primary">Warna latar belakang</span>
-          <div className="grid grid-cols-3 gap-2">
-            {BACKGROUNDS.map((bg) => {
-              const isSelected = preferences.background === bg.value;
-              return (
-                <button
-                  key={bg.value}
-                  type="button"
-                  aria-label={bg.name}
-                  aria-pressed={isSelected}
-                  onClick={() => handleUpdate({ background: bg.value })}
-                  className={cn(
-                    "flex min-h-11 flex-col items-center gap-2 p-2.5 rounded-xl border transition-all outline-none cursor-pointer",
-                    isSelected
-                      ? "border-accent bg-accent/10 shadow-xs ring-1 ring-accent"
-                      : "border-border-subtle bg-surface-raised hover:bg-surface-hover"
-                  )}
-                >
-                  <div
-                    className={cn("w-6 h-6 rounded-full shadow-inner border overflow-hidden", bg.border)}
-                    style={
-                      bg.value === "system"
-                        ? { background: "linear-gradient(135deg, #090a0f 50%, #f9f9fb 50%)" }
-                        : { backgroundColor: bg.color }
-                    }
-                  />
-                  <span className={cn(
-                    "text-xs font-bold whitespace-normal w-full text-center",
-                    isSelected ? "text-accent" : "text-text-secondary"
-                  )}>
-                    {bg.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      <div className="min-w-0 space-y-2">
+        <h3 className="text-sm font-bold">Latar kanvas Reader</h3>
+        <ReaderCanvasPicker
+          value={preferences.background}
+          onChange={background => handleUpdate({ background })}
+        />
       </div>
 
-      {/* Mode Baca & Gambar */}
-      <div className="space-y-3">
-        <div className="text-xs font-bold tracking-wide text-text-muted px-1 flex items-center gap-1.5">
-          <ImageSquare size={14} weight="regular" /> Penyesuaian gambar
-        </div>
+      <ReaderSettingsOption
+        icon={<BoundingBox size={18} className="text-accent" />}
+        title="Ukuran gambar"
+        options={IMAGE_FITS}
+        value={preferences.imageFit}
+        onChange={(val) => handleUpdate({ imageFit: val })}
+      />
 
-        <div className="bg-surface-base rounded-xl border border-border-subtle divide-y divide-border-subtle">
-          <ReaderSettingsOption
-            icon={<BoundingBox size={18} className="text-accent" weight="regular" />}
-            title="Ukuran gambar"
-            options={IMAGE_FITS}
-            value={preferences.imageFit}
-            onChange={(val) => handleUpdate({ imageFit: val })}
-          />
+      {preferences.readingMode !== "paged" && (
+        <ReaderSettingsOption
+          icon={<ArrowsOutLineVertical size={18} className="text-accent" />}
+          title="Jarak antar gambar"
+          options={PAGE_GAPS}
+          value={preferences.pageGap}
+          onChange={(val) => handleUpdate({ pageGap: val })}
+        />
+      )}
 
-          {preferences.readingMode !== "paged" && (
-            <ReaderSettingsOption
-              icon={<ArrowsOutLineVertical size={18} className="text-accent" weight="regular" />}
-              title="Jarak antar gambar"
-              options={PAGE_GAPS}
-              value={preferences.pageGap}
-              onChange={(val) => handleUpdate({ pageGap: val })}
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Kontrol & Performa */}
-      <div className="space-y-3">
-        <div className="text-xs font-bold tracking-wide text-text-muted px-1 flex items-center gap-1.5">
-          <Lightning size={14} weight="regular" /> Kontrol & performa
-        </div>
-
-        <div className="bg-surface-base rounded-xl border border-border-subtle divide-y divide-border-subtle">
-          <ReaderSettingsOption
-            icon={<SlidersHorizontal size={18} className="text-accent" weight="regular" />}
-            title="Kontrol pembaca"
-            options={TOOLBAR_BEHAVIORS}
-            value={preferences.toolbarBehavior}
-            onChange={(val) => handleUpdate({ toolbarBehavior: val })}
-          />
-
-          <ReaderSettingsOption
-            icon={<Lightning size={18} className="text-accent" weight="regular" />}
-            title="Gambar berikutnya"
-            options={PRELOAD_INTENSITIES}
-            value={preferences.preloadIntensity}
-            onChange={(val) => handleUpdate({ preloadIntensity: val })}
-          />
-
-          <div className="p-4 flex items-center justify-between">
-            <span className="text-sm font-bold text-text-primary">Tampilkan progres baca</span>
-            <ToggleSwitch
-              id="show-page-progress"
-              checked={preferences.showPageProgress}
-              onCheckedChange={(checked) => handleUpdate({ showPageProgress: checked })}
-              label="Tampilkan progres baca"
-            />
-          </div>
-        </div>
+      <ReaderSettingsOption
+        icon={<SlidersHorizontal size={18} className="text-accent" />}
+        title="Kontrol pembaca"
+        options={TOOLBAR_BEHAVIORS}
+        value={preferences.toolbarBehavior}
+        onChange={(val) => handleUpdate({ toolbarBehavior: val })}
+      />
+      <ReaderSettingsOption
+        icon={<Lightning size={18} className="text-accent" />}
+        title="Gambar berikutnya"
+        options={PRELOAD_INTENSITIES}
+        value={preferences.preloadIntensity}
+        onChange={(val) => handleUpdate({ preloadIntensity: val })}
+      />
+      <div className="flex items-center justify-between gap-3 border-t border-border-default pt-2">
+        <label htmlFor="show-page-progress" className="text-sm font-bold">Tampilkan progres baca</label>
+        <ToggleSwitch
+          id="show-page-progress"
+          checked={preferences.showPageProgress}
+          onCheckedChange={(checked) => handleUpdate({ showPageProgress: checked })}
+          label="Tampilkan progres baca"
+        />
       </div>
     </ReaderPanelShell>
   )

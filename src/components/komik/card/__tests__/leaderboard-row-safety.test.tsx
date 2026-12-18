@@ -33,7 +33,7 @@ describe("LeaderboardRow content policy", () => {
     const { container } = render(
       <LeaderboardRow sourceId="shinigami" manga={{ ...manga, contentRating: "erotica" }} />
     );
-    expect(screen.getByRole("status").textContent).toContain("Konten disembunyikan");
+    expect(container.childElementCount).toBe(0);
     expect(screen.queryByText("Ranking work")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
@@ -43,7 +43,7 @@ describe("LeaderboardRow content policy", () => {
     const { container } = render(
       <LeaderboardRow sourceId="doujindesu" manga={{ ...manga, contentRating: "safe" }} />
     );
-    expect(screen.getByRole("status")).toBeTruthy();
+    expect(container.childElementCount).toBe(0);
     expect(container.querySelector("img")).toBeNull();
   });
 

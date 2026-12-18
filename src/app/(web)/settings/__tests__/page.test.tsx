@@ -2,6 +2,9 @@ import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import SettingsPage from "../page";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { getReadingOwnerRevision } from "@/shared/lib/local-data-owner";
+import * as checker from "@/shared/lib/update-checker";
+import { toast } from "sonner";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -53,6 +56,36 @@ describe("SettingsPage - Update Checker UI", () => {
     });
     return view;
   };
+
+  it("waits for the server and resumes only unfinished manual checks", async () => {
+    await renderWithMount();
+    vi.useFakeTimers();
+    const success = vi.spyOn(toast, "success").mockImplementation(() => 1);
+    const warning = vi.spyOn(toast, "warning").mockImplementation(() => 2);
+    const result = { errors: [], totalScanned: 3, skippedCooldown: 0, updatesDetected: 0 };
+    const keys = ["fixture::remaining"];
+    const scan = vi.spyOn(checker, "scanLibraryUpdates")
+      .mockResolvedValueOnce({
+        ...result, deferred: { keys, retryAt: Date.now() + 3000, ownerRevision: getReadingOwnerRevision() },
+      })
+      .mockResolvedValueOnce(result);
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cek sekarang" })); });
+      expect(success).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining("jeda"));
+      const resume = screen.getByRole("button", { name: "Lanjutkan pemeriksaan" });
+      expect(resume.hasAttribute("disabled")).toBe(true);
+      act(() => vi.advanceTimersByTime(3000));
+      await act(async () => { fireEvent.click(resume); });
+      expect(scan).toHaveBeenLastCalledWith(expect.objectContaining({ onlyKeys: keys, forceRefresh: true }));
+      expect(success).toHaveBeenCalledWith("Pemeriksaan chapter selesai");
+    } finally {
+      scan.mockRestore();
+      success.mockRestore();
+      warning.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 
   it("moves focus to the backup back button and restores it on return", async () => {
     await renderWithMount();
@@ -179,10 +212,11 @@ describe("SettingsPage - Update Checker UI", () => {
   it("links each category to its panel and keeps the guide below the five sections", async () => {
     await renderWithMount();
     const nav = screen.getByRole("navigation", { name: "Kategori pengaturan" });
-    expect(nav.className).toContain("lg:sticky");
-    expect(nav.className).toContain("lg:top-20");
+    expect(nav.classList.contains("sticky")).toBe(true);
+    expect(nav.classList.contains("top-(--settings-sticky-top)")).toBe(true);
+    expect(nav.querySelector('a[aria-current="location"]')?.getAttribute("href")).toBe("#akun");
     expect(nav.className).toContain("lg:self-start");
-    const panels = [...document.querySelectorAll("[data-settings-content] > section[data-settings-section]")];
+    const panels = [...document.querySelectorAll<HTMLElement>("[data-settings-content] > section[data-settings-section]")];
     expect(panels.map(panel => panel.querySelector("h2")?.textContent)).toEqual([
       "1. Akun & Sinkronisasi",
       "2. Tampilan & Gaya Komik",
@@ -192,7 +226,18 @@ describe("SettingsPage - Update Checker UI", () => {
     ]);
     expect([...nav.querySelectorAll("a")].map(link => link.hash)).toEqual(panels.map(panel => "#" + panel.id));
     expect(panels[1].querySelectorAll(".surface-choice[aria-pressed=true] svg")).toHaveLength(1);
-    expect(panels[2].querySelector(".settings-canvas-preview")).toBeTruthy();
+    const picker = within(panels[2]).getByRole("group", { name: "Latar kanvas Reader" });
+    const preview = panels[2].querySelector(".settings-canvas-preview");
+    expect(preview?.querySelector(".reader-preview-page")).toBeTruthy();
+    for (const [label, canvas] of [
+      ["Laguna gelap", "deepLagoon"], ["Terang (Mist)", "mist"],
+      ["Ikuti tema aplikasi", "system"], ["Hitam OLED", "black"],
+    ]) {
+      const option = within(picker).getByRole("button", { name: label });
+      fireEvent.click(option);
+      expect(option.getAttribute("aria-pressed")).toBe("true");
+      expect(preview?.getAttribute("data-canvas")).toBe(canvas);
+    }
     expect(panels[4].querySelectorAll(".settings-danger .ink-btn-hazard")).toHaveLength(3);
     const guideButton = screen.getByRole("button", { name: "Tampilkan panduan saat ke Beranda" });
     expect(panels[4].nextElementSibling).toBe(guideButton.closest("footer"));

@@ -2,6 +2,7 @@ import { rasterImageContentType } from "./raster-image";
 import { isCurrentImageProxyUrl } from "./image-proxy-version";
 import type { DownloadChapter } from "../store/download-store";
 import { EXPLICIT_DOWNLOADS_CACHE_NAME } from "./pwa-cache-policy";
+import { prepareDownloadsShell } from "./downloads-shell";
 import {
   getOfflineImageUrl, isLiveOnlyImageProxyUrl, isPrivateDownloadResponse, MANGADEX_DOWNLOAD_UNAVAILABLE,
   OFFLINE_PAGE_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads,
@@ -217,6 +218,10 @@ export async function processDownloadQueue(options: DownloadEngineOptions) {
       }))).every(Boolean);
       
       if (allCached) {
+        if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+          await prepareDownloadsShell().catch(() => console.warn("Downloads shell unavailable"));
+          if (signal.aborted || !getDownloads()[id]) return;
+        }
         updateDownload(id, { status: "downloaded", progress: 100 });
       } else {
         throw new Error("Beberapa gambar gagal diunduh");

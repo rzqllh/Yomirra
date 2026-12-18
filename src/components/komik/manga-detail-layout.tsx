@@ -10,6 +10,7 @@ export interface MangaDetailLayoutProps {
   header: React.ReactNode;
 
   // Mobile hero elements
+  mobileTitle: React.ReactNode;
   mobileCover: React.ReactNode;
   mobileCoverClassName?: string;
   mobileMeta: React.ReactNode;
@@ -39,6 +40,7 @@ export interface MangaDetailLayoutProps {
 export function MangaDetailLayout({
   backdrop,
   header,
+  mobileTitle,
   mobileCover,
   mobileCoverClassName,
   mobileMeta,
@@ -60,6 +62,19 @@ export function MangaDetailLayout({
   // Parallax translation: as page scrolls down 0->500px, background glides smoothly down 0->150px
   const rawY = useTransform(scrollY, [-200, 0, 500], [-120, 0, 150], { clamp: true });
   const backdropY = shouldReduceMotion ? 0 : rawY;
+  const tabsRef = React.useRef<HTMLDivElement>(null);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const tabs = tabsRef.current;
+    const body = bodyRef.current;
+    if (!tabs || !body) return;
+    const measure = () => body.style.setProperty("--detail-tabs-height", `${tabs.offsetHeight}px`);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(tabs);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div className={cn("flex-1 flex flex-col w-full relative text-text-primary bg-surface-base", className)}>
@@ -86,20 +101,21 @@ export function MangaDetailLayout({
         </div>
 
         {/* Hero Content Container */}
-        <div className="w-full max-w-7xl mx-auto px-4 md:px-8 pt-[calc(var(--safe-top,0px)+72px)] md:pt-4 pb-5 md:pb-8 relative z-10">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pt-(--detail-content-top) pb-5 md:px-8 md:pt-4 md:pb-8">
           {/* Mobile Hero Flow */}
-          <div className="flex flex-col gap-4 md:hidden">
-            <div className="flex gap-3.5 relative items-end min-[360px]:gap-5">
+          <div className="flex flex-col gap-3 md:hidden">
+            {mobileTitle}
+            <div className="relative flex items-start gap-3.5">
               <div
                 className={cn(
-                  "ink-cover-box relative z-20 aspect-[2/3] w-32 shrink-0 overflow-hidden rounded-2xl bg-surface-raised min-[360px]:w-36 sm:w-44",
+                  "ink-cover-box relative aspect-2/3 w-23 shrink-0 overflow-hidden rounded-md bg-surface-raised sm:w-36",
                   mobileCoverClassName
                 )}
               >
                 {mobileCover}
               </div>
 
-              <div className="flex min-w-0 flex-1 flex-col pb-1">
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
                 {mobileMeta}
               </div>
             </div>
@@ -107,7 +123,7 @@ export function MangaDetailLayout({
             {/* Primary CTA */}
             {mainAction}
 
-            <div role="group" aria-label="Aksi komik" className="grid w-full grid-cols-2 sm:grid-cols-4 gap-2 [&>button]:min-w-0">
+            <div role="group" aria-label="Aksi komik" className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
               {actions}
             </div>
           </div>
@@ -144,7 +160,7 @@ export function MangaDetailLayout({
       </section>
 
       {/* Mobile Tab Selector: Chapters vs Synopsis/Info */}
-      <div className="md:hidden sticky top-[var(--app-header-stack-height)] z-20 px-4 py-2 bg-surface-base/95 backdrop-blur-md border-b border-ink-hairline">
+      <div ref={tabsRef} className="sticky top-(--secondary-sticky-top) z-20 border-b border-ink-hairline bg-surface-base/95 px-4 py-2 backdrop-blur-md md:hidden">
         <div role="tablist" aria-label="Navigasi detail komik" className="ink-tray grid grid-cols-2 p-1 gap-1">
           <button
             type="button"
@@ -182,8 +198,8 @@ export function MangaDetailLayout({
       </div>
 
       {/* Body Content */}
-      <div className="w-full relative z-10 bg-surface-base">
-        <div className="w-full max-w-7xl mx-auto px-4 pt-4 pb-[var(--page-bottom-safe)] md:px-8 md:pb-8 space-y-8">
+      <div ref={bodyRef} className="detail-body relative z-10 w-full bg-surface-base">
+        <div className="mx-auto w-full max-w-7xl space-y-8 px-4 pt-4 pb-(--page-bottom-safe) md:px-8 md:pb-8">
           {/* Mobile view: Info tab displays synopsis */}
           <div
             id="detail-panel-info"

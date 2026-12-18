@@ -195,7 +195,7 @@ describe("Yomirra Editorial Home Components", () => {
         sourceId="doujindesu" sourceName="Doujindesu"
         manga={{ id: "adult-home", title: "Restricted title", coverUrl: "https://example.com/explicit.jpg", contentRating: "safe" }}
       />);
-      expect(screen.getByRole("status").textContent).toContain("Konten disembunyikan");
+      expect(view.container.childElementCount).toBe(0);
       expect(view.container.querySelector("img")).toBeNull();
       expect(screen.queryByText("Restricted title")).toBeNull();
     });
@@ -766,7 +766,8 @@ describe("Yomirra Editorial Home Components", () => {
 
       expect(screen.getByRole("heading", { name: "Lanjut Baca" }).querySelector(".ink-callout")).toBeTruthy();
       expect(screen.getByText("Solo Leveling")).toBeTruthy();
-      expect(screen.getByText("50%")).toBeTruthy();
+      expect(screen.getByText("50% chapter")).toBeTruthy();
+      expect(screen.getByRole("progressbar", { name: "Posisi baca chapter" }).getAttribute("aria-valuenow")).toBe("50");
 
       const continueLink = screen.getByRole("link", {
         name: /lanjut baca solo leveling/i,

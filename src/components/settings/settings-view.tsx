@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useMotionValueEvent, useScroll } from "motion/react";
 import packageInfo from "../../../package.json";
 import {
   UserCircle,
@@ -30,8 +31,8 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
 import { surfaces, pigments, type ThemeSurface, type AccentPalette } from "@/shared/config/appearance";
 import { useReaderStore } from "@/shared/store/reader-store";
-import type { ReaderPreferences } from "@/shared/types/manga";
-import { useUpdateChecker } from "@/shared/hooks/use-update-checker";
+import { ReaderCanvasPicker, ReaderCanvasPreview } from "@/components/reader/reader-canvas";
+import { useManualUpdateCheck } from "@/shared/hooks/use-manual-update-check";
 import { useOnboardingStore } from "@/shared/store/onboarding-store";
 import { useDownloadStore } from "@/shared/store/download-store";
 import { useTheme } from "next-themes";
@@ -69,26 +70,55 @@ const syncLabels = {
   offline: "Perangkat sedang offline. Sinkronisasi tertunda.",
 };
 
-const canvasOptions: { value: ReaderPreferences["background"]; label: string }[] = [
-  { value: "black", label: "Hitam OLED" },
-  { value: "mist", label: "Terang (Mist)" },
-  { value: "system", label: "Ikuti tema aplikasi" },
-  { value: "deepLagoon", label: "Laguna gelap" },
-];
-
 function SettingsNavigation() {
+  const navRef = React.useRef<HTMLElement>(null);
+  const [current, setCurrent] = React.useState(categories.account.id);
+  const { scrollY } = useScroll();
+  const syncSection = React.useCallback(() => {
+    const nav = navRef.current;
+    if (!nav || typeof window === "undefined") return;
+    const rect = nav.getBoundingClientRect();
+    if (rect.height === 0) return;
+    const isSidebar = getComputedStyle(nav).flexDirection === "column";
+    const threshold = (isSidebar ? rect.top : rect.bottom) + 20;
+    let id = categories.account.id;
+    for (const category of Object.values(categories)) {
+      const section = document.getElementById(category.id);
+      if (section && section.getBoundingClientRect().top <= threshold) id = category.id;
+    }
+    setCurrent(id);
+  }, []);
+  useMotionValueEvent(scrollY, "change", syncSection);
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const frame = requestAnimationFrame(syncSection);
+    window.addEventListener("resize", syncSection);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", syncSection);
+    };
+  }, [syncSection]);
+  React.useEffect(() => {
+    const nav = navRef.current;
+    const link = nav?.querySelector<HTMLAnchorElement>('a[aria-current="location"]');
+    if (!nav || !link || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+  }, [current]);
+
   return (
     <nav
+      ref={navRef}
       aria-label="Kategori pengaturan"
-      className="mx-auto flex w-full min-w-0 max-w-2xl shrink-0 gap-2 overflow-x-auto p-1 lg:sticky lg:top-20 lg:self-start lg:mx-0 lg:w-55 lg:flex-col lg:overflow-visible"
+      className="sticky top-(--settings-sticky-top) z-30 mx-auto flex w-full min-w-0 max-w-2xl shrink-0 gap-2 overflow-x-auto bg-surface-base px-1 py-2 lg:mx-0 lg:w-55 lg:flex-col lg:self-start lg:overflow-visible"
     >
       {Object.values(categories).map(({ id, label }, index) => (
         <a
           key={id}
           href={`#${id}`}
-          className="ink-btn ink-btn-secondary flex min-h-11 shrink-0 items-center gap-3 px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:justify-start"
+          aria-current={current === id ? "location" : undefined}
+          className={`ink-btn flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:justify-start ${current === id ? "ink-btn-primary" : "ink-btn-secondary"}`}
         >
-          <span aria-hidden="true" className="font-mono text-xs text-accent">0{index + 1}</span>
+          <span aria-hidden="true" className="hidden font-mono text-xs lg:inline">0{index + 1}</span>
           {label}
         </a>
       ))}
@@ -138,9 +168,10 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   const { theme: themeSurface, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
   const readingPreferenceEnabled = mounted && (showNonExplicit || !hideNsfw);
-  const { triggerScan, isScanning: isCheckingUpdates } = useUpdateChecker();
+  const { refresh, isScanning: isCheckingUpdates, waiting, deferred } = useManualUpdateCheck();
   const readerBackground = useReaderStore((state) => mounted ? state.preferences.background : "black");
   const updateReaderPreferences = useReaderStore((state) => state.updatePreferences);
+  const canvasSection = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     queueMicrotask(() => setMounted(true));
@@ -266,7 +297,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
   };
 
   const settingsContent = (
-    <div className="flex flex-col items-start justify-center gap-6 lg:flex-row">
+    <div className="settings-layout flex flex-col items-start justify-center gap-3 lg:flex-row lg:gap-6">
       <SettingsNavigation />
       <div data-settings-content className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-6 lg:mx-0">
         <SettingsSection {...categories.account}>
@@ -435,31 +466,20 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
             title="Latar kanvas Reader"
             description="Pilih warna di balik halaman komik saat membaca."
-            right={
-              mounted ? (
-                <CustomSelect
-                  label="Latar kanvas Reader"
-                  value={readerBackground}
-                  onChange={(value) => {
-                    const option = canvasOptions.find((item) => item.value === value);
-                    if (option) updateReaderPreferences({ background: option.value });
-                  }}
-                  options={canvasOptions.filter(({ value }) => value !== "deepLagoon" || value === readerBackground)}
-                  buttonClassName="min-h-11 px-3 text-xs font-semibold"
-                />
-              ) : (
-                <div className="ink-skel h-11 w-44" />
-              )
-            }
           />
-
-          <div
-            aria-live="polite"
-            data-canvas={readerBackground}
-            className="settings-canvas-preview mx-3 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-primary p-4 text-xs"
-          >
-            <span>Pratinjau kanvas</span>
-            <strong>{canvasOptions.find(({ value }) => value === readerBackground)?.label}</strong>
+          <div ref={canvasSection} className="mx-3 mb-3 grid scroll-mb-(--page-bottom-safe) items-center gap-4 md:scroll-mb-0 lg:grid-cols-2">
+            {mounted ? (
+              <ReaderCanvasPicker
+                value={readerBackground}
+                onChange={background => {
+                  updateReaderPreferences({ background });
+                  canvasSection.current?.scrollIntoView?.({ block: "nearest" });
+                }}
+              />
+            ) : (
+              <div className="ink-skel h-24" />
+            )}
+            <ReaderCanvasPreview value={readerBackground} />
           </div>
 
           <div className="mx-3 my-1 border-b border-ink-hairline" />
@@ -545,11 +565,15 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
               <Button
                 variant="secondary"
                 loading={isCheckingUpdates}
+                disabled={waiting}
                 className="w-full sm:w-auto"
                 onClick={async () => {
                   try {
-                    const result = await triggerScan({ forceRefresh: true });
-                    if (result.errors.length) {
+                    const result = await refresh();
+                    if (!result) return;
+                    if (result.deferred) {
+                      toast.warning("Server meminta jeda. Lanjutkan pemeriksaan saat tombol aktif kembali.");
+                    } else if (result.errors.length) {
                       toast.warning("Sebagian komik belum bisa diperiksa. Coba lagi nanti.");
                     } else if (!result.totalScanned) {
                       toast.info("Belum ada komik yang bisa diperiksa.");
@@ -561,7 +585,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                   }
                 }}
               >
-                {isCheckingUpdates ? "Memeriksa…" : "Cek sekarang"}
+                {isCheckingUpdates ? "Memeriksa…" : deferred ? "Lanjutkan pemeriksaan" : "Cek sekarang"}
               </Button>
             }
           />

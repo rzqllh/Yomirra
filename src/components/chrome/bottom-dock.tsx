@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useMotionValueEvent, useScroll } from "motion/react"
 import { DOCK_NAV_ITEMS, SEARCH_ITEM } from "@/shared/config/nav"
 import { cn } from "@/shared/utils/cn"
@@ -20,7 +20,28 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
   const { scrollY } = useScroll()
   const [compact, setCompact] = useState(false)
   const last = useRef(0)
+  const frame = useRef<HTMLElement>(null)
   const { rail, pill, handlers, suppressClickRef } = useDockSpring(path, compact)
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const syncKeyboard = () => {
+      const editing = document.activeElement?.matches("input:not([type=range]),textarea,[contenteditable=true]")
+      const keyboardOpen = editing && viewport.scale === 1 && viewport.height < window.innerHeight * 0.75
+      frame.current?.toggleAttribute("data-keyboard-open", Boolean(keyboardOpen))
+    }
+    syncKeyboard()
+    viewport.addEventListener("resize", syncKeyboard)
+    document.addEventListener("focusin", syncKeyboard)
+    document.addEventListener("focusout", syncKeyboard)
+    return () => {
+      viewport.removeEventListener("resize", syncKeyboard)
+      document.removeEventListener("focusin", syncKeyboard)
+      document.removeEventListener("focusout", syncKeyboard)
+    }
+  }, [])
 
   useMotionValueEvent(scrollY, "change", y => {
     if (typeof window === "undefined") return
@@ -32,6 +53,7 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
 
   return (
     <nav
+      ref={frame}
       aria-label="Navigasi utama"
       className="yomirra-dock-frame pointer-events-none fixed inset-x-0 bottom-0 w-full md:hidden"
       data-compact={compact}

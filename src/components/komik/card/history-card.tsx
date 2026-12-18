@@ -40,6 +40,11 @@ export function HistoryCard({
         )
       : undefined);
 
+  const chapterProgress = item.progressPercent ??
+    (item.pageIndex != null && item.pageIndex > 0 && item.totalPages && item.totalPages > 0
+      ? Math.round((item.pageIndex / item.totalPages) * 100)
+      : 0);
+
   const chapterLabel = item.chapterTitle?.trim()
     ? item.chapterTitle.trim()
     : item.chapterNumber != null && Number.isFinite(item.chapterNumber)
@@ -59,7 +64,7 @@ export function HistoryCard({
         genres: item.genres,
       }}
       historyItem={item}
-      progressPercent={calculatedSeriesProgress ?? item.progressPercent ?? 0}
+      progressPercent={calculatedSeriesProgress ?? chapterProgress}
       progressKind={clarifyProgress ? (calculatedSeriesProgress !== undefined ? "series" : "chapter") : undefined}
       chapterTitle={chapterLabel}
       chapterId={item.chapterId}

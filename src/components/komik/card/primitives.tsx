@@ -44,6 +44,7 @@ const titleRecipe = cva("text-text-primary", {
       default: "text-sm font-bold leading-snug tracking-tight sm:text-base",
     },
     lines: {
+      full: "wrap-anywhere",
       1: "truncate",
       2: "line-clamp-2 wrap-anywhere",
       3: "line-clamp-3 wrap-anywhere",

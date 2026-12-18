@@ -50,11 +50,15 @@ it("invalidates reader entries and automatic image caches without deleting expli
   vi.stubGlobal("caches", {
     keys: async () => [EXPLICIT_DOWNLOADS_CACHE_NAME, MANGA_IMAGES_CACHE_NAME, READING_BUFFER_CACHE_NAME, PAGES_CACHE_NAME],
     delete: removeCache,
-    open: async () => ({ keys: async () => [reader, downloads], delete: removeEntry }),
+    open: async () => ({ keys: async () => [reader, downloads], delete: removeEntry, put: vi.fn() }),
   });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("downloads", {
+    headers: { "Content-Type": "text/html", "x-yomirra-offline-cache": "safe-v1" },
+  })));
   const waitUntil = vi.fn();
   worker.addEventListener.mock.calls.find(([type]) => type === "activate")?.[1]({ waitUntil });
   await waitUntil.mock.calls[0][0];
+  expect(fetch).toHaveBeenCalledWith("/downloads", expect.objectContaining({ credentials: "omit" }));
   expect(removeCache.mock.calls).toEqual([[MANGA_IMAGES_CACHE_NAME], [READING_BUFFER_CACHE_NAME]]);
   expect(removeEntry.mock.calls).toEqual([[reader]]);
 });

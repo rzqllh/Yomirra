@@ -110,7 +110,7 @@ test("Updates disables desktop refresh during a keyboard-triggered scan and reco
     await expect(lane.getByRole("link", { name: /mulai baca Komik Fixture Fase Satu/i }))
       .toHaveAttribute("href", /\/read\/fixture-chapter(?:\?|$)/);
     expect(chapterRequests).toBe(1);
-    const scanError = lane.getByText("1 komik gagal dimuat", { exact: true });
+    const scanError = lane.getByText("1 komik gagal diperiksa", { exact: true });
     await expect(scanError).toHaveCount(0);
 
     await page.unroute(chaptersUrl);

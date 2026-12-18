@@ -21,6 +21,7 @@ import type { MalPopularFeed } from "@/shared/types/mal";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { groupVerifiedCatalogEntries } from "@/shared/lib/canonical-identity";
 import { indexDiscoveryCatalog } from "@/shared/lib/reviewed-catalog";
+import { isWorkContentVisible } from "@/shared/lib/work-resolution";
 import { MalPopularSection } from "./mal-popular-section";
 
 export interface PopularPageViewProps {
@@ -28,9 +29,21 @@ export interface PopularPageViewProps {
   feeds: PopularSourceFeed[];
 }
 
-export function PopularPageView({ feeds, mal }: PopularPageViewProps) {
+export function PopularPageView({ feeds: rawFeeds, mal }: PopularPageViewProps) {
   const searchParams = useSearchParams();
   const viewMode = useSettingsStore((state) => state.listingViewMode);
+  const hideNsfw = useSettingsStore(state => state.hideNsfw);
+  const showNonExplicit = useSettingsStore(state => state.showNonExplicit);
+  // Filter before grouping, counting and taking the first 36 slots. A hidden
+  // title must not contribute a source binding, a rank or an empty card.
+  const feeds = React.useMemo(() => rawFeeds.filter(({ sourceId }) =>
+    isWorkContentVisible({ sourceId, hideNsfw, showNonExplicit })
+  ).map(feed => ({
+    ...feed,
+    mangas: feed.mangas.filter(item => isWorkContentVisible({
+      sourceId: feed.sourceId, mangaId: item.id, item, hideNsfw, showNonExplicit,
+    })),
+  })), [rawFeeds, hideNsfw, showNonExplicit]);
   const mode = searchParams?.get("tab") === "mal" ? "mal" : "local";
   const localTabRef = React.useRef<HTMLButtonElement>(null);
   const selectedSourceId = searchParams?.get("source") ?? "all";
@@ -73,16 +86,15 @@ export function PopularPageView({ feeds, mal }: PopularPageViewProps) {
     ? selectedFeed.loadFailed
       ? `Peringkat dari ${selectedFeed.sourceName} belum bisa dimuat.`
       : `Belum ada data populer dari ${selectedFeed.sourceName}.`
-    : "Peringkat belum bisa dimuat";
+    : feeds.some(feed => !feed.loadFailed) ? "Belum ada komik yang sesuai" : "Peringkat belum bisa dimuat";
 
   return (
     <Tabs value={mode} onValueChange={(value) => setMode(value as "local" | "mal")} className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-3 sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <TabsList aria-label="Peringkat populer" className="grid h-auto w-full grid-cols-2 sm:inline-grid sm:w-auto">
           <TabsTrigger value="local" ref={localTabRef} className="min-h-11 whitespace-normal">Populer di Yomirra</TabsTrigger>
           <TabsTrigger value="mal" className="min-h-11 whitespace-normal">Tren MyAnimeList</TabsTrigger>
         </TabsList>
-        <ViewModeToggle />
       </div>
 
       <TabsContent value="mal">
@@ -93,23 +105,19 @@ export function PopularPageView({ feeds, mal }: PopularPageViewProps) {
       </TabsContent>
       <TabsContent value="local">
         <section aria-labelledby="popular-local-heading" className="space-y-4">
-          <div>
-            <h2 id="popular-local-heading" className="text-lg font-bold tracking-tight text-text-primary sm:text-xl">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="popular-local-heading" className="min-w-0 wrap-anywhere font-display text-lg font-extrabold leading-snug tracking-tight text-text-primary sm:text-xl">
               {heading}
             </h2>
-            <p className="mt-0.5 text-xs text-text-muted">
-              {selectedFeed
-                ? `Peringkat komik paling ramai dibaca di ${selectedFeed.sourceName}.`
-                : "Komik dari beberapa sumber digabung hanya jika identitas karyanya terverifikasi."}
-            </p>
+            <ViewModeToggle />
           </div>
           {feeds.length > 0 && (
-            <ChipRail bleed={false} className="px-1 pt-1" role="group" aria-label="Filter sumber komik">
+            <ChipRail bleed={false} className="snap-x px-1 pt-1 pb-2 sm:flex-wrap sm:overflow-visible sm:touch-auto" role="group" aria-label="Filter sumber komik">
               <FilterChip
                 label={`Semua Sumber (${aggregated.length})`}
-                selected={selectedSourceId === "all"}
+                selected={!selectedFeed}
                 onClick={() => setSelectedSourceId("all")}
-                variant={selectedSourceId === "all" ? "accent-subtle" : "default"}
+                variant={!selectedFeed ? "accent-subtle" : "default"}
               />
               {feeds.map((feed) => (
                 <FilterChip

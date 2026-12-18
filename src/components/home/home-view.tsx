@@ -4,8 +4,7 @@ import * as React from "react";
 import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { PullToRefresh } from "@/components/ui/pull-to-refresh";
-import { HeaderActions } from "@/components/chrome/header-actions";
-import { PageHeader } from "@/components/chrome/header";
+import { DestinationHeader } from "@/components/chrome/header";
 
 interface HomeViewProps {
   children?: React.ReactNode;
@@ -19,12 +18,9 @@ export function HomeView({ children }: HomeViewProps) {
   return (
     <PullToRefresh>
       <Surface variant="base" className="min-h-screen">
-        <PageHeader
-          title="Beranda"
-          mobileTitleAlignment="center"
-          actions={<HeaderActions />}
+        <DestinationHeader
+          destination="home"
           heroSearchAnchorId="home-hero-search"
-          desktopPresentation="compact"
           headingOwner="content"
         />
         <PageContainer hasMobileHeader>

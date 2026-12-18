@@ -20,16 +20,16 @@ export function SearchSourceRail({
   if (searchableSources.length === 0) return null;
 
   return (
-    <div id="sumber-pencarian" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-1 text-sm text-text-secondary">
+    <div id="sumber-pencarian" className="min-w-0 space-y-2 border-t border-border-default pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-text-secondary">
         <span className="font-semibold text-text-primary">Sumber pencarian</span>
         <span>
           {activeSelectedSources.length === searchableSources.length
             ? "Semua sumber"
-            : `${activeSelectedSources.length} dipilih`}
+            : activeSelectedSources.length === 0 ? "Pilih sumber" : `${activeSelectedSources.length} dipilih`}
         </span>
       </div>
-      <ChipRail bleed={false} className="snap-x md:flex-wrap md:overflow-visible md:snap-none">
+      <ChipRail bleed={false} className="snap-x px-0.5 pt-1 pb-2 md:flex-wrap md:overflow-visible md:touch-auto md:snap-none">
         {searchableSources.map((source) => {
           const isSelected = activeSelectedSources.includes(source.id);
           const isOffline = source.status === "unavailable" || source.status === "in-fix";
@@ -41,7 +41,7 @@ export function SearchSourceRail({
               onClick={() => onToggleSource(source.id)}
               selected={isSelected}
               variant={isSelected ? "accent-subtle" : "default"}
-              className="snap-start text-sm"
+              className="min-h-11 snap-start px-3 text-xs"
               label={
                 <>
                   {isSelected && <CheckCircle weight="fill" size={18} aria-hidden="true" />}

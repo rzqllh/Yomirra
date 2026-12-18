@@ -51,7 +51,7 @@ export function LibraryPageView() {
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="library" />
 
-        <CatalogControls label="Pencarian dan filter Jelajah">
+        <CatalogControls label="Pencarian dan filter Jelajah" className="p-3 sm:p-4">
           <PageToolbar>
             <LibraryToolbar
               searchInput={catalog.searchInput}

@@ -7,7 +7,8 @@ import Image from "next/image";
 import type { MalPopularFeed, MalRankingType } from "@/shared/types/mal";
 import { getSearchHref } from "@/shared/lib/routes";
 import { ArrowRight, Sparkle, ArrowSquareOut, SpinnerGap } from "@phosphor-icons/react";
-import { MangaCardLayout } from "@/components/komik/card/manga-card";
+import { MangaCardLayout } from "@/components/komik/card/manga-card-layout";
+import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
 import { MANGA_COMPACT_GRID_CLASS, MANGA_GRID_CLASS } from "@/components/komik/manga-grid";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states/empty-state";
@@ -193,7 +194,7 @@ export function MalPopularSection({
 
   return (
     <section aria-labelledby="mal-popular-heading" className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="mal-popular-heading" className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-text-primary">
             Peringkat Global MyAnimeList
@@ -223,8 +224,9 @@ export function MalPopularSection({
           ))}
         </ChipRail>
 
-        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-          <span className="text-2xs text-text-muted font-medium shrink-0">Urutkan:</span>
+        <div className="flex w-full shrink-0 items-center gap-3 sm:w-auto">
+          <ViewModeToggle />
+          <span className="hidden shrink-0 text-xs font-medium text-text-muted sm:inline">Urutkan</span>
           <CustomSelect
             value={sortBy}
             onChange={(val) => handleSortChange(val as SortCriteria)}

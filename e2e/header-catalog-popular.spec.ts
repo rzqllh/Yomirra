@@ -10,7 +10,7 @@ import type { MalPopularFeed } from "../src/shared/types/mal";
 
 const sourceIds = ["shinigami", "komiku-ii"];
 const works = [
-  { slug: "ongoing", title: "Komik Fixture Sedang Terbit", status: "PUBLISHING", trackerId: "987654321001" },
+  { slug: "ongoing", title: "Sepulang dari Perjalanan Panjang, Aku Membuka Toko Buku di Ujung Kota Bersama Sahabatku", status: "PUBLISHING", trackerId: "987654321001" },
   { slug: "unknown", title: "Komik Fixture Status Asing", status: "UNMAPPED_PUBLICATION", trackerId: "987654321002" },
 ];
 const preferredLanguages = ["id", "en", "zz-XP"];
@@ -117,6 +117,10 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
         contentRating: "safe",
         externalWorkIds: { anilist: trackerId },
       }));
+      mangas.splice(1, 0, {
+        id: mangaId(sourceId, "restricted"), title: "Judul yang tidak boleh tampil",
+        coverUrl: "", isNsfw: true, contentRating: "erotica",
+      });
       await redis.setex(keyFor(sourceId), 120, JSON.stringify({
         data: { mangas, hasNextPage: false },
         expiresAt: Date.now() + 120_000,
@@ -134,6 +138,8 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
 
     const cards = localPanel.getByRole("article");
     await expect(cards).toHaveCount(works.length);
+    await expect(localPanel.getByText(/Konten disembunyikan|Judul yang tidak boleh tampil/)).toHaveCount(0);
+    await expect(localPanel.getByText("#02", { exact: true })).toBeVisible();
     for (const { slug, title, status } of works) {
       const cardLink = page.getByRole("link", { name: `Lihat katalog ${title}`, exact: true });
       const card = cards.filter({ has: cardLink });
@@ -153,6 +159,36 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
 
     const desktopNav = page.getByRole("navigation", { name: "Navigasi desktop" });
     await expect(desktopNav).toBeHidden();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const mode of ["Tampilan Card Grid", "Tampilan Kompak"]) {
+      await localPanel.getByRole("button", { name: mode }).click();
+      const longTitle = cards.getByText(works[0].title, { exact: true });
+      await expect(longTitle).toBeVisible();
+      await expect(longTitle).toHaveAttribute("title", works[0].title);
+      const grid = mode.endsWith("Grid");
+      const geometry = await cards.evaluateAll(items => items.map(item => {
+        const heading = item.querySelector("h3")!;
+        const rect = heading.getBoundingClientRect();
+        return {
+          lines: Math.round(rect.height / parseFloat(getComputedStyle(heading).lineHeight)),
+          gap: heading.nextElementSibling!.getBoundingClientRect().top - rect.bottom,
+          overflow: heading.scrollWidth - heading.clientWidth,
+          frame: getComputedStyle(item).borderLeftWidth,
+        };
+      }));
+      expect(geometry[0].lines).toBe(grid ? 2 : 3);
+      for (const item of geometry) {
+        expect(item.overflow).toBeLessThanOrEqual(1);
+        expect(item.gap).toBeGreaterThanOrEqual(0);
+        expect(item.gap).toBeLessThanOrEqual(8);
+        expect(item.frame).toBe("0px");
+      }
+      if (grid) expect(Math.abs(geometry[0].lines - geometry[1].lines)).toBeLessThanOrEqual(1);
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({ path: test.info().outputPath(grid ? "grid.png" : "list.png"), scale: "css", animations: "disabled" });
+    }
+    await localPanel.getByRole("button", { name: "Tampilan Card Grid" }).click();
+    await page.setViewportSize(landscape);
     for (const viewport of [landscape, desktop]) {
       if (viewport === desktop) {
         await page.setViewportSize(viewport);
@@ -166,6 +202,9 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
       }
       await expectNoHorizontalOverflow(page);
 
+      if (viewport === desktop) {
+        await page.screenshot({ path: test.info().outputPath("popular-desktop.png"), scale: "css" });
+      }
       await malTab.click();
       await expect(malTab).toHaveAttribute("aria-selected", "true");
       await expect(localPanel).toBeHidden();

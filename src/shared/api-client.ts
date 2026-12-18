@@ -57,7 +57,12 @@ export interface UnifiedCatalogApiResponse {
 }
 
 export class ApiRequestError extends Error {
-  constructor(message: string, readonly code: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+    readonly retryAfterSeconds?: number
+  ) {
     super(message);
     this.name = "ApiRequestError";
   }
@@ -216,17 +221,19 @@ export class ApiClient {
 
   private async fetcher<T>(url: string, options?: RequestInit): Promise<T> {
     const res = await fetch(url, options);
-    const data = await res.json();
     if (!res.ok) {
-      if (data.error) {
-        throw new ApiRequestError(
-          data.error.message || `API Error: ${data.error.code}`,
-          data.error.code || "UNKNOWN",
-          res.status
-        );
-      }
-      throw new Error(`API Error: ${res.status}`);
+      // A gateway can return a plain-text 429 instead of the API envelope.
+      const data = await res.json().catch(() => null);
+      const seconds = Number(res.headers?.get("Retry-After"));
+      const code = data?.error?.code || (res.status === 429 ? "RATE_LIMITED" : "UNKNOWN");
+      throw new ApiRequestError(
+        data?.error?.message || `API Error: ${data?.error?.code || res.status}`,
+        code,
+        res.status,
+        Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
+      );
     }
+    const data = await res.json();
     return data.data;
   }
 

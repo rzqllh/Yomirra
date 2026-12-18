@@ -1,9 +1,10 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { UpdatesList } from '../updates-list';
 import { useUpdateStore } from '@/shared/store/update-store';
 import { useLibraryStore } from '@/shared/store/library-store';
 import { useUpdateChecker } from '@/shared/hooks/use-update-checker';
+import { getReadingOwnerRevision } from '@/shared/lib/local-data-owner';
 
 vi.mock('@/shared/store/update-store', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/shared/store/update-store')>(),
@@ -12,6 +13,10 @@ vi.mock('@/shared/store/update-store', async (importOriginal) => ({
 
 vi.mock('@/shared/hooks/use-update-checker', () => ({
   useUpdateChecker: vi.fn(),
+}));
+
+vi.mock('@/shared/hooks/use-nsfw-source-ids', () => ({
+  useNsfwSourceIds: () => ({ status: 'KNOWN', ids: new Set(['hidden-source']) }),
 }));
 
 // Mock Link to just render a anchor
@@ -42,6 +47,31 @@ describe('UpdatesList Component', () => {
     expect(screen.getByText(/Belum ada jadwal/i)).toBeTruthy();
   });
 
+  it('omits restricted titles from the schedule, failed checks and day counts', () => {
+    const addedAt = '2026-11-23T12:00:00.000Z';
+    const base = { sourceId: 'sourceA', addedAt, updatedAt: addedAt, status: 'ONGOING' };
+    useLibraryStore.setState({ items: {
+      visible: { ...base, id: 'visible', mangaId: '1', title: 'Boleh tampil' },
+      hidden: { ...base, id: 'hidden', mangaId: '2', title: 'Judul privat', isNsfw: true },
+    } });
+    vi.mocked(useUpdateStore, { partial: true }).mockReturnValue({ items: {
+      hidden: { sourceId: 'sourceA', mangaId: '2', mangaTitle: 'Judul privat', error: 'Offline' },
+    } });
+    render(<UpdatesList initialDay="all" />);
+    expect(screen.getByRole('heading', { name: 'Boleh tampil' })).toBeTruthy();
+    expect(screen.queryByText(/Judul privat|gagal diperiksa/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Semua 1' })).toBeTruthy();
+  });
+
+  it('also filters cached updates when the saved title is absent', () => {
+    vi.mocked(useUpdateStore, { partial: true }).mockReturnValue({ items: {
+      hidden: { sourceId: 'hidden-source', mangaId: '2', mangaTitle: 'Judul privat' },
+    } });
+    render(<UpdatesList initialDay="all" />);
+    expect(screen.queryByText('Judul privat')).toBeNull();
+    expect(screen.getByText(/Belum ada jadwal/i)).toBeTruthy();
+  });
+
   it('identifies today independently of the selected day and item counts', () => {
     (useUpdateStore as any).mockReturnValue({ items: {
       'sourceA::manga1': { sourceId: 'sourceA', mangaId: 'manga1', mangaTitle: 'Title 1', detectedAt: new Date().toISOString(), latestChapterId: 'chap1' },
@@ -67,7 +97,7 @@ describe('UpdatesList Component', () => {
 
     render(<UpdatesList initialDay="all" />);
     
-    const titles = screen.getAllByRole('heading', { level: 4 }).map(el => el.textContent);
+    const titles = screen.getAllByRole('heading', { level: 3 }).map(el => el.textContent);
     expect(titles[0]).toBe('Title 2'); // Today's should be first
     expect(titles[1]).toBe('Title 1');
   });
@@ -117,7 +147,38 @@ describe('UpdatesList Component', () => {
     
     expect(screen.getByText('Title 1')).toBeTruthy();
     expect(screen.getByText('Title 2')).toBeTruthy();
-    expect(screen.getByText(/gagal dimuat/i)).toBeTruthy(); // Warning banner exists
+    expect(screen.getByText('1 komik gagal diperiksa')).toBeTruthy();
+    const details = screen.getByRole('button', { name: 'Lihat judul' });
+    expect(details.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(details);
+    expect(details.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByText('Network Error')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    expect(mockTriggerScan).toHaveBeenCalledWith({ forceRefresh: true, onlyKeys: ['sourceA::manga1'] });
+  });
+
+  it('resumes only pending checks after the server wait period', () => {
+    vi.useFakeTimers();
+    try {
+      const keys = ['sourceA::manga1', 'sourceA::manga2'];
+      vi.mocked(useUpdateStore, { partial: true }).mockReturnValue({ items: {}, markAllAsSeen: mockMarkAllAsSeen });
+      vi.mocked(useUpdateChecker, { partial: true }).mockReturnValue({
+        isScanning: false, triggerScan: mockTriggerScan,
+        lastScanResult: {
+          errors: [], totalScanned: 0, updatesDetected: 0, skippedCooldown: 0,
+          deferred: { keys, ownerRevision: getReadingOwnerRevision(), retryAt: Date.now() + 2000 },
+        },
+      });
+      render(<UpdatesList />);
+      const resume = screen.getByRole('button', { name: 'Lanjutkan' });
+      fireEvent.click(resume);
+      expect(mockTriggerScan).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(2000));
+      fireEvent.click(resume);
+      expect(mockTriggerScan).toHaveBeenCalledWith({ forceRefresh: true, onlyKeys: keys });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
@@ -145,7 +206,7 @@ describe('UpdatesList Component', () => {
     render(<UpdatesList initialDay="all" />);
 
     expect(screen.getByRole('link', { name: 'Mulai baca Saved title' }).getAttribute('href')).toContain('/read/current-chapter?');
-    expect(screen.getByText('1 komik gagal dimuat')).toBeTruthy();
+    expect(screen.getByText('1 komik gagal diperiksa')).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Lihat detail Saved title' }));
     expect(markAsSeenById).toHaveBeenCalledWith(recordKey);
   });
@@ -231,7 +292,7 @@ describe('UpdatesList Component', () => {
     });
     const { rerender } = render(<UpdatesList initialDay="all" />);
     expect(screen.getByText('Chapter Twelve')).toBeTruthy();
-    expect(Boolean(screen.queryByText('1 komik gagal dimuat'))).toBe(!showError);
+    expect(Boolean(screen.queryByText('1 komik gagal diperiksa'))).toBe(!showError);
 
     vi.mocked(useUpdateStore, { partial: true }).mockReturnValue({
       items: {
@@ -245,7 +306,7 @@ describe('UpdatesList Component', () => {
     expect(screen.getByRole('link', { name: 'Mulai baca Saved title' }).getAttribute('href'))
       .toBe('/manga/sourceA/manga1/read/last-known-chapter?returnTo=%2Fupdates');
     expect(screen.getByText('Chapter Twelve')).toBeTruthy();
-    expect(Boolean(screen.queryByText('1 komik gagal dimuat'))).toBe(showError);
+    expect(Boolean(screen.queryByText('1 komik gagal diperiksa'))).toBe(showError);
     fireEvent.click(screen.getByRole('link', { name: 'Lihat detail Saved title' }));
     expect(markAsSeenById).toHaveBeenCalledWith('saved-title');
     expect(markAsSeenById).toHaveBeenCalledWith('sourceA::manga1');

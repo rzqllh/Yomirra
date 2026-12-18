@@ -19,6 +19,7 @@ export interface ReaderPanelShellProps {
   children: React.ReactNode
   className?: string
   contentClassName?: string
+  contentRef?: React.Ref<HTMLDivElement>
 }
 
 export function ReaderPanelShell({
@@ -31,6 +32,7 @@ export function ReaderPanelShell({
   children,
   className,
   contentClassName,
+  contentRef,
 }: ReaderPanelShellProps) {
   const reducedMotion = useReducedMotion()
   const isDesktop = useMediaQuery("(min-width: 768px)")
@@ -53,7 +55,7 @@ export function ReaderPanelShell({
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
 
-    panelRef.current?.focus()
+    panelRef.current?.focus({ preventScroll: true })
   }, [isOpen, isDockedSidePanel])
 
   React.useEffect(() => {
@@ -94,7 +96,7 @@ export function ReaderPanelShell({
       const last = focusable[focusable.length - 1]
       const active = document.activeElement
 
-      if (event.shiftKey && (active === first || !panel.contains(active))) {
+      if (event.shiftKey && (active === first || active === panel || !panel.contains(active))) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
@@ -109,13 +111,13 @@ export function ReaderPanelShell({
 
   const containerClasses =
     desktopMode === "side-panel"
-      ? "fixed inset-x-0 bottom-0 z-[var(--z-overlay)] max-h-9/10 md:max-h-screen md:inset-y-0 md:left-auto md:right-0 md:w-80 md:bottom-auto bg-surface-base border-t md:border-t-0 md:border-l border-border-subtle flex flex-col rounded-t-xl md:rounded-none overflow-hidden shadow-heavy"
-      : "fixed bottom-0 left-0 right-0 z-[var(--z-overlay)] max-h-9/10 min-h-2/5 bg-surface-base border-t border-border-subtle rounded-t-xl flex flex-col md:max-w-md md:mx-auto md:mb-6 md:bottom-6 md:rounded-xl shadow-heavy overflow-hidden"
+      ? "md:inset-y-0 md:left-auto md:w-80 md:max-h-dvh md:border-l md:border-t-0 md:rounded-none"
+      : "min-h-2/5 md:bottom-6 md:mx-auto md:max-w-lg md:rounded-xl"
 
-  const backdropClasses =
-    desktopMode === "side-panel"
-      ? "fixed inset-0 z-[var(--z-drawer)] bg-scrim backdrop-blur-xs md:hidden"
-      : "fixed inset-0 z-[var(--z-drawer)] bg-scrim backdrop-blur-xs"
+  const backdropClasses = cn(
+    "fixed inset-0 z-(--z-overlay) bg-scrim backdrop-blur-xs",
+    desktopMode === "side-panel" && "md:hidden"
+  )
 
   return (
     <AnimatePresence onExitComplete={restorePreviousFocus}>
@@ -153,15 +155,19 @@ export function ReaderPanelShell({
             animate={{ y: 0, opacity: 1 }}
             exit={reducedMotion ? { opacity: 1 } : { y: "100%", opacity: 0 }}
             transition={reducedMotion ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.4 }}
-            className={cn(containerClasses, className)}
+            className={cn(
+              "reader-panel fixed inset-x-0 bottom-0 z-(--z-overlay) flex flex-col overflow-hidden rounded-t-xl border-t border-border-subtle bg-surface-base text-text-primary shadow-heavy",
+              containerClasses,
+              className
+            )}
             onPointerDown={(event) => event.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex flex-col gap-3 px-5 pt-3 pb-4 shrink-0 bg-surface-base/96 backdrop-blur-xl z-10 border-b border-border-subtle">
+            <div className="reader-panel-heading z-10 flex shrink-0 flex-col gap-2 px-4 pt-2 pb-3">
               <div
                 aria-hidden="true"
                 data-testid="reader-panel-drag-handle"
-                className={cn("flex min-h-8 items-center justify-center -mt-2 -mb-2", canDrag && "touch-none cursor-grab active:cursor-grabbing")}
+                className={cn("flex min-h-8 items-center justify-center -mt-2 -mb-2 md:hidden", canDrag && "touch-none cursor-grab active:cursor-grabbing")}
                 onPointerDown={(event) => {
                   if (canDrag && event.button === 0) dragControls.start(event)
                 }}
@@ -169,14 +175,14 @@ export function ReaderPanelShell({
                 <div className="h-1 w-11 rounded-full bg-border-strong/80" />
               </div>
               <div className="flex items-center justify-between">
-                <h2 id={titleId} className="text-base font-bold text-text-primary flex items-center gap-2">
-                  {icon && <span className="text-accent">{icon}</span>}
+                <h2 id={titleId} className="flex items-center gap-2 font-display text-base font-extrabold text-text-primary">
+                  {icon && <span className="reader-panel-icon grid size-8 shrink-0 place-items-center">{icon}</span>}
                   {title}
                 </h2>
                 <IconButton
                   aria-label="Tutup panel"
-                  variant="ghost"
-                  size="sm"
+                  variant="reader"
+                  size="default"
                   className="yomirra-chrome-control rounded-xl hover:bg-surface-hover text-text-primary transition-colors"
                   onClick={onClose}
                 >
@@ -187,7 +193,7 @@ export function ReaderPanelShell({
             </div>
 
             {/* Content Body */}
-            <div className={cn("flex-1 min-h-0 overflow-y-auto custom-scrollbar", contentClassName)}>
+            <div ref={contentRef} className={cn("min-h-0 flex-auto overflow-y-auto overscroll-contain custom-scrollbar", contentClassName)}>
               {children}
             </div>
           </motion.div>

@@ -2,8 +2,8 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Books, CalendarBlank, CaretLeft, Compass, Download, Fire, Gear, HardDrives, MagnifyingGlass, Question, UserCircle } from "@phosphor-icons/react"
-import { motion, AnimatePresence, useMotionValueEvent, useReducedMotion, useScroll } from "motion/react"
+import { Books, CalendarBlank, CaretLeft, Compass, Download, Fire, Gear, HardDrives, House, MagnifyingGlass, Question, UserCircle } from "@phosphor-icons/react"
+import { motion, useMotionValueEvent, useReducedMotion, useScroll } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { navigationLabels } from "./navigation-labels"
 import { useSearchAnchorPastHeader } from "./use-search-anchor-past-header"
@@ -82,7 +82,8 @@ export function PageHeader({
   const shouldReduceMotion = useReducedMotion()
   const [isScrolled, setIsScrolled] = React.useState(false)
   const [detailTitleVisible, setDetailTitleVisible] = React.useState(false)
-  const heroSearchPast = useSearchAnchorPastHeader(heroSearchAnchorId, 56)
+  const headerRef = React.useRef<HTMLElement>(null)
+  const heroSearchPast = useSearchAnchorPastHeader(heroSearchAnchorId, 56, headerRef)
   const sub = subtitle ?? description
 
   const { scrollY } = useScroll()
@@ -108,12 +109,11 @@ export function PageHeader({
     const observer = new IntersectionObserver(
       (entries) => {
         const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768
-        const targetEntry = isDesktop
-          ? entries.find((e) => e.target.id === "manga-detail-title-desktop") || entries[0]
-          : entries.find((e) => e.target.id === detailTitleAnchorId) || entries[0]
-        if (targetEntry) {
-          setDetailTitleVisible(!targetEntry.isIntersecting)
-        }
+        const anchor = isDesktop ? desktopAnchor : mobileAnchor
+        const entry = entries.find(({ target }) => target === anchor)
+        if (!entry) return
+        const { height, bottom } = entry.boundingClientRect
+        setDetailTitleVisible(!entry.isIntersecting && height > 0 && bottom <= 56)
       },
       {
         threshold: 0,
@@ -150,112 +150,99 @@ export function PageHeader({
   const isGlass =
     variant === "glass" ||
     (variant === "auto" && isScrolled)
-  const isTransparent = variant === "transparent" || (variant === "auto" && !isGlass)
+  const isTransparent = variant === "transparent" || (mode === "detail" && !isGlass)
   const showSearchPill = Boolean(heroSearchAnchorId && heroSearchPast)
   const centerMobileTitle = mobileTitleAlignment === "center" && !showSearchPill
 
   return (
     <>
       <header
-        style={{ top: "var(--announcement-height, 0px)" }}
+        ref={headerRef}
         className={cn(
-          "md:hidden fixed left-0 right-0 z-[var(--z-sticky)] flex w-full flex-col justify-end px-4 pt-[calc(var(--safe-top,0px)+8px)] pb-2 transition-[background-color,border-color,top] duration-200 ease-out motion-reduce:transition-none pointer-events-none",
+          "mobile-page-header md:hidden fixed left-0 right-0 flex w-full flex-col justify-end px-4 pb-2 duration-200 ease-out motion-reduce:transition-none pointer-events-none",
           isGlass && "ink-topbar border-x-0 border-t-0 rounded-none",
+          !isGlass && !isTransparent && "bg-surface-base",
           isTransparent && "bg-transparent border-transparent shadow-none backdrop-blur-none",
           className
         )}
       >
         <div className={cn("items-center w-full pointer-events-auto h-11", centerMobileTitle ? "grid grid-cols-3" : "flex justify-between")}>
-          <div className={cn("flex items-center flex-1 min-w-0 overflow-hidden", centerMobileTitle && "col-start-2")}>
-            <AnimatePresence initial={false}>
-              {showSearchPill ? (
-                <motion.div
-                  key="header-search-pill"
-                  initial={{ opacity: 0, scale: 0.96, y: -4 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96, y: -4 }}
-                  transition={
-                    shouldReduceMotion
-                      ? { duration: 0 }
-                      : transitions.layout
-                  }
-                  className="flex-1 min-w-0 pr-1"
+          <div className={cn("grid flex-1 min-w-0 items-center", centerMobileTitle && "col-start-2")}>
+            {showSearchPill ? (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0 }
+                    : transitions.layout
+                }
+                className="col-start-1 row-start-1 min-w-0 pr-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("open-command-menu"))
+                  }}
+                  className="ink-input-wrap w-full justify-start text-xs font-semibold text-text-muted hover:text-text-primary cursor-pointer outline-none select-none"
+                  aria-label="Cari komik"
                 >
-                  <button
+                  <MagnifyingGlass
+                    size={16}
+                    weight="regular"
+                    className="text-text-muted shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">Cari komik…</span>
+                </button>
+              </motion.div>
+            ) : (
+              <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2.5">
+                {showBack ? (
+                  <IconButton
                     type="button"
-                    onClick={() => {
-                      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("open-command-menu"))
-                    }}
-                    className="ink-input-wrap w-full justify-start text-xs font-semibold text-text-muted hover:text-text-primary cursor-pointer outline-none select-none"
-                    aria-label="Cari komik"
+                    onClick={handleBack}
+                    variant="surface"
+                    className="shrink-0"
+                    aria-label="Kembali"
                   >
-                    <MagnifyingGlass
-                      size={16}
-                      weight="regular"
-                      className="text-text-muted shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">Cari komik…</span>
-                  </button>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="header-default-title"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={
-                    shouldReduceMotion
-                      ? { duration: 0 }
-                      : transitions.page
-                  }
-                  className="flex items-center gap-2.5 flex-1 min-w-0"
-                >
-                  {showBack ? (
-                    <IconButton
-                      type="button"
-                      onClick={handleBack}
-                      variant="surface"
-                      className="shrink-0"
-                      aria-label="Kembali"
-                    >
-                      <CaretLeft size={20} weight="regular" />
-                    </IconButton>
-                  ) : (
-                    icon && (
-                      <div className="thought-stamp flex size-11 items-center justify-center shrink-0 select-none">
-                        {icon}
-                      </div>
-                    )
-                  )}
-
-                  <div
-                    className={cn(
-                      "flex flex-col min-w-0 flex-1 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
-                      !isTitleVisible
-                        ? "opacity-0 pointer-events-none -translate-y-1"
-                        : "opacity-100 translate-y-0"
-                    )}
-                  >
-                    <div className={cn("flex items-center gap-2 min-w-0", centerMobileTitle && "justify-center")}>
-                      <MobileTitle title={title} className="text-sm sm:text-base font-bold tracking-tight text-text-primary truncate select-none">
-                        {title}
-                      </MobileTitle>
-                      {meta && (
-                        <div className="shrink-0 inline-flex items-center text-xs font-bold text-text-muted">
-                          {meta}
-                        </div>
-                      )}
+                    <CaretLeft size={20} weight="regular" />
+                  </IconButton>
+                ) : (
+                  icon && (
+                    <div aria-hidden="true" className="thought-stamp flex size-11 items-center justify-center shrink-0 select-none">
+                      {icon}
                     </div>
-                    {sub && (
-                      <p title={typeof sub === "string" ? sub : undefined} className="text-xs font-medium text-text-secondary truncate leading-snug mt-0.5 select-none">
-                        {sub}
-                      </p>
+                  )
+                )}
+
+                <div
+                  aria-hidden={!isTitleVisible || undefined}
+                  className={cn(
+                    "flex flex-col min-w-0 flex-1 transition duration-200 ease-out motion-reduce:transition-none",
+                    !isTitleVisible
+                      ? "invisible opacity-0 pointer-events-none -translate-y-1"
+                      : "opacity-100 translate-y-0"
+                  )}
+                >
+                  <div className={cn("flex items-center gap-2 min-w-0", centerMobileTitle && "justify-center")}>
+                    <MobileTitle title={title} className="text-sm sm:text-base font-bold tracking-tight text-text-primary truncate select-none">
+                      {title}
+                    </MobileTitle>
+                    {meta && (
+                      <div className="shrink-0 inline-flex items-center text-xs font-bold text-text-muted">
+                        {meta}
+                      </div>
                     )}
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  {sub && (
+                    <p title={typeof sub === "string" ? sub : undefined} className="text-xs font-medium text-text-secondary truncate leading-snug mt-0.5 select-none">
+                      {sub}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {actions && (
@@ -328,20 +315,19 @@ export function PageHeader({
 }
 
 
-/** Single source of truth for destination headers, including loading states.
- * Home and manga detail retain their specialized PageHeader contracts.
- */
+/** Shared destination headers, including loading states. */
 const destinationHeaders = {
-  search: { title: navigationLabels.search, subtitle: "Cari komik dari sumber yang dipilih.", Icon: MagnifyingGlass },
-  library: { title: navigationLabels.library, subtitle: "Jelajahi katalog dari sumber yang kamu pilih.", Icon: Compass },
-  bookmark: { title: navigationLabels.bookmark, subtitle: "Bacaan dan komik yang kamu simpan.", Icon: Books },
-  popular: { title: navigationLabels.popular, subtitle: "Peringkat komik teratas dari sumber aktif dan tren global.", Icon: Fire },
-  sources: { title: navigationLabels.sources, subtitle: "Atur sumber yang digunakan saat menjelajah.", Icon: HardDrives },
-  settings: { title: navigationLabels.settings, subtitle: "Atur akun, tampilan, bacaan, dan penyimpanan Yomirra.", Icon: Gear },
-  downloads: { title: navigationLabels.downloads, subtitle: "Kelola chapter yang tersimpan untuk dibaca offline.", Icon: Download },
-  account: { title: navigationLabels.account, subtitle: "Kelola akun dan sinkronisasi bacaanmu.", Icon: UserCircle, showBack: true, backHref: "/settings" },
-  updates: { title: navigationLabels.updates, subtitle: "Lihat perkiraan jadwal chapter baru dari komik yang kamu simpan.", Icon: CalendarBlank, showBack: true, backHref: "/bookmark" },
-  help: { title: navigationLabels.help, subtitle: "Panduan singkat saat mencari, membaca, dan menyimpan komik.", Icon: Question, showBack: true, backHref: "/" },
+  home: { title: navigationLabels.home, subtitle: "Bacaan dan sorotan", Icon: House },
+  search: { title: navigationLabels.search, subtitle: "Judul dan kreator", Icon: MagnifyingGlass },
+  library: { title: navigationLabels.library, subtitle: "Katalog pilihanmu", Icon: Compass },
+  bookmark: { title: navigationLabels.bookmark, subtitle: "Bacaan dan koleksi", Icon: Books },
+  popular: { title: navigationLabels.popular, subtitle: "Peringkat dan tren", Icon: Fire },
+  sources: { title: navigationLabels.sources, subtitle: "Pilihan untuk Jelajah", Icon: HardDrives },
+  settings: { title: navigationLabels.settings, subtitle: "Akun dan preferensi", Icon: Gear },
+  downloads: { title: navigationLabels.downloads, subtitle: "Bacaan offline", Icon: Download },
+  account: { title: navigationLabels.account, subtitle: "Data bacaanmu", Icon: UserCircle, showBack: true, backHref: "/settings" },
+  updates: { title: navigationLabels.updates, subtitle: "Perkiraan rilis", Icon: CalendarBlank, showBack: true, backHref: "/bookmark" },
+  help: { title: navigationLabels.help, subtitle: "Panduan membaca", Icon: Question, showBack: true, backHref: "/" },
 } satisfies Record<string, {
   title: string
   subtitle: string

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./fixtures";
+import { openHomeWithFeed } from "./home-feed";
 
 test.beforeEach(async ({ page }) => {
   // Keep onboarding setup separate from each scenario's reading history.
@@ -23,7 +24,7 @@ async function waitForAppReady(page: Page) {
 }
 
 test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
-  test("1. First-time reader state: renders zero-history guidance without layout breaks", async ({ page }) => {
+  test("1. First-time reader state: renders zero-history guidance without layout breaks", async ({ page, baseURL }) => {
     // Clear history to simulate first-time reader
     await page.addInitScript(() => {
       try {
@@ -32,7 +33,7 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
       } catch {}
     });
 
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await openHomeWithFeed(page, baseURL);
     await waitForAppReady(page);
 
     const main = page.locator("main");
@@ -51,7 +52,7 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     expect(hasOverflow).toBe(false);
   });
 
-  test("2. Returning reader state: displays continue reading card with milestone data", async ({ page }) => {
+  test("2. Returning reader state: displays continue reading card with milestone data", async ({ page, baseURL }) => {
     // This fixture uses a safe title from a provider now disabled by default.
     // Opt in for this test only; do not change user defaults.
     await page.context().addCookies([{
@@ -104,7 +105,7 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
       }));
     });
 
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await openHomeWithFeed(page, baseURL);
     await waitForAppReady(page);
 
     await expect(page.getByText("LANJUT LAGI DI YOMIRRA")).toBeVisible();

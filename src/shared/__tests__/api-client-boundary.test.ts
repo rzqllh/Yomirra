@@ -139,6 +139,18 @@ describe("Source health must not reflect device connectivity failures", () => {
 
     expect(recordError).not.toHaveBeenCalled();
   });
+
+  it("keeps the wait period even if a gateway returns a non-JSON 429", async () => {
+    const onSourceError = vi.fn();
+    const client = createApiClient({ observers: [{ onSourceError }] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response("Slow down", { status: 429, headers: { "Retry-After": "17" } })
+    ));
+    await expect(client.getChapters("source", "work")).rejects.toMatchObject({
+      code: "RATE_LIMITED", status: 429, retryAfterSeconds: 17,
+    });
+    expect(onSourceError).not.toHaveBeenCalled();
+  });
 });
 
 describe("ApiClient observer and preferences decoupling", () => {

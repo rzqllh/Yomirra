@@ -1,26 +1,27 @@
 import { Skeleton } from "@/components/ui/skeleton"
 
-export function MangaCardSkeleton({ variant = "grid" }: { variant?: "grid" | "list" | "editorial" | "shelf" | "history" | "leaderboard" | "compact" }) {
-  if (variant === "history") {
-    // Mirrors Lanjut Baca (variant="progress"): enclosed row, 2:3 cover, 2-tier hierarchy, and slim progress bar.
+export function MangaCardSkeleton({ variant = "grid" }: { variant?: "grid" | "list" | "editorial" | "shelf" | "history" | "schedule" | "leaderboard" | "compact" }) {
+  if (variant === "history" || variant === "schedule") {
     return (
-      <div className="flex items-center gap-3 sm:gap-3.5 rounded-xl bg-surface-raised p-2.5 sm:p-3 border border-border-subtle shadow-xs w-full">
-        <Skeleton className="w-16 sm:w-19 aspect-[2/3] rounded-lg shrink-0" />
-        <div className="flex-1 flex flex-col justify-between min-h-24 sm:min-h-28.5 py-0.5 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <Skeleton className="h-4 w-16 rounded-xs" />
-            <Skeleton className="h-4 w-9 rounded-xs" />
-          </div>
-          <div className="flex flex-col gap-1.5 my-auto">
-            <Skeleton className="h-4 w-3/4 rounded-xs" />
-            <Skeleton className="h-3.5 w-1/2 rounded-xs" />
-          </div>
-          <div className="flex flex-col gap-1.5 mt-auto">
-            <Skeleton className="h-3 w-28 rounded-xs" />
-            <Skeleton className="h-1.5 w-full rounded-xs" />
+      <div className="flex w-full min-w-0 flex-col gap-3 rounded-xl border border-ink-hairline bg-surface-raised p-3">
+        <div className="flex items-start gap-3">
+          <Skeleton className="aspect-manga w-17 shrink-0 rounded-md sm:w-19" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/3" />
+            <Skeleton className="h-3 w-1/2" />
           </div>
         </div>
-        <Skeleton className="size-8 rounded-lg shrink-0 self-start" />
+        <div className="flex items-center gap-3">
+          {variant === "history" ? (
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-3 w-2/3" />
+              <Skeleton className="h-1.5 w-full" />
+            </div>
+          ) : <Skeleton className="h-11 flex-1" />}
+          <Skeleton className="h-11 w-24 shrink-0" />
+        </div>
       </div>
     )
   }
@@ -41,16 +42,16 @@ export function MangaCardSkeleton({ variant = "grid" }: { variant?: "grid" | "li
 
   const list = variant === "list" || variant === "compact" || variant === "editorial";
   return (
-    <div className={list ? "koma-card flex min-w-0" : "koma-card flex min-w-0 flex-col"}>
-      <Skeleton className={list ? "aspect-manga w-24 shrink-0 self-start sm:w-29" : "aspect-manga w-full"} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 pb-4">
-        <Skeleton className="h-5 w-2/3" />
-        <div className="flex min-h-11 flex-col gap-1">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-3/4" />
-        </div>
-        <Skeleton className="h-5 w-1/2" />
-        {list && <Skeleton className="h-4 w-2/3" />}
+    <div className={list
+      ? "flex min-w-0 gap-3 border-b border-ink-hairline pb-4"
+      : "flex min-w-0 flex-col gap-2"}
+    >
+      <Skeleton className={list ? "aspect-manga w-23 shrink-0 self-start rounded-md sm:w-26" : "aspect-manga w-full rounded-md"} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3.5 w-1/2" />
+        <Skeleton className="h-3.5 w-2/3" />
       </div>
     </div>
   );

@@ -14,12 +14,14 @@ const CACHE_KEY = "yomirra_nsfw_classification_v1";
  * Fetches once and caches in module scope for the session.
  * Used to filter items from NSFW sources in bookmark/history pages.
  */
-export function useNsfwSourceIds(): { status: NsfwClassificationStatus; ids: Set<string> } {
+export function useNsfwSourceIds(enabled = true): { status: NsfwClassificationStatus; ids: Set<string> } {
   const [ids, setIds] = useState<string[]>(cachedNsfwSourceIds ?? []);
   const [status, setStatus] = useState<NsfwClassificationStatus>(cachedStatus);
 
   useEffect(() => {
+    if (!enabled) return;
     if (cachedNsfwSourceIds !== null) {
+      setIds(cachedNsfwSourceIds);
       if (status !== cachedStatus) setStatus(cachedStatus);
       return;
     }
@@ -87,7 +89,7 @@ export function useNsfwSourceIds(): { status: NsfwClassificationStatus; ids: Set
       setIds(result);
       setStatus(cachedStatus);
     });
-  }, [status]);
+  }, [enabled, status]);
 
   const memoizedSet = useMemo(() => new Set(ids), [ids]);
 

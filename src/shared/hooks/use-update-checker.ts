@@ -41,10 +41,13 @@ export function useUpdateChecker(options: UseUpdateCheckerOptions = {}) {
         signal: controller.signal,
       };
       const res = await scanLibraryUpdates(mergedOptions);
-      setLastScanResult(res);
+      if (!controller.signal.aborted) setLastScanResult(res);
       return res;
     } finally {
-      setIsScanning(false);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        if (!controller.signal.aborted) setIsScanning(false);
+      }
     }
   }, []);
 

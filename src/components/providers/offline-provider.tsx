@@ -13,6 +13,9 @@ const OfflineContext = createContext<OfflineContextType>({ isOffline: false });
 
 export const useOffline = () => useContext(OfflineContext);
 
+// A document link lets the worker serve cached HTML without an online RSC request.
+const downloadsHref = "/downloads";
+
 const OFFLINE_ALLOWED_PATHS = [
   "/",
   "/library",
@@ -75,7 +78,12 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           className="fixed top-0 left-0 right-0 z-[var(--z-drawer)] bg-surface-raised/95 text-text-primary border-b border-border-default pt-[calc(var(--safe-top,0px)+4px)] pb-1.5 px-3 text-xs font-semibold text-center flex items-center justify-center gap-2 backdrop-blur-md shadow-xs pointer-events-none"
         >
           <WifiSlash size={14} weight="regular" />
-          <span>Offline: menampilkan data yang tersimpan di perangkat</span>
+          <span>Offline · Data di perangkat</span>
+          {pathname !== "/downloads" && !isReaderPath && (
+            <a href={downloadsHref} className="pointer-events-auto inline-flex min-h-11 items-center px-2 underline">
+              Buka Unduhan
+            </a>
+          )}
         </div>
       )}
       {showFallback ? (
@@ -89,12 +97,14 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           </p>
           <div className="flex flex-wrap gap-3 justify-center">
             <Button
-              onClick={() => router.push("/downloads")}
+              asChild
               size="lg"
               className="rounded-xl gap-2 font-bold px-6"
             >
-              <HardDrives size={20} weight="fill" />
-              Buka Unduhan
+              <a href={downloadsHref}>
+                <HardDrives size={20} weight="fill" />
+                Buka Unduhan
+              </a>
             </Button>
             <Button
               onClick={() => router.push("/")}

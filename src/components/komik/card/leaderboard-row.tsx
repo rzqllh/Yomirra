@@ -1,22 +1,14 @@
 "use client";
 
-import Link from "next/link";
-import { Star } from "@phosphor-icons/react";
+import { MangaCardLayout } from "./manga-card-layout";
 import { getMangaDetailHref } from "@/shared/lib/routes";
 import type { BaseCardProps } from "./types";
 import { usePathname, useSearchParams } from "next/navigation";
 import { MangaCover } from "../manga-cover";
-import { cn } from "@/shared/utils/cn";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { classifyContent } from "@/shared/sources/content-policy";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
-import {
-  MangaCardCoverFrame,
-  MangaCardMeta,
-  MangaCardTitle,
-  mangaCardInteraction,
-  mangaCardSurface,
-} from "./primitives";
+import { mangaCardInteraction } from "./primitives";
 
 export interface LeaderboardRowProps extends BaseCardProps {
   variant?: string;
@@ -40,7 +32,6 @@ export function LeaderboardRow({
   const searchParams = useSearchParams();
   const fullPath =
     pathname + (searchParams.toString() ? `?${searchParams.toString()}` : "");
-  const rankStr = manga.rank ? manga.rank.toString().padStart(2, "0") : "00";
   const isHomeDensity = density === "home";
 
   const rowGeometry = isHomeDensity
@@ -55,84 +46,28 @@ export function LeaderboardRow({
       : "h-11 w-7"
     : "h-15 w-10";
 
-  // The leaderboard bypasses MangaCard. Guard cached provider rows here too:
-  // never mount a confirmed restricted title or an unverified image in safe mode.
-  if (restricted) {
-    return (
-      <div role="status" className={cn("flex min-h-11 items-center rounded-lg border border-border-subtle px-3 text-xs text-text-secondary", rowGeometry)}>
-        Konten disembunyikan oleh pengaturan NSFW
-      </div>
-    );
-  }
-
-  const isTopThree = manga.rank !== undefined && manga.rank <= 3;
+  if (restricted) return null;
 
   return (
-    <Link
-      href={getMangaDetailHref(sourceId, manga.id, fullPath)}
-      prefetch={false}
-      className={cn(
-        mangaCardSurface({ kind: "row" }),
-        mangaCardInteraction.link,
-        "group relative flex flex-1 items-center gap-3 px-1.5",
-        rowGeometry
-      )}
-    >
-      {manga.rank !== undefined && (
-        <span
-          className={cn(
-            "ink-caption rank-num-pill shrink-0 gap-0 tabular-nums",
-            isTopThree && "ink-caption-accent",
-            emphasized && "py-1 text-xs"
-          )}
-        >
-          <span aria-hidden="true">#</span>
-          <span>{rankStr}</span>
-        </span>
-      )}
-
-      <MangaCardCoverFrame className={cn("ink-cover-box", coverGeometry)}>
+    <MangaCardLayout
+      variant="leaderboard"
+      className={rowGeometry}
+      coverClassName={coverGeometry}
+      title={manga.title}
+      rank={manga.rank}
+      score={scoreToDisplay}
+      chapter={manga.latestChapter || "Bab terbaru belum tersedia"}
+      link={{ href: getMangaDetailHref(sourceId, manga.id, fullPath) }}
+      cover={
         <MangaCover
           src={manga.coverUrl}
           sourceId={sourceId}
           mangaId={manga.id}
           alt={manga.title}
-          fallbackTitle={manga.title}
           iconSize={20}
           imageClassName={mangaCardInteraction.coverImage}
         />
-      </MangaCardCoverFrame>
-
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-0.5">
-        <MangaCardTitle
-          as="h4"
-          density="compact"
-          className={cn(
-            "font-display font-extrabold",
-            mangaCardInteraction.title
-          )}
-        >
-          {manga.title}
-        </MangaCardTitle>
-        <div className="flex items-center gap-2 text-2xs font-mono font-bold text-text-secondary sm:text-xs">
-          {Number(scoreToDisplay) > 0 ? (
-            <div className="flex items-center gap-1">
-              <Star
-                weight="fill"
-                size={12}
-                className="text-semantic-warning"
-                aria-hidden="true"
-              />
-              <span suppressHydrationWarning>
-                {Number(scoreToDisplay).toFixed(1)}
-              </span>
-            </div>
-          ) : null}
-          <MangaCardMeta className="max-w-28 truncate text-2xs text-text-muted sm:max-w-36 sm:text-xs">
-            {manga.latestChapter || "Bab terbaru belum tersedia"}
-          </MangaCardMeta>
-        </div>
-      </div>
-    </Link>
+      }
+    />
   );
 }

@@ -148,6 +148,7 @@ export function ReaderShell({
     return existing?.coverUrl || "";
   }, [coverUrl, sourceId, mangaId]);
 
+  const bookmarkToastId = `bookmark-toggle-${sourceId}-${mangaId}`
   const handleToggleBookmark = (e: React.MouseEvent) => {
     e.stopPropagation()
     const wasInLibrary = useLibraryStore.getState().isInLibrary(sourceId, mangaId)
@@ -160,11 +161,10 @@ export function ReaderShell({
       addedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     })
-    const toastId = `bookmark-toggle-${sourceId}-${mangaId}`
     if (wasInLibrary) {
-      toast.info("Dihapus dari Library", { id: toastId, duration: 2200 })
+      toast.info("Dihapus dari Library", { id: bookmarkToastId, duration: 2200 })
     } else {
-      toast.success("Disimpan ke Library", { id: toastId, duration: 2200 })
+      toast.success("Disimpan ke Library", { id: bookmarkToastId, duration: 2200 })
     }
   }
 
@@ -173,19 +173,6 @@ export function ReaderShell({
     preferences.background === "mist" ||
     (preferences.background === "system" && resolvedTheme === "light");
 
-  const getBackgroundColor = () => {
-    switch (preferences.background) {
-      case "system":
-        return resolvedTheme === "light" ? "#eef0f5" : "#000000";
-      case "mist":
-        return "#eef0f5";
-      case "deepLagoon":
-        return "#003135";
-      case "black":
-      default:
-        return "#000000";
-    }
-  }
 
   React.useEffect(() => {
     const id = bookmarkSuggestionKey(sourceId, mangaId);
@@ -300,11 +287,11 @@ export function ReaderShell({
     <div
       ref={readerRoot}
       className={cn(
-        "reader-contrast-scope relative min-h-screen w-full transition-[padding,background-color] duration-150",
+        "reader-canvas reader-contrast-scope relative min-h-screen w-full duration-150",
         isDesktopPanelOpen && "md:pr-80",
         isLightReader ? "light" : "dark"
       )}
-      style={{ backgroundColor: getBackgroundColor() }}
+      data-canvas={preferences.background}
     >
       {/* Compact Transparent Status Bar Blur Layer (Locked precisely to safe-top notch with zero bleed) */}
       <StatusBarBlur className={cn(isDesktopPanelOpen && "md:right-80")} />
@@ -495,10 +482,12 @@ export function ReaderShell({
                   </motion.button>
 
                   <motion.button
+                    aria-expanded={isChapterDrawerOpen}
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
                     className="reader-chrome-control reader-chapter-control min-w-0 flex-1 h-11 rounded-full text-xs font-semibold transition-colors px-2.5 flex items-center justify-center gap-1.5 cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
+                      toast.dismiss?.(bookmarkToastId);
                       setIsChapterDrawerOpen(true);
                     }}
                   >
@@ -542,6 +531,7 @@ export function ReaderShell({
                       if (isDesktop) {
                         toggleDesktopPanel();
                       } else {
+                        toast.dismiss?.(bookmarkToastId);
                         setIsDrawerOpen(true);
                       }
                     }}

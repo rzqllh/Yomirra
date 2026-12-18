@@ -19,6 +19,7 @@ import {
 
 import { rasterImageContentType } from "@/shared/lib/raster-image";
 import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
+import { downloadsFallback, prepareDownloadsShell } from "@/shared/lib/downloads-shell";
 
 const READER_PATH = /^\/manga\/[^/]+\/[^/]+\/read\//;
 const CHAPTER_PAGES_PATH = /^\/api\/sources\/[^/]+\/manga\/[^/]+\/chapters\/[^/]+\/pages\/?$/;
@@ -115,7 +116,10 @@ const serwist = new Serwist({
         cacheName: PAGES_CACHE_NAME,
         networkTimeoutSeconds: 3, // fallback to cache quickly if offline
         plugins: [
-          { cacheWillUpdate: async ({ response }) => isSafeOfflinePageResponse(response) ? response : null },
+          {
+            cacheWillUpdate: async ({ response }) => isSafeOfflinePageResponse(response) ? response : null,
+            handlerDidError: downloadsFallback,
+          },
           new ExpirationPlugin({ maxEntries: 32, maxAgeSeconds: 24 * 60 * 60 }),
         ],
       }),
@@ -136,6 +140,8 @@ const serwist = new Serwist({
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(Promise.all([
+    // Refresh HTML alongside the worker's precached chunks, even for an SPA-only visit.
+    prepareDownloadsShell(true).catch(() => console.warn("Downloads shell unavailable during activation")),
     cleanupOutdatedAppCaches(caches),
     caches.delete(MANGA_IMAGES_CACHE_NAME),
     caches.delete(READING_BUFFER_CACHE_NAME),

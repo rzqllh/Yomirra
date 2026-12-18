@@ -205,11 +205,11 @@ export function FilterDrawerShell({
         {trigger || (
           <Button
             variant={activeCount > 0 ? "primary" : "outline"}
-            className="relative px-4 h-11 gap-1.5"
+            className="relative h-11 gap-1.5 px-2.5 text-xs sm:px-4 sm:text-sm"
             aria-label={`Saring bacaan${activeCount > 0 ? ` (${activeCount} aktif)` : ""}`}
           >
             <Funnel size={18} weight={activeCount > 0 ? "fill" : "regular"} />
-            <span>Saring Bacaan</span>
+            <span>Saring<span className={activeCount > 0 ? "hidden sm:inline" : undefined}> Bacaan</span></span>
             {activeCount > 0 && (
               <motion.span
                 key={activeCount}

@@ -3,6 +3,8 @@
 export const PWA_CACHE_VERSION = 5;
 
 export const EXPLICIT_DOWNLOADS_CACHE_NAME = "yomirra-chapter-cache-v1";
+// Kept apart from expiring navigation documents and the user's images.
+export const DOWNLOADS_SHELL_CACHE_NAME = "yomirra-downloads-shell-v1";
 export const READING_BUFFER_CACHE_NAME = `yomirra-reading-buffer-v${PWA_CACHE_VERSION}`;
 export const MANGA_IMAGES_CACHE_NAME = `yomirra-manga-images-v${PWA_CACHE_VERSION}`;
 export const MANGA_METADATA_CACHE_NAME = `yomirra-manga-metadata-v${PWA_CACHE_VERSION}`;
@@ -20,7 +22,8 @@ export function forbidsOfflineMedia(response: Response): boolean {
 }
 
 export function isSafeOfflinePageResponse(response: Response): boolean {
-  return response.status === 200 && response.headers.get(SAFE_OFFLINE_PAGE_HEADER) === SAFE_OFFLINE_PAGE_SCOPE &&
+  return response.status === 200 && !response.redirected && !response.headers.has("x-vercel-mitigated") &&
+    response.headers.get(SAFE_OFFLINE_PAGE_HEADER) === SAFE_OFFLINE_PAGE_SCOPE &&
     response.headers.get("Content-Type")?.split(";")[0].trim() === "text/html";
 }
 
@@ -33,6 +36,7 @@ export const CURRENT_AUTOMATIC_CACHE_NAMES = [
 
 const CURRENT_CACHE_NAMES = new Set<string>([
   EXPLICIT_DOWNLOADS_CACHE_NAME,
+  DOWNLOADS_SHELL_CACHE_NAME,
   ...CURRENT_AUTOMATIC_CACHE_NAMES,
 ]);
 

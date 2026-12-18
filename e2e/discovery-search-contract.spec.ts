@@ -53,6 +53,40 @@ async function openCatalog(page: Page, extra = "") {
 
 test.beforeEach(async ({ page }) => prepareDiscovery(page));
 
+test("Narrow search tools and the Jelajah compass fit without clipping", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 706 });
+  await openCatalog(page);
+  const stamp = page.locator("header:visible .thought-stamp");
+  await expect(stamp).toBeInViewport({ ratio: 1 });
+  const intact = await stamp.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const shadowSpace = 4;
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      const outer = parent.getBoundingClientRect();
+      if (style.overflowY !== "visible" && rect.bottom + shadowSpace > outer.bottom) return false;
+      if (style.overflowX !== "visible" && rect.right + shadowSpace > outer.right) return false;
+    }
+    return true;
+  });
+  expect(intact).toBe(true);
+  const activeSource = page.getByRole("button", { name: /^Sumber Jelajah:/ });
+  const sourceLabel = activeSource.locator("span").first();
+  expect(await sourceLabel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("jelajah.png"), scale: "css" });
+  await page.goto("/search");
+  await expect(page.getByTestId("splash-screen")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Source A", exact: true })).toBeVisible();
+  const toggle = page.getByRole("group", { name: "Mode Tampilan Listing" });
+  const filters = page.getByRole("button", { name: /Saring bacaan/i });
+  await expect(filters).toBeInViewport({ ratio: 1 });
+  const group = (await toggle.boundingBox())!;
+  const button = (await filters.boundingBox())!;
+  await page.screenshot({ path: test.info().outputPath("search.png"), scale: "css" });
+  expect(Math.abs(group.y + group.height / 2 - button.y - button.height / 2)).toBeLessThan(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test("Quick Search follows Jelajah after source switch and client navigation; Cari stays independent", async ({ page }) => {
   test.setTimeout(120_000);
   const navigationTimeout = 15_000;

@@ -56,7 +56,7 @@ export function LibraryToolbar({
   const reducedMotion = useReducedMotion();
 
   return (
-    <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
+    <div className="flex flex-wrap items-center gap-2">
       <SearchInput
         value={searchInput}
         onChange={onSearchInputChange}
@@ -68,7 +68,8 @@ export function LibraryToolbar({
 
       {onSourceChange && <div className="min-w-0 flex-1 sm:flex-none sm:max-w-56">
         <CustomSelect label="Sumber Jelajah" value={activeSourceId} onChange={onSourceChange}
-          className="w-full" options={sourceOptions.some((item) => item.value === activeSourceId) ? sourceOptions : [{ value: activeSourceId, label: "Sumber belum tersedia" }, ...sourceOptions]} />
+          className="w-full gap-1 px-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
+          options={sourceOptions.some((item) => item.value === activeSourceId) ? sourceOptions : [{ value: activeSourceId, label: "Sumber belum tersedia" }, ...sourceOptions]} />
       </div>}
       <ViewModeToggle className="min-h-11" />
 
@@ -82,18 +83,18 @@ export function LibraryToolbar({
       >
         <Button
           variant={activeFilterCount > 0 ? "primary" : "outline"}
-          className="relative shrink-0 min-h-11 px-3 gap-1.5"
+          className="relative size-11 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-3"
           aria-label={`Saring Bacaan ${activeFilterCount > 0 ? `(${activeFilterCount} aktif)` : ""}`}
         >
           <Funnel size={17} weight={activeFilterCount > 0 ? "fill" : "regular"} />
-          <span className="hidden xs:inline sm:inline">Saring Bacaan</span>
+          <span className="hidden sm:inline">Saring Bacaan</span>
           {activeFilterCount > 0 && (
             <motion.span
               key={activeFilterCount}
               initial={reducedMotion ? false : { scale: 0.5, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
-              className="ink-caption ink-caption-sm"
+              className="ink-caption ink-caption-sm absolute -top-2 -right-1 sm:static"
             >
               {activeFilterCount}
             </motion.span>

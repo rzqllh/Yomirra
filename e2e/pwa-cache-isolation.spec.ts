@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   EXPLICIT_DOWNLOADS_CACHE_NAME,
+  DOWNLOADS_SHELL_CACHE_NAME,
   PAGES_CACHE_NAME,
   SAFE_OFFLINE_PAGE_HEADER,
   SAFE_OFFLINE_PAGE_SCOPE,
@@ -58,11 +59,12 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
     return Boolean(await cache.match("/settings?cache-check=opted-in"));
   }, PAGES_CACHE_NAME)).toBe(false);
 
-  const downloads = await page.goto("/downloads");
-  expect(downloads?.headers()[SAFE_OFFLINE_PAGE_HEADER]).toBe(SAFE_OFFLINE_PAGE_SCOPE);
-  await expect.poll(() => page.evaluate(async (name) => {
-    return Boolean(await (await caches.open(name)).match("/downloads"));
-  }, PAGES_CACHE_NAME)).toBe(true);
+  // The user has never visited Downloads. Only the worker may have prepared it.
+  expect(await page.evaluate(async (name) => Boolean(await caches.match("/downloads", { cacheName: name })),
+    PAGES_CACHE_NAME)).toBe(false);
+  await expect.poll(() => page.evaluate(async ({ name, header }) =>
+    (await caches.match("/downloads", { cacheName: name }))?.headers.get(header),
+  { name: DOWNLOADS_SHELL_CACHE_NAME, header: SAFE_OFFLINE_PAGE_HEADER })).toBe(SAFE_OFFLINE_PAGE_SCOPE);
 
   await page.evaluate(async ({ chapter, downloadId, legacyId, offlineImage }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -146,9 +148,12 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
   }
   await expect.poll(() => page.evaluate(() => caches.has("pages-rsc"))).toBe(false);
   expect(await retainedImageType(), "raster fixture after worker upgrade").toBe("image/png");
+  await page.close();
   await context.setOffline(true);
   const offlineDownloads = await context.newPage();
-  await offlineDownloads.goto("/downloads");
+  // Simulate the manifest start_url when the regular page cache has no home document.
+  await offlineDownloads.goto("/");
+  await expect(offlineDownloads).toHaveURL(/\/downloads$/);
   await expect(offlineDownloads.getByRole("heading", { name: "Unduhan", exact: true })).toBeVisible();
   const image = await offlineDownloads.evaluate(async ({ url, cacheName }) => {
     const cache = await caches.open(cacheName);
@@ -171,13 +176,15 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
   await offlineDownloads.getByRole("button", { name: "Baca Offline Fixture - Chapter 2" }).click();
   await expect(reader.getByText("Unduhan ini memerlukan verifikasi konten", { exact: false })).toBeVisible();
   await expect(reader.getByRole("img", { name: /^Halaman / })).toHaveCount(0);
-  expect(await page.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), unsafeImage)).toBe(false);
-  expect(await page.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), removedImage)).toBe(false);
-  expect(await page.evaluate(async () => fetch("/api/health/live").then(() => false, () => true))).toBe(true);
+  expect(await offlineDownloads.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), unsafeImage)).toBe(false);
+  expect(await offlineDownloads.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), removedImage)).toBe(false);
+  expect(await offlineDownloads.evaluate(async () => fetch("/api/health/live").then(() => false, () => true))).toBe(true);
   const offlineSettings = await context.newPage();
   const cached = await offlineSettings.goto("/settings");
   expect(cached?.status()).toBe(200);
   expect(cached?.headers()[SAFE_OFFLINE_PAGE_HEADER]).toBe(SAFE_OFFLINE_PAGE_SCOPE);
   await expect(offlineSettings.getByRole("heading", { name: "Pengaturan", exact: true })).toBeVisible();
   await expect(offlineSettings.getByTestId("offline-banner")).toBeVisible();
+  await offlineSettings.getByTestId("offline-banner").getByRole("link", { name: "Buka Unduhan" }).click();
+  await expect(offlineSettings.getByRole("heading", { name: "Unduhan", exact: true })).toBeVisible();
 });

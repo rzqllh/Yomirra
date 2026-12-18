@@ -11,16 +11,16 @@ export function CatalogDetailSummary({ title, author, coverUrl, sourceId, mangaI
   children?: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-5 sm:flex-row md:gap-8">
-      <div className="w-32 shrink-0 overflow-hidden rounded-xl border border-border-default bg-surface-raised aspect-2/3 sm:w-40 lg:w-48">
-        <MangaCover src={coverUrl} sourceId={sourceId} mangaId={mangaId} alt="" fallbackTitle={title} />
+    <section className="catalog-detail-summary grid items-start gap-x-3.5 gap-y-3 sm:gap-x-6">
+      <h1 className="col-span-2 max-w-4xl wrap-anywhere text-pretty text-lg font-bold leading-tight tracking-tight text-text-primary sm:col-span-1 sm:text-2xl lg:text-3xl">{title}</h1>
+      <div className="ink-cover-box col-start-1 row-start-2 aspect-2/3 w-23 overflow-hidden rounded-md bg-surface-raised sm:row-span-3 sm:row-start-1 sm:w-40 lg:w-48">
+        <MangaCover src={coverUrl} sourceId={sourceId} mangaId={mangaId} alt={title} />
       </div>
       <div className="min-w-0 flex-1 space-y-3">
-        <h1 className="max-w-4xl wrap-break-word text-xl font-bold leading-tight tracking-tight text-text-primary sm:text-2xl lg:text-3xl">{title}</h1>
-        {author && <p className="text-sm text-text-secondary">{author}</p>}
+        {author && <p className="wrap-anywhere text-sm font-semibold text-text-secondary">{author}</p>}
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
-        {children && <div className="max-w-prose space-y-2 text-sm text-text-secondary">{children}</div>}
       </div>
+      {children && <div className="col-span-2 min-w-0 max-w-prose space-y-2 wrap-anywhere text-sm text-text-secondary sm:col-span-1">{children}</div>}
     </section>
   );
 }

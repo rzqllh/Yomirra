@@ -2,9 +2,10 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
+import {pigments} from "@/shared/config/appearance";
 const css=readFileSync(resolve(process.cwd(),"src/app/(web)/globals.css"),"utf8");
-function palette(mode:string){
-  const block=css.split(".reader-contrast-scope."+mode+" {")[1].split("}")[0];
+function palette(selector:string){
+  const block=css.split(selector).at(-1)!.split("}")[0];
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6});/gi)].map(m=>[m[1],m[2]]));
 }
 function luminance(hex:string){
@@ -14,13 +15,19 @@ function luminance(hex:string){
 function contrast(a:string,b:string){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 describe("reader chrome contrast palette",()=>{
   for(const mode of ["dark","light"])it(mode+" text, controls, focus and track meet target ratios",()=>{
-    const p=palette(mode);
+    const p=palette(".reader-contrast-scope."+mode+" {");
     for(const foreground of ["--text-primary","--text-muted","--text-secondary"])
       for(const surface of ["--surface-overlay","--surface-raised","--surface-hover"])
         expect(contrast(p[foreground],p[surface]),foreground+" on "+surface).toBeGreaterThanOrEqual(4.5);
-    for(const accent of ["--color-accent","--color-accent-hover"])
-      expect(contrast(p["--text-on-accent"],p[accent])).toBeGreaterThanOrEqual(4.5);
-    for(const key of ["--reader-chrome-edge","--reader-chrome-track","--reader-chrome-focus","--color-accent"])
+    const tone = mode === "light" ? "day" : "night";
+    for (const accent of Object.keys(pigments)) {
+      const colors = palette(`[data-accent="${accent}"]`);
+      expect(contrast(colors[`--on-fill-${tone}`], colors[`--fill-${tone}`]), accent).toBeGreaterThanOrEqual(4.5);
+      for (const surface of ["--surface-overlay", "--surface-raised", "--surface-muted"]) {
+        expect(contrast(colors[`--ink-${tone}`], p[surface]), accent + " on " + surface).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for(const key of ["--reader-chrome-edge","--reader-chrome-track","--reader-chrome-focus"])
       expect(contrast(p[key],p["--surface-overlay"]),key).toBeGreaterThanOrEqual(3);
     expect(contrast(p["--reader-chrome-focus"],p["--surface-hover"])).toBeGreaterThanOrEqual(3);
   });

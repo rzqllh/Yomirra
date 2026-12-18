@@ -168,6 +168,29 @@ describe("MAL ranking filters", () => {
 });
 
 describe("PopularPageView (Unified Popular Architecture - D-03)", () => {
+  it("excludes hidden titles before calculating source totals, ranks and card slots", () => {
+    const feed = {
+      ...mockFeeds[0],
+      mangas: [
+        mockFeeds[0].mangas[0],
+        { id: "hidden", title: "Hidden comic", coverUrl: "/hidden.jpg", isNsfw: true },
+        mockFeeds[0].mangas[1],
+      ],
+    };
+    const { container } = render(<PopularPageView feeds={[feed]} />);
+    expect(screen.getByRole("button", { name: "Semua Sumber (2)" })).toBeTruthy();
+    const source = screen.getByRole("button", { name: "Shinigami (2)" });
+    for (const filter of [undefined, source]) {
+      if (filter) fireEvent.click(filter);
+      expect(screen.getByText("#01")).toBeTruthy();
+      expect(screen.getByText("#02")).toBeTruthy();
+      expect(screen.queryByText("#03")).toBeNull();
+      expect(screen.queryByText(/Konten disembunyikan/i)).toBeNull();
+      expect(container.innerHTML).not.toContain("Hidden comic");
+      expect(container.innerHTML).not.toContain("hidden.jpg");
+    }
+  });
+
   it("exposes source filters as a group of pressed buttons", () => {
     render(<PopularPageView feeds={mockFeeds} />);
     expect(screen.getByRole("group", { name: "Filter sumber komik" })).toBeTruthy();

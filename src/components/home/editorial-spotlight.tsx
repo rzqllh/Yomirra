@@ -151,13 +151,7 @@ export function EditorialSpotlight({
   const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)).trim() : "";
   const formatLabel = formatDisplayFormat(manga.format);
 
-  if (restricted) {
-    return (
-      <article role="status" className={cn("koma-panel flex min-h-64 items-center justify-center p-6 text-sm text-text-secondary", className)}>
-        Konten disembunyikan oleh pengaturan NSFW
-      </article>
-    );
-  }
+  if (restricted) return null;
 
   return (
     <article
@@ -219,7 +213,7 @@ export function EditorialSpotlight({
                 href={href}
                 className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                <h2 className="line-clamp-2 pb-0.5 font-display text-base font-extrabold leading-tight tracking-tight text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
+                <h2 className="wrap-anywhere font-display text-base font-extrabold leading-snug tracking-tight text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
                   {manga.title}
                 </h2>
               </Link>
