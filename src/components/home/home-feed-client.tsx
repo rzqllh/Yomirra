@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useReducedMotion } from "motion/react";
+import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import {
@@ -56,6 +57,8 @@ export function HomeFeedClient({
   const [isMounted, setIsMounted] = React.useState(false);
   React.useEffect(() => setIsMounted(true), []);
 
+  const identityOverlay = useLibraryIdentityStore(state => state.overlay);
+  const hiddenFromHome = useSourcePreferencesStore(state => state.hiddenFromHomeSources);
   const historyItemsMap = useHistoryStore((state) => state.items);
   const getContinueReadingBySource = useHistoryStore((state) => state.getContinueReadingBySource);
   const savedLibraryMap = useLibraryStore((state) => state.items);
@@ -76,7 +79,8 @@ export function HomeFeedClient({
   const historyItems = React.useMemo(() => {
     if (!isMounted || !historyItemsMap) return [];
     return resolveContinueReadingWorks({
-      rawHistoryItems: getContinueReadingBySource(50),
+      rawHistoryItems: getContinueReadingBySource(),
+      identityOverlay,
       historyItemsMap,
       savedLibraryMap,
       perTitlePrefs,
@@ -90,6 +94,7 @@ export function HomeFeedClient({
     });
   }, [
     isMounted,
+    identityOverlay,
     historyItemsMap,
     getContinueReadingBySource,
     readingStatusByManga,
@@ -102,26 +107,27 @@ export function HomeFeedClient({
     perTitlePrefs,
   ]);
 
+  const discoveryDisabled = React.useMemo(() => [...disabledSourceIds, ...(hiddenFromHome ?? [])], [disabledSourceIds, hiddenFromHome]);
   const filteredPopular = React.useMemo(
     () =>
       filterVisibleDiscoveryItems(unifiedPopular, {
-        disabledSourceIds,
+        disabledSourceIds: discoveryDisabled,
         hideNsfw,
         showNonExplicit,
         nsfwSourceIds,
       }),
-    [unifiedPopular, disabledSourceIds, hideNsfw, showNonExplicit, nsfwSourceIds]
+    [unifiedPopular, discoveryDisabled, hideNsfw, showNonExplicit, nsfwSourceIds]
   );
 
   const filteredLatest = React.useMemo(
     () =>
       filterVisibleDiscoveryItems(unifiedLatest, {
-        disabledSourceIds,
+        disabledSourceIds: discoveryDisabled,
         hideNsfw,
         showNonExplicit,
         nsfwSourceIds,
       }),
-    [unifiedLatest, disabledSourceIds, hideNsfw, showNonExplicit, nsfwSourceIds]
+    [unifiedLatest, discoveryDisabled, hideNsfw, showNonExplicit, nsfwSourceIds]
   );
 
   const discoveryItems =

@@ -203,11 +203,14 @@ describe("BootGate and SplashScreen WebKit resilience", () => {
 
   it("keeps restored account content out of the DOM until auth resolves", () => {
     authState.loading = true;
+    onboardingState._hasHydrated = true;
+    onboardingState.hasCompletedOnboarding = true;
     localStorage.setItem(LOCAL_DATA_OWNER_KEY, "prior-account");
     const content = () => <BootGate><main>Riwayat akun</main></BootGate>;
     try {
       const { rerender } = render(content());
       expect(screen.queryByText("Riwayat akun")).toBeNull();
+      expect(screen.getAllByRole("status").some(element => element.textContent?.includes("Menyiapkan aplikasi"))).toBe(true);
       expect(runCanonicalMigrationMock).not.toHaveBeenCalled();
       authState.loading = false;
       rerender(content());

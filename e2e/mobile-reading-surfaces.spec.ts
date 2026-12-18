@@ -146,15 +146,17 @@ test("Home keeps the active reading shelf, bell count and compact dock clear", a
     const pill = nav.querySelector(".yomirra-dock-indicator")!;
     const nextIcon = nav.querySelector(".dock-current + a svg")!;
     let worst = 0;
-    const observer = new ResizeObserver(() => {
+    document.body.style.minHeight = "2200px";
+    const deadline = performance.now() + 5000;
+    const measure = () => {
       const rect = pill.getBoundingClientRect();
       worst = Math.max(worst, rect.right - nextIcon.getBoundingClientRect().left);
-      if (nav.dataset.compact === "true" && rect.width <= 44.5) {
-        observer.disconnect();
+      if (nav.dataset.compact === "true" && rect.width <= 44.5 && nav.querySelector(".dock-current")!.getBoundingClientRect().width <= 44.5) {
         resolve(worst);
-      }
-    });
-    observer.observe(pill);
+      } else if (performance.now() > deadline) resolve(Infinity);
+      else requestAnimationFrame(measure);
+    };
+    requestAnimationFrame(measure);
     window.scrollTo({ top: 440, behavior: "instant" });
   }));
   expect(overlap).toBe(0);

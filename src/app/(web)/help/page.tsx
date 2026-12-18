@@ -18,9 +18,9 @@ const topics = [
   },
   {
     title: "Judul yang sama muncul di beberapa sumber",
-    answer: "Satu karya dapat tersedia melalui beberapa penyedia. Jika Yomirra sudah mengenali hubungan antarsumbernya, kartu komik dapat menampilkan pilihan sumber. Jika belum, beberapa kartu mungkin masih terlihat. Jangan menganggap setiap chapter dari sumber berbeda pasti setara.",
-    link: "/search",
-    linkLabel: "Cari komik",
+    answer: "Satu karya dapat tersedia melalui beberapa penyedia. Jika Yomirra sudah mengenali hubungan antarsumbernya, kartu komik dapat menampilkan pilihan sumber. Jika belum, beberapa kartu mungkin masih terlihat. Di Library, pilih Tinjau untuk membandingkan posisi baca dan menentukan sumber utama. Kelola sumber untuk mengganti pilihan atau memisahkan judul. Nomor chapter antar-sumber bisa berbeda.",
+    link: "/bookmark",
+    linkLabel: "Tinjau di Library",
   },
   {
     title: "Progres membaca atau bookmark belum tersinkron",
@@ -31,8 +31,8 @@ const topics = [
   {
     title: "Chapter yang diunduh tidak terbuka offline",
     answer: "Tidak semua halaman selalu berhasil diunduh. Periksa apakah seluruh halaman tersedia sebelum keluar dari jaringan. Penyimpanan browser juga dapat dibersihkan oleh perangkat ketika ruang terbatas; cadangan progres terpisah dari file gambar unduhan.",
-    link: "/bookmark",
-    linkLabel: "Buka Library",
+    link: "/downloads",
+    linkLabel: "Buka Unduhan",
   },
   {
     title: "Konten dewasa dan rating belum terverifikasi",

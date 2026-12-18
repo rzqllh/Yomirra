@@ -229,7 +229,7 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
       expect(screen.getByRole("link", { name: "Sumber" }).getAttribute("href")).toBe(
         "/sources"
       );
-      expect(screen.getByText(/Tema tampilan/i)).toBeTruthy();
+      expect(screen.getByText(/Mode gelap/i)).toBeTruthy();
       // UI language selection is not implemented: no misleading Bahasa shortcut.
       expect(screen.queryByText(/^Bahasa$/i)).toBeNull();
       expect(screen.getByRole("link", { name: /Pusat bantuan/i }).getAttribute("href")).toBe("/help");

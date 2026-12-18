@@ -36,7 +36,7 @@ PaginationItem.displayName = "PaginationItem"
 type PaginationLinkProps = {
   isActive?: boolean
 } & Pick<ButtonProps, "size"> &
-  React.ComponentProps<"a">
+  React.ComponentProps<"button">
 
 const PaginationLink = ({
   className,
@@ -46,7 +46,9 @@ const PaginationLink = ({
 }: PaginationLinkProps) => {
   const isNavButton = size === "default" || size === "sm";
   return (
-    <a
+    <button
+      type="button"
+      disabled={isActive || props["aria-disabled"] === true || props["aria-disabled"] === "true"}
       aria-current={isActive ? "page" : undefined}
       data-state={isActive ? "active" : "inactive"}
       className={cn(

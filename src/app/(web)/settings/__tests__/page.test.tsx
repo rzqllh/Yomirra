@@ -226,7 +226,7 @@ describe("SettingsPage - Update Checker UI", () => {
     ]);
     expect([...nav.querySelectorAll("a")].map(link => link.hash)).toEqual(panels.map(panel => "#" + panel.id));
     expect(panels[1].querySelectorAll(".surface-choice[aria-pressed=true] svg")).toHaveLength(1);
-    const picker = within(panels[2]).getByRole("group", { name: "Latar kanvas Reader" });
+    const picker = within(panels[2]).getByRole("group", { name: "Latar bacaan" });
     const preview = panels[2].querySelector(".settings-canvas-preview");
     expect(preview?.querySelector(".reader-preview-page")).toBeTruthy();
     for (const [label, canvas] of [

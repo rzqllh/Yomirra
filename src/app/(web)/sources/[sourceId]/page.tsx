@@ -60,7 +60,7 @@ export default function SourceBrowsePage({
     return () => window.removeEventListener("sources_updated", loadLocalSources);
   }, []);
 
-  const { data: serverSource, status: sourceStatus } = useQuery({
+  const { data: serverSource, status: sourceStatus, refetch: retrySource } = useQuery({
     ...sourceQueryOptions,
     select: (sources) => sources.find((source) => source.id === sourceId) ?? null,
   });
@@ -93,7 +93,7 @@ export default function SourceBrowsePage({
 
   const {
     data,
-    status
+    status, refetch: retryCatalog
   } = useQuery({
     queryKey: [...catalogScope, currentPage],
     queryFn: async () => {
@@ -154,7 +154,7 @@ export default function SourceBrowsePage({
         {isMissing ? (
           <p className="py-20 text-center text-text-primary">Sumber tidak ditemukan.</p>
         ) : hasSourceError ? (
-          <p role="alert" className="py-20 text-center text-text-primary">Gagal memuat daftar sumber. Coba lagi nanti.</p>
+          <p role="alert" className="py-20 text-center text-text-primary">Gagal memuat daftar sumber. <Button onClick={() => void retrySource()}>Coba lagi</Button></p>
         ) : !sourceInfo || status === "pending" ? (
           <MangaGridSkeleton
             count={12}
@@ -164,7 +164,8 @@ export default function SourceBrowsePage({
           <div className="flex flex-col items-center justify-center py-20 text-center bg-surface-raised rounded-xl border border-border-subtle">
             <WarningCircle size={48} className="mb-4 text-semantic-error" weight="duotone" />
             <p className="text-base font-medium text-text-primary">Gagal memuat data dari {sourceName}.</p>
-            <p className="text-sm text-text-muted mt-1">Sumber ini sedang tidak dapat dimuat. Coba lagi nanti.</p>
+            <p className="text-sm text-text-muted mt-1">Periksa koneksi atau pilih sumber lain.</p>
+            <Button onClick={() => void retryCatalog()}>Coba lagi</Button>
           </div>
         ) : data?.mangas.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center bg-surface-raised rounded-xl border border-border-subtle">
@@ -193,7 +194,7 @@ export default function SourceBrowsePage({
                     ? "opacity-50 pointer-events-none bg-surface-raised text-text-muted"
                     : "bg-surface-glass border border-border-subtle text-text-primary hover:bg-surface-glass/80"
                 )}
-                aria-disabled={currentPage <= 1}
+                tabIndex={currentPage <= 1 ? -1 : 0} onClick={e => { if (currentPage <= 1) e.preventDefault(); }} aria-disabled={currentPage <= 1}
               >
                 Sebelumnya
               </Link>
@@ -208,7 +209,7 @@ export default function SourceBrowsePage({
                     ? "opacity-50 pointer-events-none bg-surface-raised text-text-muted"
                     : "bg-surface-glass border border-border-subtle text-text-primary hover:bg-surface-glass/80"
                 )}
-                aria-disabled={!data?.hasNextPage}
+                tabIndex={data?.hasNextPage ? 0 : -1} onClick={e => { if (!data?.hasNextPage) e.preventDefault(); }} aria-disabled={!data?.hasNextPage}
               >
                 Selanjutnya
               </Link>

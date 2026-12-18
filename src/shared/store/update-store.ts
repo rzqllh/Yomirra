@@ -20,7 +20,7 @@ export interface UpdateState {
   removeUpdate: (sourceId: string, mangaId: string) => void;
   removeUpdateById: (savedTitleId: string) => void;
   clearUpdates: () => void;
-  getUnreadCount: (include?: UpdateFilter) => number;
+  getUnreadCount: (include?: UpdateFilter, groupKey?: (item: MangaUpdateItem) => string) => number;
   /** @deprecated Use getUpdateById */
   getUpdate: (sourceId: string, mangaId: string) => MangaUpdateItem | undefined;
   getUpdateById: (savedTitleId: string) => MangaUpdateItem | undefined;
@@ -128,7 +128,7 @@ export const useUpdateStore = create<UpdateState>()(
 
       clearUpdates: () => set({ items: {} }),
 
-      getUnreadCount: (include) => {
+      getUnreadCount: (include, groupKey) => {
         const { notifyForAllLibraryItems, mutedMangaKeys } = useSettingsStore.getState();
         if (!notifyForAllLibraryItems) return 0;
 
@@ -136,7 +136,7 @@ export const useUpdateStore = create<UpdateState>()(
         const now = Date.now();
         const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
-        return Object.entries(items).filter(([key, item]) => {
+        const unread = Object.entries(items).filter(([key, item]) => {
           if (!item || !item.sourceId || !item.mangaId || key === "undefined::undefined") return false;
           if (!item.latestChapterId || item.error) return false;
           if (include && !include(item)) return false;
@@ -152,7 +152,8 @@ export const useUpdateStore = create<UpdateState>()(
           if (!item.seenAt) return true;
           const seenTime = Date.parse(item.seenAt);
           return !isNaN(seenTime) && (detectedTime - seenTime > 1000);
-        }).length;
+        });
+        return groupKey ? new Set(unread.map(([, item]) => groupKey(item))).size : unread.length;
       },
 
       getUpdate: (sourceId, mangaId) => {

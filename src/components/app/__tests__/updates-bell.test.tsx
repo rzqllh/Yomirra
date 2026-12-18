@@ -103,6 +103,19 @@ describe('UpdatesBell Component', () => {
     expect(allUpdatesLink.getAttribute('href')).toBe('/updates');
   });
 
+  it('marks only the five displayed updates until the explicit mark-all action', () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({
+      sourceId: 'shinigami', mangaId: String(index), mangaTitle: 'Title ' + index,
+      latestChapterId: 'new', detectedAt: new Date(Date.now() - index * 1000).toISOString(),
+    }));
+    setupStore(7, Object.fromEntries(rows.map(row => [row.mangaId, row])));
+    render(<UpdatesBell />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Pembaruan, 7/ }));
+    expect(rows.filter(mockMarkAllAsSeen.mock.calls[0][0])).toEqual(rows.slice(0, 5));
+    fireEvent.click(screen.getByText('Tandai semua sudah dilihat'));
+    expect(rows.filter(mockMarkAllAsSeen.mock.calls[1][0])).toEqual(rows);
+  });
+
   it('deduplicates multiple entries for the same manga to prevent duplicate keys and duplicate rows', () => {
     setupStore(2, {
       'legacy-key': {
