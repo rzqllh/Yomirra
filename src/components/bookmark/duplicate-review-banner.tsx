@@ -15,6 +15,8 @@ import {
 import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import type { DuplicateReviewSuggestion } from "@/shared/lib/library-deduplication";
 import { getSourceDisplayName } from "@/shared/sources/source-registry";
+import { useHistoryStore } from "@/shared/store/history-store";
+import { getRelativeTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 
 export interface DuplicateReviewBannerProps {
@@ -67,11 +69,40 @@ function getCandidateOptions(suggestion: DuplicateReviewSuggestion): PrimaryCand
   return options;
 }
 
+export function useMergeComparison() {
+  const history = useHistoryStore(state => state.items);
+  return React.useMemo(() => {
+    const latest = new Map<string, typeof history[string]>();
+    for (const entry of Object.values(history ?? {})) {
+      const key = canonicalSourceKey(entry.sourceId, entry.mangaId);
+      if (!latest.has(key) || entry.readAt > (latest.get(key)?.readAt ?? 0)) latest.set(key, entry);
+    }
+    const recommend = (keys: string[]) => {
+      const ranked = [...new Set(keys)].map(key => ({ key, time: latest.get(key)?.readAt ?? 0 }))
+        .filter(item => Number.isFinite(item.time) && item.time > 0).sort((a,b) => b.time - a.time);
+      return ranked[0] && ranked[0].time !== ranked[1]?.time ? ranked[0].key : "";
+    };
+    const describe = (key: string) => {
+      const item = latest.get(key);
+      if (!item) return "Belum dibaca";
+      const label = item.chapterTitle?.trim();
+      const chapter = label && label.toLowerCase() !== "chapter" ? label :
+        item.chapterNumber != null ? "Chapter " + item.chapterNumber : "Posisi belum tersedia";
+      const percent = item.seriesProgressPercent ?? item.progressPercent;
+      const date = new Date(item.readAt);
+      return [chapter, percent != null && Number.isFinite(percent) && Math.round(percent) + (item.seriesProgressPercent != null ? "% judul" : "% chapter"),
+        item.readAt > 0 && Number.isFinite(date.getTime()) && getRelativeTime(date.toISOString())].filter(Boolean).join(" · ");
+    };
+    return { recommend, describe };
+  }, [history]);
+}
+
 export function DuplicateReviewBanner({
   suggestions,
   onMerge,
   onMarkNotSame,
 }: DuplicateReviewBannerProps) {
+  const comparison = useMergeComparison();
   const [sessionSkippedKeys, setSessionSkippedKeys] = React.useState<Set<string>>(() => new Set());
   const [activeIndex, setActiveIndex] = React.useState(0);
   const [reviewTarget, setReviewTarget] = React.useState<DuplicateReviewSuggestion | null>(null);
@@ -91,13 +122,11 @@ export function DuplicateReviewBanner({
   const commonTitle = reviewTarget && reviewTarget.left.title.trim() === reviewTarget.right.title.trim()
     ? reviewTarget.left.title.trim()
     : null;
-  const selectedPrimary =
-    candidateOptions.find((option) => option.key === selectedPrimaryKey)?.ref ??
-    candidateOptions[0]?.ref;
+  const recommended = comparison.recommend(candidateOptions.map(option => option.key));
+  const selectedPrimary = candidateOptions.find(option => option.key === selectedPrimaryKey)?.ref;
 
   const openReviewDialog = (suggestion: DuplicateReviewSuggestion) => {
-    const firstOption = getCandidateOptions(suggestion)[0];
-    setSelectedPrimaryKey(firstOption?.key ?? "");
+    setSelectedPrimaryKey(comparison.recommend(getCandidateOptions(suggestion).map(option => option.key)));
     setReviewTarget(suggestion);
   };
 
@@ -247,6 +276,8 @@ export function DuplicateReviewBanner({
                     />
                     <span className="min-w-0 wrap-anywhere">
                       <span className="block text-sm font-bold text-text-primary">{option.sourceLabel}</span>
+                      <span className="block text-xs text-text-secondary">{comparison.describe(option.key)}</span>
+                      {recommended === option.key && <span className="block text-xs font-bold text-accent">Disarankan · Terakhir dibaca</span>}
                       {!commonTitle && <span className="block text-xs text-text-secondary">{option.title}</span>}
                     </span>
                   </label>

@@ -170,7 +170,14 @@ for (const registry of ["unknown", "error"] as const) {
     await page.setViewportSize({ width: mobileWidth, height: 720 });
     const main = await openDetail(page, registry === "error" ? detailPath : "/sources/phase-one-unknown-source");
     if (registry === "error") {
-      await expect(main.getByRole("alert")).toHaveText("Gagal memuat daftar sumber. Coba lagi nanti.");
+      const alert = main.getByRole("alert");
+      await expect(alert).toContainText("Gagal memuat daftar sumber.");
+      const retry = alert.getByRole("button", { name: "Coba lagi", exact: true });
+      await expect(retry).toBeEnabled();
+      const retried = page.waitForRequest(request => new URL(request.url()).pathname === "/api/sources");
+      await retry.click();
+      await retried;
+      await expect(retry).toBeEnabled();
     } else {
       await expect(main.getByText("Sumber tidak ditemukan.", { exact: true })).toBeVisible();
     }

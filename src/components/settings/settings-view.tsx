@@ -29,7 +29,7 @@ import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
-import { surfaces, pigments, type ThemeSurface, type AccentPalette } from "@/shared/config/appearance";
+import { pigments, type AccentPalette } from "@/shared/config/appearance";
 import { useReaderStore } from "@/shared/store/reader-store";
 import { ReaderCanvasPicker, ReaderCanvasPreview } from "@/components/reader/reader-canvas";
 import { useManualUpdateCheck } from "@/shared/hooks/use-manual-update-check";
@@ -112,7 +112,7 @@ function SettingsNavigation() {
       className="sticky top-(--settings-sticky-top) z-30 mx-auto flex w-full min-w-0 max-w-2xl shrink-0 gap-2 overflow-x-auto bg-surface-base px-1 py-2 lg:mx-0 lg:w-55 lg:flex-col lg:self-start lg:overflow-visible"
     >
       {Object.values(categories).map(({ id, label }, index) => (
-        <a
+        <Link
           key={id}
           href={`#${id}`}
           aria-current={current === id ? "location" : undefined}
@@ -120,7 +120,7 @@ function SettingsNavigation() {
         >
           <span aria-hidden="true" className="hidden font-mono text-xs lg:inline">0{index + 1}</span>
           {label}
-        </a>
+        </Link>
       ))}
     </nav>
   );
@@ -363,18 +363,18 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
         <SettingsSection {...categories.appearance}>
           <div className="space-y-5 p-3 sm:p-4">
             <fieldset className="min-w-0">
-              <legend className="text-sm font-bold">Permukaan kertas</legend>
+              <legend className="text-sm font-bold">Tema aplikasi</legend>
               <p className="mt-1 text-xs text-text-secondary">
-                Ikuti tema perangkat atau pilih warna kertas yang nyaman untukmu.
+                Latar bacaan diatur terpisah di bagian Pembaca.
               </p>
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                {(Object.keys(surfaces) as ThemeSurface[]).map((surface) => {
-                  const selected = surface === (mounted ? themeSurface : "system");
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {(["system", "light", "dark"] as const).map((surface) => {
+                  const selected = surface === (!mounted ? "system" : themeSurface === "oled" ? "dark" : themeSurface);
                   return (
                     <button
                       key={surface}
                       type="button"
-                      className="surface-choice flex min-h-11 min-w-0 items-center gap-2 rounded-sm px-2 py-2 text-left text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-3"
+                      className="surface-choice flex min-h-11 min-w-0 flex-col sm:flex-row items-center gap-2 rounded-sm px-2 py-2 text-left text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-3"
                       aria-pressed={selected}
                       onClick={() => setTheme(surface)}
                     >
@@ -385,7 +385,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
                           </span>
                         )}
                       </span>
-                      <span className="min-w-0 flex-1">{surfaces[surface]}</span>
+                      <span className="min-w-0 flex-1">{{ system: "Sistem", light: "Terang", dark: "Gelap" }[surface]}</span>
                     </button>
                   );
                 })}
@@ -464,7 +464,7 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
           <SettingsItem
             wrapOnMobile
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
-            title="Latar kanvas Reader"
+            title="Latar bacaan"
             description="Pilih warna di balik halaman komik saat membaca."
           />
           <div ref={canvasSection} className="mx-3 mb-3 grid scroll-mb-(--page-bottom-safe) items-center gap-4 md:scroll-mb-0 lg:grid-cols-2">

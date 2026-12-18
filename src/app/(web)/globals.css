@@ -1735,9 +1735,9 @@ body.reader-active {
     padding-inline: max(var(--dock-inset), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     padding-bottom: max(var(--dock-inset), var(--safe-bottom));
   }
-  /* Keep the fixed anchor on its own layer as WebKit resizes the glass. */
+
   nav.yomirra-dock-frame {
-    transform: translateZ(0);
+    bottom: var(--dock-viewport-gap, 0px);
     isolation: isolate;
   }
   nav.yomirra-dock-frame[data-keyboard-open] { visibility: hidden; }
@@ -1815,9 +1815,19 @@ body.reader-active {
   }
   .yomirra-dock-indicator[data-visible] { visibility: visible; }
   /* Only the ink contracts to 40px. Links retain their full hit areas. */
-  [data-compact="true"] .dock-rail .yomirra-dock-glass { transform: scaleY(calc(40 / 56)); }
-  [data-compact="true"] .search-orb .yomirra-dock-glass { transform: scale(calc(40 / 56)); }
-  [data-compact="true"] .yomirra-dock-indicator { height: 32px; }
+  [data-compact="true"] .dock-pair { gap: 8px; transform: translateY(8px); }
+  [data-compact="true"] .dock-rail { gap: 0; padding-inline: 2px; }
+  [data-compact="true"] .dock-rail .yomirra-dock-glass { inset-block: 8px; }
+  [data-compact="true"] .search-orb { width: 44px; }
+  [data-compact="true"] .search-orb .yomirra-dock-glass { inset: 8px 2px; }
+  [data-compact="true"] .yomirra-dock-indicator {
+    width: 32px;
+    height: 32px;
+    /* The rail shrinks before ResizeObserver reports the active tab width.
+       Center the ink from current geometry, excluding fixed tabs and padding. */
+    left: calc((100% - var(--other-tabs, 3) * var(--dock-target) - 4px - 32px) / 2);
+    transform: translateX(var(--pill-x));
+  }
   [data-compact="true"] .yomirra-dock-surface svg { width: 18px; height: 18px; }
   @media (max-width: 355px) {
     .yomirra-dock-frame { --dock-inset: 6px; }

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useMotionValueEvent, useScroll } from "motion/react"
 import { DOCK_NAV_ITEMS, SEARCH_ITEM } from "@/shared/config/nav"
 import { cn } from "@/shared/utils/cn"
@@ -30,14 +30,20 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
     const syncKeyboard = () => {
       const editing = document.activeElement?.matches("input:not([type=range]),textarea,[contenteditable=true]")
       const keyboardOpen = editing && viewport.scale === 1 && viewport.height < window.innerHeight * 0.75
+      const gap = viewport.scale === 1 && !editing ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
+      frame.current?.style.setProperty("--dock-viewport-gap", gap + "px")
       frame.current?.toggleAttribute("data-keyboard-open", Boolean(keyboardOpen))
     }
     syncKeyboard()
     viewport.addEventListener("resize", syncKeyboard)
+    viewport.addEventListener("scroll", syncKeyboard)
+    window.addEventListener("pageshow", syncKeyboard)
     document.addEventListener("focusin", syncKeyboard)
     document.addEventListener("focusout", syncKeyboard)
     return () => {
       viewport.removeEventListener("resize", syncKeyboard)
+      viewport.removeEventListener("scroll", syncKeyboard)
+      window.removeEventListener("pageshow", syncKeyboard)
       document.removeEventListener("focusin", syncKeyboard)
       document.removeEventListener("focusout", syncKeyboard)
     }
@@ -46,7 +52,9 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
   useMotionValueEvent(scrollY, "change", y => {
     if (typeof window === "undefined") return
     const bottom = document.documentElement.scrollHeight - window.innerHeight
-    if (y <= 16 || y >= bottom - 16 || y < last.current) setCompact(false)
+    if (y <= 16 || y >= bottom - 16) setCompact(false)
+    else if (Math.abs(y - last.current) < 6) return
+    else if (y < last.current) setCompact(false)
     else if (y > 72 && y > last.current) setCompact(true)
     last.current = y
   })
@@ -60,7 +68,8 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
       data-search-side={side}
       onPointerDownCapture={() => { suppressClickRef.current = false }}
       onClickCapture={event => {
-        if (compact || (suppressClickRef.current && event.detail > 0)) {
+        if (compact) setCompact(false)
+        if (suppressClickRef.current && event.detail > 0) {
           event.preventDefault()
           event.stopPropagation()
           suppressClickRef.current = false
@@ -69,7 +78,7 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
       }}
     >
       <div className="dock-pair pointer-events-auto mx-auto flex w-fit items-center">
-        <div ref={rail} {...handlers} className="yomirra-dock-surface dock-rail">
+        <div ref={rail} {...handlers} style={{ "--other-tabs": DOCK_NAV_ITEMS.length - 1 } as CSSProperties} className="yomirra-dock-surface dock-rail">
           <span aria-hidden="true" className="yomirra-chrome yomirra-dock-glass" />
           <span ref={pill} aria-hidden="true" className="yomirra-dock-indicator" />
           {DOCK_NAV_ITEMS.map(item => {

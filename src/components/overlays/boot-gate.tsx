@@ -140,7 +140,11 @@ export function BootGate({ children }: { children: React.ReactNode }) {
         aria-hidden={phase !== "app"}
         inert={phase !== "app" ? true : undefined}
       >
-        {!waitingForReadingOwner && children}
+        {waitingForReadingOwner ? (
+          phase === "app" && <div role="status" className="grid min-h-dvh place-items-center bg-surface-base text-sm text-text-secondary">
+            <div className="flex items-center gap-3"><span className="size-5 rounded-full border-2 border-border-default border-t-accent motion-safe:animate-spin" />Menyiapkan aplikasi</div>
+          </div>
+        ) : children}
       </div>
     </>
   );

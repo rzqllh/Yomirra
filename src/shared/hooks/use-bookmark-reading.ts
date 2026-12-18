@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
+import { getReadingOwnerRevision, isLocalReadingOwnerInvalidated } from "@/shared/lib/local-data-owner";
 import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups, canonicalGroupPreferenceAliases, type CanonicalEvidenceEntry, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -235,7 +236,9 @@ export function useBookmarkReading() {
       duration: 4500,
     });
 
+    const revision = getReadingOwnerRevision();
     deleteTimeouts.current[timeoutKey] = setTimeout(() => {
+      if (revision !== getReadingOwnerRevision() || isLocalReadingOwnerInvalidated()) return;
       for (const ref of sourceRefs) removeMangaHistory(ref.sourceId, ref.mangaId);
       setPendingDeletions((prev) => {
         const next = new Set(prev);

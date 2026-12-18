@@ -214,7 +214,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
-                  Cari judul atau kreator…
+                  Cari judul di Jelajah…
                 </span>
                 <kbd className="ink-kbd hidden sm:inline-flex">
                   {searchShortcut}
@@ -336,7 +336,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
-                  Cari judul atau kreator…
+                  Cari judul di Jelajah…
                 </span>
                 <kbd className="ink-kbd hidden sm:inline-flex">
                   {searchShortcut}

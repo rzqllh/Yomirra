@@ -17,6 +17,7 @@ import { useLibraryStore, type SourceRef } from "@/shared/store/library-store";
 import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
 import type { MangaUpdateItem } from "@/shared/types/update";
 import { useManualUpdateCheck } from "@/shared/hooks/use-manual-update-check";
+import { useUpdateGroups } from "@/shared/hooks/use-update-groups";
 import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { useMounted } from "@/shared/hooks/use-mounted";
@@ -403,6 +404,7 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
   const libraryItems = useLibraryStore((state) => state.items || {});
   const updateLibraryItem = useLibraryStore((state) => state.updateLibraryItem);
   const { items: updateItems, markAllAsSeen, markAsSeenById } = useUpdateStore();
+  const groups = useUpdateGroups();
   const isVisible = useUpdateVisibility();
   const { isScanning, triggerScan, refresh, deferred, waiting } = useManualUpdateCheck();
   const getLatestForManga = useHistoryStore((state) => state.getLatestForManga);
@@ -413,8 +415,18 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
 
   // Combine library bookmarks with update store data
   const allItems = useMemo<WeeklyMangaItem[]>(
-    () => buildWeeklyMangaItems(libraryItems, updateItems).filter(isVisible),
-    [libraryItems, updateItems, isVisible]
+    () => {
+      const byWork = new Map<string, WeeklyMangaItem>();
+      for (const item of buildWeeklyMangaItems(libraryItems, updateItems).filter(isVisible)) {
+        const key = groups.key(item);
+        const previous = byWork.get(key);
+        const rank = (entry: WeeklyMangaItem) =>
+          (entry.error ? 0 : entry.latestChapterId && !entry.seenAt ? 4 : 2) + Number(groups.isPrimary(entry));
+        if (!previous || rank(item) > rank(previous)) byWork.set(key, item);
+      }
+      return Array.from(byWork.values());
+    },
+    [libraryItems, updateItems, isVisible, groups]
   );
 
   const errorItems = useMemo(() => allItems.filter((i) => i.error), [allItems]);

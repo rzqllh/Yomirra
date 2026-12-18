@@ -157,16 +157,21 @@ export function HeaderActions({ className }: { className?: string } = {}) {
             {/* 2. Tema tampilan */}
             <button
               type="button"
+              role="switch"
+              aria-label="Mode gelap"
+              aria-checked={mounted && (resolvedTheme === "dark" || resolvedTheme === "oled")}
               onClick={toggleTheme}
               className="flex min-h-11 items-center justify-between w-full px-3 py-2 rounded-md text-sm font-bold text-text-primary hover:bg-surface-hover text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <div className="flex items-center gap-2.5">
                 <Palette size={18} className="text-text-muted shrink-0" />
-                <span>Tema tampilan</span>
+                <span>Mode gelap</span>
               </div>
               <div className="flex items-center gap-1 text-xs font-bold text-text-muted">
-                <span>{currentThemeLabel}</span>
-                <CaretRight size={13} className="text-text-muted" />
+                <span className="sr-only">{currentThemeLabel}</span>
+                <span aria-hidden className={cn("rounded-full w-10 p-1", mounted && resolvedTheme !== "light" ? "bg-accent" : "bg-text-muted")}>
+                  <span className={cn("block size-4 rounded-full bg-accent-on motion-safe:transition-transform", mounted && resolvedTheme !== "light" && "translate-x-4")} />
+                </span>
               </div>
             </button>
 

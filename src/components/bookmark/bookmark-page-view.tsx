@@ -12,6 +12,7 @@ import { useBookmarkReading } from "@/shared/hooks/use-bookmark-reading";
 import { useBookmarkCollection } from "@/shared/hooks/use-bookmark-collection";
 import { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-actions";
 import { useUpdateStore } from "@/shared/store/update-store";
+import { useUpdateGroups } from "@/shared/hooks/use-update-groups";
 import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
 import { ReadingTab } from "./reading-tab";
 import { CollectionTab } from "./collection-tab";
@@ -34,8 +35,9 @@ export function BookmarkPageView() {
   const collection = useBookmarkCollection();
   const identityActions = useLibraryIdentityActions();
   const libraryItemCount = collection.visibleCatalogCount;
+  const groups = useUpdateGroups();
   const isVisible = useUpdateVisibility();
-  const unreadCount = useUpdateStore((state) => state.getUnreadCount(isVisible));
+  const unreadCount = useUpdateStore((state) => state.getUnreadCount(isVisible, groups.key));
 
   const handleTabChange = (tab: BookmarkTab) => {
     setActiveTab(tab);

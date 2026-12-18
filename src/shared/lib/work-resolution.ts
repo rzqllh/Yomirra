@@ -454,6 +454,10 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
     .map((ref) => ref.sourceId);
 
   const preference = resolveCanonicalGroupPreference(group, perTitlePrefs);
+  if (group.preferredPrimary) {
+    preference.sourceId = group.preferredPrimary.sourceId;
+    preference.conflict = false;
+  }
   const referenceSet = new Set(
     safeBindings.map((ref) => canonicalSourceKey(ref.sourceId, ref.mangaId))
   );
@@ -766,6 +770,7 @@ export function filterVisibleDiscoveryItems<
 export type ContinueReadingWorkCard = HistoryItem & {
   canonicalDetailHref?: string;
   resumeHref?: string;
+  readingSources?: { sourceId: string; mangaId: string; title: string }[];
 };
 
 export interface ResolveContinueReadingWorksOptions {
@@ -850,9 +855,10 @@ export function resolveContinueReadingWorks({
       milestoneBySource.set(key, entry);
     }
   }
+  const rawKeys = new Set(milestoneBySource.keys());
   for (const entry of Object.values(historyItemsMap)) {
     const key = canonicalSourceKey(entry.sourceId, entry.mangaId);
-    if (rawHistoryItems.some((raw) => canonicalSourceKey(raw.sourceId, raw.mangaId) === key)) {
+    if (rawKeys.has(key)) {
       continue;
     }
     const existing = milestoneBySource.get(key);
@@ -873,6 +879,7 @@ export function resolveContinueReadingWorks({
   const cards: ContinueReadingWorkCard[] = [];
 
   for (const item of rawHistoryItems) {
+    if (cards.length >= limit) break;
     const alias = eligibleAlias(item);
     if (!isEligible(item) || (alias && !isEligible({ ...item, ...alias }))) continue;
     const catalogKey = historyDisplayKey(item, aliases, groupKeyByRef);
@@ -920,7 +927,15 @@ export function resolveContinueReadingWorks({
       "/"
     );
 
-    cards.push({ ...item, canonicalDetailHref, resumeHref });
+    const decision = resume.decision;
+    const selected = decision.action === "resume" ? decision.source : undefined;
+    const cursor = selected && milestoneBySource.get(canonicalSourceKey(selected.sourceId, selected.mangaId));
+    const display = cursor && isEligible(cursor) ? cursor : selected && selected.sourceId !== item.sourceId
+      ? { sourceId: selected.sourceId, mangaId: selected.mangaId, chapterId: "", readAt: item.readAt,
+          mangaTitle: item.mangaTitle, sourceName: resolveSourceMetadata(selected.sourceId)?.name }
+      : item;
+    const readingSources = resume.safeBindings.map(ref => ({ sourceId: ref.sourceId, mangaId: ref.mangaId, title: display.mangaTitle }));
+    cards.push({ ...display, canonicalDetailHref, resumeHref, ...(readingSources.length > 1 ? { readingSources } : {}) });
   }
 
   return cards.slice(0, limit);

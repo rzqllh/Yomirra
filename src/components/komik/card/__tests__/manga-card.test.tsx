@@ -515,7 +515,7 @@ describe("MangaCard", () => {
     expect(container.firstChild).toBeDefined();
   });
 
-  it("caps progress to 95% and displays Baru badge when new chapter release exists in updateStore", () => {
+  it("preserves 100% progress and displays Baru badge when new chapter release exists in updateStore", () => {
     useUpdateStore.setState({
       items: {
         "shinigami::machinaots": {
@@ -544,11 +544,11 @@ describe("MangaCard", () => {
     );
 
     expect(screen.getByText("Baru")).toBeDefined();
-    expect(screen.getByText("95%")).toBeDefined();
-    expect(screen.queryByText("100%")).toBeNull();
+    expect(screen.getByText("100%")).toBeDefined();
+    expect(screen.queryByText("95%")).toBeNull();
   });
 
-  it("caps progress to 95% and avoids 100% completed badge when manga status is ongoing", () => {
+  it("preserves 100% progress and avoids 100% completed badge when manga status is ongoing", () => {
     render(
       <MangaCard
         variant="progress"
@@ -565,8 +565,8 @@ describe("MangaCard", () => {
       />
     );
 
-    expect(screen.getByText("95%")).toBeDefined();
-    expect(screen.queryByText("100%")).toBeNull();
+    expect(screen.getByText("100%")).toBeDefined();
+    expect(screen.queryByText("95%")).toBeNull();
   });
 
   it("hides confirmed restricted cached records and source-only adult cards without rendering a title, cover or link", () => {

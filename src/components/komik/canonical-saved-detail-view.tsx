@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { BookOpen, Compass, CheckCircle, DownloadSimple } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { useMounted } from "@/shared/hooks/use-mounted";
+import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useDownloadStore } from "@/shared/store/download-store";
@@ -74,6 +75,7 @@ function FindAlternateSource({ sourceId, mangaId, title, author, blockedSourceId
 export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: string }) {
   const mounted = useMounted();
   const router = useRouter();
+  const overlay = useLibraryIdentityStore(state => state.overlay);
   const libraryItems = useLibraryStore(state => state.items);
   const storedItem = useLibraryStore(state => state.getLibraryItemById(savedTitleId));
   const historyItems = useHistoryStore(state => state.items);
@@ -113,8 +115,8 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
     return groupVerifiedCatalogEntries([
       ...Object.values(libraryItems),
       ...buildHistoryCatalogEntries(historyItems),
-    ]);
-  }, [libraryItems, historyItems]);
+    ], { overlay });
+  }, [libraryItems, historyItems, overlay]);
   const group = findSavedWorkGroup(groups, savedTitleId, storedItem);
   const mayShow = (sourceId: string, isNsfw?: boolean) =>
     isWorkContentVisible({
@@ -306,7 +308,10 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
                     </Link>
                   </Button>
                   {!isPreferred && <Button type="button" variant="outline" size="sm"
-                    onClick={() => setPreferred(preferenceKey, ref.sourceId)}>Jadikan utama</Button>}
+                    onClick={() => {
+                      if (group.clusterId) void useLibraryIdentityStore.getState().setPrimarySource(group.sourceBindings, ref);
+                      else setPreferred(preferenceKey, ref.sourceId);
+                    }}>Jadikan utama</Button>}
                 </div>
               </div>
             );

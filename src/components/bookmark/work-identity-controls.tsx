@@ -82,13 +82,14 @@ export function WorkIdentitySheets({
           }}
           sourceTitle={mergingWork.title}
           targets={mergeTargets}
-          onConfirmMerge={(targetGroupKey) => {
+          origin={mergingWork.sourceBindings}
+          onConfirmMerge={(targetGroupKey, primary) => {
             const target = mergeTargets.find((t) => t.groupKey === targetGroupKey);
             if (!target) return;
             void actions.handleMergeWorks(
               mergingWork.sourceBindings,
               target.sourceBindings,
-              mergingWork.preferredPrimary ?? mergingWork.sourceBindings[0],
+              primary ?? mergingWork.preferredPrimary ?? mergingWork.sourceBindings[0],
               `Gabungkan ${mergingWork.title}`
             );
           }}

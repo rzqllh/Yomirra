@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { ReadingTab } from "../reading-tab";
 import { DuplicateReviewBanner } from "../duplicate-review-banner";
+import { WorkMergeSheet } from "../work-merge-sheet";
 import { WorkSourceSheet } from "../work-source-sheet";
 import { useBookmarkReading } from "@/shared/hooks/use-bookmark-reading";
 import { useBookmarkCollection } from "@/shared/hooks/use-bookmark-collection";
@@ -110,10 +111,36 @@ describe("Wave 3 Unified Library UX & Binding Alignment", () => {
     expect(resumeLink.getAttribute("href")).toBe("/manga/komiku/solo-k/read/k-ch-12?returnTo=%2Fbookmark");
   });
 
+  it("allows a manual merge to override the latest source before committing", () => {
+    const onConfirmMerge = vi.fn();
+    const origin = { sourceId: "shinigami", mangaId: "first" };
+    const alternate = { sourceId: "komiku", mangaId: "other" };
+    useHistoryStore.getState().upsertHistory({
+      ...origin, chapterId: "c-8", chapterNumber: 8, mangaTitle: "First", readAt: 1000,
+    });
+    render(<WorkMergeSheet open onOpenChange={vi.fn()} sourceTitle="First" origin={[origin]}
+      targets={[{ groupKey: "second", title: "Other", sourceLabel: "Komiku", sourceBindings: [alternate] }]}
+      onConfirmMerge={onConfirmMerge} />);
+    fireEvent.click(screen.getByRole("button", { name: /Gabungkan|Pilih/ }));
+    expect(onConfirmMerge).not.toHaveBeenCalled();
+    expect((screen.getByRole("radio", { name: /Chapter 8/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Komiku.*Belum dibaca/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
+    expect(onConfirmMerge).toHaveBeenCalledWith("second", alternate);
+  });
+
   it("steps across duplicate suggestions, skips in-session without persistence, marks not-same, and picks primary source on review", () => {
     const onMerge = vi.fn();
     const onMarkNotSame = vi.fn();
     const onDismiss = vi.fn();
+    useHistoryStore.getState().upsertHistory({
+      sourceId: "shinigami", mangaId: "nm-1", chapterId: "zero",
+      mangaTitle: "Nano Machine", chapterNumber: 0, progressPercent: 30, readAt: 2000,
+    });
+    useHistoryStore.getState().upsertHistory({
+      sourceId: "komiku", mangaId: "nm-2", chapterId: "five",
+      mangaTitle: "Nano Machine", chapterNumber: 5, progressPercent: 40, readAt: 1000,
+    });
 
     const suggestions = [
       {
@@ -165,8 +192,11 @@ describe("Wave 3 Unified Library UX & Binding Alignment", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tinjau" }));
     const sameTitle = within(screen.getByRole("dialog"));
     expect(sameTitle.getAllByText("Nano Machine")).toHaveLength(1);
-    expect(sameTitle.getByRole("radio", { name: "Shinigami" })).toBeDefined();
-    expect(sameTitle.getByRole("radio", { name: "Komiku" })).toBeDefined();
+    const latest = sameTitle.getByRole("radio", { name: /^Shinigami.*Chapter 0.*30% chapter.*Disarankan/ });
+    const alternate = sameTitle.getByRole("radio", { name: /^Komiku.*Chapter 5/ });
+    expect((latest as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(alternate);
+    expect((alternate as HTMLInputElement).checked).toBe(true);
     fireEvent.click(sameTitle.getByRole("button", { name: "Batal" }));
     expect(onMerge).not.toHaveBeenCalled();
     expect(onMarkNotSame).not.toHaveBeenCalled();
