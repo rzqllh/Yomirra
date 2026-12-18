@@ -67,7 +67,8 @@ test("history removal offers a compact Undo at 320px", async ({ page }) => {
   const options = page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true });
   await expect(options).toBeVisible({ timeout: 15_000 });
   await options.click();
-  await page.getByRole("menuitem", { name: "Hapus dari riwayat", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Hapus riwayat sumber ini", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Hapus riwayat semua sumber (2)", exact: true }).click();
 
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Dihapus dari riwayat" });
   const undo = toast.getByRole("button", { name: "Urungkan", exact: true });

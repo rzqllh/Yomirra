@@ -220,7 +220,7 @@ test("active Jelajah uses snapshot facet counts and keeps exclusions through pag
     const url = new URL(response.url());
     return url.pathname === "/api/catalog/query" && url.searchParams.get("page") === "2" && url.searchParams.get("excludedGenres") === "action";
   });
-  await page.getByRole("button", { name: "Halaman berikutnya" }).click();
+  await page.getByRole("button", { name: "Halaman berikutnya", exact: true }).click();
   await nextPage;
   await trigger.click();
   const excluded = drawer.getByRole("button", { name: "Action (6), dikecualikan" });
