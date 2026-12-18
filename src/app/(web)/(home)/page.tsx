@@ -3,6 +3,8 @@ import { isSourceContentVisible } from "@/shared/sources/content-policy";
 import { Metadata } from "next";
 import { getDiscoveryRuntimeSources } from "@/server/lib/sources/discovery-runtime-sources";
 import { cookies } from "next/headers";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states/empty-state";
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { UnifiedFeed } from "@/components/home/unified-feed";
@@ -42,6 +44,11 @@ export default async function HomePage() {
             icon={<WarningCircle size={40} className="text-accent" weight="duotone" />}
             title="Tidak ada sumber yang aktif."
             description="Pilih sumber yang mau tampil di Beranda, Jelajah, dan Populer."
+            action={
+              <Button asChild variant="primary" className="mt-4">
+                <Link href="/sources">Kelola sumber</Link>
+              </Button>
+            }
           />
         </div>
       )}

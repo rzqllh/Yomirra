@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { ChipRail } from "@/components/ui/chip-rail";
 import { EmptyState } from "@/components/states/empty-state";
+import { Button } from "@/components/ui/button";
 import {
   aggregatePopularFeeds,
   type PopularSourceFeed,
@@ -72,6 +73,11 @@ export function PopularPageView({ feeds: rawFeeds, mal }: PopularPageViewProps) 
         <EmptyState
           title="Belum ada sumber aktif"
           description="Aktifkan setidaknya satu sumber bacaan di menu Sumber untuk melihat peringkat populer."
+          action={
+            <Button asChild variant="outline" className="mt-4">
+              <Link href="/sources">Kelola sumber</Link>
+            </Button>
+          }
         />
       </div>
     );
@@ -126,7 +132,7 @@ export function PopularPageView({ feeds: rawFeeds, mal }: PopularPageViewProps) 
                     feed.loadFailed ? (
                       <>
                         {feed.sourceName}
-                        <span className="text-2xs text-status-error-fg">Gagal dimuat</span>
+                        <span className="text-xs text-status-error-fg">Gagal dimuat</span>
                       </>
                     ) : `${feed.sourceName}${feed.mangas.length > 0 ? ` (${feed.mangas.length})` : ""}`
                   }

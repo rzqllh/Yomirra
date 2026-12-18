@@ -10,6 +10,7 @@ interface ErrorStateProps {
   description?: string
   onRetry?: () => void
   retryLabel?: string
+  action?: React.ReactNode
   variant?: "default" | "compact" | "inline"
   className?: string
 }
@@ -19,6 +20,7 @@ export function ErrorState({
   description = "Tidak dapat memuat data. Coba lagi nanti.",
   onRetry,
   retryLabel = "Coba lagi",
+  action,
   variant = "default",
   className,
 }: ErrorStateProps) {
@@ -30,10 +32,15 @@ export function ErrorState({
           <p className="font-display text-sm font-extrabold text-danger-text">{title}</p>
           {description && <p className="text-xs text-danger-text mt-0.5">{description}</p>}
         </div>
-        {onRetry && (
-          <Button variant="secondary" size="sm" onClick={onRetry}>
-            {retryLabel}
-          </Button>
+        {(onRetry || action) && (
+          <div className="flex shrink-0 items-center gap-2">
+            {onRetry && (
+              <Button variant="secondary" size="sm" onClick={onRetry}>
+                {retryLabel}
+              </Button>
+            )}
+            {action}
+          </div>
         )}
       </div>
     )
@@ -45,10 +52,15 @@ export function ErrorState({
         <span className="ink-caption ink-badge-danger mb-2">GAGAL MEMUAT</span>
         <p className="font-display text-sm font-extrabold text-danger-text">{title}</p>
         {description && <p className="text-xs text-danger-text mt-1 max-w-60">{description}</p>}
-        {onRetry && (
-          <Button variant="secondary" size="sm" onClick={onRetry} className="mt-3">
-            {retryLabel}
-          </Button>
+        {(onRetry || action) && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            {onRetry && (
+              <Button variant="secondary" size="sm" onClick={onRetry}>
+                {retryLabel}
+              </Button>
+            )}
+            {action}
+          </div>
         )}
       </div>
     )
@@ -68,10 +80,15 @@ export function ErrorState({
         {description && (
           <p className="max-w-sm text-sm text-danger-text leading-relaxed">{description}</p>
         )}
-        {onRetry && (
-          <Button variant="secondary" onClick={onRetry} className="mt-1">
-            {retryLabel}
-          </Button>
+        {(onRetry || action) && (
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+            {onRetry && (
+              <Button variant="secondary" onClick={onRetry}>
+                {retryLabel}
+              </Button>
+            )}
+            {action}
+          </div>
         )}
       </div>
     </div>

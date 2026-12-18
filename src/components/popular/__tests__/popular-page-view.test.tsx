@@ -258,5 +258,8 @@ describe("PopularPageView (Unified Popular Architecture - D-03)", () => {
     render(<PopularPageView feeds={[]} />);
 
     expect(screen.getByText("Belum ada sumber aktif")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Kelola sumber" }).getAttribute("href")
+    ).toBe("/sources");
   });
 });
