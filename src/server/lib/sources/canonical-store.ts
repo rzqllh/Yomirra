@@ -1,4 +1,5 @@
 import { logger } from "@/shared/logger";
+import type { AiTaskData } from "@/server/lib/ai/schemas";
 import { isRedisConfigured, redis } from "@/server/lib/cache/redis";
 import {
   canonicalSeriesSchema,
@@ -18,13 +19,41 @@ import {
  * use a Redis/in-memory fallback so matching works without DB credentials.
  */
 
+export type EnrichmentCandidate = Pick<CanonicalSeries, "canonicalId" | "primaryTitle">;
+export type SeriesEnrichment = AiTaskData<"metadata_enrichment"> & {
+  enrichmentVersion: number;
+  enrichedAt: string;
+};
+
 export interface CanonicalStore {
   getSeries(canonicalId: string): Promise<CanonicalSeries | null>;
   listSeries(): Promise<CanonicalSeries[]>;
   upsertSeries(series: CanonicalSeries): Promise<void>;
+  takePendingEnrichment(version: number, limit: number, at: string): Promise<EnrichmentCandidate[]>;
+  saveEnrichment(id: string, patch: SeriesEnrichment): Promise<boolean>;
   getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null>;
   listMappings(canonicalId: string): Promise<SourceMapping[]>;
   upsertMapping(mapping: SourceMapping): Promise<void>;
+}
+
+// Rotate attempted rows to the back of the queue. A failed or interrupted
+// attempt stays eligible until all enrichment fields have been saved.
+async function takeLocalPending(
+  store: CanonicalStore, version: number, limit: number, at: string,
+): Promise<EnrichmentCandidate[]> {
+  const rows = (await store.listSeries())
+    .filter((row) => row.enrichmentVersion < version)
+    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.canonicalId.localeCompare(b.canonicalId))
+    .slice(0, limit);
+  for (const row of rows) await store.upsertSeries({ ...row, updatedAt: at });
+  return rows.map(({ canonicalId, primaryTitle }) => ({ canonicalId, primaryTitle }));
+}
+
+async function saveLocalEnrichment(store: CanonicalStore, id: string, patch: SeriesEnrichment) {
+  const row = await store.getSeries(id);
+  if (!row || row.enrichmentVersion >= patch.enrichmentVersion) return false;
+  await store.upsertSeries({ ...row, ...patch, updatedAt: patch.enrichedAt });
+  return true;
 }
 
 function cloneSeries(series: CanonicalSeries): CanonicalSeries {
@@ -36,6 +65,14 @@ function cloneMapping(mapping: SourceMapping): SourceMapping {
 }
 
 export class MemoryCanonicalStore implements CanonicalStore {
+  takePendingEnrichment(version: number, limit: number, at: string) {
+    return takeLocalPending(this, version, limit, at);
+  }
+
+  saveEnrichment(id: string, patch: SeriesEnrichment) {
+    return saveLocalEnrichment(this, id, patch);
+  }
+
   private readonly series = new Map<string, CanonicalSeries>();
   private readonly mappings = new Map<string, SourceMapping>();
 
@@ -107,6 +144,30 @@ function optionalJson(raw: TursoScalar): unknown {
 
 export class TursoCanonicalStore implements CanonicalStore {
   constructor(private readonly client: Pick<TursoPipelineClient, "query" | "execute">) {}
+
+  async takePendingEnrichment(version: number, limit: number, at: string): Promise<EnrichmentCandidate[]> {
+    const rows = await this.client.query(
+      `UPDATE canonical_series SET updated_at = ? WHERE canonical_id IN (
+        SELECT canonical_id FROM canonical_series WHERE enrichment_version < ?
+        ORDER BY enrichment_version, updated_at, canonical_id LIMIT ?
+      ) RETURNING canonical_id, primary_title`,
+      [at, version, limit],
+    );
+    return rows.map(([canonicalId, primaryTitle]) =>
+      canonicalSeriesSchema.pick({ canonicalId: true, primaryTitle: true }).parse({ canonicalId, primaryTitle }),
+    );
+  }
+
+  async saveEnrichment(id: string, patch: SeriesEnrichment): Promise<boolean> {
+    const rows = await this.client.query(
+      `UPDATE canonical_series SET cleaned_synopsis = ?, vibe_tags = ?, reader_radar = ?,
+        enrichment_version = ?, enriched_at = ?, updated_at = ?
+       WHERE canonical_id = ? AND enrichment_version < ? RETURNING canonical_id`,
+      [patch.cleanedSynopsis, JSON.stringify(patch.vibeTags), JSON.stringify(patch.readerRadar),
+       patch.enrichmentVersion, patch.enrichedAt, patch.enrichedAt, id, patch.enrichmentVersion],
+    );
+    return rows.length === 1;
+  }
 
   async getSeries(canonicalId: string): Promise<CanonicalSeries | null> {
     const rows = await this.client.query(
@@ -298,6 +359,14 @@ function redisKey(kind: "series" | "mapping" | "mapping-index" | "series-index",
 export class RedisCanonicalStore implements CanonicalStore {
   constructor(private readonly redis: CanonicalRedisLike) {}
 
+  takePendingEnrichment(version: number, limit: number, at: string) {
+    return takeLocalPending(this, version, limit, at);
+  }
+
+  saveEnrichment(id: string, patch: SeriesEnrichment) {
+    return saveLocalEnrichment(this, id, patch);
+  }
+
   private async readJson<T>(key: string, parse: (value: unknown) => T): Promise<T | null> {
     const raw = await this.redis.get(key);
     if (!raw) return null;
@@ -380,6 +449,21 @@ export class FallbackCanonicalStore implements CanonicalStore {
 
   private mirror(task: Promise<void>): void {
     void task.catch(() => {});
+  }
+
+  takePendingEnrichment(version: number, limit: number, at: string) {
+    return this.tryPrimary(
+      () => this.primary.takePendingEnrichment(version, limit, at),
+      () => this.fallback.takePendingEnrichment(version, limit, at),
+    );
+  }
+
+  saveEnrichment(id: string, patch: SeriesEnrichment) {
+    return this.tryPrimary(async () => {
+      const updated = await this.primary.saveEnrichment(id, patch);
+      if (updated) this.mirror(this.fallback.saveEnrichment(id, patch).then(() => undefined));
+      return updated;
+    }, () => this.fallback.saveEnrichment(id, patch));
   }
 
   async getSeries(canonicalId: string): Promise<CanonicalSeries | null> {

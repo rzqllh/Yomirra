@@ -1,7 +1,7 @@
 import { logger } from "@/shared/logger";
 import { AI_TASK_SCHEMAS, getGeminiResponseSchema, parseAiTaskOutput, type AiTaskData, type AiTaskType } from "./schemas";
 import { RateLimiter, type RateLimiterOptions } from "./rate-limiter";
-import { CacheManager } from "@/server/lib/cache/cache-manager";
+import { CacheManager, MemoryAiCacheStore } from "@/server/lib/cache/cache-manager";
 import {
   buildCacheKey,
   buildHiatusCatchupKey,
@@ -31,6 +31,8 @@ export interface GeminiGatewayRequest<K extends AiTaskType = AiTaskType> {
   cacheInput: unknown;
   clientId: string;
   systemInstruction?: string;
+  /** Worker pacing applies to actual upstream attempts, including a 503 retry. */
+  beforeUpstreamAttempt?: () => Promise<void>;
 }
 
 export interface GeminiUpstreamRequest {
@@ -265,7 +267,9 @@ export class GeminiGateway {
     systemInstruction: string | undefined,
     mode: AiTaskMode,
     model: string,
-  ): Promise<GeminiUpstreamResponse> {
+    clientId: string,
+    beforeAttempt?: () => Promise<void>,
+  ): Promise<GeminiUpstreamResponse | { ok: false; kind: "budget_exhausted" }> {
     const policy = getAiTaskPolicy(taskType);
     const request: GeminiUpstreamRequest = {
       taskType,
@@ -278,19 +282,18 @@ export class GeminiGateway {
       responseSchema: getGeminiResponseSchema(taskType),
     };
 
-    const first = await this.safeUpstreamGenerate(request);
-    if (first.ok) return first;
-
-    if (first.kind === "rate_limited") {
+    await beforeAttempt?.();
+    let result = await this.safeUpstreamGenerate(request);
+    if (!result.ok && result.kind === "unavailable" && mode === "background") {
+      const retry = this.rateLimiter.consume(clientId, mode);
+      if (!retry.allowed) return { ok: false, kind: retry.reason ?? "rate_limited" };
+      await beforeAttempt?.();
+      result = await this.safeUpstreamGenerate(request);
+    }
+    if (!result.ok && result.kind === "rate_limited") {
       this.circuitOpenUntil = this.now() + this.circuitBreakerMs;
-      return first;
     }
-
-    if (first.kind === "unavailable" && mode === "background") {
-      return this.safeUpstreamGenerate(request);
-    }
-
-    return first;
+    return result;
   }
 
   async generate<K extends AiTaskType>(
@@ -319,13 +322,12 @@ export class GeminiGateway {
     }
 
     if (!this.enabled || !this.upstream) return fallback("disabled");
+    if (this.now() < this.circuitOpenUntil) return fallback("circuit_open");
 
     const decision = this.rateLimiter.consume(clientId, policy.mode);
     if (!decision.allowed) {
       return fallback(decision.reason ?? "rate_limited");
     }
-
-    if (this.now() < this.circuitOpenUntil) return fallback("circuit_open");
 
     const model = this.models[policy.modelTier];
     const upstreamResult = await this.callUpstream(
@@ -334,9 +336,12 @@ export class GeminiGateway {
       request.systemInstruction,
       policy.mode,
       model,
+      clientId,
+      request.beforeUpstreamAttempt,
     );
 
     if (!upstreamResult.ok) {
+      if (upstreamResult.kind === "budget_exhausted") return fallback("budget_exhausted");
       if (upstreamResult.kind === "rate_limited") return fallback("rate_limited");
       if (upstreamResult.kind === "timeout") return fallback("timeout");
       return fallback("disabled");
@@ -372,7 +377,11 @@ const globalForGateway = globalThis as unknown as {
 /** Shared production gateway instance (shared cache, budget and circuit state). */
 export function getGeminiGateway(): GeminiGateway {
   if (!globalForGateway.__yomirraGeminiGateway) {
-    globalForGateway.__yomirraGeminiGateway = new GeminiGateway();
+    const mock = process.env.NODE_ENV === "test" ||
+      (process.env.NODE_ENV === "development" && process.env.YOMIRRA_E2E_MOCK_GEMINI === "1");
+    globalForGateway.__yomirraGeminiGateway = mock
+      ? new MockGeminiGateway({ cacheManager: new CacheManager({ store: new MemoryAiCacheStore() }) })
+      : new GeminiGateway();
   }
   return globalForGateway.__yomirraGeminiGateway;
 }

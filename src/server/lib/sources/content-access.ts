@@ -83,7 +83,7 @@ export async function loadSourceCatalog(source: MangaSource, operation: "popular
   return { ...result, mangas: result.mangas.map(applyLocalCanonicalMetadata).filter((item) => isPreferenceContentVisible(item, options, source.id)) };
 }
 
-export async function loadSourceDetail(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {
+export async function loadSourceMetadata(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {
   assertSourceAccess(source, options);
   const key = contentCacheKey(source, "manga", mangaId, options);
   const rawDetail = await withCache(key,
@@ -100,7 +100,11 @@ export async function loadSourceDetail(source: MangaSource, mangaId: string, opt
       code: "CONTENT_RESTRICTED", sourceId: source.id, stage: "detail", statusCode: 403,
     });
   }
-  return attachCanonicalMirrorsToDetail(source.id, detail);
+  return detail;
+}
+
+export async function loadSourceDetail(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {
+  return attachCanonicalMirrorsToDetail(source.id, await loadSourceMetadata(source, mangaId, options));
 }
 
 export async function loadSourceChapters(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {

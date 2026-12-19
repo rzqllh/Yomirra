@@ -8,7 +8,7 @@ import {
   type AiGatewayResult,
   type GeminiGatewayRequest,
 } from "@/server/lib/ai/gemini-gateway";
-import type { AiTaskData } from "@/server/lib/ai/schemas";
+import { metadataEnrichmentSchema, type AiTaskData } from "@/server/lib/ai/schemas";
 import { buildCanonicalVerificationPrompt } from "@/server/lib/ai/prompts";
 import {
   canonicalSeriesSchema,
@@ -723,8 +723,20 @@ export async function attachCanonicalMirrorsToDetail(
   try {
     const resolved = await resolveCanonicalMirrors(sourceId, detail.id, options);
     if (!resolved) return detail;
+    const series = await (options.store ?? getCanonicalStore()).getSeries(resolved.canonicalId)
+      .catch(() => null);
+    const metadata = series && series.enrichmentVersion > 0
+      ? metadataEnrichmentSchema.safeParse({
+          cleanedSynopsis: series.cleanedSynopsis, vibeTags: series.vibeTags, readerRadar: series.readerRadar,
+        })
+      : null;
     return {
       ...detail,
+      ...(metadata?.success ? {
+        description: metadata.data.cleanedSynopsis,
+        vibeTags: metadata.data.vibeTags,
+        readerRadar: metadata.data.readerRadar,
+      } : {}),
       canonicalId: resolved.canonicalId,
       mirrors: resolved.mirrors,
     };

@@ -95,6 +95,13 @@ export interface CanonicalMirror {
   lastVerifiedAt: string;
 }
 
+export interface ReaderRadar {
+  mcArchetype: string;
+  tone: string[];
+  pacing: "fast" | "medium" | "slow-burn";
+  flags: string[];
+}
+
 export interface MangaDetail extends MangaItem {
   author?: string;
   artist?: string;
@@ -103,6 +110,8 @@ export interface MangaDetail extends MangaItem {
   status: "ONGOING" | "COMPLETED" | "CANCELLED" | "UNKNOWN";
   canonicalId?: string;
   mirrors?: CanonicalMirror[];
+  vibeTags?: string[];
+  readerRadar?: ReaderRadar;
 }
 
 export interface Chapter {
