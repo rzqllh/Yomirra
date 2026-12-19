@@ -82,12 +82,27 @@ export interface MangaItem {
   isNsfw?: boolean;
 }
 
+export interface CanonicalMirror {
+  canonicalId: string;
+  sourceId: string;
+  sourceSlug: string;
+  sourceTitle: string;
+  sourceUrl: string;
+  language: string;
+  scanlatorGroup?: string;
+  latestChapterNum?: number;
+  matchConfidence: number;
+  lastVerifiedAt: string;
+}
+
 export interface MangaDetail extends MangaItem {
   author?: string;
   artist?: string;
   description: string;
   genres: string[];
   status: "ONGOING" | "COMPLETED" | "CANCELLED" | "UNKNOWN";
+  canonicalId?: string;
+  mirrors?: CanonicalMirror[];
 }
 
 export interface Chapter {

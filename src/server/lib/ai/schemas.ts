@@ -108,6 +108,12 @@ export const arcDividersSchema = z.strictObject({
     .max(60),
 });
 
+export const canonicalVerificationSchema = z.strictObject({
+  isSameSeries: z.boolean(),
+  confidence: z.number().min(0).max(1),
+  reason: z.string().trim().min(1).max(240),
+});
+
 export const AI_TASK_SCHEMAS = {
   vibe_search: vibeSearchSchema,
   alias_rescue: aliasRescueSchema,
@@ -120,6 +126,7 @@ export const AI_TASK_SCHEMAS = {
   metadata_enrichment: metadataEnrichmentSchema,
   micro_shelves: microShelvesSchema,
   arc_dividers: arcDividersSchema,
+  canonical_verification: canonicalVerificationSchema,
 } as const;
 
 export type AiTaskType = keyof typeof AI_TASK_SCHEMAS;

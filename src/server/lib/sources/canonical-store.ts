@@ -1,0 +1,468 @@
+import { logger } from "@/shared/logger";
+import { isRedisConfigured, redis } from "@/server/lib/cache/redis";
+import {
+  canonicalSeriesSchema,
+  sourceMappingSchema,
+  type CanonicalSeries,
+  type SourceMapping,
+} from "./canonical-schema";
+import {
+  createTursoWriteClientFromEnv,
+  type TursoPipelineClient,
+  type TursoScalar,
+} from "@/server/lib/metadata/turso-write";
+
+/**
+ * Persistence boundary for canonical series + source mappings.
+ * Turso is the production writer when credentials exist; local dev and tests
+ * use a Redis/in-memory fallback so matching works without DB credentials.
+ */
+
+export interface CanonicalStore {
+  getSeries(canonicalId: string): Promise<CanonicalSeries | null>;
+  listSeries(): Promise<CanonicalSeries[]>;
+  upsertSeries(series: CanonicalSeries): Promise<void>;
+  getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null>;
+  listMappings(canonicalId: string): Promise<SourceMapping[]>;
+  upsertMapping(mapping: SourceMapping): Promise<void>;
+}
+
+function cloneSeries(series: CanonicalSeries): CanonicalSeries {
+  return structuredClone(series);
+}
+
+function cloneMapping(mapping: SourceMapping): SourceMapping {
+  return structuredClone(mapping);
+}
+
+export class MemoryCanonicalStore implements CanonicalStore {
+  private readonly series = new Map<string, CanonicalSeries>();
+  private readonly mappings = new Map<string, SourceMapping>();
+
+  private static mappingKey(sourceId: string, sourceSlug: string): string {
+    return `${sourceId}\0${sourceSlug}`;
+  }
+
+  async getSeries(canonicalId: string): Promise<CanonicalSeries | null> {
+    const found = this.series.get(canonicalId);
+    return found ? cloneSeries(found) : null;
+  }
+
+  async listSeries(): Promise<CanonicalSeries[]> {
+    return [...this.series.values()].map(cloneSeries);
+  }
+
+  async upsertSeries(series: CanonicalSeries): Promise<void> {
+    const parsed = canonicalSeriesSchema.parse(series);
+    this.series.set(parsed.canonicalId, cloneSeries(parsed));
+  }
+
+  async getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null> {
+    const found = this.mappings.get(MemoryCanonicalStore.mappingKey(sourceId, sourceSlug));
+    return found ? cloneMapping(found) : null;
+  }
+
+  async listMappings(canonicalId: string): Promise<SourceMapping[]> {
+    return [...this.mappings.values()]
+      .filter((mapping) => mapping.canonicalId === canonicalId)
+      .sort((a, b) => a.sourceId.localeCompare(b.sourceId) || a.sourceSlug.localeCompare(b.sourceSlug))
+      .map(cloneMapping);
+  }
+
+  async upsertMapping(mapping: SourceMapping): Promise<void> {
+    const parsed = sourceMappingSchema.parse(mapping);
+    this.mappings.set(MemoryCanonicalStore.mappingKey(parsed.sourceId, parsed.sourceSlug), cloneMapping(parsed));
+  }
+}
+
+function parseJsonColumn<T>(raw: TursoScalar, fallback: T, validate: (value: unknown) => T): T {
+  if (typeof raw !== "string") return fallback;
+  try {
+    return validate(JSON.parse(raw));
+  } catch {
+    throw new Error("Corrupt canonical JSON column");
+  }
+}
+
+function stringOrNull(raw: TursoScalar): string | null {
+  return typeof raw === "string" ? raw : null;
+}
+
+function numberOrNull(raw: TursoScalar): number | null {
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+}
+
+function arrayOfStrings(raw: TursoScalar): string[] {
+  return parseJsonColumn(raw, [], (value) => {
+    if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
+      throw new Error("Invalid JSON string array");
+    }
+    return value as string[];
+  });
+}
+
+function optionalJson(raw: TursoScalar): unknown {
+  return parseJsonColumn(raw, null, (value) => value);
+}
+
+export class TursoCanonicalStore implements CanonicalStore {
+  constructor(private readonly client: Pick<TursoPipelineClient, "query" | "execute">) {}
+
+  async getSeries(canonicalId: string): Promise<CanonicalSeries | null> {
+    const rows = await this.client.query(
+      `SELECT canonical_id, primary_title, alt_titles, format, author, status, cover_url,
+              cleaned_synopsis, vibe_tags, reader_radar, pacing_heatmap, novel_bridge,
+              anime_adaptation, franchise_id, franchise_order, enrichment_version,
+              enriched_at, created_at, updated_at
+       FROM canonical_series WHERE canonical_id = ? LIMIT 1`,
+      [canonicalId],
+    );
+    return rows[0] ? this.rowToSeries(rows[0]) : null;
+  }
+
+  async listSeries(): Promise<CanonicalSeries[]> {
+    const rows = await this.client.query(
+      `SELECT canonical_id, primary_title, alt_titles, format, author, status, cover_url,
+              cleaned_synopsis, vibe_tags, reader_radar, pacing_heatmap, novel_bridge,
+              anime_adaptation, franchise_id, franchise_order, enrichment_version,
+              enriched_at, created_at, updated_at
+       FROM canonical_series ORDER BY updated_at DESC LIMIT 1000`,
+    );
+    return rows.map((row) => this.rowToSeries(row));
+  }
+
+  async upsertSeries(series: CanonicalSeries): Promise<void> {
+    const parsed = canonicalSeriesSchema.parse(series);
+    await this.client.execute(
+      `INSERT INTO canonical_series (
+        canonical_id, primary_title, alt_titles, format, author, status, cover_url,
+        cleaned_synopsis, vibe_tags, reader_radar, pacing_heatmap, novel_bridge,
+        anime_adaptation, franchise_id, franchise_order, enrichment_version,
+        enriched_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(canonical_id) DO UPDATE SET
+        primary_title = excluded.primary_title,
+        alt_titles = excluded.alt_titles,
+        format = excluded.format,
+        author = excluded.author,
+        status = excluded.status,
+        cover_url = excluded.cover_url,
+        cleaned_synopsis = excluded.cleaned_synopsis,
+        vibe_tags = excluded.vibe_tags,
+        reader_radar = excluded.reader_radar,
+        pacing_heatmap = excluded.pacing_heatmap,
+        novel_bridge = excluded.novel_bridge,
+        anime_adaptation = excluded.anime_adaptation,
+        franchise_id = excluded.franchise_id,
+        franchise_order = excluded.franchise_order,
+        enrichment_version = excluded.enrichment_version,
+        enriched_at = excluded.enriched_at,
+        updated_at = excluded.updated_at`,
+      [
+        parsed.canonicalId,
+        parsed.primaryTitle,
+        JSON.stringify(parsed.altTitles),
+        parsed.format,
+        parsed.author ?? null,
+        parsed.status ?? null,
+        parsed.coverUrl ?? null,
+        parsed.cleanedSynopsis ?? null,
+        JSON.stringify(parsed.vibeTags),
+        parsed.readerRadar === undefined || parsed.readerRadar === null ? null : JSON.stringify(parsed.readerRadar),
+        parsed.pacingHeatmap === undefined || parsed.pacingHeatmap === null ? null : JSON.stringify(parsed.pacingHeatmap),
+        parsed.novelBridge === undefined || parsed.novelBridge === null ? null : JSON.stringify(parsed.novelBridge),
+        parsed.animeAdaptation === undefined || parsed.animeAdaptation === null ? null : JSON.stringify(parsed.animeAdaptation),
+        parsed.franchiseId ?? null,
+        parsed.franchiseOrder ?? null,
+        parsed.enrichmentVersion,
+        parsed.enrichedAt ?? null,
+        parsed.createdAt,
+        parsed.updatedAt,
+      ],
+    );
+  }
+
+  async getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null> {
+    const rows = await this.client.query(
+      `SELECT id, canonical_id, source_id, source_slug, source_url, source_title,
+              language, scanlator_group, latest_chapter_num, chapter_timestamps,
+              match_confidence, last_verified_at
+       FROM source_mappings WHERE source_id = ? AND source_slug = ? LIMIT 1`,
+      [sourceId, sourceSlug],
+    );
+    return rows[0] ? this.rowToMapping(rows[0]) : null;
+  }
+
+  async listMappings(canonicalId: string): Promise<SourceMapping[]> {
+    const rows = await this.client.query(
+      `SELECT id, canonical_id, source_id, source_slug, source_url, source_title,
+              language, scanlator_group, latest_chapter_num, chapter_timestamps,
+              match_confidence, last_verified_at
+       FROM source_mappings WHERE canonical_id = ? ORDER BY source_id, source_slug`,
+      [canonicalId],
+    );
+    return rows.map((row) => this.rowToMapping(row));
+  }
+
+  async upsertMapping(mapping: SourceMapping): Promise<void> {
+    const parsed = sourceMappingSchema.parse(mapping);
+    await this.client.execute(
+      `INSERT INTO source_mappings (
+        id, canonical_id, source_id, source_slug, source_url, source_title,
+        language, scanlator_group, latest_chapter_num, chapter_timestamps,
+        match_confidence, last_verified_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(source_id, source_slug) DO UPDATE SET
+        id = excluded.id,
+        canonical_id = excluded.canonical_id,
+        source_url = excluded.source_url,
+        source_title = excluded.source_title,
+        language = excluded.language,
+        scanlator_group = excluded.scanlator_group,
+        latest_chapter_num = excluded.latest_chapter_num,
+        chapter_timestamps = excluded.chapter_timestamps,
+        match_confidence = excluded.match_confidence,
+        last_verified_at = excluded.last_verified_at`,
+      [
+        parsed.id,
+        parsed.canonicalId,
+        parsed.sourceId,
+        parsed.sourceSlug,
+        parsed.sourceUrl,
+        parsed.sourceTitle,
+        parsed.language,
+        parsed.scanlatorGroup ?? null,
+        parsed.latestChapterNum ?? null,
+        JSON.stringify(parsed.chapterTimestamps),
+        parsed.matchConfidence,
+        parsed.lastVerifiedAt,
+      ],
+    );
+  }
+
+  private rowToSeries(row: TursoScalar[]): CanonicalSeries {
+    if (row.length !== 19) throw new Error("Invalid canonical_series row");
+    return canonicalSeriesSchema.parse({
+      canonicalId: row[0],
+      primaryTitle: row[1],
+      altTitles: arrayOfStrings(row[2]),
+      format: row[3],
+      author: stringOrNull(row[4]),
+      status: stringOrNull(row[5]),
+      coverUrl: stringOrNull(row[6]),
+      cleanedSynopsis: stringOrNull(row[7]),
+      vibeTags: arrayOfStrings(row[8]),
+      readerRadar: optionalJson(row[9]),
+      pacingHeatmap: optionalJson(row[10]),
+      novelBridge: optionalJson(row[11]),
+      animeAdaptation: optionalJson(row[12]),
+      franchiseId: stringOrNull(row[13]),
+      franchiseOrder: numberOrNull(row[14]),
+      enrichmentVersion: numberOrNull(row[15]) ?? 0,
+      enrichedAt: stringOrNull(row[16]),
+      createdAt: row[17],
+      updatedAt: row[18],
+    });
+  }
+
+  private rowToMapping(row: TursoScalar[]): SourceMapping {
+    if (row.length !== 12) throw new Error("Invalid source_mappings row");
+    return sourceMappingSchema.parse({
+      id: row[0],
+      canonicalId: row[1],
+      sourceId: row[2],
+      sourceSlug: row[3],
+      sourceUrl: row[4],
+      sourceTitle: row[5],
+      language: row[6],
+      scanlatorGroup: stringOrNull(row[7]),
+      latestChapterNum: numberOrNull(row[8]),
+      chapterTimestamps: arrayOfStrings(row[9]),
+      matchConfidence: row[10],
+      lastVerifiedAt: row[11],
+    });
+  }
+}
+
+export interface CanonicalRedisLike {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<unknown>;
+}
+
+const REDIS_KEY_PREFIX = "yomirra:canonical:v1:";
+
+function redisKey(kind: "series" | "mapping" | "mapping-index" | "series-index", ...parts: string[]): string {
+  return REDIS_KEY_PREFIX + [kind, ...parts.map((part) => encodeURIComponent(part))].join(":");
+}
+
+export class RedisCanonicalStore implements CanonicalStore {
+  constructor(private readonly redis: CanonicalRedisLike) {}
+
+  private async readJson<T>(key: string, parse: (value: unknown) => T): Promise<T | null> {
+    const raw = await this.redis.get(key);
+    if (!raw) return null;
+    return parse(JSON.parse(raw));
+  }
+
+  async getSeries(canonicalId: string): Promise<CanonicalSeries | null> {
+    return this.readJson(redisKey("series", canonicalId), (value) => canonicalSeriesSchema.parse(value));
+  }
+
+  async listSeries(): Promise<CanonicalSeries[]> {
+    const ids = await this.readJson(redisKey("series-index"), (value) => {
+      if (!Array.isArray(value) || value.some((id) => typeof id !== "string")) return [];
+      return value as string[];
+    });
+    if (!ids) return [];
+    const rows = await Promise.all(ids.slice(0, 1000).map((id) => this.getSeries(id)));
+    return rows.filter((row): row is CanonicalSeries => row !== null);
+  }
+
+  async upsertSeries(series: CanonicalSeries): Promise<void> {
+    const parsed = canonicalSeriesSchema.parse(series);
+    await this.redis.set(redisKey("series", parsed.canonicalId), JSON.stringify(parsed));
+    const index = (await this.readJson(redisKey("series-index"), (value) =>
+      Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [],
+    )) ?? [];
+    if (!index.includes(parsed.canonicalId)) {
+      await this.redis.set(redisKey("series-index"), JSON.stringify([parsed.canonicalId, ...index]));
+    }
+  }
+
+  async getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null> {
+    return this.readJson(redisKey("mapping", sourceId, sourceSlug), (value) => sourceMappingSchema.parse(value));
+  }
+
+  async listMappings(canonicalId: string): Promise<SourceMapping[]> {
+    const keys = await this.readJson(redisKey("mapping-index", canonicalId), (value) =>
+      Array.isArray(value) ? value.filter((key): key is string => typeof key === "string") : [],
+    );
+    if (!keys) return [];
+    const rows = await Promise.all(keys.map(async (key) => {
+      const raw = await this.redis.get(key);
+      return raw ? sourceMappingSchema.parse(JSON.parse(raw)) : null;
+    }));
+    return rows
+      .filter((row): row is SourceMapping => row !== null)
+      .sort((a, b) => a.sourceId.localeCompare(b.sourceId) || a.sourceSlug.localeCompare(b.sourceSlug));
+  }
+
+  async upsertMapping(mapping: SourceMapping): Promise<void> {
+    const parsed = sourceMappingSchema.parse(mapping);
+    const recordKey = redisKey("mapping", parsed.sourceId, parsed.sourceSlug);
+    await this.redis.set(recordKey, JSON.stringify(parsed));
+    const indexKey = redisKey("mapping-index", parsed.canonicalId);
+    const index = (await this.readJson(indexKey, (value) =>
+      Array.isArray(value) ? value.filter((key): key is string => typeof key === "string") : [],
+    )) ?? [];
+    if (!index.includes(recordKey)) {
+      await this.redis.set(indexKey, JSON.stringify([...index, recordKey]));
+    }
+  }
+}
+
+export class FallbackCanonicalStore implements CanonicalStore {
+  constructor(
+    private readonly primary: CanonicalStore,
+    private readonly fallback: CanonicalStore,
+  ) {}
+
+  private async tryPrimary<T>(operation: () => Promise<T>, onError: () => Promise<T>): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      logger.warn("Canonical store primary failed, using local fallback", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return onError();
+    }
+  }
+
+  private mirror(task: Promise<void>): void {
+    void task.catch(() => {});
+  }
+
+  async getSeries(canonicalId: string): Promise<CanonicalSeries | null> {
+    return this.tryPrimary(
+      async () => (await this.primary.getSeries(canonicalId)) ?? this.fallback.getSeries(canonicalId),
+      () => this.fallback.getSeries(canonicalId),
+    );
+  }
+
+  async listSeries(): Promise<CanonicalSeries[]> {
+    return this.tryPrimary(
+      async () => {
+        const primaryRows = await this.primary.listSeries();
+        if (primaryRows.length > 0) return primaryRows;
+        return this.fallback.listSeries();
+      },
+      () => this.fallback.listSeries(),
+    );
+  }
+
+  async upsertSeries(series: CanonicalSeries): Promise<void> {
+    await this.tryPrimary(
+      async () => {
+        await this.primary.upsertSeries(series);
+        this.mirror(this.fallback.upsertSeries(series));
+      },
+      () => this.fallback.upsertSeries(series),
+    );
+  }
+
+  async getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null> {
+    return this.tryPrimary(
+      async () => (await this.primary.getMapping(sourceId, sourceSlug)) ?? this.fallback.getMapping(sourceId, sourceSlug),
+      () => this.fallback.getMapping(sourceId, sourceSlug),
+    );
+  }
+
+  async listMappings(canonicalId: string): Promise<SourceMapping[]> {
+    return this.tryPrimary(
+      async () => {
+        const primaryRows = await this.primary.listMappings(canonicalId);
+        if (primaryRows.length > 0) return primaryRows;
+        return this.fallback.listMappings(canonicalId);
+      },
+      () => this.fallback.listMappings(canonicalId),
+    );
+  }
+
+  async upsertMapping(mapping: SourceMapping): Promise<void> {
+    await this.tryPrimary(
+      async () => {
+        await this.primary.upsertMapping(mapping);
+        this.mirror(this.fallback.upsertMapping(mapping));
+      },
+      () => this.fallback.upsertMapping(mapping),
+    );
+  }
+}
+
+export interface DefaultCanonicalStoreOptions {
+  env?: Record<string, string | undefined>;
+  fetchImpl?: typeof fetch;
+  redis?: CanonicalRedisLike | null;
+}
+
+export function createDefaultCanonicalStore(options: DefaultCanonicalStoreOptions = {}): CanonicalStore {
+  const env = options.env ?? process.env;
+  const client = createTursoWriteClientFromEnv(env, { fetchImpl: options.fetchImpl });
+  const redisClient = options.redis !== undefined ? options.redis : (isRedisConfigured ? redis : null);
+  const fallback = redisClient
+    ? new FallbackCanonicalStore(new RedisCanonicalStore(redisClient), new MemoryCanonicalStore())
+    : new MemoryCanonicalStore();
+  if (!client) return fallback;
+  return new FallbackCanonicalStore(new TursoCanonicalStore(client), fallback);
+}
+
+let defaultStore: CanonicalStore | null = null;
+
+export function getCanonicalStore(): CanonicalStore {
+  if (!defaultStore) defaultStore = createDefaultCanonicalStore();
+  return defaultStore;
+}
+
+export function setCanonicalStoreForTesting(store: CanonicalStore | null): void {
+  defaultStore = store;
+}

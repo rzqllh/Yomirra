@@ -11,6 +11,7 @@ import { applyLocalCanonicalMetadata } from "@/server/lib/metadata/local-catalog
 import { isTursoCatalogEnabled, lookupTursoCatalog } from "@/server/lib/metadata/turso-catalog";
 import { comicFormat, inheritCanonicalRating, matchCanonicalMetadata } from "@/shared/lib/metadata-catalog";
 import { assertMangaDexReadingAllowed, getMangaDexRemovalRegistry, isMangaDexReadingRemoved, mangaDexReadingScope } from "./adapters/mangadex/reading-policy";
+import { attachCanonicalMirrorsToDetail } from "./canonical-matcher";
 
 /** Public request options are always safe. Do not treat a browser cookie as age proof. */
 export function getRequestReadOptions(request: NextRequest): SourceReadOptions {
@@ -99,7 +100,7 @@ export async function loadSourceDetail(source: MangaSource, mangaId: string, opt
       code: "CONTENT_RESTRICTED", sourceId: source.id, stage: "detail", statusCode: 403,
     });
   }
-  return detail;
+  return attachCanonicalMirrorsToDetail(source.id, detail);
 }
 
 export async function loadSourceChapters(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {

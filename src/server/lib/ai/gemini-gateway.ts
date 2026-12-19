@@ -422,6 +422,11 @@ export const DEFAULT_MOCK_AI_RESPONSES: { [K in AiTaskType]: AiTaskData<K> } = {
     ],
   },
   arc_dividers: { arcs: [{ title: "Awakening", startChapter: 1, endChapter: 10 }] },
+  canonical_verification: {
+    isSameSeries: true,
+    confidence: 0.8,
+    reason: "Same normalized title and compatible metadata.",
+  },
 };
 
 export type MockGeminiFailure = "429" | "timeout" | "invalid_json" | "invalid_schema" | "503";

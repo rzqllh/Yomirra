@@ -132,6 +132,16 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
     timeoutMs: BACKGROUND_TIMEOUT_MS,
     maxInputChars: 4000,
   },
+  canonical_verification: {
+    taskType: "canonical_verification",
+    modelTier: "flash-lite",
+    maxOutputTokens: 256,
+    ttlSeconds: 30 * DAY,
+    keyPrefix: "v1:canonical",
+    mode: "background",
+    timeoutMs: BACKGROUND_TIMEOUT_MS,
+    maxInputChars: 2000,
+  },
 };
 
 export function getAiTaskPolicy(taskType: AiTaskType): AiTaskPolicy {

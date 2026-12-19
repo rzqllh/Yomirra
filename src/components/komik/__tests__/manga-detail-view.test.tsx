@@ -25,7 +25,7 @@ vi.mock("@/components/komik/manga-recommendations", () => ({
 }));
 
 vi.mock("@/components/chrome/header", () => ({
-  PageHeader: (props: any) => (
+  PageHeader: (props: { title?: React.ReactNode; backHref?: string; showBack?: boolean }) => (
     <div data-testid="page-header" data-backhref={props.backHref} data-showback={props.showBack}>
       {props.title}
     </div>
@@ -34,9 +34,15 @@ vi.mock("@/components/chrome/header", () => ({
 
 vi.mock("motion/react", () => ({
   motion: {
-    div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-    button: ({ children, ...props }: any) => <button {...props}>{children}</button>,
-    article: ({ children, ...props }: any) => <article {...props}>{children}</article>,
+    div: ({ children, ...props }: React.ComponentPropsWithoutRef<"div">) => (
+      <div {...props}>{children}</div>
+    ),
+    button: ({ children, ...props }: React.ComponentPropsWithoutRef<"button">) => (
+      <button {...props}>{children}</button>
+    ),
+    article: ({ children, ...props }: React.ComponentPropsWithoutRef<"article">) => (
+      <article {...props}>{children}</article>
+    ),
   },
   useScroll: () => ({ scrollY: { get: () => 0 } }),
   useTransform: () => 0,
@@ -255,5 +261,54 @@ describe("MangaDetailView - Scroll Position Reset", () => {
     expect(queryByText("UNKNOWN")).toBeNull();
     expect(queryByText("Unknown")).toBeNull();
     expect(getAllByText("Berlanjut").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("lists all available canonical mirrors with links to other sources", () => {
+    const verifiedAt = "2026-12-19T00:00:00.000Z";
+    const view = render(
+      <MangaDetailView
+        sourceId="shinigami"
+        mangaId="test-manga"
+        detail={{
+          contentRating: "safe",
+          id: "test-manga",
+          title: "Solo Leveling",
+          coverUrl: "https://example.com/cover.jpg",
+          description: "Synopsis",
+          status: "ONGOING",
+          genres: [],
+          canonicalId: "canon:solo-leveling:abc123",
+          mirrors: [
+            {
+              canonicalId: "canon:solo-leveling:abc123",
+              sourceId: "shinigami",
+              sourceSlug: "test-manga",
+              sourceTitle: "Solo Leveling",
+              sourceUrl: "",
+              language: "id",
+              matchConfidence: 1,
+              lastVerifiedAt: verifiedAt,
+            },
+            {
+              canonicalId: "canon:solo-leveling:abc123",
+              sourceId: "komikindo",
+              sourceSlug: "solo-leveling-id",
+              sourceTitle: "Solo Leveling",
+              sourceUrl: "",
+              language: "id",
+              matchConfidence: 0.95,
+              lastVerifiedAt: verifiedAt,
+            },
+          ],
+        }}
+        chapters={[]}
+      />,
+    );
+
+    expect(view.getAllByTestId("canonical-mirrors").length).toBeGreaterThan(0);
+    const mirrorLinks = view.getAllByRole("link", { name: /Baca Solo Leveling di Komikindo/i });
+    expect(mirrorLinks.length).toBeGreaterThan(0);
+    expect(mirrorLinks[0]?.getAttribute("href")).toBe("/manga/komikindo/solo-leveling-id");
+    expect(view.getAllByText("Shinigami").length).toBeGreaterThan(0);
   });
 });

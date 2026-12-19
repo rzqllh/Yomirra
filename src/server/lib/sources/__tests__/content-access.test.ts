@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { contentCacheKey, findMangaChapter, getRequestReadOptions, getVerifiedRequestReadOptions, loadReadableSourcePages, loadSourceCatalog, loadSourcePages } from "../content-access";
+import { contentCacheKey, findMangaChapter, getRequestReadOptions, getVerifiedRequestReadOptions, loadReadableSourcePages, loadSourceCatalog, loadSourceDetail, loadSourcePages } from "../content-access";
 import type { MangaSource } from "@/shared/sources/source-types";
 import { withCache } from "@/server/lib/cache/redis-cache";
+import { MemoryCanonicalStore, setCanonicalStoreForTesting } from "../canonical-store";
+import { resolveCanonicalCandidate } from "../canonical-matcher";
 
 vi.mock("@/server/lib/cache/redis-cache", () => ({
   CACHE_TTL: { DISCOVERY: 1800, DETAIL: 86400, CHAPTERS: 1800, PAGES: 604800 },
@@ -161,5 +163,28 @@ describe("read request policy boundaries", () => {
     await expect(loadReadableSourcePages(item, "work", "unlisted-chapter")).resolves.toMatchObject({ chapterId: "c" });
     expect(item.getChapters).not.toHaveBeenCalled();
     expect(item.getPages).toHaveBeenCalledWith("unlisted-chapter", { mangaId: "work" });
+  });
+
+  it("exposes canonicalId and all mirrors on the series detail data layer", async () => {
+    const store = new MemoryCanonicalStore();
+    setCanonicalStoreForTesting(store);
+    try {
+      const first = await resolveCanonicalCandidate(
+        { sourceId: "test", sourceSlug: "work", title: "Work", author: "Author" },
+        { store, gateway: null },
+      );
+      await resolveCanonicalCandidate(
+        { sourceId: "other", sourceSlug: "work-alt", title: "Work", author: "Author" },
+        { store, gateway: null },
+      );
+      const item = source({
+        getDetail: vi.fn(async () => ({ id: "work", title: "Work", coverUrl: "", author: "Author" }) as Awaited<ReturnType<MangaSource["getDetail"]>>),
+      });
+      const detail = await loadSourceDetail(item, "work");
+      expect(detail.canonicalId).toBe(first.canonicalId);
+      expect(detail.mirrors?.map((mirror) => mirror.sourceId)).toEqual(["other", "test"]);
+    } finally {
+      setCanonicalStoreForTesting(null);
+    }
   });
 });

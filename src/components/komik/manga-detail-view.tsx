@@ -20,6 +20,7 @@ import { MangaCollectionButton } from "@/components/komik/manga-collection-butto
 import { PageHeader } from "@/components/chrome/header";
 import { MangaHeaderActions } from "./manga-header-actions";
 import { MangaSourceSelector } from "./manga-source-selector";
+import { CanonicalMirrorList } from "./canonical-mirror-list";
 import { Star } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
@@ -152,6 +153,9 @@ function MangaDetailContent({
   }, [chapters, sortOrder, deferredSearchQuery]);
 
   const parentRef = useRef<HTMLDivElement>(null);
+  // TanStack Virtual returns non-memoizable helpers; the existing reader list
+  // relies on this pattern and remains excluded from React Compiler memoization.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
     count: sortedChapters.length,
     getScrollElement: () => parentRef.current,
@@ -278,18 +282,21 @@ function MangaDetailContent({
   };
 
   const metadata = (
-    <div className="flex flex-wrap items-center gap-2">
-      {displayFormat && <span className="ink-caption">{displayFormat}</span>}
-      {Number(displayScore) > 0 && (
-        <span className="ink-caption">
-          <Star weight="fill" size={12} aria-hidden="true" />
-          <span className="sr-only">Nilai </span>
-          <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
-        </span>
-      )}
-      {displayStatus && <span className="ink-caption">{displayStatus}</span>}
-      <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} />
-    </div>
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {displayFormat && <span className="ink-caption">{displayFormat}</span>}
+        {Number(displayScore) > 0 && (
+          <span className="ink-caption">
+            <Star weight="fill" size={12} aria-hidden="true" />
+            <span className="sr-only">Nilai </span>
+            <span suppressHydrationWarning>{Number(displayScore).toFixed(1)}</span>
+          </span>
+        )}
+        {displayStatus && <span className="ink-caption">{displayStatus}</span>}
+        <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} />
+      </div>
+      <CanonicalMirrorList sourceId={sourceId} mangaId={mangaId} mirrors={detail.mirrors} />
+    </>
   );
 
   const renderActions = () => (

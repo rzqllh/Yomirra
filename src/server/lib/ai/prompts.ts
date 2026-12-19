@@ -1,0 +1,83 @@
+/** Versioned, minimal-token prompt builders for server-side AI tasks. */
+
+export const PROMPT_VERSION = "v1";
+
+export interface CanonicalVerificationPromptCandidate {
+  sourceId: string;
+  sourceSlug: string;
+  title: string;
+  alternativeTitles?: readonly string[];
+  author?: string | null;
+  coverUrl?: string | null;
+  latestChapterNum?: number | null;
+}
+
+export interface CanonicalVerificationPromptTarget {
+  canonicalId: string;
+  primaryTitle: string;
+  altTitles?: readonly string[];
+  author?: string | null;
+  status?: string | null;
+  format?: string | null;
+}
+
+export interface CanonicalVerificationPromptInput {
+  candidate: CanonicalVerificationPromptCandidate;
+  target: CanonicalVerificationPromptTarget;
+  score: number;
+}
+
+export interface BuiltPrompt {
+  version: string;
+  systemInstruction: string;
+  prompt: string;
+  cacheInput: Record<string, unknown>;
+}
+
+const CANONICAL_VERIFICATION_SYSTEM_INSTRUCTION =
+  'Decide whether the candidate comic listing and the existing canonical series refer to the same work. Use only the supplied public metadata. Reply with strict JSON matching {"isSameSeries":boolean,"confidence":number 0..1,"reason":string} and nothing else.';
+
+/**
+ * Build a bounded prompt for medium-confidence canonical collisions only.
+ * The deterministic score and normalized titles give the model enough signal
+ * without exposing user data or full source payloads.
+ */
+export function buildCanonicalVerificationPrompt(
+  input: CanonicalVerificationPromptInput,
+): BuiltPrompt {
+  const payload = {
+    version: PROMPT_VERSION,
+    deterministicScore: Number(input.score.toFixed(3)),
+    candidate: {
+      sourceId: input.candidate.sourceId,
+      sourceSlug: input.candidate.sourceSlug,
+      title: input.candidate.title,
+      alternativeTitles: (input.candidate.alternativeTitles ?? []).slice(0, 6),
+      author: input.candidate.author ?? null,
+      coverUrl: input.candidate.coverUrl ?? null,
+      latestChapterNum: input.candidate.latestChapterNum ?? null,
+    },
+    target: {
+      canonicalId: input.target.canonicalId,
+      primaryTitle: input.target.primaryTitle,
+      altTitles: (input.target.altTitles ?? []).slice(0, 6),
+      author: input.target.author ?? null,
+      status: input.target.status ?? null,
+      format: input.target.format ?? null,
+    },
+  };
+
+  return {
+    version: PROMPT_VERSION,
+    systemInstruction: CANONICAL_VERIFICATION_SYSTEM_INSTRUCTION,
+    prompt: JSON.stringify(payload),
+    cacheInput: {
+      version: PROMPT_VERSION,
+      sourceId: input.candidate.sourceId,
+      sourceSlug: input.candidate.sourceSlug,
+      title: input.candidate.title,
+      canonicalId: input.target.canonicalId,
+      primaryTitle: input.target.primaryTitle,
+    },
+  };
+}
