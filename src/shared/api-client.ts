@@ -1,7 +1,7 @@
 import type { MangaDetail, MangaPageResult, Chapter, ChapterPages, MangaItem, SourceMetadata, FilterList } from "@/shared/sources/source-types";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import type { ResolvedSearchTag, SearchCatalogCandidate } from "@/shared/lib/search-intelligence";
-import type { AliasSearchResult, AliasTrigger, GlobalSearchResponse, SearchScope, VibeSearchResult } from "@/shared/types/search";
+import type { AliasSearchResult, AliasTrigger, GlobalSearchResponse, PlotSearchResult, SearchScope, VibeSearchResult } from "@/shared/types/search";
 import type { SiteConfig } from "@/shared/types/site-config";
 import type {
   CatalogEmptyReason,
@@ -469,6 +469,13 @@ export class ApiClient {
 
   searchVibe(query: string, scope: SearchScope, signal: AbortSignal) {
     return this.fetcher<VibeSearchResult>(this.appendReadPreferences("/api/search/vibe"), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, ...scope }), signal,
+    });
+  }
+
+  searchPlot(query: string, scope: SearchScope, signal: AbortSignal) {
+    return this.fetcher<PlotSearchResult>(this.appendReadPreferences("/api/search/plot-detective"), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, ...scope }), signal,
     });

@@ -48,6 +48,7 @@ export interface FanoutOptions {
   store?: CanonicalStore;
   search?: typeof searchSource;
   signal?: AbortSignal;
+  firstMatchOnly?: boolean;
 }
 
 /** One in-flight request per source, up to three sources. Stop at the first matching variant per source. */
@@ -56,17 +57,20 @@ export async function searchAcrossTitles(titles: string[], options: FanoutOption
   const results: SearchHit[][] = sourceIds.map(() => []);
   let next = 0;
   let partial = false;
+  let found = false;
   async function worker() {
-    while (next < sourceIds.length && !signal?.aborted) {
+    while (next < sourceIds.length && !signal?.aborted && !found) {
       const index = next++;
       const sourceId = sourceIds[index];
       for (const title of titles) {
-        if (signal?.aborted) break;
+        if (signal?.aborted || found) break;
         try {
           const matches = (await search(sourceId, title, readOptions))
             .filter((item) => isPreferenceContentVisible(item, readOptions, sourceId) && matchesTitle(title, item))
             .slice(0, 5);
           for (const manga of matches) {
+            if (found || signal?.aborted) break;
+            if (options.firstMatchOnly) found = true;
             const mapping = await store.getMapping(sourceId, manga.id).catch(() => null);
             results[index].push({ sourceId, manga: { ...manga, canonicalId: mapping?.canonicalId } });
           }

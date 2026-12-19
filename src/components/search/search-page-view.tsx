@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MagnifyingGlass, Sparkle } from "@phosphor-icons/react";
+import { Detective, MagnifyingGlass, Sparkle } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { DestinationHeader } from "@/components/chrome/header";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
@@ -15,11 +15,12 @@ import { SearchResults } from "./search-results";
 import { AppliedFilters } from "@/components/ui/applied-filters";
 import { VibeSearch } from "./vibe-search";
 import { AliasRescue } from "./alias-rescue";
+import { PlotDetective } from "./plot-detective";
 
 export function SearchPageView() {
   const router = useRouter();
   const params = useSearchParams();
-  const [mode, setMode] = React.useState<"title" | "vibe">("title");
+  const [mode, setMode] = React.useState<"title" | "vibe" | "plot">("title");
   const [fallback, setFallback] = React.useState("");
   const query = params?.get("q") ?? "";
 
@@ -37,8 +38,13 @@ export function SearchPageView() {
           }}>
             <Sparkle aria-hidden /> Vibe
           </Button>
+          <Button size="sm" variant="outline" selected={mode === "plot"} onClick={() => setMode("plot")}>
+            <Detective aria-hidden /> Lupa Judul
+          </Button>
         </div>
-        {mode === "vibe" ? (
+        {mode === "plot" ? (
+          <PlotDetective onTitle={() => setMode("title")} />
+        ) : mode === "vibe" ? (
           <VibeSearch initialQuery={query} onKeyword={(value, unavailable) => {
             const next = new URLSearchParams(params?.toString());
             next.set("q", value);

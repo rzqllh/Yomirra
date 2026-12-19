@@ -20,6 +20,19 @@ export type AliasSearchResult =
   | { ok: true; items: SearchHit[]; partial: boolean; resolvedTitles: string[] }
   | { ok: false; fallback: true };
 
+export interface PlotCandidate {
+  title: string;
+  aliases: string[];
+  confidence: number;
+  reason?: string;
+  hit: SearchHit | null;
+  partial: boolean;
+}
+
+export type PlotSearchResult =
+  | { ok: true; candidates: PlotCandidate[] }
+  | { ok: false; fallback: true };
+
 export interface GlobalSearchResponse {
   resultsBySource: Record<string, {
     results: MangaItem[];
