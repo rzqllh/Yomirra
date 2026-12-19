@@ -1,7 +1,7 @@
 import type { MangaDetail, MangaPageResult, Chapter, ChapterPages, MangaItem, SourceMetadata, FilterList } from "@/shared/sources/source-types";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import type { ResolvedSearchTag, SearchCatalogCandidate } from "@/shared/lib/search-intelligence";
-import type { GlobalSearchResponse, SearchScope, VibeSearchResult } from "@/shared/types/search";
+import type { AliasSearchResult, AliasTrigger, GlobalSearchResponse, SearchScope, VibeSearchResult } from "@/shared/types/search";
 import type { SiteConfig } from "@/shared/types/site-config";
 import type {
   CatalogEmptyReason,
@@ -471,6 +471,13 @@ export class ApiClient {
     return this.fetcher<VibeSearchResult>(this.appendReadPreferences("/api/search/vibe"), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, ...scope }), signal,
+    });
+  }
+
+  resolveAlias(query: string, sourceIds: string[], trigger: AliasTrigger) {
+    return this.fetcher<AliasSearchResult>(this.appendReadPreferences("/api/search/resolve-alias"), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, sourceIds, trigger }),
     });
   }
 

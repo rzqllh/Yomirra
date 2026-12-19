@@ -15,6 +15,11 @@ export type VibeSearchResult =
   | { ok: true; items: SearchHit[] }
   | { ok: false; fallback: true };
 
+export type AliasTrigger = "empty" | "explicit";
+export type AliasSearchResult =
+  | { ok: true; items: SearchHit[]; partial: boolean; resolvedTitles: string[] }
+  | { ok: false; fallback: true };
+
 export interface GlobalSearchResponse {
   resultsBySource: Record<string, {
     results: MangaItem[];

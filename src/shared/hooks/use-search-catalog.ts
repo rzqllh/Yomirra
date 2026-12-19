@@ -20,7 +20,7 @@ import {
 } from "@/shared/utils/filter-helpers";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
-import { clusterCanonicalResults, filterVerifiedSourceBindings, reconcileCatalogRows, verifiedCatalogKey, type SourceBinding } from "@/shared/lib/canonical-search";
+import { clusterCanonicalResults, filterVerifiedSourceBindings, reconcileCatalogRows, verifiedCatalogKey } from "@/shared/lib/canonical-search";
 import { isPreferenceContentVisible } from "@/shared/sources/content-policy";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { groupVerifiedCatalogEntries, } from "@/shared/lib/canonical-identity";
@@ -41,7 +41,6 @@ import {
   computeCatalogParityReport,
   type CatalogFacets,
   type CatalogParityReport,
-  type CatalogQueryItem,
 } from "@/shared/catalog/catalog-query-engine";
 import {
   adaptSearchFiltersToCatalogQuery,
@@ -54,7 +53,7 @@ import {
   projectCatalogItemToLegacyShape,
 } from "@/shared/catalog/project-catalog-item";
 import { CATALOG_LANGUAGE_LABELS, orderCatalogLanguages } from "@/shared/catalog/languages";
-import type { FilterList, SourceMetadata } from "@/shared/sources/source-types";
+import type { FilterList, MangaItem, SourceMetadata } from "@/shared/sources/source-types";
 import { isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
 import { useCatalogBrowserReady } from "@/shared/hooks/use-catalog-browser-ready";
@@ -184,7 +183,7 @@ export function useSearchCatalog() {
   };
 
   const genres = searchFilterStore.genres;
-  const excludedGenres = searchFilterStore.excludedGenres ?? [];
+  const excludedGenres = searchFilterStore.excludedGenres;
   const formats = searchFilterStore.formats;
   const status = searchFilterStore.status;
   const statuses = React.useMemo(() => {
@@ -251,10 +250,6 @@ export function useSearchCatalog() {
     (filterQuery) => filterQuery.isLoading || filterQuery.isFetching
   );
   const hasFiltersError = filtersQueries.some((filterQuery) => filterQuery.isError);
-  const isCapabilitiesLoaded =
-    (shouldRunLegacyCatalogEarly || hybridLiveFiltersEnabled) &&
-    filtersQueries.filter((filterQuery) => filterQuery.isSuccess).length ===
-      filterCapableSourceIds.length;
 
   const legacyDynamicFilters = React.useMemo(() => {
     const sourceFilters = filterCapableSourceIds.flatMap((sourceId, index) => {
@@ -558,6 +553,8 @@ export function useSearchCatalog() {
   }, [queryClient, page]);
 
   const sourceExecutionSpecs = React.useMemo(() => {
+    // A previous page can be invalidated without changing the query client.
+    void searchCacheRevision;
     const requestMode = useCatalogEndpoint
       ? `catalog:${catalogMode}`
       : "search";
@@ -714,7 +711,7 @@ export function useSearchCatalog() {
   const resultsBySource = React.useMemo(() => {
     const results: Record<
       string,
-      { results: any[]; hasNextPage?: boolean; error?: string }
+      { results: MangaItem[]; hasNextPage?: boolean; error?: string }
     > = {};
 
     if (!hasSearchIntent) return results;
@@ -753,7 +750,7 @@ export function useSearchCatalog() {
   }, [hasSearchIntent, sourceExecutionSpecs, searchQueries]);
 
   const rawSearchMangas = React.useMemo(() => {
-    const flattened: Array<{ manga: any; sourceId: string }> = [];
+    const flattened: Array<{ manga: MangaItem; sourceId: string }> = [];
     const sourceArrays = Object.entries(resultsBySource).map(
       ([sourceId, result]) => ({
         sourceId,
@@ -1250,6 +1247,11 @@ export function useSearchCatalog() {
     explicitSearchSourceIds: hasCustomizedSources && selectedSources !== null ? activeSelectedSources : undefined,
     toggleSource,
     searchMangas: effectiveSearchMangas,
+    titleSearchSettled: usePureUnifiedCatalog
+      ? unifiedCatalogReady && !activeUnifiedQuery.isFetching
+      : shouldRunLegacySearch && sourceSearchSettled &&
+        searchQueries.every((entry) => !entry.isFetching) &&
+        intelligenceQuery.isSuccess && !intelligenceQuery.isFetching,
     metadataOnly: usePureUnifiedCatalog
       ? []
       : page === 1 && !hasActiveFilters && Boolean(parsedQuery.textQuery)

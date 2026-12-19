@@ -14,6 +14,7 @@ import { SearchSourceRail } from "./search-source-rail";
 import { SearchResults } from "./search-results";
 import { AppliedFilters } from "@/components/ui/applied-filters";
 import { VibeSearch } from "./vibe-search";
+import { AliasRescue } from "./alias-rescue";
 
 export function SearchPageView() {
   const router = useRouter();
@@ -53,7 +54,7 @@ export function SearchPageView() {
                 Pencarian vibe sedang tidak tersedia. Menampilkan hasil kata kunci.
               </p>
             )}
-            <TitleSearch />
+            <TitleSearch suppressAutomatic={Boolean(fallback) && query === fallback} />
           </>
         )}
       </PageContainer>
@@ -61,8 +62,15 @@ export function SearchPageView() {
   );
 }
 
-function TitleSearch() {
+function TitleSearch({ suppressAutomatic }: { suppressAutomatic: boolean }) {
   const search = useSearchCatalog();
+  const title = search.query.trim();
+  const eligible = Boolean(title) && title.length <= 200 && search.localQuery.trim() === title &&
+    search.page === 1 && search.hasSearchIntent && !search.hasActiveFilters &&
+    !search.isInitialLoading && !search.allSourcesFailed;
+  const empty = !search.searchMangas.length && !search.metadataOnly.length && !search.hasNextPage;
+  const automatic = eligible && !suppressAutomatic && empty && search.titleSearchSettled &&
+    search.catalogState === "ready" && !search.errorsToDisplay.length;
   return (
     <>
         <CatalogControls label="Pencarian dan filter" className="p-3 sm:p-4">
@@ -95,8 +103,11 @@ function TitleSearch() {
           </p>
         )}
 
-        {/* Results & Pagination */}
-        <SearchResults
+        {eligible && (
+          <AliasRescue key={JSON.stringify([title, search.activeSelectedSources, automatic])}
+            query={title} sourceIds={search.activeSelectedSources} automatic={automatic} />
+        )}
+        {!automatic && <SearchResults
           activeSelectedSources={search.activeSelectedSources}
           explicitSearchSourceIds={search.explicitSearchSourceIds}
           searchableSources={search.searchableSources}
@@ -113,7 +124,7 @@ function TitleSearch() {
           hasNextPage={search.hasNextPage}
           queryClient={search.queryClient}
           hasSearchIntent={search.hasSearchIntent}
-        />
+        />}
     </>
   );
 }
