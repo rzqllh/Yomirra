@@ -26,6 +26,13 @@ it("rotates failed claims and atomically saves only newer enrichment fields on S
     expect(await store.saveEnrichment("b", patch)).toBe(true);
     expect(await store.saveEnrichment("b", { ...patch, cleanedSynopsis: "stale" })).toBe(false);
     expect(await store.getSeries("b")).toMatchObject({ ...patch, author: "New author" });
+    db.prepare(`INSERT INTO source_mappings
+      (id, canonical_id, source_id, source_slug, source_url, source_title, last_verified_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run("s", "b", "source", "slug", "", "Hunter", at);
+    expect(await store.listEnrichedPage("", 10)).toMatchObject([
+      { canonicalId: "b", bindings: [["source", "slug"]], readerRadar: patch.readerRadar, vibeTags: patch.vibeTags },
+    ]);
+    expect(await store.listEnrichedPage("b", 10)).toEqual([]);
     expect(await store.takePendingEnrichment(1, 2, at)).toEqual([{ canonicalId: "a", primaryTitle: "Hunter" }]);
   } finally {
     db.close();

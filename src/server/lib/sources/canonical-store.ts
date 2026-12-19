@@ -1,5 +1,6 @@
 import { logger } from "@/shared/logger";
 import type { AiTaskData } from "@/server/lib/ai/schemas";
+import { z } from "zod";
 import { isRedisConfigured, redis } from "@/server/lib/cache/redis";
 import {
   canonicalSeriesSchema,
@@ -20,6 +21,13 @@ import {
  */
 
 export type EnrichmentCandidate = Pick<CanonicalSeries, "canonicalId" | "primaryTitle">;
+const catalogRowSchema = canonicalSeriesSchema.pick({
+  canonicalId: true, primaryTitle: true, format: true, author: true, status: true,
+  coverUrl: true, cleanedSynopsis: true, vibeTags: true, readerRadar: true,
+}).extend({
+  bindings: z.array(z.tuple([sourceMappingSchema.shape.sourceId, sourceMappingSchema.shape.sourceSlug])),
+});
+export type CanonicalCatalogRow = z.infer<typeof catalogRowSchema>;
 export type SeriesEnrichment = AiTaskData<"metadata_enrichment"> & {
   enrichmentVersion: number;
   enrichedAt: string;
@@ -28,12 +36,26 @@ export type SeriesEnrichment = AiTaskData<"metadata_enrichment"> & {
 export interface CanonicalStore {
   getSeries(canonicalId: string): Promise<CanonicalSeries | null>;
   listSeries(): Promise<CanonicalSeries[]>;
+  listEnrichedPage(after: string, limit: number): Promise<CanonicalCatalogRow[]>;
   upsertSeries(series: CanonicalSeries): Promise<void>;
   takePendingEnrichment(version: number, limit: number, at: string): Promise<EnrichmentCandidate[]>;
   saveEnrichment(id: string, patch: SeriesEnrichment): Promise<boolean>;
   getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null>;
   listMappings(canonicalId: string): Promise<SourceMapping[]>;
   upsertMapping(mapping: SourceMapping): Promise<void>;
+}
+
+async function localCatalogPage(store: CanonicalStore, after: string, limit: number) {
+  const rows = (await store.listSeries())
+    .filter((row) => row.enrichmentVersion > 0 && row.canonicalId > after)
+    .sort((a, b) => a.canonicalId < b.canonicalId ? -1 : 1)
+    .slice(0, limit);
+  return Promise.all(rows.map(async (row) => {
+    const mappings = await store.listMappings(row.canonicalId);
+    return catalogRowSchema.strip().parse({
+      ...row, bindings: mappings.map((m) => [m.sourceId, m.sourceSlug]),
+    });
+  }));
 }
 
 // Rotate attempted rows to the back of the queue. A failed or interrupted
@@ -65,6 +87,10 @@ function cloneMapping(mapping: SourceMapping): SourceMapping {
 }
 
 export class MemoryCanonicalStore implements CanonicalStore {
+  listEnrichedPage(after: string, limit: number) {
+    return localCatalogPage(this, after, limit);
+  }
+
   takePendingEnrichment(version: number, limit: number, at: string) {
     return takeLocalPending(this, version, limit, at);
   }
@@ -144,6 +170,26 @@ function optionalJson(raw: TursoScalar): unknown {
 
 export class TursoCanonicalStore implements CanonicalStore {
   constructor(private readonly client: Pick<TursoPipelineClient, "query" | "execute">) {}
+
+  // Keyset paging keeps the HTTP response bounded and fetches only the fields
+  // used by discovery. Reading bindings here avoids a query per title.
+  async listEnrichedPage(after: string, limit: number): Promise<CanonicalCatalogRow[]> {
+    const rows = await this.client.query(
+      `SELECT c.canonical_id, c.primary_title, c.format, c.author, c.status, c.cover_url,
+              c.cleaned_synopsis, c.vibe_tags, c.reader_radar,
+              (SELECT json_group_array(json_array(m.source_id, m.source_slug))
+               FROM source_mappings m WHERE m.canonical_id = c.canonical_id)
+       FROM canonical_series c
+       WHERE c.enrichment_version > 0 AND c.canonical_id > ?
+       ORDER BY c.canonical_id LIMIT ?`,
+      [after, limit],
+    );
+    return rows.map(([canonicalId, primaryTitle, format, author, status, coverUrl,
+      cleanedSynopsis, tags, radar, bindings]) => catalogRowSchema.parse({
+      canonicalId, primaryTitle, format, author, status, coverUrl, cleanedSynopsis,
+      vibeTags: arrayOfStrings(tags), readerRadar: optionalJson(radar), bindings: optionalJson(bindings),
+    }));
+  }
 
   async takePendingEnrichment(version: number, limit: number, at: string): Promise<EnrichmentCandidate[]> {
     const rows = await this.client.query(
@@ -359,6 +405,10 @@ function redisKey(kind: "series" | "mapping" | "mapping-index" | "series-index",
 export class RedisCanonicalStore implements CanonicalStore {
   constructor(private readonly redis: CanonicalRedisLike) {}
 
+  listEnrichedPage(after: string, limit: number) {
+    return localCatalogPage(this, after, limit);
+  }
+
   takePendingEnrichment(version: number, limit: number, at: string) {
     return takeLocalPending(this, version, limit, at);
   }
@@ -449,6 +499,13 @@ export class FallbackCanonicalStore implements CanonicalStore {
 
   private mirror(task: Promise<void>): void {
     void task.catch(() => {});
+  }
+
+  listEnrichedPage(after: string, limit: number) {
+    return this.tryPrimary(
+      () => this.primary.listEnrichedPage(after, limit),
+      () => this.fallback.listEnrichedPage(after, limit),
+    );
   }
 
   takePendingEnrichment(version: number, limit: number, at: string) {

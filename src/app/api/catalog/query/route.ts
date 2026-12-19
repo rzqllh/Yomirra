@@ -246,6 +246,7 @@ export async function GET(request: NextRequest) {
   let semanticDiagnostics: SemanticRetrievalDiagnostics | null = null;
   if (
     mode === "active" &&
+    data.surface !== "cari" &&
     data.q &&
     data.page === 1 &&
     (!effectiveSort || effectiveSort === "relevance")

@@ -1,5 +1,19 @@
-import type { MangaItem, SourceErrorCode } from "@/shared/sources/source-types";
+import type { MangaItem, ReaderRadar, SourceErrorCode } from "@/shared/sources/source-types";
 import type { CanonicalSearchResult } from "@/shared/lib/canonical-search";
+
+export interface SearchHit {
+  sourceId: string;
+  manga: MangaItem & { canonicalId?: string; vibeTags?: string[]; readerRadar?: ReaderRadar };
+}
+
+export interface SearchScope {
+  sourceIds?: string[];
+  disabledSourceIds?: string[];
+}
+
+export type VibeSearchResult =
+  | { ok: true; items: SearchHit[] }
+  | { ok: false; fallback: true };
 
 export interface GlobalSearchResponse {
   resultsBySource: Record<string, {

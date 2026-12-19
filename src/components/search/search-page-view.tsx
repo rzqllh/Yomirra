@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { MagnifyingGlass, Sparkle } from "@phosphor-icons/react";
+import { Button } from "@/components/ui/button";
 import { DestinationHeader } from "@/components/chrome/header";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
@@ -10,15 +13,58 @@ import { SearchToolbar } from "./search-toolbar";
 import { SearchSourceRail } from "./search-source-rail";
 import { SearchResults } from "./search-results";
 import { AppliedFilters } from "@/components/ui/applied-filters";
+import { VibeSearch } from "./vibe-search";
 
 export function SearchPageView() {
-  const search = useSearchCatalog();
+  const router = useRouter();
+  const params = useSearchParams();
+  const [mode, setMode] = React.useState<"title" | "vibe">("title");
+  const [fallback, setFallback] = React.useState("");
+  const query = params?.get("q") ?? "";
 
   return (
     <Surface variant="base" className="w-full">
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="search" />
+        <div role="group" aria-label="Mode pencarian" className="mb-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" selected={mode === "title"} onClick={() => setMode("title")}>
+            <MagnifyingGlass aria-hidden /> Judul
+          </Button>
+          <Button size="sm" variant="outline" selected={mode === "vibe"} onClick={() => {
+            setMode("vibe");
+            setFallback("");
+          }}>
+            <Sparkle aria-hidden /> Vibe
+          </Button>
+        </div>
+        {mode === "vibe" ? (
+          <VibeSearch initialQuery={query} onKeyword={(value, unavailable) => {
+            const next = new URLSearchParams(params?.toString());
+            next.set("q", value);
+            next.delete("page");
+            setFallback(unavailable ? value : "");
+            router.push(`/search?${next}`);
+            setMode("title");
+          }} />
+        ) : (
+          <>
+            {fallback && query === fallback && (
+              <p role="status" className="mb-3 text-xs text-text-secondary">
+                Pencarian vibe sedang tidak tersedia. Menampilkan hasil kata kunci.
+              </p>
+            )}
+            <TitleSearch />
+          </>
+        )}
+      </PageContainer>
+    </Surface>
+  );
+}
 
+function TitleSearch() {
+  const search = useSearchCatalog();
+  return (
+    <>
         <CatalogControls label="Pencarian dan filter" className="p-3 sm:p-4">
           <PageToolbar>
             <SearchToolbar
@@ -68,7 +114,6 @@ export function SearchPageView() {
           queryClient={search.queryClient}
           hasSearchIntent={search.hasSearchIntent}
         />
-      </PageContainer>
-    </Surface>
+    </>
   );
 }

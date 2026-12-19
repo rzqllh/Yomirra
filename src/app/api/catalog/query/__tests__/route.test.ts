@@ -209,6 +209,9 @@ describe("GET /api/catalog/query", () => {
     vi.stubEnv("YOMIRRA_SEMANTIC_MODEL_ENABLED", "yes");
     expect((await (await getPublicSiteConfig()).json()).features.semanticSearchEnabled).toBe(true);
     expect((await (await query()).json()).semantic).toMatchObject({ enabled: true, reason: "short-query" });
+    const titleSearch = await GET(new NextRequest("https://yomirra.local/api/catalog/query?surface=cari&q=a"));
+    expect(titleSearch.status).toBe(200);
+    expect((await titleSearch.json()).semantic).toBeUndefined();
 
     vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "shadow");
     expect((await (await getPublicSiteConfig()).json()).features.semanticSearchEnabled).toBe(false);

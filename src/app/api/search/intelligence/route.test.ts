@@ -37,6 +37,7 @@ describe("Search Intelligence payload", () => {
       tags: [{ raw: "-#horror", id: "horror", label: "Horror", category: "genre", confidence: 1, operator: "exclude" }],
       candidates: [],
       hideNsfw: true,
+      lexicalOnly: true,
     });
     expect(await response.json()).toEqual({ data: { semanticAvailable: false, scores: {}, catalogMatches: [] } });
   });

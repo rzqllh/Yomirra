@@ -63,6 +63,8 @@ export { CollapsibleBadgeRow, type CollapsibleBadgeRowProps, MangaCardLayout };
 export type MangaCardVariant = "grid" | "list" | "discovery" | "rank" | "progress";
 
 export interface MangaCardProps extends BaseCardProps {
+  /** Precomputed results must not fetch missing covers or synopses from a source. */
+  allowDetailFetch?: boolean;
   variant?: MangaCardVariant;
   viewMode?: "grid" | "compact";
   showSourceBadge?: boolean;
@@ -88,6 +90,7 @@ export interface MangaCardProps extends BaseCardProps {
 
 export function MangaCard({
   manga,
+  allowDetailFetch = true,
   sourceId,
   explicitSearchSourceIds,
   variant = "discovery",
@@ -168,7 +171,7 @@ export function MangaCard({
   const pathname = usePathname() || "";
   const searchParams = useSearchParams();
   const reducedMotion = useReducedMotion();
-  const hasIntersectionObserver = typeof window !== "undefined" && typeof (window as any).IntersectionObserver !== "undefined";
+  const hasIntersectionObserver = typeof window !== "undefined" && typeof window.IntersectionObserver !== "undefined";
   const shouldReveal = Boolean(animateReveal && !reducedMotion && hasIntersectionObserver);
 
   const mangaKey = `${sourceId}::${manga.id}` as MangaKey;
@@ -354,7 +357,7 @@ export function MangaCard({
           <MangaCover
             src={manga.coverUrl}
             sourceId={sourceId}
-            mangaId={manga.id}
+            mangaId={allowDetailFetch ? manga.id : undefined}
             alt={manga.title}
             imageClassName={mangaCardInteraction.coverImage}
           />
@@ -507,7 +510,7 @@ export function MangaCard({
         <MangaCover
           src={manga.coverUrl}
           sourceId={sourceId}
-          mangaId={manga.id}
+          mangaId={allowDetailFetch ? manga.id : undefined}
           alt={manga.title}
           priority={priority}
           imageClassName={mangaCardInteraction.coverImage}
@@ -549,7 +552,7 @@ export function MangaCard({
             )}
             {synopsis ? (
               <MangaCardMeta as="p" className="line-clamp-2 wrap-anywhere">{synopsis}</MangaCardMeta>
-            ) : !noEligibleSource && variant !== "rank" && rank === undefined ? (
+            ) : allowDetailFetch && !noEligibleSource && variant !== "rank" && rank === undefined ? (
               <LazySynopsisPreview sourceId={cardSourceId} mangaId={cardMangaId} author={manga.author} />
             ) : null}
           </>

@@ -332,6 +332,7 @@ describe("canonical stores", () => {
     expect([...kv.keys()].every((key) => key.startsWith("yomirra:canonical:v1:"))).toBe(true);
 
     const failingPrimary: CanonicalStore = {
+      listEnrichedPage: async () => { throw new Error("offline"); },
       takePendingEnrichment: async () => { throw new Error("offline"); },
       saveEnrichment: async () => { throw new Error("offline"); },
       getSeries: async () => {

@@ -42,6 +42,14 @@ describe("search intelligence trust boundary", () => {
     });
   });
 
+  it("never embeds ordinary title searches even if semantic ranking is configured", async () => {
+    mocks.getSiteConfig.mockResolvedValue({ features: { semanticSearchEnabled: true } });
+    await rankSearchIntelligence({
+      query: "a very long ordinary title", tags: [], candidates: [], lexicalOnly: true,
+    });
+    expect(mocks.embed).not.toHaveBeenCalled();
+  });
+
   it("does not persist client-supplied ranking candidates", async () => {
     await rankSearchIntelligence({
       query: "dark fantasy story with revenge",

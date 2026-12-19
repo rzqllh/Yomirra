@@ -29,6 +29,14 @@ export interface SearchIntelligenceResult {
   catalogMatches: SearchCatalogCandidate[];
 }
 
+function publicCandidate(record: StoredSearchCatalogRecord): SearchCatalogCandidate {
+  const candidate: SearchCatalogCandidate & Partial<StoredSearchCatalogRecord> = { ...record };
+  delete candidate.embedding;
+  delete candidate.embeddingTextHash;
+  delete candidate.updatedAt;
+  return candidate;
+}
+
 function hasCurrentEmbedding(record: StoredSearchCatalogRecord | undefined): boolean {
   return Boolean(record?.embedding?.length && record.embeddingTextHash === hashEmbeddingText(buildCatalogText(record)));
 }
@@ -61,6 +69,7 @@ export async function rankSearchIntelligence(params: {
   tags: ResolvedSearchTag[];
   candidates: SearchCatalogCandidate[];
   hideNsfw?: boolean;
+  lexicalOnly?: boolean;
 }): Promise<SearchIntelligenceResult> {
   const query = params.query.trim();
   const candidates = Array.from(
@@ -70,7 +79,7 @@ export async function rankSearchIntelligence(params: {
   const recent = filterCatalogContent(await getRecentSearchCatalogRecords(240), await getRuntimeSources(), params.hideNsfw !== false);
   const recentByKey = new Map(recent.map((record) => [record.canonicalKey, record]));
   const scores: Record<string, number> = {};
-  const siteConfig = await getSiteConfig().catch(() => null);
+  const siteConfig = params.lexicalOnly ? null : await getSiteConfig().catch(() => null);
   const isFeatureFlagEnabled = siteConfig?.features?.semanticSearchEnabled === true;
 
   const semanticEnabled =
@@ -167,10 +176,7 @@ export async function rankSearchIntelligence(params: {
     })
     .sort((a, b) => b.score - a.score || b.record.updatedAt - a.record.updatedAt)
     .slice(0, 8)
-    .map(({ record }) => {
-      const { embedding: _embedding, embeddingTextHash: _hash, updatedAt: _updatedAt, ...candidate } = record;
-      return candidate;
-    });
+    .map(({ record }) => publicCandidate(record));
 
   return {
     semanticAvailable: semanticEnabled && Object.keys(scores).length > 0,
@@ -269,8 +275,5 @@ export async function findRelatedSearchTitles(
     .filter(({ score }) => score >= 0.35)
     .sort((a, b) => b.score - a.score)
     .slice(0, Math.max(1, Math.min(limit, 12)))
-    .map(({ record }) => {
-      const { embedding: _embedding, embeddingTextHash: _hash, updatedAt: _updatedAt, ...candidate } = record;
-      return candidate;
-    });
+    .map(({ record }) => publicCandidate(record));
 }
