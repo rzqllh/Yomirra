@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MANGA_GRID_CLASS, MANGA_COMPACT_GRID_CLASS } from "@/components/komik/manga-grid";
 import { ShelfCard } from "@/components/komik/card";
+import { useDealbreakers } from "@/components/komik/dealbreaker-results";
+import type { MangaItem } from "@/shared/sources/source-types";
 import { CompactCard } from "@/components/komik/card/compact-card";
 import { MangaGridSkeleton } from "@/components/komik/manga-grid-skeleton";
 import {
@@ -46,12 +48,12 @@ export interface LibraryResultsProps {
   error?: unknown;
   isFetching: boolean;
   refetch: () => void;
-  mangas: any[];
+  mangas: (Omit<MangaItem, "coverUrl"> & { sourceId?: string; coverUrl?: string })[];
   viewMode: "grid" | "list" | "compact";
   activeSourceId: string;
   sourceOptions?: { value: string; label: string }[];
   onSourceChange?: (sourceId: string) => void;
-  libraryItems: Record<string, any>;
+  libraryItems: Record<string, unknown>;
   selectedCollections: string[];
   selectedGenres: string[];
   excludedGenres: string[];
@@ -83,7 +85,6 @@ export function LibraryResults({
   activeSourceId,
   sourceOptions,
   onSourceChange,
-  libraryItems: _libraryItems,
   selectedCollections,
   selectedGenres,
   excludedGenres,
@@ -102,6 +103,8 @@ export function LibraryResults({
 }: LibraryResultsProps) {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
+  const filter = useDealbreakers();
+  const results = filter(mangas, (manga) => manga);
 
   const disabledSources = useSourcePreferencesStore((s) => s.disabledSources);
   const allSources = React.useMemo(() => dynamicSourceRegistry.getAll(), []);
@@ -364,6 +367,7 @@ export function LibraryResults({
     <>
       {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>}
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
+      {results.notice}
       <LayoutGroup id="library-listing-cards">
         <motion.div
           layout={reducedMotion ? false : true}
@@ -373,18 +377,19 @@ export function LibraryResults({
             "motion-reduce:transition-none"
           )}
         >
-          {mangas.map((manga, index) => {
+          {results.items.map((manga, index) => {
             const sourceId = activeSourceId === "all" ? manga.sourceId : activeSourceId;
             if (!sourceId) return null;
             const itemKey = `${sourceId}::${manga.id}`;
             const isSelected = selectedItems?.has(itemKey);
 
-            return (
+            const cardManga = { ...manga, coverUrl: manga.coverUrl ?? "" };
+            return results.protect(manga,
               <div key={JSON.stringify([sourceId, manga.id])} className="relative group w-full h-full flex flex-col">
                 <div inert={isSelectionMode ? true : undefined} className="h-full flex flex-col">
                   {viewMode === "grid" ? (
                     <ShelfCard
-                      manga={manga}
+                      manga={cardManga}
                       sourceId={sourceId}
                       showSourceBadge={true}
                       index={index}
@@ -392,7 +397,7 @@ export function LibraryResults({
                     />
                   ) : (
                     <CompactCard
-                      manga={manga}
+                      manga={cardManga}
                       sourceId={sourceId}
                       showSourceBadge={true}
                       index={index}

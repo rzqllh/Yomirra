@@ -7,6 +7,7 @@ import {
 } from "@/shared/config/appearance";
 import { persist } from "zustand/middleware";
 import { getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
+import { normalizeBlacklist, type DealbreakerBlacklist } from "@/shared/lib/dealbreakers";
 import { CONTENT_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, shouldHideNsfw } from "@/shared/sources/content-policy";
 import { clearAutomaticAppCaches } from "@/shared/lib/pwa-cache-policy";
 
@@ -64,6 +65,8 @@ export const DEFAULT_PREFERRED_LANGUAGES: string[] = ["id", "en"];
 export type SearchDockPosition = "right" | "left";
 
 interface SettingsState {
+  dealbreakerBlacklist: DealbreakerBlacklist;
+  setDealbreakerBlacklist: (value: DealbreakerBlacklist) => void;
   accentPalette: AccentPalette;
   setAccentPalette: (accent: AccentPalette) => void;
   motionMode: MotionMode;
@@ -120,6 +123,8 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set, get) => ({
+      dealbreakerBlacklist: normalizeBlacklist(),
+      setDealbreakerBlacklist: (value) => set({ dealbreakerBlacklist: normalizeBlacklist(value) }),
       accentPalette: "aka-shu",
       setAccentPalette: (accentPalette) => set({ accentPalette }),
       motionMode: "active",
@@ -276,12 +281,17 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...state,
+          dealbreakerBlacklist: normalizeBlacklist(state?.dealbreakerBlacklist),
           accentPalette: normalizeAccent(state?.accentPalette),
           motionMode: normalizeMotionMode(state?.motionMode),
           searchDockPosition: state?.searchDockPosition === "left" ? "left" : "right",
         };
       },
-      migrate: (persistedState: any, version: number) => {
+      migrate: (saved, version: number) => {
+        const persistedState = (saved ?? {}) as Partial<SettingsState> & {
+          adultOptInUid?: string;
+          nonExplicitOptInUid?: string;
+        };
         if (version === 0) {
           persistedState.checkOnAppStart = true;
           persistedState.minimumCheckIntervalMinutes = 360;

@@ -360,6 +360,7 @@ async function clearFirebasePersistentCache(): Promise<void> {
 
 export async function clearSharedDeviceData(): Promise<void> {
   clearUserScopedReadingState();
+  useSettingsStore.getState().setDealbreakerBlacklist({ tags: [], mode: "hide" });
   await useDownloadStore.getState().clearDownloads();
   await clearAutomaticCache();
   clearReaderSessionState();

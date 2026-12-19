@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MangaCard } from "@/components/komik/card";
+import { useDealbreakers } from "@/components/komik/dealbreaker-results";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CatalogControls } from "@/components/ui/catalog-controls";
@@ -15,6 +16,8 @@ export function PlotDetective({ onTitle }: { onTitle: () => void }) {
   const disabled = useSourcePreferencesStore((s) => s.disabledSources);
   const [clues, setClues] = useState("");
   const [result, setResult] = useState<PlotSearchResult | null>(null);
+  const filter = useDealbreakers();
+  const results = filter(result?.ok ? result.candidates : [], (item) => item.hit?.manga);
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -74,29 +77,34 @@ export function PlotDetective({ onTitle }: { onTitle: () => void }) {
       )}
       {result?.ok && (
         <section aria-label="Tebakan judul" className="space-y-4">
-          <h2 role="status" className="text-sm font-bold text-text-primary">{result.candidates.length} kemungkinan judul</h2>
+          <h2 role="status" className="text-sm font-bold text-text-primary">{results.items.length} kemungkinan judul</h2>
+          {results.notice}
           <ol className="divide-y divide-ink-hairline">
-            {result.candidates.map(({ title, aliases, confidence, reason, hit, partial }) => (
-              <li key={title} className="space-y-2 py-4">
-                {hit ? (
-                  <MangaCard variant="list" manga={hit.manga} sourceId={hit.sourceId}
-                    allowDetailFetch={false} explicitSearchSourceIds={selected ?? undefined} />
-                ) : (
-                  <>
-                    <h3 className="wrap-anywhere font-bold text-text-primary">{title}</h3>
-                    <Badge variant="muted">
-                      {partial ? "Ketersediaan belum bisa dipastikan" : "Belum tersedia di sumber aktif"}
-                    </Badge>
-                  </>
-                )}
-                <p className="text-sm text-text-secondary">
-                  <span className="font-bold">{Math.round(confidence * 100)}% cocok</span>{reason && " · " + reason}
-                </p>
-                {aliases.length > 0 && (
-                  <p className="wrap-anywhere text-xs text-text-muted">Judul lain · {aliases.join(" · ")}</p>
-                )}
-              </li>
-            ))}
+            {results.items.map((item) => {
+              const { title, aliases, confidence, reason, hit, partial } = item;
+              const summary = (
+                <div key={hit?.manga.id ?? title} className="space-y-2">
+                  {hit ? (
+                    <MangaCard variant="list" manga={hit.manga} sourceId={hit.sourceId}
+                      allowDetailFetch={false} explicitSearchSourceIds={selected ?? undefined} />
+                  ) : (
+                    <>
+                      <h3 className="wrap-anywhere font-bold text-text-primary">{title}</h3>
+                      <Badge variant="muted">
+                        {partial ? "Ketersediaan belum bisa dipastikan" : "Belum tersedia di sumber aktif"}
+                      </Badge>
+                    </>
+                  )}
+                  <p className="text-sm text-text-secondary">
+                    <span className="font-bold">{Math.round(confidence * 100)}% cocok</span>{reason && " · " + reason}
+                  </p>
+                  {aliases.length > 0 && (
+                    <p className="wrap-anywhere text-xs text-text-muted">Judul lain · {aliases.join(" · ")}</p>
+                  )}
+                </div>
+              );
+              return <li key={title} className="py-4">{results.protect(item, summary)}</li>;
+            })}
           </ol>
           <Button variant="outline" onClick={() => input.current?.focus()}>Ubah petunjuk</Button>
         </section>

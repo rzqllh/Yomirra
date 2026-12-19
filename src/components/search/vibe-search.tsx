@@ -8,6 +8,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/states/empty-state";
 import { MangaGrid } from "@/components/komik/manga-grid";
 import { MangaCard } from "@/components/komik/card";
+import { useDealbreakers } from "@/components/komik/dealbreaker-results";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -21,6 +22,8 @@ export function VibeSearch({ initialQuery, onKeyword }: {
   const [value, setValue] = useState(initialQuery.slice(0, 300));
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<SearchHit[] | null>(null);
+  const filter = useDealbreakers();
+  const results = filter(items ?? [], (item) => item.manga);
   const active = useRef<AbortController | null>(null);
   const selected = useSearchFilterStore((s) => s.hasCustomizedSources ? s.selectedSources : null);
   const disabled = useSourcePreferencesStore((s) => s.disabledSources);
@@ -85,10 +88,11 @@ export function VibeSearch({ initialQuery, onKeyword }: {
       )}
       {items && items.length > 0 && (
         <section aria-label="Hasil pencarian vibe" className="space-y-3">
-          <h2 aria-live="polite" className="text-sm font-bold text-text-primary">{items.length} komik paling sesuai</h2>
+          <h2 aria-live="polite" className="text-sm font-bold text-text-primary">{results.items.length} komik paling sesuai</h2>
+          {results.notice}
           <MangaGrid viewMode={viewMode}>
-            {items.map(({ manga, sourceId }) => (
-              <MangaCard key={manga.canonicalId} sourceId={sourceId} manga={manga}
+            {results.items.map((item) => results.protect(item,
+              <MangaCard key={item.manga.canonicalId} sourceId={item.sourceId} manga={item.manga}
                 allowDetailFetch={false}
                 explicitSearchSourceIds={selected ?? undefined}
                 variant={viewMode === "compact" ? "list" : "grid"} />

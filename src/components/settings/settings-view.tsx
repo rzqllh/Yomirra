@@ -22,6 +22,7 @@ import {
   ArrowRight,
 } from "@phosphor-icons/react";
 import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
+import { DealbreakerSettings } from "./dealbreaker-settings";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
@@ -132,7 +133,7 @@ export interface SettingsViewProps {
   onClose?: () => void;
 }
 
-export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose }: SettingsViewProps) {
+export const SettingsView: React.FC<SettingsViewProps> = () => {
   const { user, logout } = useAuth();
   const syncState = useSyncDiagnosticsStore((state) =>
     state.currentUid === user?.uid ? state.lifecycleState : "idle"
@@ -623,6 +624,9 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
 
           <div className="mx-3 my-1 border-b border-ink-hairline" />
 
+          <DealbreakerSettings ready={mounted} />
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
+
           <SettingsItem
             icon={<IconWrapper><BookOpen size={19} weight="regular" /></IconWrapper>}
             title="Preferensi bacaan"
@@ -894,4 +898,4 @@ export function SettingsView({ isOverlay: _isOverlay = false, onClose: _onClose 
       />
     </>
   );
-}
+};

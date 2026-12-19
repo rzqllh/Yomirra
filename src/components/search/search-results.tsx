@@ -10,6 +10,10 @@ import { SearchResultSkeleton } from "@/components/skeletons/search-result-skele
 import { EmptyState } from "@/components/states/empty-state";
 import { MangaGrid } from "@/components/komik/manga-grid";
 import { MangaCard } from "@/components/komik/card";
+import { useDealbreakers } from "@/components/komik/dealbreaker-results";
+import type { SourceBinding } from "@/shared/lib/canonical-search";
+import type { SearchHit } from "@/shared/types/search";
+import type { QueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useLibraryStore } from "@/shared/store/library-store";
@@ -37,7 +41,8 @@ export interface SearchResultsProps {
   errorsToDisplay: { sourceId: string; error: string }[];
   isInitialLoading: boolean;
   allSourcesFailed: boolean;
-  searchMangas: { canonicalKey?: string; manga: any; sourceId: string; sourceBindings?: any[] }[];
+  searchMangas: (SearchHit & { canonicalKey?: string; sourceBindings?: SourceBinding[];
+    manga: SearchHit["manga"] & { sourceBindings?: SourceBinding[] } })[];
   metadataOnly?:MetadataWork[];
   query: string;
   hasActiveFilters: boolean;
@@ -45,7 +50,7 @@ export interface SearchResultsProps {
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   hasNextPage: boolean;
-  queryClient: any;
+  queryClient: Pick<QueryClient, "invalidateQueries">;
   hasSearchIntent: boolean;
 }
 
@@ -68,6 +73,8 @@ export function SearchResults({
   hasSearchIntent,
 }: SearchResultsProps) {
   const sort = useSearchFilterStore((state) => state.sort);
+  const filter = useDealbreakers();
+  const results = filter(searchMangas, (item) => item.manga);
   const reducedMotion = useReducedMotion();
   const listingViewMode = useSettingsStore((state) => state.listingViewMode);
   const savedLibraryMap = useLibraryStore((state) => state.items);
@@ -225,7 +232,7 @@ export function SearchResults({
               </h2>
               <div className="flex items-center gap-2.5 sm:gap-3">
                 <span className="text-xs font-semibold text-text-muted">
-                  {searchMangas.length} {query.trim().length === 0 ? "judul" : "hasil"}
+                  {results.items.length} {query.trim().length === 0 ? "judul" : "hasil"}
                 </span>
               </div>
             </div>
@@ -240,9 +247,10 @@ export function SearchResults({
               </p>
         {hasNextPage && <div className="flex justify-center"><Button variant="outline" onClick={() => setPage(page + 1)}>Lanjut ke halaman berikutnya</Button></div>}</>
             )}
+            {results.notice}
             <LayoutGroup id="search-listing-cards">
               <MangaGrid viewMode={listingViewMode}>
-                {searchMangas.map((item, index) => (
+                {results.items.map((item, index) => results.protect(item,
                   <MangaCard
                     key={item.canonicalKey ?? JSON.stringify([item.sourceId, item.manga.id])}
                     variant={listingViewMode === "compact" ? "list" : "grid"}

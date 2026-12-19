@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Compass } from "@phosphor-icons/react";
 import { MangaCard } from "@/components/komik/card";
+import { useDealbreakers } from "@/components/komik/dealbreaker-results";
 import { MangaGrid } from "@/components/komik/manga-grid";
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorState } from "@/components/states/error-state";
@@ -20,6 +21,7 @@ export function RadarExplorer({ sourceId, sourceLabel, onBack }: {
   onBack: () => void;
 }) {
   const [chips, setChips] = useState<string[]>([]);
+  const filter = useDealbreakers();
   const [page, setPage] = useState(1);
   const viewMode = useSettingsStore((s) => s.listingViewMode);
   const hideNsfw = useSettingsStore((s) => s.hideNsfw);
@@ -46,6 +48,7 @@ export function RadarExplorer({ sourceId, sourceLabel, onBack }: {
   }
 
   if (!data) return <p role="status" className="text-sm text-text-secondary">Memuat radar pembaca…</p>;
+  const results = filter(data.items, (item) => item.manga);
 
   return (
     <section aria-label="Hasil radar pembaca" className="space-y-4">
@@ -79,9 +82,10 @@ export function RadarExplorer({ sourceId, sourceLabel, onBack }: {
       ) : data.items.length ? (
         <>
           <p role="status" className="text-sm font-bold text-text-primary">{data.total} komik cocok</p>
+          {results.notice}
           <MangaGrid viewMode={viewMode}>
-            {data.items.map(({ sourceId: source, manga }) => (
-              <MangaCard key={manga.canonicalId} manga={manga} sourceId={source}
+            {results.items.map((item) => results.protect(item,
+              <MangaCard key={item.manga.canonicalId} manga={item.manga} sourceId={item.sourceId}
                 allowDetailFetch={false} variant={viewMode === "compact" ? "list" : "grid"} />
             ))}
           </MangaGrid>

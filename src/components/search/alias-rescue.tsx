@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MagnifyingGlassPlus } from "@phosphor-icons/react";
 import { MangaCard } from "@/components/komik/card";
+import { useDealbreakers } from "@/components/komik/dealbreaker-results";
 import { MangaGrid } from "@/components/komik/manga-grid";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/shared/api-client";
@@ -15,6 +16,7 @@ export function AliasRescue({ query, sourceIds, automatic }: {
   automatic: boolean;
 }) {
   const [requested, setRequested] = useState(false);
+  const filter = useDealbreakers();
   const viewMode = useSettingsStore((s) => s.listingViewMode);
   const hideNsfw = useSettingsStore((s) => s.hideNsfw);
   const showNonExplicit = useSettingsStore((s) => s.showNonExplicit);
@@ -58,14 +60,16 @@ export function AliasRescue({ query, sourceIds, automatic }: {
       </div>
     );
   }
+  const results = filter(result.items, (item) => item.manga);
   return (
     <section aria-label="Hasil judul alternatif" className="mb-6 space-y-3">
       <h2 className="text-base font-bold text-text-primary">Judul alternatif</h2>
       {result.partial && <p role="status" className="text-xs text-text-secondary">Sebagian sumber belum merespons.</p>}
+      {results.notice}
       <MangaGrid viewMode={viewMode}>
-        {result.items.map(({ sourceId, manga }) => (
-          <MangaCard key={manga.canonicalId ?? JSON.stringify([sourceId, manga.id])}
-            manga={manga} sourceId={sourceId} explicitSearchSourceIds={sourceIds}
+        {results.items.map((item) => results.protect(item,
+          <MangaCard key={item.manga.canonicalId ?? JSON.stringify([item.sourceId, item.manga.id])}
+            manga={item.manga} sourceId={item.sourceId} explicitSearchSourceIds={sourceIds}
             variant={viewMode === "compact" ? "list" : "grid"} />
         ))}
       </MangaGrid>

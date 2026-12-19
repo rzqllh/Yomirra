@@ -86,6 +86,7 @@ describe("shared-device cleanup", () => {
     localStorage.setItem("yomirra_guest_backup_fixture", "private");
     localStorage.setItem("yomirra-library-v0-recovery", "legacy backup");
     localStorage.setItem("unrelated", "keep");
+    useSettingsStore.getState().setDealbreakerBlacklist({ tags: ["harem"], mode: "blur" });
     await clearSharedDeviceData();
 
     expect(useHistoryStore.getState().items).toEqual({});
@@ -97,6 +98,7 @@ describe("shared-device cleanup", () => {
     expect(useDownloadStore.getState().downloads).toEqual({});
 
     expect(useSettingsStore.getState().lastSyncedAt).toBeNull();
+    expect(useSettingsStore.getState().dealbreakerBlacklist).toEqual({ tags: [], mode: "hide" });
     expect(useSettingsStore.getState().mutedMangaKeys).toEqual([]);
     expect(useSettingsStore.getState().perTitleSourcePreferences).toEqual({});
 
