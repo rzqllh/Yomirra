@@ -28,8 +28,9 @@ import { assertMangaDexReadingAllowed, mangaDexReadingScope } from "./reading-po
 
 import { isPreferenceContentVisible } from "@/shared/sources/content-policy";
 import { SourceError } from "@/server/lib/sources/error";
+import { mangadexManifest } from "../../manifests/mangadex";
 
-const API_BASE = "https://api.mangadex.org";
+const API_BASE = mangadexManifest.apiBaseUrl;
 const PAGE_SIZE = 24;
 const CHAPTERS_LIMIT = 500;
 
@@ -140,7 +141,7 @@ export class MangaDexSource implements MangaSource {
   name = "MangaDex";
   description = "Largest international manga source with multi-language support.";
   language = "multi";
-  baseUrl = "https://mangadex.org";
+  baseUrl = mangadexManifest.baseUrl;
   version = "1.0.0";
   icon = "https://mangadex.org/favicon.svg";
   isEnabled = true;

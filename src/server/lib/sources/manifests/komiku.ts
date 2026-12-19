@@ -1,0 +1,47 @@
+import type { SourceManifestInput } from "@/shared/sources/source-manifest";
+
+export const komikuManifest = {
+  id: "komiku",
+  name: "Komiku",
+  description: "Baca Komik, Manga, Manhwa, dan Manhua Bahasa Indonesia",
+  language: "id",
+  baseUrl: "https://komiku.org",
+  apiBaseUrl: "https://api.komiku.org",
+  upstreamDomain: "api.komiku.org",
+  allowedHosts: ["komiku.org", "www.komiku.org", "api.komiku.org"],
+  rateLimitRpm: 30,
+  transport: "html",
+  healthCheckUrl: "https://api.komiku.org/manga?orderby=modified",
+  headers: {
+    Referer: "https://komiku.org/",
+  },
+  urlPatterns: {
+    // Page 1 hits the bare hot/manga listing; page 2+ uses the templated path below.
+    popular: "/other/hot/page/{page}/?orderby=meta_value_num",
+    latest: "/manga/page/{page}?orderby=modified",
+    search: "/manga/page/{page}",
+    detail: "/manga/{id}/",
+    chapters: "/manga/{id}/",
+    pages: "/ch/{id}/",
+  },
+  selectors: {
+    listCard: ".bge, .ls4j, .ls12v, .ls4, .ls12, .bmaster, .manga-card, div[class*='ls'], article",
+    listTitle: "h4 a, h3 a",
+    listTitleFallback: "h4, h3",
+    listTitleLink: "a[href*='/manga/'], a[href*='/komik/']",
+    listAnchor: "h4 a, h3 a, .kan a:has(h3), .bgei a, a[href*='/manga/'], a[href*='/komik/']",
+    listLatestChapter: ".ls4l, .ls2l, .ch, .new1",
+    listScore: ".rating, .score, .skor, .num, i[class*='star']",
+    listGenres: ".genre a, .genre li, .adult, .nsfw, .flag-18",
+    listFallbackLink: "h4 a[href*='/manga/'], h4 a[href*='/komik/']",
+    paginationNext: ".pagination a[href*='halaman='], .pagination a.next, span[hx-get]",
+    detailTitle: "h1",
+    detailCover: ".thumb img, .ims img, img[itemprop='image']",
+    detailDescription: "#Judul p, div[itemprop='description'], .desc, .sinopsis",
+    detailInfoRow: ".inftable tr, .table tr, table.tb tr",
+    detailGenres: ".genre li a, .genre a, ul.genre a",
+    chaptersAnchor: "#Daftar_Chapter td.judulseries a, .ls25 a, a[href*='/ch/']",
+    pagesImage: "#Baca_Komik img, #baca_komik img, .baca-komik img, #pembaca img",
+  },
+  quirks: ["separate-catalog-host"],
+} satisfies SourceManifestInput;

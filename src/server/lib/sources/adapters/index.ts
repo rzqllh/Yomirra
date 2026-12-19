@@ -1,4 +1,5 @@
 import type { MangaSource } from "@/shared/sources/source-types";
+import { sourceManifestRegistry } from "../manifest-registry";
 import { ShinigamiSource } from "./shinigami";
 import { KomikindoSource } from "./komikindo";
 import { MangaDexSource } from "./mangadex";
@@ -27,3 +28,6 @@ export const sources: MangaSource[] = [
 export const sourceMap = new Map(sources.map((s) => [s.id, s]));
 
 export const builtInSources: MangaSource[] = sources;
+
+// Importing the registry validates every built-in manifest once at module load.
+export const builtInSourceManifests = sourceManifestRegistry.list();

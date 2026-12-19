@@ -1,4 +1,5 @@
 import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import type {
   Chapter,
   ChapterPages,
@@ -19,6 +20,9 @@ import type {
   DoujinMangaDetail,
   DoujinMangaItem,
 } from "./types";
+import { doujindesuManifest } from "../../manifests/doujindesu";
+
+const manifest = doujindesuManifest;
 
 function normalizeMangaItem(item: DoujinMangaItem): MangaItem {
   const statusLower = item.status?.toLowerCase();
@@ -89,8 +93,8 @@ export class DoujinDesuSource implements MangaSource {
   public readonly name = "Doujindesu";
   public readonly description = "Baca Doujinshi, Manga & Manhwa Bahasa Indonesia";
   public readonly language = "id";
-  public readonly baseUrl = "https://doujin.desu.xxx/api";
-  public readonly upstreamDomain = "doujin.desu.xxx";
+  public readonly baseUrl = manifest.apiBaseUrl;
+  public readonly upstreamDomain = manifest.upstreamDomain;
   public readonly supportedLanguages = ["id"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
@@ -131,12 +135,12 @@ export class DoujinDesuSource implements MangaSource {
     this.client = new HttpClient({
       baseUrl: this.baseUrl,
       timeoutMs: 15000,
-      allowedHosts: ["doujin.desu.xxx"],
+      allowedHosts: manifest.allowedHosts,
       defaultHeaders: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        Referer: "https://doujin.desu.xxx/",
-        Accept: "application/json",
+        Referer: `${manifest.baseUrl}/`,
+        ...manifest.headers,
         "X-App-Secret": appSecret,
       },
     });
@@ -154,7 +158,7 @@ export class DoujinDesuSource implements MangaSource {
 
   async getPopular(page: number): Promise<MangaPageResult> {
     const pageNum = Math.max(1, page || 1);
-    const items = await this.fetchDecrypted<DoujinMangaItem[]>("/manga", {
+    const items = await this.fetchDecrypted<DoujinMangaItem[]>(manifest.urlPatterns.popular, {
       offset: (pageNum - 1) * 20,
       limit: 20,
       sort: "latest_chapter",
@@ -205,7 +209,7 @@ export class DoujinDesuSource implements MangaSource {
     if (includedGenres[0] && nativeInclude) params.genre = includedGenres[0];
     if (sort === "latest" || sort === "update") params.sort = "latest_chapter";
 
-    const items = await this.fetchDecrypted<DoujinMangaItem[]>("/manga", params);
+    const items = await this.fetchDecrypted<DoujinMangaItem[]>(manifest.urlPatterns.search, params);
     let mangaList = Array.isArray(items) ? [...items] : [];
     const partial = mangaList.some(item =>
       ((includedGenres.length > 0 || excludedGenres.length > 0) && !Array.isArray(item.manga_genres)) ||
@@ -269,7 +273,7 @@ export class DoujinDesuSource implements MangaSource {
     }
 
     const detail = await this.fetchDecrypted<DoujinMangaDetail>(
-      `/manga/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.detail, { id: encodeURIComponent(slug) })
     );
 
     return normalizeMangaDetail(detail);
@@ -282,7 +286,7 @@ export class DoujinDesuSource implements MangaSource {
     }
 
     const detail = await this.fetchDecrypted<DoujinMangaDetail>(
-      `/manga/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.chapters, { id: encodeURIComponent(slug) })
     );
 
     const chapters = detail.chapters || [];
@@ -303,14 +307,14 @@ export class DoujinDesuSource implements MangaSource {
     }
 
     const chapter = await this.fetchDecrypted<DoujinChapterDetail>(
-      `/chapters/${encodeURIComponent(id)}`
+      fillSourcePath(manifest.urlPatterns.pages, { id: encodeURIComponent(id) })
     );
 
     const urls = chapter.content_urls || [];
     const pages: PageItem[] = urls.map((url, idx) => ({
       index: idx,
       url,
-      referer: "https://doujin.desu.xxx/",
+      referer: `${manifest.baseUrl}/`,
     }));
 
     return {

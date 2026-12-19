@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import { KOMIKINDO_ORIGIN } from "@/shared/sources/source-origins";
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import type {
   Chapter,
   ChapterPages,
@@ -10,6 +10,7 @@ import type {
   FilterList,
 } from "@/shared/sources/source-types";
 import { readChapterNumberEvidence } from "@/shared/lib/alternate-chapter-mapping";
+import { komikindoManifest } from "../../manifests/komikindo";
 import { HttpClient } from "../base/http-client";
 import { validateScopedBaseUrl } from "../base/scoped-base-url";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
@@ -19,12 +20,15 @@ import { getKomikindoFilters } from "./filter-cache";
 import { SourceError } from "@/server/lib/sources/error";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 
+const manifest = komikindoManifest;
+const { selectors } = manifest;
+
 export class KomikindoSource implements MangaSource {
   id = "komikindo";
   name = "Komikindo";
   description = "Baca Komik Bahasa Indonesia";
   language = "id";
-  baseUrl = KOMIKINDO_ORIGIN;
+  baseUrl = manifest.baseUrl;
   version = "1.0.0";
   icon = "https://s2.googleusercontent.com/s2/favicons?domain=komikindo.sh&sz=64";
   isEnabled = true;
@@ -88,24 +92,24 @@ export class KomikindoSource implements MangaSource {
 
   private parseMangaList(html: string): MangaPageResult {
     const $ = cheerio.load(html);
-    const mangas: any[] = [];
+    const mangas: MangaItem[] = [];
 
-    $(".animepost").each((i, el) => {
+    $(selectors.listItem).each((i, el) => {
       const $el = $(el);
-      const href = $el.find("a[itemprop='url']").first().attr("href");
+      const href = $el.find(selectors.listLink).first().attr("href");
       if (!href || !URL.canParse(href, this.baseUrl)) return;
       const id = /^\/komik\/([^/]+)\/?$/.exec(new URL(href, this.baseUrl).pathname)?.[1];
-      const title = $el.find("h3 a").text().trim() || $el.find(".tt h4").text().trim();
-      const coverUrl = $el.find("img[itemprop='image']").attr("src") || "";
-      const latestChapter = $el.find(".lsch a").text().trim();
-      const format = $el.find(".typeflag").attr("class")?.replace("typeflag", "").trim() || "Manga";
-      const scoreText = $el.find(".rating i").text().trim();
+      const title = $el.find(selectors.listTitle).text().trim() || $el.find(selectors.listTitleFallback).text().trim();
+      const coverUrl = $el.find(selectors.listCover).attr("src") || "";
+      const latestChapter = $el.find(selectors.listLatestChapter).text().trim();
+      const format = $el.find(selectors.listFormat).attr("class")?.replace("typeflag", "").trim() || "Manga";
+      const scoreText = $el.find(selectors.listScore).text().trim();
       const cardTags: string[] = [];
-      $el.find(".genre a, .mgen a, .genre-info a").each((_, gEl) => {
+      $el.find(selectors.listGenres).each((_, gEl) => {
         const gText = $(gEl).text().trim();
         if (gText) cardTags.push(gText);
       });
-      if ($el.find(".adult, .nsfw, .warn, .flag-18").length > 0) {
+      if ($el.find(selectors.adultWarning).length > 0) {
         cardTags.push("18+");
       }
 
@@ -127,7 +131,7 @@ export class KomikindoSource implements MangaSource {
       }
     });
 
-    const hasNextPage = $(".pagination .next").length > 0 || $(".hpage .r").length > 0;
+    const hasNextPage = $(selectors.paginationNext).length > 0 || $(selectors.paginationMore).length > 0;
 
     return {
       mangas,
@@ -170,17 +174,17 @@ export class KomikindoSource implements MangaSource {
   }
 
   async getPopular(page: number): Promise<MangaPageResult> {
-    const html = await this.client.getHtml(`/komik-populer/page/${page}/`);
+    const html = await this.client.getHtml(fillSourcePath(manifest.urlPatterns.popular, { page }));
     return this.parseClassifiedListing(html);
   }
 
   async getLatest(page: number): Promise<MangaPageResult> {
-    const html = await this.client.getHtml(`/komik-terbaru/page/${page}/`);
+    const html = await this.client.getHtml(fillSourcePath(manifest.urlPatterns.latest, { page }));
     return this.parseClassifiedListing(html);
   }
 
   async search(query: string, page: number, filters?: Record<string, string | string[]>): Promise<MangaPageResult> {
-    const params: Record<string, any> = { s: query || "" };
+    const params: Record<string, string | string[]> = { s: query || "" };
     const genreInput = filters?.["genre[]"];
     const genres = Array.isArray(genreInput) ? genreInput : genreInput ? [genreInput] : [];
     if (genres.some(value => value.startsWith("-")) || (filters?.genreIncludeMode === "OR" && genres.length > 1)) {
@@ -220,7 +224,7 @@ export class KomikindoSource implements MangaSource {
     }
 
     // Advanced search endpoint
-    const html = await this.client.getHtml(`/page/${page}/`, params);
+    const html = await this.client.getHtml(fillSourcePath(manifest.urlPatterns.search, { page }), params);
     const result = await this.parseClassifiedListing(html);
     if (genres.length === 0) return result;
 
@@ -233,18 +237,18 @@ export class KomikindoSource implements MangaSource {
   }
 
   async getDetail(mangaId: string): Promise<MangaDetail> {
-    const html = await this.client.getHtml(`/komik/${mangaId}/`);
+    const html = await this.client.getHtml(fillSourcePath(manifest.urlPatterns.detail, { id: mangaId }));
     const $ = cheerio.load(html);
 
-    const title = $("h1").text().replace("Komik", "").trim();
-    const coverUrl = $(".thumb img").attr("src") || $(".imes img").attr("src") || "";
-    const description = $("div[itemprop='description']").text().trim();
+    const title = $(selectors.detailTitle).text().replace("Komik", "").trim();
+    const coverUrl = $(selectors.detailCover).attr("src") || $(selectors.detailCoverFallback).attr("src") || "";
+    const description = $(selectors.detailDescription).text().trim();
     
     let author = "";
-    let status = "UNKNOWN";
+    let status: "ONGOING" | "COMPLETED" | "UNKNOWN" = "UNKNOWN";
     let format = "Manga";
 
-    $(".spe span").each((i, el) => {
+    $(selectors.detailInfoRow).each((i, el) => {
       const text = $(el).text();
       if (text.includes("Pengarang")) author = text.replace("Pengarang:", "").trim();
       if (text.includes("Status")) {
@@ -256,11 +260,11 @@ export class KomikindoSource implements MangaSource {
     });
 
     const genres: string[] = [];
-    $(".genre-info a").each((i, el) => {
+    $(selectors.detailGenres).each((i, el) => {
       const genre = $(el).text().trim();
       if (genre) genres.push(genre);
     });
-    const adultWarning = $(".adult, .nsfw, .flag-18").length > 0;
+    const adultWarning = $(selectors.detailAdultWarning).length > 0;
 
     return applyGenreNsfwClassification(
       "komikindo",
@@ -270,7 +274,7 @@ export class KomikindoSource implements MangaSource {
         coverUrl,
         description: normalizeSynopsis(description),
         author,
-        status: status as any,
+        status,
         format,
         genres,
       },
@@ -280,21 +284,21 @@ export class KomikindoSource implements MangaSource {
   }
 
   async getChapters(mangaId: string): Promise<Chapter[]> {
-    const html = await this.client.getHtml(`/komik/${mangaId}/`);
+    const html = await this.client.getHtml(fillSourcePath(manifest.urlPatterns.chapters, { id: mangaId }));
     const $ = cheerio.load(html);
 
     const chapters: Chapter[] = [];
     const origin = new URL(this.baseUrl);
     const aliasHost = origin.host.startsWith("www.") ? origin.host.slice(4) : `www.${origin.host}`;
     const aliasOrigin = `${origin.protocol}//${aliasHost}`;
-    $("#chapter_list li").each((i, el) => {
-      const $a = $(el).find(".lchx a");
+    $(selectors.chaptersItem).each((i, el) => {
+      const $a = $(el).find(selectors.chaptersLink);
       const title = $a.text().trim();
       const href = $a.attr("href")?.trim();
       const link = href && URL.parse(href, origin.href);
       if (!link || link.username || link.password || (link.origin !== origin.origin && link.origin !== aliasOrigin)) return;
       const chapterId = /^\/([^/]+)\/?$/.exec(link.pathname)?.[1];
-      const date = $(el).find(".dtx").text().trim();
+      const date = $(el).find(selectors.chaptersDate).text().trim();
 
       const number = readChapterNumberEvidence(title)?.number ?? null;
 
@@ -314,13 +318,13 @@ export class KomikindoSource implements MangaSource {
   }
 
   async getPages(chapterId: string): Promise<ChapterPages> {
-    const path = `/${chapterId}/`;
+    const path = fillSourcePath(manifest.urlPatterns.pages, { id: chapterId });
     const html = await this.client.getHtml(path);
     const $ = cheerio.load(html);
     const chapterUrl = new URL(path, this.baseUrl);
 
-    const pages: any[] = [];
-    $("#chimg-auh img, .chapter-image img, #img-container img").each((i, el) => {
+    const pages: ChapterPages["pages"] = [];
+    $(selectors.pagesImage).each((i, el) => {
       // Exclude ads: usually wrapped in <a> tags, or GIF tracking pixels
       if ($(el).parent().is("a")) return;
       

@@ -1,4 +1,5 @@
 import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import { SourceError } from "../../error";
 import type {
   Chapter,
@@ -26,6 +27,9 @@ import type {
   AsuraSeriesItem,
   AsuraSeriesListResponse,
 } from "./types";
+import { asurascansManifest } from "../../manifests/asurascans";
+
+const manifest = asurascansManifest;
 
 function isSeriesSlug(value: string): boolean {
   return value.length <= 240 && /^[a-z0-9_-]+$/i.test(value);
@@ -36,8 +40,8 @@ export class AsuraScansSource implements MangaSource {
   public readonly name = "Asura Scans";
   public readonly description = "Official English manhwa & manhua scans with direct JSON API";
   public readonly language = "en";
-  public readonly baseUrl: string = "https://api.asurascans.com/api";
-  public readonly upstreamDomain: string = "api.asurascans.com";
+  public readonly baseUrl: string = manifest.apiBaseUrl;
+  public readonly upstreamDomain: string = manifest.upstreamDomain;
   public readonly supportedLanguages = ["en"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
@@ -69,7 +73,7 @@ export class AsuraScansSource implements MangaSource {
       new HttpClient({
         baseUrl: this.baseUrl,
         timeoutMs: 15000,
-        allowedHosts: ["api.asurascans.com"],
+        allowedHosts: manifest.allowedHosts,
         defaultHeaders: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -216,7 +220,7 @@ export class AsuraScansSource implements MangaSource {
     }
 
     const res = await this.client.get<AsuraSeriesDetailResponse>(
-      `/series/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.detail, { id: encodeURIComponent(slug) })
     );
 
     const wrappedData = res?.data;
@@ -249,7 +253,7 @@ export class AsuraScansSource implements MangaSource {
     }
 
     const res = await this.client.get<AsuraChaptersResponse>(
-      `/series/${encodeURIComponent(slug)}/chapters`
+      fillSourcePath(manifest.urlPatterns.chapters, { id: encodeURIComponent(slug) })
     );
 
     if (!res || !Array.isArray(res.data)) {
@@ -269,7 +273,10 @@ export class AsuraScansSource implements MangaSource {
     }
 
     const res = await this.client.get<AsuraChapterReadResponse>(
-      `/series/${encodeURIComponent(seriesSlug)}/chapters/${encodeURIComponent(chapterParam)}`
+      fillSourcePath(manifest.urlPatterns.pages, {
+        id: encodeURIComponent(seriesSlug),
+        chapter: encodeURIComponent(chapterParam),
+      })
     );
 
     if (!res || !res.data) {

@@ -1,3 +1,4 @@
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import type {
   Chapter,
   ChapterPages,
@@ -22,6 +23,9 @@ import {
   normalizeKomikNesiaMangaItem,
   normalizeKomikNesiaPages,
 } from "./normalizer";
+import { komiknesiaManifest } from "../../manifests/komiknesia";
+
+const manifest = komiknesiaManifest;
 
 /**
  * Generates an ephemeral device ID matching upstream's expected format.
@@ -58,8 +62,8 @@ export class KomikNesiaSource implements MangaSource {
   public readonly name = "KomikNesia";
   public readonly description = "Baca Komik Bahasa Indonesia (Encrypted API)";
   public readonly language = "id";
-  public readonly baseUrl: string = "https://api-be.komiknesia.my.id/api";
-  public readonly upstreamDomain: string = "api-be.komiknesia.my.id";
+  public readonly baseUrl: string = manifest.apiBaseUrl;
+  public readonly upstreamDomain: string = manifest.upstreamDomain;
   public readonly supportedLanguages = ["id"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
@@ -91,12 +95,12 @@ export class KomikNesiaSource implements MangaSource {
       new HttpClient({
         baseUrl: this.baseUrl,
         timeoutMs: 15000,
-        allowedHosts: ["api-be.komiknesia.my.id"],
+        allowedHosts: manifest.allowedHosts,
         defaultHeaders: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          Referer: "https://komiknesia.site/",
-          Accept: "application/json",
+          Referer: `${manifest.baseUrl}/`,
+          ...manifest.headers,
         },
       });
   }
@@ -114,8 +118,8 @@ export class KomikNesiaSource implements MangaSource {
       defaultHeaders: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        Referer: "https://komiknesia.site/",
-        Accept: "application/json",
+        Referer: `${manifest.baseUrl}/`,
+        ...manifest.headers,
       },
     });
     return scoped;
@@ -146,7 +150,7 @@ export class KomikNesiaSource implements MangaSource {
 
   async getPopular(page: number): Promise<MangaPageResult> {
     const pageNum = Math.max(1, page || 1);
-    const raw = await this.fetchDecrypted("/contents", {
+    const raw = await this.fetchDecrypted(manifest.urlPatterns.popular, {
       page: pageNum,
       limit: 20,
     });
@@ -169,6 +173,7 @@ export class KomikNesiaSource implements MangaSource {
     page: number,
     _filters?: Record<string, string | string[]>
   ): Promise<MangaPageResult> {
+    void _filters;
     const trimmedQuery = query?.trim() || "";
     const pageNum = Math.max(1, page || 1);
 
@@ -177,7 +182,7 @@ export class KomikNesiaSource implements MangaSource {
       params.search = trimmedQuery;
     }
 
-    const raw = await this.fetchDecrypted("/manga", params);
+    const raw = await this.fetchDecrypted(manifest.urlPatterns.latest, params);
     const { items, totalPages } = parseKomikNesiaSearch(raw);
     const hasNextPage = pageNum < totalPages;
 
@@ -196,7 +201,7 @@ export class KomikNesiaSource implements MangaSource {
     }
 
     const raw = await this.fetchDecrypted(
-      `/manga/slug/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.detail, { id: encodeURIComponent(slug) })
     );
     const detail = parseKomikNesiaDetail(raw);
 
@@ -213,7 +218,7 @@ export class KomikNesiaSource implements MangaSource {
 
     // Detail endpoint embeds the full chapter list — avoids a second request
     const raw = await this.fetchDecrypted(
-      `/manga/slug/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.chapters, { id: encodeURIComponent(slug) })
     );
     const chapters = parseKomikNesiaDetail(raw).chapters;
     if (!Array.isArray(chapters)) return [];
@@ -230,7 +235,7 @@ export class KomikNesiaSource implements MangaSource {
     }
 
     const raw = await this.fetchDecrypted(
-      `/chapters/slug/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.pages, { id: encodeURIComponent(slug) })
     );
     const images = readChapterImages(raw);
     if (images.length === 0) {

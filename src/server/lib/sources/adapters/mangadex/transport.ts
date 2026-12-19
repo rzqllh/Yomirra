@@ -1,8 +1,9 @@
 import { request as httpsRequest, type RequestOptions } from "node:https";
 import { lookup as dnsLookup } from "node:dns";
 import { BlockList, isIP, type LookupFunction } from "node:net";
+import { mangadexManifest } from "../../manifests/mangadex";
 
-const MANGADEX_HOST = "api.mangadex.org";
+const MANGADEX_HOST = mangadexManifest.upstreamDomain;
 const MAX_DOH_BODY_BYTES = 64 * 1024;
 const MAX_DOH_ANSWERS = 32;
 

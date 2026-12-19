@@ -10,7 +10,7 @@ import type {
 } from "@/shared/sources/source-types";
 import type { SourceCapabilities } from "@/shared/sources/source-capabilities";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
-import { WESTMANGA_ORIGIN } from "@/shared/sources/source-origins";
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
 import { HttpClient, UpstreamHttpError } from "../base/http-client";
 import { validateScopedBaseUrl } from "../base/scoped-base-url";
@@ -22,10 +22,13 @@ import type {
   WestMangaItem,
   WestMangaReaderData,
 } from "./types";
+import { westmangaManifest } from "../../manifests/westmanga";
+
+const manifest = westmangaManifest;
 
 function resolveMediaUrl(
   raw: string | undefined | null,
-  baseUrl = WESTMANGA_ORIGIN
+  baseUrl = manifest.baseUrl
 ): string {
   if (!raw?.trim()) return "";
   try {
@@ -52,7 +55,7 @@ function extractWestMangaGenreNames(genres?: WestMangaGenre[]): string[] {
 
 function normalizeMangaItem(
   item: WestMangaItem,
-  mediaBaseUrl = WESTMANGA_ORIGIN
+  mediaBaseUrl = manifest.baseUrl
 ): MangaItem {
   const statusLower = item.status?.toLowerCase();
   const rawGenres = extractWestMangaGenreNames((item as Partial<WestMangaDetail>).genres);
@@ -78,7 +81,7 @@ function normalizeMangaItem(
 
 function normalizeMangaDetail(
   item: WestMangaDetail,
-  mediaBaseUrl = WESTMANGA_ORIGIN
+  mediaBaseUrl = manifest.baseUrl
 ): MangaDetail {
   const genres = extractWestMangaGenreNames(item.genres);
 
@@ -107,8 +110,8 @@ export class WestMangaSource implements MangaSource {
   public readonly name = "WestManga";
   public readonly description = "Baca manga, manhwa & manhua online terlengkap bahasa Indonesia";
   public readonly language = "id";
-  public readonly baseUrl = WESTMANGA_ORIGIN;
-  public readonly upstreamDomain = new URL(WESTMANGA_ORIGIN).hostname;
+  public readonly baseUrl = manifest.baseUrl;
+  public readonly upstreamDomain = manifest.upstreamDomain;
   public readonly supportedLanguages = ["id"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
@@ -136,7 +139,7 @@ export class WestMangaSource implements MangaSource {
   private client: HttpClient;
   private apiBaseUrl: string;
 
-  constructor(client?: HttpClient, apiBaseUrl = WESTMANGA_ORIGIN) {
+  constructor(client?: HttpClient, apiBaseUrl = manifest.apiBaseUrl) {
     this.apiBaseUrl = apiBaseUrl.replace(/\/+$/, "");
     this.client =
       client ??
@@ -150,7 +153,7 @@ export class WestMangaSource implements MangaSource {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
           Referer: `${this.apiBaseUrl}/`,
           Origin: this.apiBaseUrl,
-          Accept: "application/json, text/plain, */*",
+          ...manifest.headers,
         },
       });
   }
@@ -237,7 +240,7 @@ export class WestMangaSource implements MangaSource {
 
   async getPopular(page: number): Promise<MangaPageResult> {
     const pageNum = Math.max(1, page || 1);
-    const res = await this.requestApi<WestMangaApiResponse<WestMangaItem[]>>("/api/contents", {
+    const res = await this.requestApi<WestMangaApiResponse<WestMangaItem[]>>(manifest.urlPatterns.popular, {
       page: pageNum,
       sortBy: "popular",
       per_page: 20,
@@ -255,7 +258,7 @@ export class WestMangaSource implements MangaSource {
 
   async getLatest(page: number): Promise<MangaPageResult> {
     const pageNum = Math.max(1, page || 1);
-    const res = await this.requestApi<WestMangaApiResponse<WestMangaItem[]>>("/api/contents", {
+    const res = await this.requestApi<WestMangaApiResponse<WestMangaItem[]>>(manifest.urlPatterns.latest, {
       page: pageNum,
       sortBy: "update",
       per_page: 20,
@@ -276,6 +279,7 @@ export class WestMangaSource implements MangaSource {
     page: number,
     _filters?: Record<string, string | string[]>
   ): Promise<MangaPageResult> {
+    void _filters;
     const pageNum = Math.max(1, page || 1);
     const trimmed = (query || "").trim();
 
@@ -289,7 +293,7 @@ export class WestMangaSource implements MangaSource {
       params.q = trimmed;
     }
 
-    const res = await this.requestApi<WestMangaApiResponse<WestMangaItem[]>>("/api/contents", params);
+    const res = await this.requestApi<WestMangaApiResponse<WestMangaItem[]>>(manifest.urlPatterns.search, params);
 
     const mangaList = Array.isArray(res?.data) ? res.data : [];
     const mangas: MangaItem[] = mangaList.map((entry) => normalizeMangaItem(entry, this.apiBaseUrl));
@@ -307,7 +311,7 @@ export class WestMangaSource implements MangaSource {
     }
 
     const res = await this.requestApi<WestMangaApiResponse<WestMangaDetail>>(
-      `/api/comic/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.detail, { id: encodeURIComponent(slug) })
     );
 
     if (!res?.data) {
@@ -324,7 +328,7 @@ export class WestMangaSource implements MangaSource {
     }
 
     const res = await this.requestApi<WestMangaApiResponse<WestMangaDetail>>(
-      `/api/comic/${encodeURIComponent(slug)}`
+      fillSourcePath(manifest.urlPatterns.chapters, { id: encodeURIComponent(slug) })
     );
 
     const chapters = res?.data?.chapters || [];
@@ -345,7 +349,7 @@ export class WestMangaSource implements MangaSource {
     }
 
     const res = await this.requestApi<WestMangaApiResponse<WestMangaReaderData>>(
-      `/api/v/${encodeURIComponent(id)}`
+      fillSourcePath(manifest.urlPatterns.pages, { id: encodeURIComponent(id) })
     );
 
     const urls = res?.data?.images || [];

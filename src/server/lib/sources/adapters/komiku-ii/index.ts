@@ -1,4 +1,5 @@
 import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import type {
   Chapter,
   ChapterPages,
@@ -27,6 +28,9 @@ import type {
   KomikuIIFiltersResponse,
   KomikuIIItem,
 } from "./types";
+import { komikuIIManifest } from "../../manifests/komiku-ii";
+
+const manifest = komikuIIManifest;
 
 export const MAX_SCAN_PAGES = 5;
 
@@ -35,12 +39,12 @@ export class KomikuIISource implements MangaSource {
   public readonly name = "Komiku II";
   public readonly description = "REST API komik Bahasa Indonesia";
   public readonly language = "id";
-  public readonly baseUrl = "https://01.komiku.asia";
-  public readonly healthCheckUrl = "https://01.komiku.asia/api/v2/comics?page=1";
+  public readonly baseUrl = manifest.baseUrl;
+  public readonly healthCheckUrl = manifest.healthCheckUrl;
   public readonly icon = "https://s2.googleusercontent.com/s2/favicons?domain=01.komiku.asia&sz=64";
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.0.0";
-  public readonly upstreamDomain = "01.komiku.asia";
+  public readonly upstreamDomain = manifest.upstreamDomain;
   public readonly isEnabled = true;
   public readonly isInstalled = true;
   public readonly status = "online" as const;
@@ -58,14 +62,14 @@ export class KomikuIISource implements MangaSource {
   };
 
   private client = new HttpClient({
-    baseUrl: "https://01.komiku.asia/api/v2",
+    baseUrl: manifest.apiBaseUrl,
     defaultHeaders: {
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-      Accept: "application/json",
+      ...manifest.headers,
     },
     timeoutMs: 10000,
-    allowedHosts: ["01.komiku.asia"],
+    allowedHosts: manifest.allowedHosts,
   });
 
   async getPopular(page: number): Promise<MangaPageResult> {
@@ -189,7 +193,7 @@ export class KomikuIISource implements MangaSource {
         return { mangas: [], hasNextPage: false };
       }
 
-      const res = await this.client.get<KomikuIIItem[]>("/comics/search", {
+      const res = await this.client.get<KomikuIIItem[]>(manifest.urlPatterns.search, {
         q: trimmedQuery,
       });
 
@@ -280,7 +284,9 @@ export class KomikuIISource implements MangaSource {
       throw new Error(`INVALID_MANGA_ID: Komiku II requires a slug to resolve manga detail, got "${mangaId}"`);
     }
 
-    const detail = await this.client.get<KomikuIIDetail>(`/comics/${encodeURIComponent(targetSlug)}`);
+    const detail = await this.client.get<KomikuIIDetail>(
+      fillSourcePath(manifest.urlPatterns.detail, { id: encodeURIComponent(targetSlug) })
+    );
 
     if (!detail || !detail.title) {
       throw new Error(`Komiku II: Manga "${mangaId}" not found`);
@@ -304,7 +310,9 @@ export class KomikuIISource implements MangaSource {
       throw new Error(`INVALID_MANGA_ID: Unable to resolve numeric comicId for "${mangaId}"`);
     }
 
-    const chapters = await this.client.get<KomikuIIChapterItem[]>(`/comics/${comicId}/chapters`);
+    const chapters = await this.client.get<KomikuIIChapterItem[]>(
+      fillSourcePath(manifest.urlPatterns.chapters, { id: comicId })
+    );
 
     if (!Array.isArray(chapters)) {
       return [];
@@ -319,7 +327,7 @@ export class KomikuIISource implements MangaSource {
     const { comicId, chapterId: cId } = parseKomikuIIChapterId(chapterId);
 
     const res = await this.client.get<KomikuIIChapterPagesResponse>(
-      `/comics/${comicId}/chapters/id/${cId}`
+      fillSourcePath(manifest.urlPatterns.pages, { id: comicId, chapter: cId })
     );
 
     if (!res || !Array.isArray(res.pages)) {

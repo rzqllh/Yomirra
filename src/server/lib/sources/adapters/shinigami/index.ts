@@ -1,4 +1,5 @@
 import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import type {
   Chapter,
   ChapterPages,
@@ -8,6 +9,7 @@ import type {
   FilterList,
 } from "@/shared/sources/source-types";
 import { HttpClient } from "../base/http-client";
+import { shinigamiManifest } from "../../manifests/shinigami";
 import {
   normalizeChapter,
   normalizeMangaDetail,
@@ -29,6 +31,8 @@ function hasNext(meta?: ShinigamiMangaListResponse["meta"]): boolean {
 }
 
 const CHAPTER_PAGE_SIZE = 100;
+const manifest = shinigamiManifest;
+const listPath = manifest.urlPatterns.popular;
 
 type ShinigamiTaxonomyResponse = {
   data?: Array<{ slug: string; name: string }>;
@@ -40,9 +44,9 @@ export class ShinigamiSource implements MangaSource {
   public readonly name = "Shinigami";
   public readonly description = "Indonesian translation source for manga and manhwa.";
   public readonly language = "id";
-  public readonly baseUrl = "https://s1.shinigami.mx";
-  public readonly healthCheckUrl = "https://api.shinigami.io/v1/manga/list?offset=0&limit=1&sort=popularity";
-  public readonly upstreamDomain = "api.shinigami.io";
+  public readonly baseUrl = manifest.baseUrl;
+  public readonly healthCheckUrl = manifest.healthCheckUrl;
+  public readonly upstreamDomain = manifest.upstreamDomain;
   public readonly supportedLanguages = ["id"];
   public readonly version = "1.0.0";
   public readonly adapterVersion = "1.1.0";
@@ -74,7 +78,7 @@ export class ShinigamiSource implements MangaSource {
     return uas[Math.floor(Math.random() * uas.length)];
   }
 
-  private apiBaseUrl = "https://api.shinigami.io";
+  private apiBaseUrl = manifest.apiBaseUrl;
   private client: HttpClient;
 
   constructor(apiBaseUrl?: string, client?: HttpClient) {
@@ -84,12 +88,10 @@ export class ShinigamiSource implements MangaSource {
     this.client = client ?? new HttpClient({
       baseUrl: this.apiBaseUrl,
       timeoutMs: 15000,
-      allowedHosts: ["api.shinigami.io"],
+      allowedHosts: manifest.allowedHosts,
       defaultHeaders: {
         "User-Agent": this.getRandomUA(),
-        "Accept": "application/json",
-        "Sec-GPC": "1",
-        "DNT": "1",
+        ...manifest.headers,
       },
     });
   }
@@ -99,12 +101,10 @@ export class ShinigamiSource implements MangaSource {
     this.client = new HttpClient({
       baseUrl: this.apiBaseUrl,
       timeoutMs: 15000,
-      allowedHosts: ["api.shinigami.io"],
+      allowedHosts: manifest.allowedHosts,
       defaultHeaders: {
         "User-Agent": this.getRandomUA(),
-        "Accept": "application/json",
-        "Sec-GPC": "1",
-        "DNT": "1",
+        ...manifest.headers,
       },
     });
   }
@@ -112,7 +112,7 @@ export class ShinigamiSource implements MangaSource {
 
   /** One-title functional probe instead of a 24-title catalog request. */
   async getHealthSample(): Promise<MangaPageResult> {
-    const res = await this.client.get<ShinigamiMangaListResponse>("/v1/manga/list", {
+    const res = await this.client.get<ShinigamiMangaListResponse>(listPath, {
       offset: 0,
       limit: 1,
       sort: "popularity",
@@ -125,7 +125,7 @@ export class ShinigamiSource implements MangaSource {
   }
 
   async getPopular(page: number): Promise<MangaPageResult> {
-    const res = await this.client.get<ShinigamiMangaListResponse>("/v1/manga/list", {
+    const res = await this.client.get<ShinigamiMangaListResponse>(listPath, {
       offset: (Math.max(1, page) - 1) * 24,
       limit: 24,
       sort: "popularity",
@@ -139,7 +139,7 @@ export class ShinigamiSource implements MangaSource {
   }
 
   async getLatest(page: number): Promise<MangaPageResult> {
-    const res = await this.client.get<ShinigamiMangaListResponse>("/v1/manga/list", {
+    const res = await this.client.get<ShinigamiMangaListResponse>(listPath, {
       offset: (Math.max(1, page) - 1) * 24,
       limit: 24,
       sort: "latest",
@@ -227,7 +227,7 @@ export class ShinigamiSource implements MangaSource {
       }
     }
 
-    const res = await this.client.get<ShinigamiMangaListResponse>("/v1/manga/list", params);
+    const res = await this.client.get<ShinigamiMangaListResponse>(listPath, params);
     
     let filteredData = Array.isArray(res?.data) ? res.data : [];
     const partial = filteredData.some(manga =>
@@ -263,7 +263,7 @@ export class ShinigamiSource implements MangaSource {
 
   async getDetail(mangaId: string): Promise<MangaDetail> {
     const res = await this.client.get<ShinigamiMangaDetailResponse>(
-      `/v1/manga/detail/${mangaId}`
+      fillSourcePath(manifest.urlPatterns.detail, { id: mangaId })
     );
     if (!res?.data) {
       throw new Error(`Shinigami detail returned empty response for ${mangaId}`);
@@ -278,7 +278,7 @@ export class ShinigamiSource implements MangaSource {
     // Bound enumeration to prevent a broken cursor from creating unbounded upstream traffic.
     for (let batch = 0; batch < 60; batch++) {
       const res = await this.client.get<ShinigamiChapterListResponse>(
-        `/v1/chapter/${mangaId}/list`,
+        fillSourcePath(manifest.urlPatterns.chapters, { id: mangaId }),
         cursor ? { limit: CHAPTER_PAGE_SIZE, cursor } : { limit: CHAPTER_PAGE_SIZE }
       );
       const chapters = Array.isArray(res?.data) ? res.data : [];
@@ -296,7 +296,7 @@ export class ShinigamiSource implements MangaSource {
 
   async getPages(chapterId: string): Promise<ChapterPages> {
     const res = await this.client.get<ShinigamiChapterPagesResponse>(
-      `/v1/chapter/detail/${chapterId}`
+      fillSourcePath(manifest.urlPatterns.pages, { id: chapterId })
     );
     const data = res?.data;
     const filenames: string[] = Array.isArray(data?.chapter?.data) ? data.chapter.data : [];
@@ -306,7 +306,7 @@ export class ShinigamiSource implements MangaSource {
       pages: filenames.map((filename, index) => ({
         index,
         url: `${data.base_url}${data.chapter.path}${filename}`,
-        referer: "https://s1.shinigami.mx",
+        referer: manifest.baseUrl,
       })),
     };
   }

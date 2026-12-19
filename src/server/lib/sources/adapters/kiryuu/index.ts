@@ -1,14 +1,17 @@
 import * as cheerio from "cheerio";
-import { KIRYUU_ORIGIN } from "@/shared/sources/source-origins";
+import { fillSourcePath } from "@/shared/sources/source-manifest";
 import type { Chapter, ChapterPages, MangaDetail, MangaItem, MangaPageResult, SourceReadOptions } from "@/shared/sources/source-types";
 import { readChapterNumberEvidence } from "@/shared/lib/alternate-chapter-mapping";
 import { applyGenreNsfwClassification } from "@/server/lib/catalog/taxonomy-contract";
+import { kiryuuManifest } from "../../manifests/kiryuu";
 import { SourceError } from "../../error";
 import { BaseEngine } from "../engines/base-engine";
 import { normalizeStagedChapters, normalizeStagedMediaUrl, normalizeStagedPages, sameProviderUrl } from "../engines/normalize-catalog";
 
-const ajaxPath = "/wp-admin/admin-ajax.php";
-const ajaxHeaders = { "X-Requested-With": "XMLHttpRequest" };
+const manifest = kiryuuManifest;
+const ajaxPath = manifest.urlPatterns.search;
+const ajaxHeaders = manifest.headers;
+const { selectors } = manifest;
 
 interface KiryuuWork {
   id: number;
@@ -27,7 +30,7 @@ export class KiryuuSource extends BaseEngine {
       id: "kiryuu",
       name: "Kiryuu",
       description: "Komik terjemahan bahasa Indonesia",
-      baseUrl: KIRYUU_ORIGIN,
+      baseUrl: manifest.baseUrl,
       language: "id",
       category: "MIXED",
       isNsfw: false,
@@ -66,10 +69,10 @@ export class KiryuuSource extends BaseEngine {
     });
     const $ = cheerio.load(html);
     const works = new Map<string, MangaItem>();
-    $("a[href*='/manga/']:has(img[alt])").each((_, anchor) => {
+    $(selectors.listAnchor).each((_, anchor) => {
       const link = sameProviderUrl($(anchor).attr("href"), this.baseUrl);
       const id = link && /^\/manga\/([\w-]+)\/?$/.exec(link.pathname)?.[1];
-      const img = $(anchor).find("img[alt]").first();
+      const img = $(anchor).find(selectors.listImage).first();
       const title = img.attr("alt")?.trim();
       if (id && title && !works.has(id)) {
         works.set(id, { id, title, coverUrl: normalizeStagedMediaUrl(img.attr("src"), this.baseUrl) });
@@ -85,7 +88,7 @@ export class KiryuuSource extends BaseEngine {
     if (!/^[\w-]+$/.test(mangaId)) {
       throw new SourceError("Invalid manga ID", { sourceId: this.id, stage: "detail", code: "CONTENT_NOT_FOUND" });
     }
-    const result = await this.client.get<KiryuuWork[]>("/wp-json/wp/v2/manga", {
+    const result = await this.client.get<KiryuuWork[]>(manifest.urlPatterns.detail, {
       "slug[]": [mangaId], _fields: fields,
     });
     const work = Array.isArray(result) && result.find(row => row?.slug === mangaId);
@@ -118,7 +121,7 @@ export class KiryuuSource extends BaseEngine {
     const html = await this.client.getHtml(ajaxPath, { manga_id: work.id, page: 1, action: "chapter_list" }, { headers: ajaxHeaders });
     const $ = cheerio.load(html);
     const chapters: Chapter[] = [];
-    $("[data-chapter-number] > a[href]:has(time)").each((_, anchor) => {
+    $(selectors.chaptersAnchor).each((_, anchor) => {
       const a = $(anchor);
       const link = sameProviderUrl(a.attr("href"), this.baseUrl);
       const segments = link?.pathname.split("/");
@@ -128,9 +131,9 @@ export class KiryuuSource extends BaseEngine {
       const title = titleNode.text().trim();
       if (!link || !title) return;
       const number = readChapterNumberEvidence(title)?.number ?? null;
-      const locked = a.is(".locked, .premium, [data-locked=true]") ||
-        a.parent().is(".locked, .premium, [data-locked=true]") ||
-        a.find(".lock, .premium, .fa-lock, [data-locked=true]").length > 0;
+      const locked = a.is(selectors.chaptersLocked) ||
+        a.parent().is(selectors.chaptersLocked) ||
+        a.find(selectors.chaptersLockedIcon).length > 0;
       chapters.push({
         id: link.pathname, mangaId, number, title, url: link.href,
         date: a.find("time").attr("datetime") ?? "", language: "id", isLocked: locked,
@@ -145,9 +148,9 @@ export class KiryuuSource extends BaseEngine {
     if (!chapter || (options?.mangaId && chapter[1] !== options.mangaId)) {
       throw new SourceError("Invalid chapter ID", { sourceId: this.id, stage: "pages", code: "CONTENT_NOT_FOUND" });
     }
-    const chapterPath = `/${chapterId}/`;
+    const chapterPath = fillSourcePath(manifest.urlPatterns.pages, { id: chapterId });
     const $ = cheerio.load(await this.client.getHtml(chapterPath));
-    const pages = $("section[data-image-data] img[src]").toArray().map((img, index) => ({
+    const pages = $(selectors.pagesImage).toArray().map((img, index) => ({
       index,
       url: $(img).attr("src") ?? "",
       referer: this.baseUrl + chapterPath,
