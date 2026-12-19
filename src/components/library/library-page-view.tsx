@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { Compass } from "@phosphor-icons/react";
+import { Button } from "@/components/ui/button";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { CatalogControls } from "@/components/ui/catalog-controls";
@@ -13,10 +15,13 @@ import { LibraryStatusRail } from "./library-status-rail";
 import { LibraryResults } from "./library-results";
 import { GuestSyncBanner } from "./guest-sync-banner";
 import { AppliedFilters } from "@/components/ui/applied-filters";
+import { RadarExplorer } from "./radar-explorer";
 
 export function LibraryPageView() {
   const catalog = useLibraryCatalog();
-  const hasRenderedResults = catalog.isMounted && !catalog.isLoading && catalog.mangas.length > 0;
+  const [radar, setRadar] = React.useState(false);
+  const catalogButton = React.useRef<HTMLButtonElement>(null);
+  const hasRenderedResults = !radar && catalog.isMounted && !catalog.isLoading && catalog.mangas.length > 0;
 
   React.useEffect(() => {
     if (!hasRenderedResults || typeof window === "undefined") return;
@@ -50,7 +55,31 @@ export function LibraryPageView() {
     <Surface variant="base" className="w-full">
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="library" />
+        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Tampilan Jelajah">
+          <Button ref={catalogButton} size="sm" variant="outline" selected={!radar} onClick={() => setRadar(false)}>
+            Katalog
+          </Button>
+          <Button size="sm" variant="outline" selected={radar} onClick={() => setRadar(true)}
+            disabled={catalog.isDisabled && !radar}>
+            <Compass aria-hidden /> Radar pembaca
+          </Button>
+        </div>
+        {radar ? (
+          <RadarExplorer key={catalog.activeSourceId} sourceId={catalog.activeSourceId}
+            sourceLabel={catalog.sourceOptions?.find((s) => s.value === catalog.activeSourceId)?.label}
+            onBack={() => {
+              setRadar(false);
+              catalogButton.current?.focus();
+            }} />
+        ) : <StandardCatalog catalog={catalog} />}
+      </PageContainer>
+    </Surface>
+  );
+}
 
+function StandardCatalog({ catalog }: { catalog: ReturnType<typeof useLibraryCatalog> }) {
+  return (
+    <>
         <CatalogControls label="Pencarian dan filter Jelajah" className="p-3 sm:p-4">
           <PageToolbar>
             <LibraryToolbar
@@ -119,7 +148,6 @@ export function LibraryPageView() {
           partial={catalog.data?.partial}
           onResetFilters={catalog.resetFilters}
         />
-      </PageContainer>
-    </Surface>
+    </>
   );
 }

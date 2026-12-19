@@ -2,6 +2,7 @@ import type { MangaDetail, MangaPageResult, Chapter, ChapterPages, MangaItem, So
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import type { ResolvedSearchTag, SearchCatalogCandidate } from "@/shared/lib/search-intelligence";
 import type { AliasSearchResult, AliasTrigger, GlobalSearchResponse, PlotSearchResult, SearchScope, VibeSearchResult } from "@/shared/types/search";
+import type { RadarPage } from "@/shared/lib/reader-radar";
 import type { SiteConfig } from "@/shared/types/site-config";
 import type {
   CatalogEmptyReason,
@@ -465,6 +466,12 @@ export class ApiClient {
     return this.fetcher<GlobalSearchResponse>(this.appendReadPreferences(url), {
       signal: options?.signal,
     });
+  }
+
+  getReaderRadar(sourceId: string, chips: string[], page: number, signal: AbortSignal) {
+    const params = new URLSearchParams({ source: sourceId, page: String(page) });
+    for (const chip of chips) params.append("chip", chip);
+    return this.fetcher<RadarPage>(this.appendReadPreferences("/api/explore/radar?" + params), { signal });
   }
 
   searchVibe(query: string, scope: SearchScope, signal: AbortSignal) {

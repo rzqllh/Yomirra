@@ -54,6 +54,23 @@ describe("MangaDetailView - Scroll Position Reset", () => {
     vi.clearAllMocks();
   });
 
+  it("renders all four radar groups from stored metadata and omits missing radar", () => {
+    const detail = { contentRating: "safe" as const, id: "moon", title: "Moon", coverUrl: "",
+      description: "Night", genres: [], status: "ONGOING" as const };
+    const view = render(<MangaDetailView sourceId="shinigami" mangaId="moon" detail={detail} chapters={[]} />);
+    expect(view.queryByRole("region", { name: "Radar pembaca" })).toBeNull();
+    view.rerender(<MangaDetailView sourceId="shinigami" mangaId="moon" detail={{ ...detail,
+      readerRadar: { mcArchetype: "anti-hero", tone: ["dark", "Dark"], pacing: "slow-burn", flags: ["non-harem", "hiatus"] },
+    }} chapters={[]} />);
+    for (const panel of view.getAllByRole("region", { name: "Radar pembaca" })) {
+      expect(panel.textContent).toContain("Anti hero");
+      expect(panel.textContent?.match(/Dark/g)).toHaveLength(1);
+      expect(panel.textContent).toContain("Slow burn");
+      expect(panel.textContent).toContain("Non-harem");
+      expect(panel.textContent).toContain("Hiatus");
+    }
+  });
+
   it("keeps title metadata and offers retry when the chapter request fails", () => {
     const view = render(<MangaDetailView sourceId="shinigami" mangaId="test-manga"
       detail={{ contentRating: "safe", id: "test-manga", title: "Test Manga", coverUrl: "", description: "Synopsis", genres: [], status: "ONGOING" }}

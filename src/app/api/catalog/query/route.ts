@@ -247,6 +247,7 @@ export async function GET(request: NextRequest) {
   if (
     mode === "active" &&
     data.surface !== "cari" &&
+    data.surface !== "jelajah" &&
     data.q &&
     data.page === 1 &&
     (!effectiveSort || effectiveSort === "relevance")

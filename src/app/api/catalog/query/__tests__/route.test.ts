@@ -212,6 +212,9 @@ describe("GET /api/catalog/query", () => {
     const titleSearch = await GET(new NextRequest("https://yomirra.local/api/catalog/query?surface=cari&q=a"));
     expect(titleSearch.status).toBe(200);
     expect((await titleSearch.json()).semantic).toBeUndefined();
+    const explore = await GET(new NextRequest("https://yomirra.local/api/catalog/query?surface=jelajah&q=adventure"));
+    expect(explore.status).toBe(200);
+    expect((await explore.json()).semantic).toBeUndefined();
 
     vi.stubEnv("YOMIRRA_UNIFIED_CATALOG_MODE", "shadow");
     expect((await (await getPublicSiteConfig()).json()).features.semanticSearchEnabled).toBe(false);

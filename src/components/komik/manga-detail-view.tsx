@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/chrome/header";
 import { MangaHeaderActions } from "./manga-header-actions";
 import { MangaSourceSelector } from "./manga-source-selector";
 import { CanonicalMirrorList } from "./canonical-mirror-list";
+import { ReaderRadarBadges } from "./reader-radar-badges";
 import { Star } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
@@ -445,6 +446,7 @@ function MangaDetailContent({
                 Referensi metadata: <a href={metadataHref} className="text-accent underline" rel="noreferrer">{metadataReference.title} (MangaUpdates)</a>.
               </p>
             )}
+            {detail.readerRadar && <ReaderRadarBadges radar={detail.readerRadar} />}
             {detail.genres && detail.genres.length > 0 && (
               <div className="mt-3.5 flex flex-wrap gap-2.5">
                 {detail.genres.map((g) => (
