@@ -3,6 +3,7 @@ import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry"
 import type { ResolvedSearchTag, SearchCatalogCandidate } from "@/shared/lib/search-intelligence";
 import type { AliasSearchResult, AliasTrigger, GlobalSearchResponse, PlotSearchResult, SearchScope, VibeSearchResult } from "@/shared/types/search";
 import type { RadarPage } from "@/shared/lib/reader-radar";
+import type { EditorialShelf } from "@/shared/types/editorial";
 import type { SiteConfig } from "@/shared/types/site-config";
 import type {
   CatalogEmptyReason,
@@ -466,6 +467,11 @@ export class ApiClient {
     return this.fetcher<GlobalSearchResponse>(this.appendReadPreferences(url), {
       signal: options?.signal,
     });
+  }
+
+  getEditorialShelves(sourceId: string, signal: AbortSignal) {
+    const params = new URLSearchParams({ source: sourceId });
+    return this.fetcher<EditorialShelf[]>(this.appendReadPreferences("/api/explore/shelves?" + params), { signal });
   }
 
   getReaderRadar(sourceId: string, chips: string[], page: number, signal: AbortSignal) {

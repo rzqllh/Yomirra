@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Compass } from "@phosphor-icons/react";
+import { Books, Compass } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
@@ -16,12 +16,18 @@ import { LibraryResults } from "./library-results";
 import { GuestSyncBanner } from "./guest-sync-banner";
 import { AppliedFilters } from "@/components/ui/applied-filters";
 import { RadarExplorer } from "./radar-explorer";
+import { EditorialShelves } from "./editorial-shelves";
 
 export function LibraryPageView() {
   const catalog = useLibraryCatalog();
-  const [radar, setRadar] = React.useState(false);
+  const [view, setView] = React.useState<"catalog" | "radar" | "shelves">("catalog");
   const catalogButton = React.useRef<HTMLButtonElement>(null);
-  const hasRenderedResults = !radar && catalog.isMounted && !catalog.isLoading && catalog.mangas.length > 0;
+  const hasRenderedResults = view === "catalog" && catalog.isMounted && !catalog.isLoading && catalog.mangas.length > 0;
+  const sourceLabel = catalog.sourceOptions?.find((s) => s.value === catalog.activeSourceId)?.label;
+  function showCatalog() {
+    setView("catalog");
+    catalogButton.current?.focus();
+  }
 
   React.useEffect(() => {
     if (!hasRenderedResults || typeof window === "undefined") return;
@@ -56,21 +62,23 @@ export function LibraryPageView() {
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="library" />
         <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Tampilan Jelajah">
-          <Button ref={catalogButton} size="sm" variant="outline" selected={!radar} onClick={() => setRadar(false)}>
+          <Button ref={catalogButton} size="sm" variant="outline" selected={view === "catalog"} onClick={showCatalog}>
             Katalog
           </Button>
-          <Button size="sm" variant="outline" selected={radar} onClick={() => setRadar(true)}
-            disabled={catalog.isDisabled && !radar}>
+          <Button size="sm" variant="outline" selected={view === "radar"} onClick={() => setView("radar")}
+            disabled={catalog.isDisabled && view !== "radar"}>
             <Compass aria-hidden /> Radar pembaca
           </Button>
+          <Button size="sm" variant="outline" selected={view === "shelves"} onClick={() => setView("shelves")}
+            disabled={catalog.isDisabled && view !== "shelves"}>
+            <Books aria-hidden /> Pilihan pekan ini
+          </Button>
         </div>
-        {radar ? (
+        {view === "radar" ? (
           <RadarExplorer key={catalog.activeSourceId} sourceId={catalog.activeSourceId}
-            sourceLabel={catalog.sourceOptions?.find((s) => s.value === catalog.activeSourceId)?.label}
-            onBack={() => {
-              setRadar(false);
-              catalogButton.current?.focus();
-            }} />
+            sourceLabel={sourceLabel} onBack={showCatalog} />
+        ) : view === "shelves" ? (
+          <EditorialShelves sourceId={catalog.activeSourceId} sourceLabel={sourceLabel} onBack={showCatalog} />
         ) : <StandardCatalog catalog={catalog} />}
       </PageContainer>
     </Surface>

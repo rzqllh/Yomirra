@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_MOCK_AI_RESPONSES, MockGeminiGateway } from "@/server/lib/ai/gemini-gateway";
+import { CacheManager, MemoryAiCacheStore } from "@/server/lib/cache/cache-manager";
+import { LocalEditorialStore } from "@/server/lib/explore/editorial-store";
+import { buildCanonicalSeries, buildSourceMapping } from "@/server/lib/sources/canonical-matcher";
+import { MemoryCanonicalStore } from "@/server/lib/sources/canonical-store";
+import { runMicroShelvesCron } from "../micro-shelves-cron";
+
+const now = () => Date.UTC(2026, 11, 19);
+const at = new Date(now()).toISOString();
+async function setup(count = 4) {
+  const catalog = new MemoryCanonicalStore();
+  const store = new LocalEditorialStore();
+  const cache = new MemoryAiCacheStore({ now });
+  const cacheManager = new CacheManager({ now, store: cache });
+  const gateway = new MockGeminiGateway({ cacheManager, now });
+  for (let n = 1; n <= count; n++) {
+    const id = "series-" + n;
+    const entry = { title: "Komik " + n + " email@example.org", sourceId: "a", sourceSlug: id, latestChapterNum: 40 };
+    await catalog.upsertSeries({ ...buildCanonicalSeries(entry, at, id), cleanedSynopsis: "not-for-prompt",
+      vibeTags: ["dark", "mystery"], enrichmentVersion: 1 });
+    await catalog.upsertMapping(buildSourceMapping(entry, id, 1, at));
+  }
+  return { catalog, store, cache, cacheManager, gateway, now, sources: new Set(["a"]) };
+}
+
+describe("weekly editorial generation", () => {
+  it("uses three bounded catalog-only prompts, deduplicates drafts and replays cached output without upstream calls", async () => {
+    const ctx = await setup();
+    const write = vi.spyOn(ctx.cache, "set");
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ attempts: 3, cached: 0, published: 4 });
+    expect(ctx.gateway.upstreamCalls).toBe(3);
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(write.mock.calls[0][0].cacheKey).toMatch(/^v1:shelves:[a-f0-9]{32}$/);
+    expect(write.mock.calls[0][1]).toBe(604800);
+    for (const { prompt, taskType } of ctx.gateway.upstreamRequests) {
+      expect(taskType).toBe("micro_shelves");
+      expect(prompt.length).toBeLessThanOrEqual(4000);
+      expect(prompt).not.toMatch(/email@|not-for-prompt|sourceSlug/);
+      expect(JSON.parse(prompt)).toContainEqual(expect.objectContaining({ canonicalId: "series-1", latestChapterNum: 40 }));
+    }
+    expect((await ctx.store.active(at))?.shelves).toHaveLength(4);
+    ctx.gateway.resetUpstream();
+    ctx.cacheManager.clearL1();
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ attempts: 0, reason: "already_published" });
+    const replay = await runMicroShelvesCron({ ...ctx, store: new LocalEditorialStore() });
+    expect(replay).toMatchObject({ attempts: 0, cached: 3, published: 4 });
+    expect(ctx.gateway.upstreamCalls).toBe(0);
+  });
+
+  it.each(["429", "timeout", "invalid_json", "invalid_schema"] as const)("keeps %s failures out of both stores", async (failure) => {
+    const ctx = await setup();
+    ctx.gateway.setFailure(failure);
+    expect((await runMicroShelvesCron(ctx)).published).toBe(0);
+    expect(ctx.gateway.upstreamCalls).toBe(1);
+    expect(ctx.cache.size()).toBe(0);
+    expect(await ctx.store.active(at)).toBeNull();
+  });
+
+  it("rejects a real ID outside the submitted slice before cache or publication", async () => {
+    const ctx = await setup();
+    const other = { title: "Other", sourceId: "disabled", sourceSlug: "other" };
+    await ctx.catalog.upsertSeries({ ...buildCanonicalSeries(other, at, "other"), enrichmentVersion: 1 });
+    await ctx.catalog.upsertMapping(buildSourceMapping(other, "other", 1, at));
+    const shelves = structuredClone(DEFAULT_MOCK_AI_RESPONSES.micro_shelves.shelves);
+    shelves[3].canonicalIds.push("other");
+    ctx.gateway.setResponse({ shelves });
+    expect((await runMicroShelvesCron(ctx)).reason).toBe("invalid_output");
+    expect(ctx.gateway.upstreamRequests[0].prompt).not.toContain("other");
+    expect(ctx.cache.size()).toBe(0);
+    expect(await ctx.store.active(at)).toBeNull();
+  });
+
+  it("finds mapped titles beyond a full page of unavailable series", async () => {
+    const ctx = await setup();
+    for (let n = 0; n < 64; n++) {
+      const entry = { title: "Hidden", sourceId: "b", sourceSlug: String(n) };
+      await ctx.catalog.upsertSeries({ ...buildCanonicalSeries(entry, at, "hidden-" + n), enrichmentVersion: 1 });
+    }
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ attempts: 3, published: 4 });
+    expect(ctx.gateway.upstreamRequests[0].prompt).not.toContain("hidden-");
+  });
+
+  it("rechecks all IDs even if a title disappears between drafting and saving", async () => {
+    const ctx = await setup();
+    const original = ctx.catalog.listEnrichedPage.bind(ctx.catalog);
+    vi.spyOn(ctx.catalog, "listEnrichedPage").mockImplementation(async (after, limit, ids) => {
+      const rows = await original(after, limit, ids);
+      return ids ? rows.slice(1) : rows;
+    });
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ reason: "catalog_changed", published: 0 });
+    expect(await ctx.store.active(at)).toBeNull();
+  });
+
+  it("does not spend quota without sufficient public titles and charges retries", async () => {
+    const ctx = await setup();
+    expect((await runMicroShelvesCron({ ...ctx, sources: new Set() })).reason).toBe("insufficient_catalog");
+    expect(ctx.gateway.upstreamCalls).toBe(0);
+    ctx.gateway.setFailure("503", 1);
+    expect((await runMicroShelvesCron(ctx)).attempts).toBe(4);
+    expect(ctx.gateway.upstreamCalls).toBe(4);
+  });
+});

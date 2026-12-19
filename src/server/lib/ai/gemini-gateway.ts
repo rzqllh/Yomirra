@@ -33,6 +33,8 @@ export interface GeminiGatewayRequest<K extends AiTaskType = AiTaskType> {
   systemInstruction?: string;
   /** Worker pacing applies to actual upstream attempts, including a 503 retry. */
   beforeUpstreamAttempt?: () => Promise<void>;
+  /** Check constraints specific to the submitted data, e.g. catalog membership. */
+  acceptOutput?: (data: AiTaskData<K>) => boolean;
 }
 
 export interface GeminiUpstreamRequest {
@@ -309,9 +311,10 @@ export class GeminiGateway {
     const boundedInput = boundCacheInput(taskType, request.cacheInput);
     const cacheKey = buildTaskCacheKey(taskType, boundedInput);
 
-    const cached = await this.cacheManager.get<AiTaskData<K>>(cacheKey, (value) =>
-      parseTaskPayload(taskType, value),
-    );
+    const cached = await this.cacheManager.get<AiTaskData<K>>(cacheKey, (value) => {
+      const data = parseTaskPayload(taskType, value);
+      return data && request.acceptOutput && !request.acceptOutput(data) ? null : data;
+    });
     if (cached !== null) {
       return {
         ok: true,
@@ -348,7 +351,7 @@ export class GeminiGateway {
     }
 
     const parsed = parseAiTaskOutput(taskType, upstreamResult.text);
-    if (!parsed.ok) {
+    if (!parsed.ok || (request.acceptOutput && !request.acceptOutput(parsed.data))) {
       logger.warn("AI gateway rejected invalid model output", { taskType });
       return fallback("invalid_output");
     }

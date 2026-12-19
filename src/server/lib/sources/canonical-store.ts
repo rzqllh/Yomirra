@@ -26,6 +26,7 @@ const catalogRowSchema = canonicalSeriesSchema.pick({
   coverUrl: true, cleanedSynopsis: true, vibeTags: true, readerRadar: true,
 }).extend({
   bindings: z.array(z.tuple([sourceMappingSchema.shape.sourceId, sourceMappingSchema.shape.sourceSlug])),
+  latestChapterNum: sourceMappingSchema.shape.latestChapterNum,
 });
 export type CanonicalCatalogRow = z.infer<typeof catalogRowSchema>;
 export type SeriesEnrichment = AiTaskData<"metadata_enrichment"> & {
@@ -36,7 +37,7 @@ export type SeriesEnrichment = AiTaskData<"metadata_enrichment"> & {
 export interface CanonicalStore {
   getSeries(canonicalId: string): Promise<CanonicalSeries | null>;
   listSeries(): Promise<CanonicalSeries[]>;
-  listEnrichedPage(after: string, limit: number): Promise<CanonicalCatalogRow[]>;
+  listEnrichedPage(after: string, limit: number, ids?: readonly string[]): Promise<CanonicalCatalogRow[]>;
   upsertSeries(series: CanonicalSeries): Promise<void>;
   takePendingEnrichment(version: number, limit: number, at: string): Promise<EnrichmentCandidate[]>;
   saveEnrichment(id: string, patch: SeriesEnrichment): Promise<boolean>;
@@ -45,8 +46,11 @@ export interface CanonicalStore {
   upsertMapping(mapping: SourceMapping): Promise<void>;
 }
 
-async function localCatalogPage(store: CanonicalStore, after: string, limit: number) {
-  const rows = (await store.listSeries())
+async function localCatalogPage(store: CanonicalStore, after: string, limit: number, ids?: readonly string[]) {
+  const candidates = ids
+    ? (await Promise.all(ids.map((id) => store.getSeries(id)))).filter((row) => row !== null)
+    : await store.listSeries();
+  const rows = candidates
     .filter((row) => row.enrichmentVersion > 0 && row.canonicalId > after)
     .sort((a, b) => a.canonicalId < b.canonicalId ? -1 : 1)
     .slice(0, limit);
@@ -54,6 +58,8 @@ async function localCatalogPage(store: CanonicalStore, after: string, limit: num
     const mappings = await store.listMappings(row.canonicalId);
     return catalogRowSchema.strip().parse({
       ...row, bindings: mappings.map((m) => [m.sourceId, m.sourceSlug]),
+      latestChapterNum: mappings.reduce<number | null>((max, m) =>
+        m.latestChapterNum != null && (max === null || m.latestChapterNum > max) ? m.latestChapterNum : max, null),
     });
   }));
 }
@@ -87,8 +93,8 @@ function cloneMapping(mapping: SourceMapping): SourceMapping {
 }
 
 export class MemoryCanonicalStore implements CanonicalStore {
-  listEnrichedPage(after: string, limit: number) {
-    return localCatalogPage(this, after, limit);
+  listEnrichedPage(after: string, limit: number, ids?: readonly string[]) {
+    return localCatalogPage(this, after, limit, ids);
   }
 
   takePendingEnrichment(version: number, limit: number, at: string) {
@@ -173,21 +179,23 @@ export class TursoCanonicalStore implements CanonicalStore {
 
   // Keyset paging keeps the HTTP response bounded and fetches only the fields
   // used by discovery. Reading bindings here avoids a query per title.
-  async listEnrichedPage(after: string, limit: number): Promise<CanonicalCatalogRow[]> {
+  async listEnrichedPage(after: string, limit: number, ids?: readonly string[]): Promise<CanonicalCatalogRow[]> {
     const rows = await this.client.query(
       `SELECT c.canonical_id, c.primary_title, c.format, c.author, c.status, c.cover_url,
               c.cleaned_synopsis, c.vibe_tags, c.reader_radar,
               (SELECT json_group_array(json_array(m.source_id, m.source_slug))
-               FROM source_mappings m WHERE m.canonical_id = c.canonical_id)
+               FROM source_mappings m WHERE m.canonical_id = c.canonical_id),
+              (SELECT max(m.latest_chapter_num) FROM source_mappings m WHERE m.canonical_id = c.canonical_id)
        FROM canonical_series c
        WHERE c.enrichment_version > 0 AND c.canonical_id > ?
+       ${ids ? "AND c.canonical_id IN (SELECT value FROM json_each(?))" : ""}
        ORDER BY c.canonical_id LIMIT ?`,
-      [after, limit],
+      ids ? [after, JSON.stringify(ids), limit] : [after, limit],
     );
     return rows.map(([canonicalId, primaryTitle, format, author, status, coverUrl,
-      cleanedSynopsis, tags, radar, bindings]) => catalogRowSchema.parse({
+      cleanedSynopsis, tags, radar, bindings, latestChapterNum]) => catalogRowSchema.parse({
       canonicalId, primaryTitle, format, author, status, coverUrl, cleanedSynopsis,
-      vibeTags: arrayOfStrings(tags), readerRadar: optionalJson(radar), bindings: optionalJson(bindings),
+      vibeTags: arrayOfStrings(tags), readerRadar: optionalJson(radar), bindings: optionalJson(bindings), latestChapterNum,
     }));
   }
 
@@ -405,8 +413,8 @@ function redisKey(kind: "series" | "mapping" | "mapping-index" | "series-index",
 export class RedisCanonicalStore implements CanonicalStore {
   constructor(private readonly redis: CanonicalRedisLike) {}
 
-  listEnrichedPage(after: string, limit: number) {
-    return localCatalogPage(this, after, limit);
+  listEnrichedPage(after: string, limit: number, ids?: readonly string[]) {
+    return localCatalogPage(this, after, limit, ids);
   }
 
   takePendingEnrichment(version: number, limit: number, at: string) {
@@ -501,10 +509,10 @@ export class FallbackCanonicalStore implements CanonicalStore {
     void task.catch(() => {});
   }
 
-  listEnrichedPage(after: string, limit: number) {
+  listEnrichedPage(after: string, limit: number, ids?: readonly string[]) {
     return this.tryPrimary(
-      () => this.primary.listEnrichedPage(after, limit),
-      () => this.fallback.listEnrichedPage(after, limit),
+      () => this.primary.listEnrichedPage(after, limit, ids),
+      () => this.fallback.listEnrichedPage(after, limit, ids),
     );
   }
 
