@@ -74,7 +74,7 @@ export const readerPreferencesBackupSchema = z.object({
   showPageProgress: z.boolean(),
   disableDoubleTapZoom: z.boolean().optional(),
   readingDirection: z.enum(["ltr", "rtl"]),
-  readingMode: z.enum(["vertical", "paged"]),
+  readingMode: z.enum(["auto", "vertical", "paged"]),
   keepScreenAwakeWhileReading: z.boolean(),
 });
 

@@ -46,6 +46,7 @@ interface ReaderShellProps {
   chapters?: Chapter[]
   format?: string
   onOpenMirrors?: () => void
+  readingMode?: "vertical" | "paged"
 }
 
 export function ReaderShell({
@@ -61,6 +62,7 @@ export function ReaderShell({
   currentChapterId,
   format,
   onOpenMirrors,
+  readingMode,
 }: ReaderShellProps) {
   const router = useRouter()
   const reducedMotion = useReducedMotion()
@@ -76,7 +78,7 @@ export function ReaderShell({
   const [showBackToTop, setShowBackToTop] = React.useState(false)
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const readerRoot=React.useRef<HTMLDivElement>(null);
-  const {endVisible,dockAwaitingTap}=useReaderDockGate(readerRoot,`${sourceId}::${mangaId}::${currentChapterId??""}`,preferences.readingMode);
+  const {endVisible,dockAwaitingTap}=useReaderDockGate(readerRoot,`${sourceId}::${mangaId}::${currentChapterId??""}`,readingMode ?? preferences.readingMode);
   const dockAllowed=!endVisible&&(!dockAwaitingTap||preferences.toolbarBehavior==="always-visible");
   const showDock=isOverlayVisible&&dockAllowed;
 

@@ -7,6 +7,6 @@ export interface ReaderPreferences {
   showPageProgress: boolean;
   disableDoubleTapZoom?: boolean;
   readingDirection: 'ltr' | 'rtl';
-  readingMode: 'vertical' | 'paged';
+  readingMode: 'auto' | 'vertical' | 'paged';
   keepScreenAwake?: boolean;
 }

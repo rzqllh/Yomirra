@@ -10,7 +10,6 @@ import { getOfflineImageUrl } from "@/shared/utils/download-helpers";
 import { PageItem, Chapter } from "@/shared/types/source";
 import { ReaderImage } from "./reader-image";
 import { getReaderChapterHref } from "./reader-navigation";
-import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { useVisibilityFlush } from "@/shared/hooks/use-visibility-flush";
 import {
   resolveRestoredSessionTarget,
@@ -22,7 +21,9 @@ import { Button } from "@/components/ui/button";
 import { motion, PanInfo } from "motion/react";
 import { toast } from "sonner";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
-import { getReaderLookAheadWindow } from "@/shared/lib/reader-load-order";
+import { getReaderLookAheadWindow, preloadTarget, releaseReaderImage } from "@/shared/lib/reader-load-order";
+import { useQueryClient } from "@tanstack/react-query";
+import { useChapterPreload } from "@/shared/hooks/use-chapter-preload";
 
 interface PagedReaderProps {
   managedChrome?: boolean;
@@ -48,7 +49,7 @@ export function PagedReader({
   chapterId,
   chapterTitle = "Chapter",
   pages,
-  chapters: _chapters,
+  chapters,
   prevChapterId,
   nextChapterId,
   onOpenAlternateSource,
@@ -58,7 +59,6 @@ export function PagedReader({
   const router = useRouter();
   const preferences = useEffectiveReaderPreferences(sourceId, mangaId);
   const toggleOverlay = useReaderStore(state => state.toggleOverlay);
-  const overlayVisible=useReaderStore(state=>state.isOverlayVisible);
   const setPagedProgress = useReaderStore(state => state.setPagedProgress);
   const { dataSaver } = useSettingsStore();
   const isDownloaded = useDownloadStore(state => state.isDownloaded(sourceId, mangaId, chapterId));
@@ -126,6 +126,16 @@ export function PagedReader({
 
   const currentPage = currentPages[currentSlot];
   const activePageIndex = currentPage?.index ?? currentSlot;
+  const preload = useChapterPreload(useQueryClient(), sourceId, mangaId, chapterId,
+    isDownloaded ? undefined : preloadTarget(chapters, mangaId, nextChapterId));
+  const previousSlot = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (!hasInitialized || !totalPages) return;
+    if (previousSlot.current !== null && currentSlot > previousSlot.current) {
+      preload((currentSlot + 1) / totalPages);
+    }
+    previousSlot.current = currentSlot;
+  }, [currentSlot, totalPages, hasInitialized, preload]);
 
   // Sync page progress to reader store for header progress bar
   React.useEffect(() => {
@@ -429,6 +439,7 @@ export function PagedReader({
           {preloadPages.map((page) => (
             <Image
               key={`preload-${page.index}`}
+              ref={releaseReaderImage}
               src={page.url}
               alt=""
               width={800}

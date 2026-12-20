@@ -6,6 +6,7 @@ import { apiClient } from "@/shared/api-client";
 import { ReaderPageSkeleton } from "@/components/skeletons/reader-page-skeleton";
 import { ReaderShell } from "@/components/reader/reader-shell";
 import { useReaderMirrors } from "./reader-mirror-dialog";
+import { resolveReadingMode } from "@/shared/lib/reader-load-order";
 import { ContinuousVerticalReader } from "@/components/reader/continuous-vertical-reader";
 import { PagedReader } from "@/components/reader/paged-reader";
 import { classifyContent, sourceReadScope } from "@/shared/sources/content-policy";
@@ -76,7 +77,6 @@ function ReaderContent({
     titleKey ? state.perTitlePreferences[titleKey]?.readingMode : undefined
   );
   const globalReadingMode = useReaderStore((state) => state.preferences.readingMode);
-  const readingMode = perTitleReadingMode ?? globalReadingMode;
 
   const downloadId = getDownloadChapterId(sourceId, mangaId, chapterId);
   const isDownloaded = useDownloadStore(state => state.isDownloaded(sourceId, mangaId, chapterId));
@@ -294,6 +294,7 @@ function ReaderContent({
 
   const isLoading = isCheckingOffline || (!offlinePages && !initialPages && isQueryLoading);
   const pagesToRender = offlinePages || initialPages || chapterPages?.pages;
+  const readingMode = resolveReadingMode(perTitleReadingMode ?? globalReadingMode, initialDetail?.format, pagesToRender);
 
   useEffect(() => {
     if (isLoading || isFetching || isDeviceOffline || pagesToRender?.length) return;
@@ -478,6 +479,7 @@ function ReaderContent({
       mangaId={mangaId}
       chapters={initialChapters}
       format={initialDetail?.format}
+      readingMode={readingMode}
       onOpenMirrors={openMirrors && switchSource}
     >
       {mirrors.dialog}

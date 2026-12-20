@@ -52,7 +52,7 @@ const defaultPreferences: ReaderPreferences = {
   showPageProgress: true,
   disableDoubleTapZoom: false,
   readingDirection: 'rtl',
-  readingMode: 'vertical',
+  readingMode: 'auto',
   keepScreenAwake: true,
 };
 

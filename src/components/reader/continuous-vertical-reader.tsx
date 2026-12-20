@@ -30,6 +30,7 @@ import {
   advanceReaderReveal,
   getReaderLookAheadWindow,
   getReaderPageLoadState,
+  preloadTarget,
   estimateVerticalPageSize,
 } from "@/shared/lib/reader-load-order"
 
@@ -96,7 +97,7 @@ export function ContinuousVerticalReader({
   chapterId,
   chapterTitle = "Chapter",
   pages,
-  chapters: _chapters,
+  chapters,
   prevChapterId: _prevChapterId,
   nextChapterId,
   onOpenAlternateSource,
@@ -286,7 +287,7 @@ export function ContinuousVerticalReader({
   const virtualizer = useWindowVirtualizer({
     count: streamItems.length,
     estimateSize: index => estimateVerticalPageSize(streamItems[index],layoutWidth,pageGap),
-    overscan: 3,
+    overscan: Math.max(3, lookAheadWindow),
     initialOffset: 0,
     ...(initialCache ? { initialMeasurementsCache: initialCache } : {})
   });
@@ -523,7 +524,7 @@ export function ContinuousVerticalReader({
     sourceId,
     mangaId,
     chapterId,
-    nextChapterId,
+    nextChapterId: isDownloaded ? undefined : preloadTarget(chapters, mangaId, nextChapterId),
     saveProgress,
     queryClient,
     isReadyToTrack: isRestored,
@@ -667,7 +668,7 @@ export function ContinuousVerticalReader({
                 pageUrl={item.url}
                 isWebtoon={isWebtoon}
                 dataSaver={dataSaver}
-                isAllowedToLoad={loadState.shouldLoad}
+                isAllowedToLoad={loadState.shouldLoad && virtualRow.index <= (virtualizer.range?.endIndex ?? activeSlot) + lookAheadWindow}
                 isAllowedToReveal={loadState.shouldReveal}
                 onLoadComplete={() => handleImageLoad(item.pageIndex, virtualRow.index)}
                 onError={handleImageError}

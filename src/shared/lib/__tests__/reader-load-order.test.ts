@@ -4,10 +4,50 @@ import {
   estimateVerticalPageSize,
   getReaderLookAheadWindow,
   getReaderPageLoadState,
+  preloadTarget,
+  releaseReaderImage,
+  resolveReadingMode,
   transitionReaderPageQueueState,
 } from "../reader-load-order";
 
 describe("reader load order", () => {
+  it("honors manual choices, then format and then relative page heights", () => {
+    const pages = [150, 360, 420].map((height, index) => ({ index, width: 100, height, url: "/page" }));
+    expect(resolveReadingMode("vertical", "manga")).toBe("vertical");
+    expect(resolveReadingMode("paged", "manhwa")).toBe("paged");
+    expect(resolveReadingMode("auto", "Manga", pages)).toBe("paged");
+    for (const kind of ["manhwa", "Manhua", "webtoon"]) {
+      expect(resolveReadingMode("auto", kind, pages.slice(0, 1))).toBe("vertical");
+    }
+    expect(resolveReadingMode("auto", undefined, pages)).toBe("vertical");
+    expect(resolveReadingMode("auto", "unknown", pages.slice(0, 1))).toBe("paged");
+    expect(resolveReadingMode("auto", undefined, [])).toBe("vertical");
+  });
+
+  it("only preloads explicitly available chapters of the same title", () => {
+    const row = { id: "2", mangaId: "a", title: "2", number: 2, date: "" };
+    expect(preloadTarget([row], "a", "2")).toBeUndefined();
+    expect(preloadTarget([{ ...row, isLocked: true }], "a", "2")).toBeUndefined();
+    expect(preloadTarget([{ ...row, isLocked: false }], "other", "2")).toBeUndefined();
+    expect(preloadTarget([{ ...row, isLocked: false }], "a", "2")).toBe("2");
+  });
+
+  it("releases detached pending images and ignores a temporary ref detach", async () => {
+    const image = new Image();
+    image.src = "/pending";
+    image.srcset = "/pending 1x";
+    Object.defineProperty(image, "complete", { value: false });
+    document.body.appendChild(image);
+    releaseReaderImage(image)?.();
+    await Promise.resolve();
+    expect(image.hasAttribute("src")).toBe(true);
+    image.remove();
+    releaseReaderImage(image)?.();
+    await Promise.resolve();
+    expect(image.hasAttribute("src")).toBe(false);
+    expect(image.hasAttribute("srcset")).toBe(false);
+  });
+
   it("opens only the first two request slots at chapter start", () => {
     expect(getReaderPageLoadState(0, 0, -1)).toEqual({
       shouldLoad: true,
@@ -98,10 +138,10 @@ describe("reader load order", () => {
   it("uses one shared configurable look-ahead policy", () => {
     expect(getReaderLookAheadWindow("light", false)).toBe(1);
     expect(getReaderLookAheadWindow("balanced", false)).toBe(3);
-    expect(getReaderLookAheadWindow("aggressive", false)).toBe(8);
-    expect(getReaderLookAheadWindow("aggressive", false, 45)).toBe(8);
+    expect(getReaderLookAheadWindow("aggressive", false)).toBe(5);
+    expect(getReaderLookAheadWindow("aggressive", false, 45)).toBe(5);
     expect(getReaderLookAheadWindow("aggressive", false, 3)).toBe(3);
-    expect(getReaderLookAheadWindow("aggressive", false, 1000)).toBe(8);
+    expect(getReaderLookAheadWindow("aggressive", false, 1000)).toBe(5);
     expect(getReaderLookAheadWindow("aggressive", true)).toBe(1);
   });
 

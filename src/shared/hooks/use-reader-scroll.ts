@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient } from "@tanstack/react-query";
 import type { StreamItem } from "@/components/reader/continuous-vertical-reader";
-import { apiClient } from "@/shared/api-client";
+import { useChapterPreload } from "./use-chapter-preload";
 import { getReaderHref } from "@/shared/lib/routes";
 import { Virtualizer } from "@tanstack/react-virtual";
 import { useVisibilityFlush } from "./use-visibility-flush";
@@ -32,7 +32,7 @@ export function useReaderScroll({
   onPageChange,
 }: UseReaderScrollOptions) {
   const lastActiveChapter = React.useRef(chapterId);
-  const prefetchAttempt = React.useRef<string | null>(null);
+  const preload = useChapterPreload(queryClient, sourceId, mangaId, chapterId, nextChapterId);
   const scrollStopTimer = React.useRef<NodeJS.Timeout>(undefined);
   const pendingProgressSave = React.useRef<{ chapterId: string; pageIndex: number; offset: number } | null>(null);
   
@@ -49,37 +49,19 @@ export function useReaderScroll({
 
   React.useEffect(() => {
     let frame: number | null = null;
-    const prefetchKey = JSON.stringify([sourceId,mangaId,chapterId,nextChapterId]);
+    if (typeof window === "undefined") return;
     let lastScrollY = window.scrollY;
-    let lastScrollTime = performance.now();
 
     const handleScroll = () => {
       if (frame === null) {
         frame=window.requestAnimationFrame(() => {
           frame=null;
           const currentScrollY = window.scrollY;
-          const now = performance.now();
           const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-          
-          // Calculate velocity (pixels per ms)
-          const dt = now - lastScrollTime;
-          const delta=currentScrollY-lastScrollY;
-          const velocity = dt > 0 ? delta / dt : 0;
-          
-          lastScrollY = currentScrollY;
-          lastScrollTime = now;
-          
-          // Preload trigger (~2 viewport heights before end AND velocity is positive or already prefetched)
-          // We only prefetch if scrolling down reasonably fast (>0.5px/ms) or very close to bottom (< 1 viewport)
-          if (prefetchAttempt.current!==prefetchKey && isReadyToTrack && delta>0 && nextChapterId && navigator.onLine) {
-            const isVeryClose = currentScrollY >= maxScroll - window.innerHeight;
-            const isApproachingFast = currentScrollY >= maxScroll - (window.innerHeight * 2) && velocity > 0.5;
-            
-            if (maxScroll > 0 && (isVeryClose || isApproachingFast)) {
-              prefetchAttempt.current=prefetchKey;
-              void queryClient.prefetchQuery(apiClient.pagesQuery(sourceId, mangaId, nextChapterId));
-            }
+          if (isReadyToTrack && currentScrollY > lastScrollY && maxScroll > 0) {
+            preload(currentScrollY / maxScroll);
           }
+          lastScrollY = currentScrollY;
 
           // Identify active item for URL replacing and progress
           const virtualItems = virtualizer.getVirtualItems();
@@ -132,5 +114,5 @@ export function useReaderScroll({
       // Flush immediately on unmount to not lose progress
       flushProgress();
     };
-  }, [sourceId, mangaId, chapterId, nextChapterId, queryClient, streamItems, virtualizer, flushProgress, isReadyToTrack, onPageChange]);
+  }, [sourceId, mangaId, chapterId, preload, streamItems, virtualizer, flushProgress, isReadyToTrack, onPageChange]);
 }

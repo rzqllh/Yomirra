@@ -1,3 +1,37 @@
+import type { Chapter, PageItem } from "@/shared/sources/source-types";
+import type { ReaderPreferences } from "@/shared/types/manga";
+
+export function resolveReadingMode(mode: ReaderPreferences["readingMode"], format?: string, pages?: PageItem[]) {
+  if (mode !== "auto") return mode;
+  const kind = format?.trim().toLowerCase();
+  if (kind === "manga") return "paged";
+  if (kind === "manhwa" || kind === "manhua" || kind === "webtoon") return "vertical";
+  // Use a small sample so a single cover does not dictate the layout of a strip.
+  const ratios: number[] = [];
+  for (const { width, height } of pages?.slice(0, 5) ?? []) {
+    if (width && height && width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height)) {
+      ratios.push(height / width);
+    }
+  }
+  return ratios.length && ratios.sort((a, b) => a - b)[Math.floor(ratios.length / 2)] < 2 ? "paged" : "vertical";
+}
+
+export function preloadTarget(chapters: Chapter[] | undefined, mangaId: string, nextId?: string) {
+  return nextId && chapters?.some(chapter =>
+    chapter.id === nextId && chapter.mangaId === mangaId && chapter.isLocked === false) ? nextId : undefined;
+}
+
+/** Release image requests when their virtual row or chapter leaves the document.
+ * Ignore Strict Mode's temporary detach and images still in use. */
+export function releaseReaderImage(image: HTMLImageElement | null) {
+  if (!image) return;
+  return () => queueMicrotask(() => {
+    if (image.isConnected || image.complete) return;
+    image.removeAttribute("srcset");
+    image.removeAttribute("src");
+  });
+}
+
 export type ReaderPageQueueState =
   | "idle"
   | "queued"
@@ -65,9 +99,7 @@ export function getReaderLookAheadWindow(
     case "light":
       return 1;
     case "aggressive":
-      // Never eagerly request an entire long chapter. Eight pages ahead
-      // keeps navigation responsive without multiplying proxy/origin transfer.
-      return Math.min(totalCount ?? 8, 8);
+      return Math.min(totalCount ?? 5, 5);
     case "balanced":
     default:
       return 3;

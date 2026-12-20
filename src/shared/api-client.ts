@@ -597,7 +597,8 @@ export class ApiClient {
 
     return {
       queryKey: ["pages", url] as const,
-      queryFn: () => this.fetchSource<ChapterPages>(sourceId, url, undefined, mangaId),
+      queryFn: (context?: { signal: AbortSignal }) =>
+        this.fetchSource<ChapterPages>(sourceId, url, context ? { signal: context.signal } : undefined, mangaId),
     };
   }
 

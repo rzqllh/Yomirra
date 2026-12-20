@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { SlidersHorizontal, Lightning, BoundingBox, ArrowsOutLineVertical } from "@phosphor-icons/react"
+import { BookOpen, SlidersHorizontal, Lightning, BoundingBox, ArrowsOutLineVertical } from "@phosphor-icons/react"
 import { useReaderStore } from "@/shared/store/reader-store"
 import { ReaderCanvasPicker } from "./reader-canvas"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
@@ -14,6 +14,12 @@ interface ReaderSettingsDrawerProps {
   sourceId?: string;
   mangaId?: string;
 }
+
+const READING_MODES = [
+  { id: "auto", label: "Otomatis" },
+  { id: "vertical", label: "Gulir" },
+  { id: "paged", label: "Per halaman" },
+] as const;
 
 const IMAGE_FITS = [
   { id: 'contained', label: 'Muat layar' },
@@ -34,7 +40,7 @@ const TOOLBAR_BEHAVIORS = [
 const PRELOAD_INTENSITIES = [
   { id: 'light', label: 'Hemat (+1)' },
   { id: 'balanced', label: 'Standar (+3)' },
-  { id: 'aggressive', label: 'Cepat (maks. 8)' },
+  { id: 'aggressive', label: 'Cepat (+5)' },
 ] as const;
 
 interface ReaderSettingsOptionProps<T extends string> {
@@ -178,6 +184,14 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
           onChange={background => handleUpdate({ background })}
         />
       </div>
+
+      <ReaderSettingsOption
+        icon={<BookOpen size={18} className="text-accent" />}
+        title="Mode baca"
+        options={READING_MODES}
+        value={preferences.readingMode}
+        onChange={readingMode => handleUpdate({ readingMode })}
+      />
 
       <ReaderSettingsOption
         icon={<BoundingBox size={18} className="text-accent" />}

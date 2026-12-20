@@ -7,7 +7,7 @@ import type { StreamItem } from "@/components/reader/continuous-vertical-reader"
 
 describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
   let queryClient: QueryClient;
-  let saveProgress: any;
+  let saveProgress: Parameters<typeof useReaderScroll>[0]["saveProgress"];
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -33,14 +33,14 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
     { type: "image", index: 2, chapterId: "ch-1", pageIndex: 2, url: "https://example.com/p2.jpg" },
   ];
 
-  const createMockVirtualizer = (centerIndex = 1) => {
+  const createMockVirtualizer = () => {
     return {
       getVirtualItems: vi.fn(() => [
         { index: 0, start: 0, end: 1000 },
         { index: 1, start: 1000, end: 2000 },
         { index: 2, start: 2000, end: 3000 },
       ]),
-    } as any;
+    } as unknown as Parameters<typeof useReaderScroll>[0]["virtualizer"];
   };
 
   it("prefetches next chapter metadata without downloading any of its images", async () => {
@@ -60,7 +60,13 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
       queryClient,
     }));
 
-    window.scrollY = 4_100;
+    window.scrollY = 3_359;
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    window.scrollY = 3_360;
     await act(async () => {
       window.dispatchEvent(new Event("scroll"));
       await vi.advanceTimersByTimeAsync(50);
@@ -68,7 +74,7 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining("/chapters/ch-2/pages?"), undefined);
+    expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining("/chapters/ch-2/pages?"), { signal: expect.any(AbortSignal) });
     expect(queryClient.getQueryData(apiClient.pagesQuery("shinigami", "title-a", "ch-2").queryKey)).toBeDefined();
   });
 
@@ -94,7 +100,7 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
   });
 
   it("registers scroll listener and does not invoke saveProgress before debounce interval (Q84)", () => {
-    const virtualizer = createMockVirtualizer(1);
+    const virtualizer = createMockVirtualizer();
 
     renderHook(() =>
       useReaderScroll({
@@ -210,7 +216,7 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
   });
 
   it("reports real activeStreamItem.pageIndex rather than virtualizer slot index via onPageChange and saveProgress", () => {
-    const virtualizer = createMockVirtualizer(1);
+    const virtualizer = createMockVirtualizer();
     const onPageChange = vi.fn();
     const sparseStreamItems: StreamItem[] = [
       { type: "image", index: 10, chapterId: "ch-1", pageIndex: 10, url: "https://example.com/p10.jpg" },

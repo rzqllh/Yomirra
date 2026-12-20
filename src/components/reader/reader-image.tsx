@@ -4,6 +4,7 @@ import * as React from "react"
 import Image from "next/image"
 import { cn } from "@/shared/utils/cn"
 import {
+  releaseReaderImage,
   transitionReaderPageQueueState,
   type ReaderPageQueueState,
 } from "@/shared/lib/reader-load-order"
@@ -264,7 +265,8 @@ export const ReaderImage = React.memo(function ReaderImage({
               shouldReveal ? "opacity-100" : "opacity-0"
             )}
           >
-            <Image 
+            <Image
+              ref={releaseReaderImage}
               src={currentUrl}
               alt={`Page ${pageIndex + 1}`}
               className={cn(
