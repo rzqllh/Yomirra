@@ -303,6 +303,7 @@ function MangaDetailContent({
   const renderActions = () => (
     <>
       <MangaActions
+        canonicalId={detail.canonicalId}
         vibeTags={detail.vibeTags ?? detail.genres}
         sourceId={sourceId}
         mangaId={mangaId}
@@ -318,6 +319,7 @@ function MangaDetailContent({
         mangaId={mangaId}
         mangaDetail={{
           title: detail.title,
+          canonicalId: detail.canonicalId,
           vibeTags: detail.vibeTags ?? detail.genres,
           isNsfw: detail.isNsfw,
           coverUrl: detail.coverUrl,

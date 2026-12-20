@@ -73,6 +73,8 @@ export function createBackupPayload(theme: "light" | "dark" | "system" = "system
       primaryMangaId: item.primaryMangaId ?? item.mangaId,
       linkedSources: item.linkedSources ?? [],
       canonicalWorkId: item.canonicalWorkId,
+      canonicalId: item.canonicalId,
+      lastReadChapter: item.lastReadChapter,
       savedTitleAliases: item.savedTitleAliases,
       progressBySource: item.progressBySource,
       // Common fields
@@ -226,7 +228,7 @@ export function performDryRun(
   }
 
   // Safe JSON parse
-  let rawParsed: any;
+  let rawParsed: unknown;
   try {
     rawParsed = JSON.parse(jsonContent);
   } catch {
@@ -240,7 +242,7 @@ export function performDryRun(
   }
 
   // Schema version check
-  const schemaVersion = rawParsed.schemaVersion;
+  const schemaVersion = "schemaVersion" in rawParsed ? rawParsed.schemaVersion : undefined;
   if (typeof schemaVersion === "number" && schemaVersion > 3) {
     preview.isVersionSupported = false;
     preview.warnings.push(`Versi schema backup (${schemaVersion}) lebih baru dan tidak didukung`);

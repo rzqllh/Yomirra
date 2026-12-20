@@ -148,6 +148,8 @@ export const yomirraBackupSchemaV2 = z.object({
 
 // V3 library item schema — includes Phase 1 identity fields
 export const libraryItemV2BackupSchema = libraryItemBackupSchema.extend({
+  canonicalId: z.string().trim().min(1).max(160).optional(),
+  lastReadChapter: z.number().finite().nonnegative().optional(),
   canonicalWorkId: z.string().optional(),
   savedTitleAliases: z.array(z.string()).optional(),
   progressBySource: z.record(z.string(), libraryItemBackupSchema.pick({

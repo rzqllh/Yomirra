@@ -5,6 +5,7 @@ import type { AliasSearchResult, AliasTrigger, GlobalSearchResponse, PlotSearchR
 import type { RadarPage } from "@/shared/lib/reader-radar";
 import type { EditorialShelf } from "@/shared/types/editorial";
 import type { FolderRequest, FolderResult } from "@/shared/lib/folder-suggestions";
+import type { LibraryMapping } from "@/shared/lib/library/hygiene";
 import type { SiteConfig } from "@/shared/types/site-config";
 import type {
   CatalogEmptyReason,
@@ -467,6 +468,12 @@ export class ApiClient {
 
     return this.fetcher<GlobalSearchResponse>(this.appendReadPreferences(url), {
       signal: options?.signal,
+    });
+  }
+
+  libraryMappings(refs: { sourceId: string; mangaId: string }[], signal: AbortSignal) {
+    return this.fetcher<LibraryMapping[]>("/api/library/mappings", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(refs), signal,
     });
   }
 

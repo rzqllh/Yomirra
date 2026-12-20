@@ -15,6 +15,7 @@ import { useUpdateStore } from "@/shared/store/update-store";
 import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
 import { ReadingTab } from "./reading-tab";
 import { CollectionTab } from "./collection-tab";
+import { LibraryHygiene } from "./library-hygiene";
 import { DestinationHeader } from "@/components/chrome/header";
 import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
 
@@ -109,6 +110,7 @@ export function BookmarkPageView() {
             />
           )}
 
+          {activeTab === "collection" && libraryItemCount > 0 && !collection.isSelectionMode && <LibraryHygiene />}
           {activeTab === "collection" && (
             <CollectionTab
               searchQuery={collection.searchQuery}

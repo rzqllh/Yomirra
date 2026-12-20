@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { getBuiltinSqlite } from "@/server/lib/catalog/incremental-sync";
 import {
   CANONICAL_SCHEMA_STATEMENTS,
   CANONICAL_SERIES_TABLE_SQL,
@@ -284,6 +285,27 @@ describe("canonical stores", () => {
     expect(loadedMappings).toEqual([mapping]);
   });
 
+  it("selects only requested mirror groups with one parameterized query, even before enrichment", async () => {
+    const db = new (getBuiltinSqlite()!.DatabaseSync)(":memory:");
+    try {
+      db.exec("CREATE TABLE source_mappings(canonical_id TEXT, source_id TEXT, source_slug TEXT)");
+      db.exec("INSERT INTO source_mappings VALUES ('c','a','one'), ('c','b','two'), ('d','b','other')");
+      const query = vi.fn(async (sql: string, args: TursoScalar[] = []) =>
+        db.prepare(sql).all(...args).map((row) => Object.values(row) as TursoScalar[]));
+      const store = new TursoCanonicalStore({ query, execute: vi.fn() });
+      expect(await store.lookupMirrors([
+        { sourceId: "a", sourceSlug: "one" }, { sourceId: "b", sourceSlug: "two" },
+      ])).toEqual([
+        { canonicalId: "c", sourceId: "a", sourceSlug: "one" },
+        { canonicalId: "c", sourceId: "b", sourceSlug: "two" },
+      ]);
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(await store.lookupMirrors([{ sourceId: "b", sourceSlug: "one" }])).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("keeps the host Turso pipeline aligned with batch result decoding", async () => {
     class FakePipelineClient {
       calls = 0;
@@ -332,6 +354,7 @@ describe("canonical stores", () => {
     expect([...kv.keys()].every((key) => key.startsWith("yomirra:canonical:v1:"))).toBe(true);
 
     const failingPrimary: CanonicalStore = {
+      lookupMirrors: async () => { throw new Error("offline"); },
       listEnrichedPage: async () => { throw new Error("offline"); },
       takePendingEnrichment: async () => { throw new Error("offline"); },
       saveEnrichment: async () => { throw new Error("offline"); },
@@ -359,6 +382,9 @@ describe("canonical stores", () => {
     await fallback.upsertMapping(mapping);
     expect(await fallback.getSeries(series.canonicalId)).toEqual(series);
     expect(await fallback.listMappings(series.canonicalId)).toEqual([mapping]);
+    expect(await fallback.lookupMirrors([mapping])).toEqual([{
+      canonicalId: series.canonicalId, sourceId: mapping.sourceId, sourceSlug: mapping.sourceSlug,
+    }]);
   });
 
   it("uses memory when Turso credentials are unset and Turso when configured", async () => {

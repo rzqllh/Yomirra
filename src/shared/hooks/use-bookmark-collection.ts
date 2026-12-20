@@ -12,6 +12,8 @@ import { getSourceMetadata, getSourceDisplayName } from "@/shared/sources/source
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { useHistoryStore } from "@/shared/store/history-store";
+import { combinedFolders } from "@/shared/lib/library/hygiene";
+import { libraryItemKey } from "@/shared/lib/library-identity";
 import {
   deriveSmartCollections,
   type SmartCollectionId,
@@ -34,7 +36,7 @@ export function useBookmarkCollection() {
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const { status: nsfwStatus, ids: nsfwSourceIds } = useNsfwSourceIds();
   const { isSourceDisabled } = useSourcePreferencesStore();
-  const { collections, membershipsByManga, createCollection, renameCollection, deleteCollection } = useCollectionStore();
+  const { collections, membershipsByManga: memberships, createCollection, renameCollection, deleteCollection } = useCollectionStore();
 
   const [selectedCollectionId, setSelectedCollectionId] = React.useState<string | null>(null);
   const [selectedSmartCollectionId, setSelectedSmartCollectionId] =
@@ -81,7 +83,8 @@ export function useBookmarkCollection() {
     // aggregate confirmed / user-overlay bindings without destructive compaction.
     return groupVerifiedCatalogEntries(eligible, { overlay: identityOverlay }).map(group => {
       const coverUrl = group.representative.coverUrl || group.members.find(member => member.coverUrl)?.coverUrl;
-      const primaryRef = group.preferredPrimary;
+      const primaryRef = group.preferredPrimary ?? group.sourceBindings.find((ref) =>
+        ref.sourceId === group.representative.primarySourceId && ref.mangaId === group.representative.primaryMangaId);
       const repWithPrimary =
         primaryRef &&
         (group.representative.sourceId !== primaryRef.sourceId ||
@@ -106,6 +109,15 @@ export function useBookmarkCollection() {
     libraryItems,
     nsfwStatus,
   ]);
+
+  // Resolve all retained saved IDs and provider references for both counts and filters.
+  const membershipsByManga = React.useMemo(() => {
+    const resolved = { ...memberships };
+    for (const group of visibleCatalogGroups) {
+      resolved[libraryItemKey(group.representative)] = combinedFolders(group.members, memberships);
+    }
+    return resolved;
+  }, [visibleCatalogGroups, memberships]);
 
   const visibleLibraryItems = React.useMemo(
     () => visibleCatalogGroups.map(group => group.representative),

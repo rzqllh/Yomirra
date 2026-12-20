@@ -9,6 +9,7 @@ import { libraryItemKey, librarySourceProgress, reconcileLibraryItem, reconcileS
 import { canonicalSourceKey, provenReferences, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import { areSameSourceMangaIds } from "@/shared/lib/source-identity";
 import { isOutboxPathEnabled, enqueueLibraryUpsert, enqueueLibraryDelete } from "@/shared/lib/outbox";
+import { mergeLibraryEntries, type HygieneAction } from "@/shared/lib/library/hygiene";
 
 /** A reference to a title on a specific manga provider. */
 export type SourceRef = {
@@ -30,6 +31,8 @@ export type LibrarySourceProgress = {
 export type LibraryItem = LibrarySourceProgress & {
   id?: string;                    // SavedTitleId — undefined on V0 items pre-migration
   canonicalWorkId?: string;
+  canonicalId?: string;
+  lastReadChapter?: number;
   savedTitleAliases?: string[];
   schemaVersion?: 2;              // marks item as migrated
   primarySourceId?: string;       // active reading provider
@@ -59,6 +62,7 @@ interface LibraryState {
   items: Record<string, LibraryItem>;
 
   addToLibrary: (item: LibraryItem) => void;
+  applyHygiene: (action: HygieneAction) => Promise<LibraryItem | null>;
   _setItemLocal: (item: LibraryItem) => void;
   removeFromLibrary: (sourceId: string, mangaId: string) => void;
   toggleLibrary: (item: LibraryItem) => void;
@@ -203,6 +207,23 @@ export const useLibraryStore = create<LibraryState>()(
   persist(
     (set, get) => ({
       items: {},
+
+      applyHygiene: async (action) => {
+        const before = get().items;
+        const result = mergeLibraryEntries(before, action, Date.now());
+        if (!result) return null;
+        set({ items: result.items });
+        const checkpoint = captureMutation(before, result.items);
+        const item = result.item;
+        try {
+          await queueTitleWrite(`${checkpoint.ownerUid ?? "guest"}:${libraryItemKey(item)}`,
+            () => pushLibraryItem(item, checkpoint.ownerUid), item.savedTitleAliases);
+          return get().items[libraryItemKey(item)] === item ? item : null;
+        } catch {
+          rollbackMutation(checkpoint, set);
+          return null;
+        }
+      },
 
       addToLibrary: (item) => {
         const previousState = get().items;

@@ -29,12 +29,16 @@ const catalogRowSchema = canonicalSeriesSchema.pick({
   latestChapterNum: sourceMappingSchema.shape.latestChapterNum,
 });
 export type CanonicalCatalogRow = z.infer<typeof catalogRowSchema>;
+const bindingSchema = sourceMappingSchema.pick({ canonicalId: true, sourceId: true, sourceSlug: true });
+type Binding = z.infer<typeof bindingSchema>;
+type Lookup = Pick<Binding, "sourceId" | "sourceSlug">;
 export type SeriesEnrichment = AiTaskData<"metadata_enrichment"> & {
   enrichmentVersion: number;
   enrichedAt: string;
 };
 
 export interface CanonicalStore {
+  lookupMirrors(refs: Lookup[]): Promise<Binding[]>;
   getSeries(canonicalId: string): Promise<CanonicalSeries | null>;
   listSeries(): Promise<CanonicalSeries[]>;
   listEnrichedPage(after: string, limit: number, ids?: readonly string[]): Promise<CanonicalCatalogRow[]>;
@@ -44,6 +48,13 @@ export interface CanonicalStore {
   getMapping(sourceId: string, sourceSlug: string): Promise<SourceMapping | null>;
   listMappings(canonicalId: string): Promise<SourceMapping[]>;
   upsertMapping(mapping: SourceMapping): Promise<void>;
+}
+
+async function localMirrors(store: CanonicalStore, refs: Lookup[]) {
+  const matches = await Promise.all(refs.map(({ sourceId, sourceSlug }) => store.getMapping(sourceId, sourceSlug)));
+  const ids = new Set(matches.flatMap((match) => match ? [match.canonicalId] : []));
+  const groups = await Promise.all([...ids].map((id) => store.listMappings(id)));
+  return groups.flat().map(({ canonicalId, sourceId, sourceSlug }) => ({ canonicalId, sourceId, sourceSlug }));
 }
 
 async function localCatalogPage(store: CanonicalStore, after: string, limit: number, ids?: readonly string[]) {
@@ -93,6 +104,10 @@ function cloneMapping(mapping: SourceMapping): SourceMapping {
 }
 
 export class MemoryCanonicalStore implements CanonicalStore {
+  lookupMirrors(refs: Lookup[]) {
+    return localMirrors(this, refs);
+  }
+
   listEnrichedPage(after: string, limit: number, ids?: readonly string[]) {
     return localCatalogPage(this, after, limit, ids);
   }
@@ -176,6 +191,16 @@ function optionalJson(raw: TursoScalar): unknown {
 
 export class TursoCanonicalStore implements CanonicalStore {
   constructor(private readonly client: Pick<TursoPipelineClient, "query" | "execute">) {}
+
+  async lookupMirrors(refs: Lookup[]) {
+    const rows = await this.client.query(
+      `SELECT canonical_id, source_id, source_slug FROM source_mappings WHERE canonical_id IN (
+         SELECT m.canonical_id FROM json_each(?) r JOIN source_mappings m
+         ON m.source_id = json_extract(r.value, '$.sourceId') AND m.source_slug = json_extract(r.value, '$.sourceSlug')
+       ) ORDER BY canonical_id, source_id, source_slug`, [JSON.stringify(refs)],
+    );
+    return rows.map(([canonicalId, sourceId, sourceSlug]) => bindingSchema.parse({ canonicalId, sourceId, sourceSlug }));
+  }
 
   // Keyset paging keeps the HTTP response bounded and fetches only the fields
   // used by discovery. Reading bindings here avoids a query per title.
@@ -411,6 +436,10 @@ function redisKey(kind: "series" | "mapping" | "mapping-index" | "series-index",
 }
 
 export class RedisCanonicalStore implements CanonicalStore {
+  lookupMirrors(refs: Lookup[]) {
+    return localMirrors(this, refs);
+  }
+
   constructor(private readonly redis: CanonicalRedisLike) {}
 
   listEnrichedPage(after: string, limit: number, ids?: readonly string[]) {
@@ -489,6 +518,10 @@ export class RedisCanonicalStore implements CanonicalStore {
 }
 
 export class FallbackCanonicalStore implements CanonicalStore {
+  lookupMirrors(refs: Lookup[]) {
+    return this.tryPrimary(() => this.primary.lookupMirrors(refs), () => this.fallback.lookupMirrors(refs));
+  }
+
   constructor(
     private readonly primary: CanonicalStore,
     private readonly fallback: CanonicalStore,

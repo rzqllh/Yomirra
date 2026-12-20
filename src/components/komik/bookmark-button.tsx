@@ -14,7 +14,7 @@ import { useReducedMotion } from "motion/react";
 
 export interface BookmarkButtonProps {
   sourceId: string;
-  manga: MangaItem & { vibeTags?: string[] };
+  manga: MangaItem & { vibeTags?: string[]; canonicalId?: string };
   className?: string;
   variant?: "button" | "shiori";
 }
@@ -57,6 +57,7 @@ export function BookmarkButton({
       mangaId: manga.id,
       title: manga.title,
       vibeTags: manga.vibeTags ?? manga.genres,
+      canonicalId: manga.canonicalId,
       isNsfw: manga.isNsfw,
       coverUrl: manga.coverUrl,
       author: manga.author,

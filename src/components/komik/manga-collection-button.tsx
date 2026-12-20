@@ -23,6 +23,7 @@ interface MangaCollectionButtonProps {
     coverUrl?: string;
     author?: string;
     vibeTags?: string[];
+    canonicalId?: string;
     status?: string; isNsfw?: boolean;
   };
 }
@@ -67,6 +68,7 @@ export function MangaCollectionButton({
         coverUrl: mangaDetail.coverUrl,
         author: mangaDetail.author,
         vibeTags: mangaDetail.vibeTags,
+        canonicalId: mangaDetail.canonicalId,
         status: mangaDetail.status,
         addedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
