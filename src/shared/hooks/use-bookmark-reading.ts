@@ -12,13 +12,13 @@ import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry"
 import { isWorkContentVisible, collectExplicitNsfwRefs, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
+import { isOnHold } from "@/shared/lib/library/reading-queue";
 import type { MangaKey } from "@/shared/types/collection";
 import { toast } from "sonner";
 
 export function useBookmarkReading() {
   const isMounted = useMounted();
   const historyItemsState = useHistoryStore((state) => state.items);
-  const getHistoryList = useHistoryStore((state) => state.getHistoryList);
   const savedLibraryItems = useLibraryStore((state) => state.items);
   const identityOverlay = useLibraryIdentityStore((state) => state.overlay);
   const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
@@ -31,8 +31,9 @@ export function useBookmarkReading() {
   const { isSourceDisabled } = useSourcePreferencesStore();
   const readingStatusByManga = useCollectionStore((state) => state.readingStatusByManga);
 
-  const rawHistoryItems = React.useMemo(() => isMounted ? getHistoryList() : [],
-    [historyItemsState, isMounted, getHistoryList]);
+  // Groups and their chapters are sorted below, after visibility checks.
+  const rawHistoryItems = React.useMemo(() => isMounted ? Object.values(historyItemsState) : [],
+    [historyItemsState, isMounted]);
   const komikuIIAliases = React.useMemo(() => indexKomikuIIHistoryAliases(rawHistoryItems), [rawHistoryItems]);
 
   let historyItems = rawHistoryItems.filter((item) => {
@@ -89,7 +90,7 @@ export function useBookmarkReading() {
         const parsed = new Date(val).getTime();
         return isNaN(parsed) ? 0 : parsed;
       }
-      if (val && typeof val === "object" && "seconds" in (val as any)) {
+      if (val && typeof val === "object" && "seconds" in val) {
         return (val as { seconds: number }).seconds * 1000;
       }
       return 0;
@@ -164,8 +165,10 @@ export function useBookmarkReading() {
       }
     });
 
-    return Object.values(groups).sort((a, b) => b.latestReadAt - a.latestReadAt);
-  }, [historyItems, komikuIIAliases, verifiedIndex, verifiedGroupByKey, preferenceAliasesByGroup]);
+    return Object.values(groups)
+      .filter((group) => !isOnHold(group.preferenceAliases ?? [], readingStatusByManga))
+      .sort((a, b) => b.latestReadAt - a.latestReadAt);
+  }, [historyItems, komikuIIAliases, verifiedIndex, verifiedGroupByKey, preferenceAliasesByGroup, readingStatusByManga]);
 
   // Undo / delete state
   const [pendingDeletions, setPendingDeletions] = React.useState<Set<string>>(new Set());

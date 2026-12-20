@@ -17,7 +17,9 @@ import type { LibraryItem } from "@/shared/store/library-store";
 import type { SourceHealth } from "@/shared/store/source-health-store";
 import type { MangaKey, ReadingStatus } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
+import { isOnHold } from "./library/reading-queue";
 import {
+  canonicalGroupPreferenceAliases,
   canonicalSourceKey,
   groupVerifiedCatalogEntries,
   indexVerifiedGroups,
@@ -878,6 +880,8 @@ export function resolveContinueReadingWorks({
     const catalogKey = historyDisplayKey(item, aliases, groupKeyByRef);
     if (seen.has(catalogKey)) continue;
     const group = groupByKey.get(catalogKey);
+    const statusKeys = group ? canonicalGroupPreferenceAliases(group) : [`${item.sourceId}::${item.mangaId}`];
+    if (isOnHold(statusKeys, readingStatusByManga)) continue;
     if (group?.members.some(({ id, savedTitleAliases }) =>
       [id, ...(savedTitleAliases ?? [])].some((key) => key && readingStatusByManga[key as MangaKey] === "completed")
     )) continue;

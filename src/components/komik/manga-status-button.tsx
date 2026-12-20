@@ -25,7 +25,7 @@ const STATUS_OPTIONS: { value: ReadingStatus; label: string; shortLabel: string 
 
 export function MangaStatusButton({ sourceId, mangaId }: MangaStatusButtonProps) {
   const mangaKey: MangaKey = `${sourceId}::${mangaId}`;
-  const readingStatus = useCollectionStore((state) => state.readingStatusByManga[mangaKey]);
+  const readingStatus = useCollectionStore((state) => state.getResolvedReadingStatus(mangaKey));
   const setReadingStatus = useCollectionStore((state) => state.setReadingStatus);
   const clearReadingStatus = useCollectionStore((state) => state.clearReadingStatus);
   const mounted = useMounted();

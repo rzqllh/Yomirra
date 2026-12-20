@@ -1,3 +1,4 @@
+import { cleanupPeriod } from "@/shared/lib/library/reading-queue";
 import { create } from "zustand";
 import {
   normalizeAccent,
@@ -86,6 +87,8 @@ interface SettingsState {
 
   // Notification Preferences
   checkOnAppStart: boolean;
+  readingCleanupDays: number;
+  setReadingCleanupDays: (days: number) => void;
   setCheckOnAppStart: (enabled: boolean) => void;
   minimumCheckIntervalMinutes: number;
   setMinimumCheckIntervalMinutes: (minutes: number) => void;
@@ -154,6 +157,8 @@ export const useSettingsStore = create<SettingsState>()(
 
       // Notification Preferences Defaults (SET-02: 6 Jam default)
       checkOnAppStart: true,
+      readingCleanupDays: 60,
+      setReadingCleanupDays: (days) => set({ readingCleanupDays: cleanupPeriod(days) }),
       setCheckOnAppStart: (enabled) => set({ checkOnAppStart: enabled }),
       minimumCheckIntervalMinutes: 360,
       setMinimumCheckIntervalMinutes: (minutes) => set({ minimumCheckIntervalMinutes: minutes }),
@@ -282,6 +287,7 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...state,
           dealbreakerBlacklist: normalizeBlacklist(state?.dealbreakerBlacklist),
+          readingCleanupDays: cleanupPeriod(state?.readingCleanupDays),
           accentPalette: normalizeAccent(state?.accentPalette),
           motionMode: normalizeMotionMode(state?.motionMode),
           searchDockPosition: state?.searchDockPosition === "left" ? "left" : "right",

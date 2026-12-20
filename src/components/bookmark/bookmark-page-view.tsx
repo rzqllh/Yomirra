@@ -14,6 +14,7 @@ import { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-a
 import { useUpdateStore } from "@/shared/store/update-store";
 import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
 import { ReadingTab } from "./reading-tab";
+import { ReadingCleanup } from "./reading-cleanup";
 import { CollectionTab } from "./collection-tab";
 import { LibraryHygiene } from "./library-hygiene";
 import { DestinationHeader } from "@/components/chrome/header";
@@ -101,6 +102,9 @@ export function BookmarkPageView() {
         </div>
 
         <div>
+          {activeTab === "reading" && (
+            <ReadingCleanup groups={collection.visibleCatalogGroups} history={reading.groupedHistory} />
+          )}
           {activeTab === "reading" && (
             <ReadingTab
               groupedHistory={reading.groupedHistory}

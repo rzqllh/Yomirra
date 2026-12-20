@@ -20,6 +20,7 @@ interface CollectionActions {
   removeMangaFromCollection: (mangaKey: MangaKey, collectionId: string) => void;
 
   setReadingStatus: (mangaKey: MangaKey, status: ReadingStatus) => void;
+  changeReadingStatuses: (keys: string[], from: ReadingStatus, to: ReadingStatus) => string[];
   clearReadingStatus: (mangaKey: MangaKey) => void;
   clearCollections: () => void;
   collectionsDirty: boolean;
@@ -317,6 +318,17 @@ export const useCollectionStore = create<CollectionStore>()(
           const [key] = membershipKeys(mangaKey);
           set(state => ({ readingStatusByManga: { ...state.readingStatusByManga, [key]: status } }));
           syncCloud({ type: "setReadingStatus", mangaKey: key, status });
+        },
+
+        changeReadingStatuses: (keys, from, to) => {
+          // Preserve the original keys so undo also restores legacy source statuses.
+          const statuses = { ...get().readingStatusByManga };
+          const changed = [...new Set(keys)].filter((key) => statuses[key] === from);
+          if (!changed.length) return [];
+          for (const key of changed) statuses[key] = to;
+          set({ readingStatusByManga: statuses });
+          syncCloud(...changed.map((mangaKey) => ({ type: "setReadingStatus" as const, mangaKey, status: to })));
+          return changed;
         },
 
         clearReadingStatus: (mangaKey: MangaKey) => {
