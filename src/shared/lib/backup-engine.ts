@@ -110,6 +110,7 @@ export function createBackupPayload(theme: "light" | "dark" | "system" = "system
       sourceName: item.sourceName,
       pageIndex: item.pageIndex,
       pageOffset: item.pageOffset,
+      offsetRatio: item.offsetRatio,
       totalPages: item.totalPages,
       progressPercent: item.progressPercent,
       seriesProgressPercent: item.seriesProgressPercent,

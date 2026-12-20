@@ -99,6 +99,25 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
     expect(prefetch).not.toHaveBeenCalled();
   });
 
+  it("limits sustained scrolling to a 1.5 second write and flushes the final panel on hide", () => {
+    const virtualizer = createMockVirtualizer();
+    renderHook(() => useReaderScroll({
+      streamItems: mockStreamItems, virtualizer, sourceId: "s", mangaId: "m", chapterId: "ch-1",
+      saveProgress, queryClient, readAnchor: () => ({ chapterId: "ch-1", imageIndex: 20, offsetRatio: window.scrollY / 5000 }),
+    }));
+    for (let i = 1; i <= 18; i++) {
+      window.scrollY = i * 50;
+      act(() => {
+        window.dispatchEvent(new Event("scroll"));
+        vi.advanceTimersByTime(100);
+      });
+    }
+    expect(saveProgress).toHaveBeenCalledTimes(1);
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    expect(saveProgress).toHaveBeenCalledTimes(2);
+    expect(saveProgress).toHaveBeenLastCalledWith("s", "m", "ch-1", 20, expect.any(Number), 0.18);
+  });
+
   it("registers scroll listener and does not invoke saveProgress before debounce interval (Q84)", () => {
     const virtualizer = createMockVirtualizer();
 

@@ -24,6 +24,7 @@ export function compactHistoryItem(item: HistoryItem): HistoryItem {
     mangaTitle: item.mangaTitle, chapterTitle: item.chapterTitle,
     savedTitleId: item.savedTitleId, chapterNumber: item.chapterNumber,
     chapterIndex: item.chapterIndex, pageIndex: item.pageIndex, pageOffset: item.pageOffset,
+    offsetRatio: item.offsetRatio,
     progressPercent: item.progressPercent, totalPages: item.totalPages,
     seriesProgressPercent: item.seriesProgressPercent, totalChapters: item.totalChapters,
     status: item.status,

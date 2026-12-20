@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { useWindowVirtualizer } from "@tanstack/react-virtual"
 import { useReaderScroll } from "@/shared/hooks/use-reader-scroll"
+import { measureScrollAnchor, restoreScrollAnchor, validRatio } from "@/shared/lib/reader/scroll-anchor"
 import {
   resolvePageIndexFromSlot,
   resolveRestoredSessionTarget,
@@ -334,6 +335,7 @@ export function ContinuousVerticalReader({
   const comicEndSentinelRef = React.useRef<HTMLDivElement | null>(null);
   const pageObserverRef = React.useRef<IntersectionObserver | null>(null);
   const observedRowElementsRef = React.useRef<Map<number, HTMLDivElement>>(new Map());
+  const centerRow = React.useRef<Element | null>(null);
   const virtualizerRef = React.useRef(virtualizer);
 
   React.useEffect(() => {
@@ -411,6 +413,7 @@ export function ContinuousVerticalReader({
           if (bestPageIndex === null || distance < bestDistance) {
             bestPageIndex = parsed;
             bestDistance = distance;
+            centerRow.current = entry.target;
           }
         }
 
@@ -518,6 +521,18 @@ export function ContinuousVerticalReader({
 
   const handleImageError = React.useCallback(() => { }, []);
 
+  const readAnchor = React.useCallback((slot: number) => {
+    if (typeof window === "undefined") return;
+    const observed = centerRow.current;
+    const rows = observedRowElementsRef.current;
+    for (const row of [observed, rows.get(slot), rows.get(slot - 1), rows.get(slot + 1)]) {
+      if (!row?.isConnected) continue;
+      const rect = row.querySelector(".reader-page-container")?.getBoundingClientRect();
+      if (!rect || rect.top > window.innerHeight / 2 || rect.bottom < window.innerHeight / 2) continue;
+      return measureScrollAnchor(chapterId, Number(row.getAttribute("data-page-index")), rect, window.innerHeight);
+    }
+  }, [chapterId]);
+
   useReaderScroll({
     streamItems,
     virtualizer,
@@ -528,6 +543,7 @@ export function ContinuousVerticalReader({
     saveProgress,
     queryClient,
     isReadyToTrack: isRestored,
+    readAnchor,
     onPageChange: setActivePageIndex,
   });
 
@@ -541,19 +557,13 @@ export function ContinuousVerticalReader({
       currentPages
     );
 
-    if (restored.hasSavedPosition && restored.slotIndex > 0) {
-      // Only indexed resume needs measured geometry. A new chapter or
-      // page zero must restore immediately, even while layout is unavailable.
+    const ratio = historyItem?.pageIndex === restored.pageIndex ? historyItem.offsetRatio : undefined;
+    if (restored.hasSavedPosition && (restored.slotIndex > 0 || validRatio(ratio))) {
       if (layoutWidth <= 0) return;
 
       resetLoadQueue(restored.slotIndex);
       setActivePageIndex(restored.pageIndex);
       virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
-
-      requestAnimationFrame(() => {
-        virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
-        setIsRestored(true);
-      });
 
       toast(`Lanjut dari gambar ${restored.slotIndex + 1}`, {
         id: "resume-reading",
@@ -561,6 +571,16 @@ export function ContinuousVerticalReader({
         position: "top-center",
         icon: <BookOpen size={15} weight="fill" className="text-accent shrink-0" />,
       });
+      if (validRatio(ratio) && comicContainerRef.current) {
+        return restoreScrollAnchor(comicContainerRef.current, {
+          chapterId, imageIndex: restored.pageIndex, offsetRatio: ratio,
+        }, () => setIsRestored(true));
+      }
+      const frame = requestAnimationFrame(() => {
+        virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
+        setIsRestored(true);
+      });
+      return () => cancelAnimationFrame(frame);
     } else {
       setActivePageIndex(restored.pageIndex);
       if (typeof window !== "undefined") {

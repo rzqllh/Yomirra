@@ -5,6 +5,7 @@ import { useChapterPreload } from "./use-chapter-preload";
 import { getReaderHref } from "@/shared/lib/routes";
 import { Virtualizer } from "@tanstack/react-virtual";
 import { useVisibilityFlush } from "./use-visibility-flush";
+import { ANCHOR_INTERVAL_MS, type ScrollAnchor } from "@/shared/lib/reader/scroll-anchor";
 
 interface UseReaderScrollOptions {
   streamItems: StreamItem[];
@@ -13,7 +14,8 @@ interface UseReaderScrollOptions {
   mangaId: string;
   chapterId: string;
   nextChapterId?: string;
-  saveProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, pageOffset?: number) => void;
+  saveProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, pageOffset?: number, offsetRatio?: number) => void;
+  readAnchor?: (slot: number) => ScrollAnchor | undefined;
   queryClient: QueryClient;
   isReadyToTrack?: boolean;
   onPageChange?: (index: number) => void;
@@ -27,6 +29,7 @@ export function useReaderScroll({
   chapterId,
   nextChapterId,
   saveProgress,
+  readAnchor,
   queryClient,
   isReadyToTrack = true,
   onPageChange,
@@ -34,14 +37,19 @@ export function useReaderScroll({
   const lastActiveChapter = React.useRef(chapterId);
   const preload = useChapterPreload(queryClient, sourceId, mangaId, chapterId, nextChapterId);
   const scrollStopTimer = React.useRef<NodeJS.Timeout>(undefined);
-  const pendingProgressSave = React.useRef<{ chapterId: string; pageIndex: number; offset: number } | null>(null);
+  const pendingProgressSave = React.useRef<{ chapterId: string; pageIndex: number; offset: number; anchor?: ScrollAnchor } | null>(null);
+  const pendingSince = React.useRef<number | null>(null);
+  const lastWrite = React.useRef(0);
   
   // Flush progress immediately if there's pending save
   const flushProgress = React.useCallback(() => {
     if (pendingProgressSave.current && isReadyToTrack) {
-      const { chapterId: cId, pageIndex, offset } = pendingProgressSave.current;
-      saveProgress(sourceId, mangaId, cId, pageIndex, offset);
+      const { chapterId: cId, pageIndex, offset, anchor } = pendingProgressSave.current;
+      if (anchor) saveProgress(sourceId, mangaId, anchor.chapterId, anchor.imageIndex, offset, anchor.offsetRatio);
+      else saveProgress(sourceId, mangaId, cId, pageIndex, offset);
       pendingProgressSave.current = null;
+      pendingSince.current = null;
+      lastWrite.current = Date.now();
     }
   }, [saveProgress, sourceId, mangaId, isReadyToTrack]);
 
@@ -66,35 +74,38 @@ export function useReaderScroll({
           // Identify active item for URL replacing and progress
           const virtualItems = virtualizer.getVirtualItems();
           if (virtualItems.length > 0) {
-            const centerItem = virtualItems.find(
-              (item) => item.start <= currentScrollY + window.innerHeight / 2 && item.end >= currentScrollY + window.innerHeight / 2
-            ) || virtualItems[0];
+            const center = currentScrollY + window.innerHeight / 2;
+            const centerItem = virtualItems.find(item => item.end >= center) ?? virtualItems[virtualItems.length - 1];
             
             const activeStreamItem = streamItems[centerItem.index];
             
             if (activeStreamItem && activeStreamItem.type === 'image') {
-              onPageChange?.(activeStreamItem.pageIndex);
+              const anchor = isReadyToTrack ? readAnchor?.(centerItem.index) : undefined;
+              onPageChange?.(anchor?.imageIndex ?? activeStreamItem.pageIndex);
               // Update URL if chapter crossed
               if (activeStreamItem.chapterId !== lastActiveChapter.current) {
                 lastActiveChapter.current = activeStreamItem.chapterId;
                 window.history.replaceState(null, '', getReaderHref(sourceId, mangaId, activeStreamItem.chapterId));
               }
 
-              // Coalesce write progress on scroll stop (250ms idle)
+              // Retain the idle flush and cap both continuous scroll and repeated stops.
               if (isReadyToTrack) {
                 const offset = currentScrollY - centerItem.start;
                 pendingProgressSave.current = {
                   chapterId: activeStreamItem.chapterId,
                   pageIndex: activeStreamItem.pageIndex,
                   offset,
+                  anchor,
                 };
 
                 if (scrollStopTimer.current) {
                   clearTimeout(scrollStopTimer.current);
                 }
-                scrollStopTimer.current = setTimeout(() => {
-                  flushProgress();
-                }, 250);
+                const now = Date.now();
+                pendingSince.current ??= now;
+                const due = Math.max(lastWrite.current + ANCHOR_INTERVAL_MS,
+                  Math.min(now + 250, pendingSince.current + ANCHOR_INTERVAL_MS));
+                scrollStopTimer.current = setTimeout(flushProgress, Math.max(0, due - now));
               }
             }
           }
@@ -104,9 +115,11 @@ export function useReaderScroll({
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("pagehide", flushProgress);
     
     return () => {
       window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("pagehide", flushProgress);
       if(frame!==null)window.cancelAnimationFrame(frame);
       if (scrollStopTimer.current) {
         clearTimeout(scrollStopTimer.current);
@@ -114,5 +127,5 @@ export function useReaderScroll({
       // Flush immediately on unmount to not lose progress
       flushProgress();
     };
-  }, [sourceId, mangaId, chapterId, preload, streamItems, virtualizer, flushProgress, isReadyToTrack, onPageChange]);
+  }, [sourceId, mangaId, chapterId, preload, streamItems, virtualizer, flushProgress, isReadyToTrack, onPageChange, readAnchor]);
 }

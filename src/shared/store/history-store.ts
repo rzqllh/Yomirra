@@ -1,4 +1,5 @@
 import { getLibrarySourceProgress } from "@/shared/lib/library-identity";
+import { validRatio } from "@/shared/lib/reader/scroll-anchor";
 import { buildVerifiedSavedWorkGroups, historyDisplayKey, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -25,6 +26,7 @@ export type HistoryItem = {
   sourceName?: string;
   pageIndex?: number;
   pageOffset?: number;
+  offsetRatio?: number;
   totalPages?: number;
   progressPercent?: number; // Page-level progress inside a chapter
   seriesProgressPercent?: number; // Series-level progress across all chapters
@@ -55,7 +57,7 @@ interface HistoryState {
   getContinueReadingBySource: (limit?: number) => HistoryItem[];
   getHistoryList: () => HistoryItem[];
   markChapterProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, totalPages: number, scrollPercent?: number) => void;
-  saveProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, pageOffset?: number | null) => void;
+  saveProgress: (sourceId: string, mangaId: string, chapterId: string, pageIndex: number, pageOffset?: number | null, offsetRatio?: number) => void;
   _hasHydrated: boolean;
   setHasHydrated: (state: boolean) => void;
   resolveSavedTitleId: (sourceId: string, mangaId: string) => string | null;
@@ -141,6 +143,8 @@ function mergeDefinedHistoryMetadata(existing: HistoryItem, incoming: HistoryIte
   return {
     ...existing,
     ...cleanIncoming,
+    offsetRatio: incoming.pageIndex !== undefined && incoming.pageIndex !== existing.pageIndex
+      ? incoming.offsetRatio : incoming.offsetRatio ?? existing.offsetRatio,
     sourceId: existing.sourceId,
     mangaId: existing.mangaId,
     chapterId: existing.chapterId,
@@ -385,16 +389,17 @@ export const useHistoryStore = create<HistoryState>()(
         const id = getHistoryId(item.sourceId, item.mangaId, item.chapterId);
         bumpHistoryRevision(id);
         const existing = state.items[id];
-        let normalizedReadAt = item.readAt;
+        let normalizedReadAt: unknown = item.readAt;
         if (typeof normalizedReadAt === 'string') {
           const parsed = new Date(normalizedReadAt).getTime();
           normalizedReadAt = isNaN(parsed) ? Date.now() : parsed;
-        } else if (normalizedReadAt && typeof normalizedReadAt === 'object' && 'seconds' in (normalizedReadAt as any)) {
-          normalizedReadAt = (normalizedReadAt as any).seconds * 1000;
+        } else if (normalizedReadAt && typeof normalizedReadAt === 'object' && 'seconds' in normalizedReadAt) {
+          normalizedReadAt = Number(normalizedReadAt.seconds) * 1000;
         }
+        const readAt = typeof normalizedReadAt === "number" ? normalizedReadAt : Date.now();
         const finalItem = existing
-          ? { ...existing, ...item, readAt: normalizedReadAt }
-          : { ...item, readAt: normalizedReadAt };
+          ? { ...existing, ...item, readAt, offsetRatio: item.offsetRatio ?? (existing.pageIndex === item.pageIndex ? existing.offsetRatio : undefined) }
+          : { ...item, readAt };
 
         return {
           items: retainHistory({
@@ -621,8 +626,8 @@ export const useHistoryStore = create<HistoryState>()(
             const parsed = new Date(val).getTime();
             return isNaN(parsed) ? 0 : parsed;
           }
-          if (val && typeof val === 'object' && 'seconds' in (val as any)) {
-            return (val as any).seconds * 1000;
+          if (val && typeof val === 'object' && 'seconds' in val) {
+            return Number(val.seconds) * 1000;
           }
           return 0;
         };
@@ -652,6 +657,7 @@ export const useHistoryStore = create<HistoryState>()(
         const updatedItem = {
           ...existing,
           pageIndex,
+          offsetRatio: existing.pageIndex === pageIndex ? existing.offsetRatio : undefined,
           totalPages,
           progressPercent,
           scrollPercent: scrollPercent !== undefined ? scrollPercent : existing.scrollPercent,
@@ -671,7 +677,7 @@ export const useHistoryStore = create<HistoryState>()(
         promoteVerifiedLibraryMilestone(updatedItem);
       },
 
-      saveProgress: (sourceId, mangaId, chapterId, pageIndex, pageOffset) => {
+      saveProgress: (sourceId, mangaId, chapterId, pageIndex, pageOffset, offsetRatio) => {
         let updatedId: string | null = null;
         set((state) => {
           const matched = findEquivalentHistoryEntry(state.items, sourceId, mangaId, chapterId);
@@ -692,6 +698,7 @@ export const useHistoryStore = create<HistoryState>()(
           const updatedItem: HistoryItem = {
             ...restExisting,
             pageIndex,
+            offsetRatio: pageOffset !== null && validRatio(offsetRatio) ? offsetRatio : undefined,
             ...(nextPageOffset !== undefined ? { pageOffset: nextPageOffset } : {}),
             readAt: Date.now(),
           };

@@ -44,6 +44,7 @@ export const historyItemBackupSchema = z.object({
   sourceName: z.string().optional(),
   pageIndex: z.number().min(0).optional(),
   pageOffset: z.number().optional(),
+  offsetRatio: z.number().min(0).max(1).optional(),
   totalPages: z.number().min(0).optional(),
   progressPercent: z.number().min(0).max(100).optional(),
   seriesProgressPercent: z.number().min(0).max(100).optional(),
