@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { ReaderPageSkeleton } from "@/components/skeletons/reader-page-skeleton";
 import { ReaderShell } from "@/components/reader/reader-shell";
+import { useReaderMirrors } from "./reader-mirror-dialog";
 import { ContinuousVerticalReader } from "@/components/reader/continuous-vertical-reader";
 import { PagedReader } from "@/components/reader/paged-reader";
 import { classifyContent, sourceReadScope } from "@/shared/sources/content-policy";
@@ -132,6 +133,17 @@ function ReaderContent({
   });
 
   const fallbackLaunch = useRef<{ href: string; binding: string; allowed: boolean; request?: AbortController } | null>(null);
+  const mirrors = useReaderMirrors(sourceId, initialDetail, currentChapter, returnTo);
+  const openMirrors = mirrors.open;
+  const switchSource = () => {
+    const launch = fallbackLaunch.current;
+    if (launch) {
+      launch.allowed = false;
+      launch.request?.abort();
+    }
+    if (openMirrors) openMirrors();
+    else alternateSource.openAndSearch();
+  };
   const fallbackWorkId = verifiedFallback?.workId;
   useEffect(() => {
     if (!fallbackWorkId || typeof window === "undefined") return;
@@ -394,6 +406,7 @@ function ReaderContent({
   if (!pagesToRender || pagesToRender.length === 0) {
     return (
       <ReaderShell
+        onOpenMirrors={openMirrors && switchSource}
         mangaTitle={initialDetail?.title}
         coverUrl={initialDetail?.coverUrl}
         isNsfw={initialDetail?.isNsfw}
@@ -418,10 +431,14 @@ function ReaderContent({
                 <Button onClick={() => { fallbackLaunch.current?.request?.abort(); void refetch(); }} disabled={isDeviceOffline || isFetching} variant="outline" className="min-h-11 rounded-sm shadow-sm font-bold w-full sm:w-auto">
                   Coba lagi
                 </Button>
+                <Button onClick={switchSource} disabled={isDeviceOffline} className="min-h-11">
+                  Baca dari sumber lain
+                </Button>
               </div>
             }
           />
         </div>
+        {mirrors.dialog}
         <AlternateSourceModal
           isOpen={alternateSource.isOpen}
           onClose={() => alternateSource.setIsOpen(false)}
@@ -461,7 +478,9 @@ function ReaderContent({
       mangaId={mangaId}
       chapters={initialChapters}
       format={initialDetail?.format}
+      onOpenMirrors={openMirrors && switchSource}
     >
+      {mirrors.dialog}
       {sourceId === "mangadex" && (
         <p className="px-4 py-2 text-center text-sm text-text-muted">
           Sumber{" "}
@@ -486,7 +505,7 @@ function ReaderContent({
           chapters={initialChapters}
           prevChapterId={prevChapterId}
           nextChapterId={nextChapterId}
-          onOpenAlternateSource={alternateSource.openAndSearch}
+          onOpenAlternateSource={switchSource}
           onRefreshChapter={refreshChapter}
           onCurrentChapterImageFailure={tryCanonicalFallback}
         />
@@ -502,7 +521,7 @@ function ReaderContent({
           chapters={initialChapters}
           prevChapterId={prevChapterId}
           nextChapterId={nextChapterId}
-          onOpenAlternateSource={alternateSource.openAndSearch}
+          onOpenAlternateSource={switchSource}
           onRefreshChapter={refreshChapter}
           onCurrentChapterImageFailure={tryCanonicalFallback}
           returnTo={returnTo}

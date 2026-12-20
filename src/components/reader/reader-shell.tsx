@@ -6,7 +6,7 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useReaderStore, useEffectiveReaderPreferences } from "@/shared/store/reader-store"
-import { CaretDoubleLeft, Gear, CaretDoubleRight, List, CaretUp, BookmarkSimple, ArrowLeft, House } from "@phosphor-icons/react"
+import { CaretDoubleLeft, Gear, CaretDoubleRight, List, CaretUp, BookmarkSimple, ArrowLeft, House, Swap } from "@phosphor-icons/react"
 import { useLibraryStore } from "@/shared/store/library-store"
 import { cn } from "@/shared/utils/cn"
 import { motion, AnimatePresence, useReducedMotion } from "motion/react"
@@ -45,6 +45,7 @@ interface ReaderShellProps {
   mangaId: string
   chapters?: Chapter[]
   format?: string
+  onOpenMirrors?: () => void
 }
 
 export function ReaderShell({
@@ -59,6 +60,7 @@ export function ReaderShell({
   chapters,
   currentChapterId,
   format,
+  onOpenMirrors,
 }: ReaderShellProps) {
   const router = useRouter()
   const reducedMotion = useReducedMotion()
@@ -373,8 +375,14 @@ export function ReaderShell({
                   ) : null}
                 </div>
 
-                {/* Right Cluster: Bookmark Action with Symmetrical Width */}
-                <div className="flex items-center justify-end shrink-0">
+                <div className="flex items-center justify-end gap-1 shrink-0">
+                  {onOpenMirrors && (
+                    <button type="button" aria-label="Pindah sumber" aria-haspopup="dialog"
+                      onClick={onOpenMirrors}
+                      className="yomirra-chrome-control reader-chrome-control flex size-11 shrink-0 items-center justify-center rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                      <Swap size={18} aria-hidden="true" />
+                    </button>
+                  )}
                   <motion.button
                     aria-label={isSaved ? "Hapus dari Library" : "Simpan ke Library"}
                     aria-pressed={isSaved}
