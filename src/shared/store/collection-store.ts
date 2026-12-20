@@ -15,6 +15,7 @@ interface CollectionActions {
   renameCollection: (id: string, name: string) => void;
   deleteCollection: (id: string) => void;
   reorderCollections: (ids: string[]) => void;
+  applyOperations: (ops: PendingCollectionOp[]) => void;
 
   addMangaToCollection: (mangaKey: MangaKey, collectionId: string) => void;
   removeMangaFromCollection: (mangaKey: MangaKey, collectionId: string) => void;
@@ -261,6 +262,12 @@ export const useCollectionStore = create<CollectionStore>()(
             };
           });
           syncCloud({ type: "deleteCollection", id });
+        },
+
+        applyOperations: (ops) => {
+          if (!ops.length) return;
+          set(applyCollectionOps(get(), ops));
+          syncCloud(...ops);
         },
 
         reorderCollections: (ids: string[]) => {

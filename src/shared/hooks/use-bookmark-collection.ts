@@ -12,6 +12,9 @@ import { getSourceMetadata, getSourceDisplayName } from "@/shared/sources/source
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { useHistoryStore } from "@/shared/store/history-store";
+import { useUpdateStore } from "@/shared/store/update-store";
+import { useDownloadStore } from "@/shared/store/download-store";
+import { sortLibrary } from "@/shared/lib/library/sorting";
 import { combinedFolders } from "@/shared/lib/library/hygiene";
 import { libraryItemKey } from "@/shared/lib/library-identity";
 import {
@@ -36,13 +39,18 @@ export function useBookmarkCollection() {
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const { status: nsfwStatus, ids: nsfwSourceIds } = useNsfwSourceIds();
   const { isSourceDisabled } = useSourcePreferencesStore();
-  const { collections, membershipsByManga: memberships, createCollection, renameCollection, deleteCollection } = useCollectionStore();
+  const { collections: folders, readingStatusByManga, membershipsByManga: memberships, createCollection, renameCollection, deleteCollection } = useCollectionStore();
+  const collections = React.useMemo(() => [...folders].sort((a, b) =>
+    Number(!!b.pinned) - Number(!!a.pinned) || a.sortOrder - b.sortOrder), [folders]);
+  const updates = useUpdateStore((state) => state.items);
+  const downloads = useDownloadStore((state) => state.downloads);
 
   const [selectedCollectionId, setSelectedCollectionId] = React.useState<string | null>(null);
   const [selectedSmartCollectionId, setSelectedSmartCollectionId] =
     React.useState<SmartCollectionId | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [sortBy, setSortBy] = React.useState<"updatedAt" | "title">("updatedAt");
+  const sortBy = useSettingsStore((state) => state.bookmarkSort);
+  const setSortBy = useSettingsStore((state) => state.setBookmarkSort);
   const [sourceFilter, setSourceFilter] = React.useState<string | null>(null);
   const [isSelectionMode, setIsSelectionMode] = React.useState(false);
   const [selectedItems, setSelectedItems] = React.useState<Set<string>>(new Set());
@@ -230,15 +238,9 @@ export function useBookmarkCollection() {
       result = result.filter((item) => item.title.toLowerCase().includes(q));
     }
 
-    result.sort((a, b) => {
-      if (sortBy === "updatedAt") {
-        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-      }
-      return a.title.localeCompare(b.title);
-    });
-
-    return result;
+    return sortLibrary(result, visibleCatalogGroups, sortBy, readingStatusByManga, updates, historyItemsMap, downloads);
   }, [
+    visibleCatalogGroups, readingStatusByManga, updates, historyItemsMap, downloads,
     membershipsByManga,
     searchQuery,
     selectedCollectionId,
@@ -254,6 +256,7 @@ export function useBookmarkCollection() {
   // Reset pagination when search, sort, or collection filter changes
   React.useEffect(() => {
     setCollectionPage(1);
+    setSelectedItems(new Set());
   }, [searchQuery, sortBy, selectedCollectionId, selectedSmartCollectionId, sourceFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedLibraryItems.length / ITEMS_PER_PAGE));
@@ -299,7 +302,7 @@ export function useBookmarkCollection() {
     const sourceRefs = new Map<string, { sourceId: string; mangaId: string }>();
     selectedItems.forEach(key => {
       const group = visibleCatalogGroups.find(candidate =>
-        candidate.members.some(member => `${member.sourceId}::${member.mangaId}` === key)
+        `${candidate.representative.sourceId}::${candidate.representative.mangaId}` === key
       );
       for (const member of group?.members ?? []) {
         sourceRefs.set(canonicalSourceKey(member.sourceId, member.mangaId), {

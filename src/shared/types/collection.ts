@@ -13,6 +13,7 @@ export interface Collection {
   createdAt: string;
   updatedAt: string;
   sortOrder: number;
+  pinned?: boolean;
 }
 
 export type PendingCollectionOp =

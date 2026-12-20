@@ -132,6 +132,7 @@ export function createBackupPayload(theme: "light" | "dark" | "system" = "system
     id: item.id,
     name: item.name,
     sortOrder: item.sortOrder,
+    pinned: item.pinned,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   }));

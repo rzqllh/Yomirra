@@ -41,10 +41,10 @@ describe("Bookmark selection mode accessibility", () => {
     )
 
     const card = screen.getByTestId("bookmark-card")
-    const selectionButton = screen.getByRole("button", { name: "Batal pilih Manga A" })
+    const selection = screen.getByRole("checkbox", { name: "Pilih Manga A" })
 
     expect(card.parentElement?.hasAttribute("inert")).toBe(true)
-    expect(selectionButton.getAttribute("aria-pressed")).toBe("true")
+    expect((selection as HTMLInputElement).checked).toBe(true)
   })
 
   it("provides selection mode toggle via options dropdown", () => {

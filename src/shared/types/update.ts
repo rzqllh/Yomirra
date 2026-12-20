@@ -24,5 +24,6 @@ export interface MangaUpdateItem {
   detectedAt?: string;
   lastCheckedAt?: string;
   seenAt?: string;
+  manualUnread?: boolean;
   error?: string;
 }

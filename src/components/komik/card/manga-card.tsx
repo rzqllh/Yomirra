@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { CanonicalSourceDialog } from "../canonical-source-dialog";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
-import type { MangaKey } from "@/shared/types/collection";
+import type { MangaKey, ReadingStatus } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
 import type { BaseCardProps, WorkIdentityMenuActions } from "./types";
 import { cn } from "@/shared/utils/cn";
@@ -70,6 +70,8 @@ export interface MangaCardProps extends BaseCardProps {
   showSourceBadge?: boolean;
   savedLibraryCard?: boolean;
   savedChapterUpdates?: MangaUpdateItem[];
+  savedReadingStatus?: ReadingStatus;
+  savedUnread?: boolean;
   sourceBindings?: SourceBinding[];
   canonicalDetailHref?: string;
   resumeHref?: string;
@@ -100,6 +102,8 @@ export function MangaCard({
   showSourceBadge = true,
   savedLibraryCard = false,
   savedChapterUpdates,
+  savedReadingStatus,
+  savedUnread,
   sourceBindings,
   canonicalDetailHref,
   resumeHref,
@@ -176,11 +180,12 @@ export function MangaCard({
 
   const mangaKey = `${sourceId}::${manga.id}` as MangaKey;
   const readingStatus = useCollectionStore(
-    (state) => state.readingStatusByManga[mangaKey]
+    (state) => savedReadingStatus ?? state.readingStatusByManga[mangaKey]
   );
   const savedTitleId = historyItem?.savedTitleId;
   const legacyUpdateKey = getUpdateKey(sourceId, manga.id);
   const isUnread = useUpdateStore((state) => {
+    if (savedUnread !== undefined) return savedUnread;
     const byId = state.items[manga.id];
     if (byId && !byId.seenAt) return true;
     const byLegacy = state.items[legacyUpdateKey];
@@ -518,7 +523,7 @@ export function MangaCard({
       }
       stamps={
         <>
-          {isUnread && <span className="ink-caption ink-caption-sm ink-caption-accent">Baru</span>}
+          {isUnread && <span className="ink-caption ink-caption-sm ink-caption-accent">{savedLibraryCard ? "Belum dibaca" : "Baru"}</span>}
           {readingLabel && <span className="ink-caption ink-caption-sm">{readingLabel}</span>}
           {publicationStatusLabel && !readingLabel && (
             <span className="ink-caption ink-caption-sm">{publicationStatusLabel}</span>

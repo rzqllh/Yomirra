@@ -102,6 +102,7 @@ export const updateItemBackupSchema = z.object({
   detectedAt: z.string().optional(),
   lastCheckedAt: z.string().optional(),
   seenAt: z.string().optional(),
+  manualUnread: z.boolean().optional(),
   error: z.string().optional(),
 });
 
@@ -109,6 +110,7 @@ export const collectionBackupSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   sortOrder: z.number().optional(),
+  pinned: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

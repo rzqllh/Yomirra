@@ -18,6 +18,11 @@ import { WorkIdentitySheets, type ManagedWorkTarget, type MergeSourceTarget } fr
 import { getSourceDisplayName } from "@/shared/sources/source-registry";
 import type { VerifiedCatalogGroup, CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import type { LibraryItem } from "@/shared/store/library-store";
+import type { LibrarySort } from "@/shared/lib/library/sorting";
+import type { SourceBinding } from "@/shared/lib/canonical-search";
+import { useCollectionStore } from "@/shared/store/collection-store";
+import { libraryMembershipKeys } from "@/shared/lib/library-identity";
+import { FolderOrderControls, moveFolder } from "./folder-order-controls";
 import type { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-actions";
 import { toast } from "sonner";
 import {
@@ -43,8 +48,8 @@ export interface CollectionTabProps {
   searchQuery: string;
   onSearchChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSearchClear: () => void;
-  sortBy: "updatedAt" | "title";
-  onSortChange: (v: "updatedAt" | "title") => void;
+  sortBy: LibrarySort;
+  onSortChange: (v: LibrarySort) => void;
   sourceFilter?: string | null;
   onSourceFilterChange?: (v: string | null) => void;
   availableSources?: { id: string; name: string }[];
@@ -57,9 +62,9 @@ export interface CollectionTabProps {
   onOpenDeleteDialogChange: (open: boolean) => void;
   onConfirmBulkDelete: () => void;
   totalItemsCount: number;
-  scopedItems?: any[];
+  scopedItems?: Array<Pick<LibraryItem, "sourceId" | "mangaId" | "id">>;
   filteredCount: number;
-  paginatedCollection: any[];
+  paginatedCollection: Array<Partial<LibraryItem> & Pick<LibraryItem, "sourceId" | "mangaId" | "title"> & { sourceBindings?: SourceBinding[] }>;
   collectionPage: number;
   setCollectionPage: React.Dispatch<React.SetStateAction<number>>;
   totalPages: number;
@@ -118,6 +123,8 @@ export function CollectionTab({
   identityActions,
 }: CollectionTabProps) {
   const chapterUpdates = useUpdateStore((state) => state.items);
+  const readingStatuses = useCollectionStore((state) => state.readingStatusByManga);
+  const dragFolder = React.useRef<string | null>(null);
   const [managingWork, setManagingWork] = React.useState<ManagedWorkTarget | null>(null);
   const [mergingWork, setMergingWork] = React.useState<MergeSourceTarget | null>(null);
   // Dialog states for collection management
@@ -133,9 +140,9 @@ export function CollectionTab({
       toast.success("Koleksi dibuat", {
         description: `Koleksi "${name}" siap digunakan.`,
       });
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Koleksi gagal dibuat", {
-        description: err?.message || "Periksa kembali nama koleksi dan coba lagi.",
+        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
       });
     }
   };
@@ -148,9 +155,9 @@ export function CollectionTab({
         description: `Koleksi diubah menjadi "${name}".`,
       });
       setActiveCollectionId(null);
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Nama koleksi gagal diperbarui", {
-        description: err?.message || "Periksa kembali nama koleksi dan coba lagi.",
+        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
       });
     }
   };
@@ -315,13 +322,25 @@ export function CollectionTab({
                   <div
                     key={collection.id}
                     className="relative flex items-center shrink-0 group"
+                    draggable
+                    onDragStart={(event) => {
+                      dragFolder.current = collection.id;
+                      event.dataTransfer.setData("text/plain", collection.id);
+                    }}
+                    onDragEnd={() => { dragFolder.current = null; }}
+                    onDragOver={(event) => { if (dragFolder.current) event.preventDefault(); }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (dragFolder.current) moveFolder(collections, dragFolder.current, collection.id);
+                      dragFolder.current = null;
+                    }}
                   >
                     <FilterChip
                       label={
                         <span className="flex items-center gap-1.5">
-                          <Folder size={14} weight="regular" />
+                          <Folder size={14} weight={collection.pinned ? "fill" : "regular"} />
                           <span>{collection.name}</span>
-                          <span className={cn("text-2xs", count === 0 ? "opacity-40" : "opacity-70")}>
+                          <span className={cn("text-xs", count === 0 ? "opacity-40" : "opacity-70")}>
                             {count}
                           </span>
                         </span>
@@ -339,6 +358,7 @@ export function CollectionTab({
 
                     {isSelected && (
                       <div className="flex items-center ml-1 gap-1">
+                        <FolderOrderControls folders={collections} folder={collection} />
                         <button
                           type="button"
                           onClick={(event) => {
@@ -388,6 +408,9 @@ export function CollectionTab({
 
       {isSelectionMode && (
         <CollectionSelectionToolbar
+          folders={collections}
+          groups={(visibleCatalogGroups ?? []).filter(({ representative }) =>
+            selectedItems.has(`${representative.sourceId}::${representative.mangaId}`))}
           selectedCount={selectedItems.size}
           totalCount={filteredCount}
           onSelectAll={onSelectAll}
@@ -472,6 +495,7 @@ export function CollectionTab({
               const group = visibleCatalogGroups?.find(
                 (g) => g.representative.sourceId === manga.sourceId && g.representative.mangaId === manga.mangaId
               );
+              const savedKeys = group?.members.flatMap(libraryMembershipKeys) ?? [manga.id ?? itemKey, itemKey];
               const allBindings: readonly CanonicalSourceIdentity[] =
                 group?.sourceBindings ??
                 (manga.sourceBindings?.length
@@ -528,10 +552,15 @@ export function CollectionTab({
                 <div key={itemKey} className="relative group h-full flex flex-col">
                   <div inert={isSelectionMode ? true : undefined} className="h-full flex flex-col">
                     <ShelfCard
+                      savedReadingStatus={savedKeys.map((key) => readingStatuses[key]).find(Boolean)}
+                      savedUnread={savedKeys.some((key) => {
+                        const row = chapterUpdates[key];
+                        return row && !row.seenAt && Boolean(row.latestChapterId || row.manualUnread);
+                      })}
                       manga={{
                         id: manga.mangaId,
                         title: manga.title,
-                        coverUrl: manga.coverUrl,
+                        coverUrl: manga.coverUrl ?? "",
                         status: manga.status,
                         format: manga.format,
                         isNsfw: manga.isNsfw,
@@ -550,29 +579,17 @@ export function CollectionTab({
                   </div>
 
                   {isSelectionMode && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleSelectItem(itemKey)}
+                    <label
                       className={cn(
-                        "absolute inset-0 z-20 rounded-xl flex items-start justify-end p-2.5 motion-safe:transition-all motion-safe:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                        "absolute inset-0 z-20 rounded-xl flex cursor-pointer items-start justify-end p-2.5 motion-safe:transition-all motion-safe:duration-200 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent",
                         isSelected
                           ? "bg-accent/20 border-2 border-accent"
                           : "bg-scrim/40 hover:bg-scrim/50 border border-border-glass"
                       )}
-                      aria-label={`${isSelected ? "Batal pilih" : "Pilih"} ${manga.title}`}
-                      aria-pressed={isSelected}
                     >
-                      <div
-                        className={cn(
-                          "w-6 h-6 rounded-lg flex items-center justify-center motion-safe:transition-transform motion-safe:duration-200",
-                          isSelected
-                            ? "bg-accent text-accent-on scale-110"
-                            : "bg-surface-glass border border-border-glass"
-                        )}
-                      >
-                        {isSelected && <span className="text-xs font-black">✓</span>}
-                      </div>
-                    </button>
+                      <input type="checkbox" aria-label={`Pilih ${manga.title}`} checked={isSelected}
+                        onChange={() => onToggleSelectItem(itemKey)} className="size-6 accent-accent" />
+                    </label>
                   )}
                 </div>
               );

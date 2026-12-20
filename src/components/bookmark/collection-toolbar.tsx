@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { SearchInput } from "@/components/ui/search-input";
+import { librarySortOptions, librarySort, type LibrarySort } from "@/shared/lib/library/sorting";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { Button } from "@/components/ui/button";
 import { DotsThreeVertical, CheckCircle, Plus } from "@phosphor-icons/react";
@@ -16,8 +17,8 @@ export interface CollectionToolbarProps {
   searchQuery: string;
   onSearchChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSearchClear: () => void;
-  sortBy: "updatedAt" | "title";
-  onSortChange: (v: "updatedAt" | "title") => void;
+  sortBy: LibrarySort;
+  onSortChange: (v: LibrarySort) => void;
   sourceFilter?: string | null;
   onSourceFilterChange?: (v: string | null) => void;
   availableSources?: { id: string; name: string }[];
@@ -68,13 +69,11 @@ export function CollectionToolbar({
 
         <CustomSelect
           value={sortBy}
-          onChange={(v) => onSortChange(v as "updatedAt" | "title")}
-          options={[
-            { value: "updatedAt", label: "Terbaru" },
-            { value: "title", label: "Judul (A-Z)" },
-          ]}
+          label="Urutkan koleksi"
+          onChange={(v) => onSortChange(librarySort(v))}
+          options={[...librarySortOptions]}
           align="right"
-          className="flex-1 sm:w-36 min-w-0"
+          className="flex-1 sm:w-48 min-w-0"
         />
 
         {totalCount > 0 && (

@@ -1,4 +1,5 @@
 import { cleanupPeriod } from "@/shared/lib/library/reading-queue";
+import { librarySort, type LibrarySort } from "@/shared/lib/library/sorting";
 import { create } from "zustand";
 import {
   normalizeAccent,
@@ -88,6 +89,8 @@ interface SettingsState {
   // Notification Preferences
   checkOnAppStart: boolean;
   readingCleanupDays: number;
+  bookmarkSort: LibrarySort;
+  setBookmarkSort: (value: LibrarySort) => void;
   setReadingCleanupDays: (days: number) => void;
   setCheckOnAppStart: (enabled: boolean) => void;
   minimumCheckIntervalMinutes: number;
@@ -158,6 +161,8 @@ export const useSettingsStore = create<SettingsState>()(
       // Notification Preferences Defaults (SET-02: 6 Jam default)
       checkOnAppStart: true,
       readingCleanupDays: 60,
+      bookmarkSort: "updatedAt",
+      setBookmarkSort: (value) => set({ bookmarkSort: librarySort(value) }),
       setReadingCleanupDays: (days) => set({ readingCleanupDays: cleanupPeriod(days) }),
       setCheckOnAppStart: (enabled) => set({ checkOnAppStart: enabled }),
       minimumCheckIntervalMinutes: 360,
@@ -288,6 +293,7 @@ export const useSettingsStore = create<SettingsState>()(
           ...state,
           dealbreakerBlacklist: normalizeBlacklist(state?.dealbreakerBlacklist),
           readingCleanupDays: cleanupPeriod(state?.readingCleanupDays),
+          bookmarkSort: librarySort(state?.bookmarkSort),
           accentPalette: normalizeAccent(state?.accentPalette),
           motionMode: normalizeMotionMode(state?.motionMode),
           searchDockPosition: state?.searchDockPosition === "left" ? "left" : "right",

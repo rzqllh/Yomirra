@@ -5,11 +5,14 @@ import { MangaCard } from "./manga-card";
 import type { BaseCardProps, WorkIdentityMenuActions } from "./types";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import type { MangaUpdateItem } from "@/shared/types/update";
+import type { ReadingStatus } from "@/shared/types/collection";
 
 export interface ShelfCardProps extends BaseCardProps {
   showSourceBadge?: boolean;
   savedLibraryCard?: boolean;
   savedChapterUpdates?: MangaUpdateItem[];
+  savedReadingStatus?: ReadingStatus;
+  savedUnread?: boolean;
   sourceBindings?: SourceBinding[];
   canonicalDetailHref?: string;
   showBookmarkAction?: boolean;
