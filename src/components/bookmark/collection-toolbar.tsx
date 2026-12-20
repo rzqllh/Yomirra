@@ -85,6 +85,7 @@ export function CollectionToolbar({
                 size="icon"
                 className="shrink-0"
                 aria-label="Opsi lainnya"
+                data-folder-trigger
               >
                 <DotsThreeVertical size={20} weight="regular" />
               </Button>

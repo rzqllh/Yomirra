@@ -39,6 +39,7 @@ export const dnaBlenderSchema = z.strictObject({
 });
 
 export const folderAutosuggestSchema = z.strictObject({
+  folderSeedTags: z.array(z.string().trim().min(1).max(48)).max(5).optional(),
   suggestions: z
     .array(
       z.strictObject({

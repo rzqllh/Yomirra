@@ -13,6 +13,7 @@ import { useMounted } from "@/shared/hooks/use-mounted";
 import { cn } from "@/shared/utils/cn";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
+import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
 
 interface MangaCollectionButtonProps {
   sourceId: string;
@@ -21,6 +22,7 @@ interface MangaCollectionButtonProps {
     title: string;
     coverUrl?: string;
     author?: string;
+    vibeTags?: string[];
     status?: string; isNsfw?: boolean;
   };
 }
@@ -38,6 +40,7 @@ export function MangaCollectionButton({
   const removeMangaFromCollection = useCollectionStore((state) => state.removeMangaFromCollection);
   const createCollection = useCollectionStore((state) => state.createCollection);
   const mounted = useMounted();
+  const folders = useFolderSuggestions();
 
   const [isOpen, setIsOpen] = React.useState(false);
   const [isGateOpen, setIsGateOpen] = React.useState(false);
@@ -63,6 +66,7 @@ export function MangaCollectionButton({
         isNsfw: mangaDetail.isNsfw,
         coverUrl: mangaDetail.coverUrl,
         author: mangaDetail.author,
+        vibeTags: mangaDetail.vibeTags,
         status: mangaDetail.status,
         addedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -85,23 +89,21 @@ export function MangaCollectionButton({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      createCollection(newCollectionName);
+      const newCol = createCollection(newCollectionName);
       toast.success("Koleksi Berhasil Dibuat", {
         description: `Koleksi "${newCollectionName}" siap digunakan.`,
       });
 
-      const state = useCollectionStore.getState();
-      const newCol = state.collections.find(c => c.name.toLowerCase() === newCollectionName.trim().toLowerCase());
-      if (newCol) {
-        ensureInLibrary();
-        addMangaToCollection(mangaKey, newCol.id);
-      }
+      ensureInLibrary();
+      addMangaToCollection(mangaKey, newCol.id);
+      setIsOpen(false);
+      void folders.suggest(newCol);
 
       setIsCreateMode(false);
       setNewCollectionName("");
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Gagal Membuat Koleksi", {
-        description: err?.message || "Periksa kembali nama koleksi dan coba lagi.",
+        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
       });
     }
   };
@@ -122,6 +124,7 @@ export function MangaCollectionButton({
         variant={memberships.length > 0 && mounted ? "accent" : "secondary"}
         onClick={handleOpenClick}
         aria-label="Kelola koleksi"
+        data-folder-trigger
         className="gap-1.5 px-3 md:max-w-44"
       >
         <FolderPlus size={18} weight={memberships.length > 0 && mounted ? "fill" : "regular"} className="shrink-0" />
@@ -243,6 +246,7 @@ export function MangaCollectionButton({
         </DialogContent>
       </Dialog>
 
+      {folders.dialog}
       <GuestActionGateModal
         isOpen={isGateOpen}
         onOpenChange={setIsGateOpen}

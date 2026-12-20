@@ -4,6 +4,7 @@ import type { ResolvedSearchTag, SearchCatalogCandidate } from "@/shared/lib/sea
 import type { AliasSearchResult, AliasTrigger, GlobalSearchResponse, PlotSearchResult, SearchScope, VibeSearchResult } from "@/shared/types/search";
 import type { RadarPage } from "@/shared/lib/reader-radar";
 import type { EditorialShelf } from "@/shared/types/editorial";
+import type { FolderRequest, FolderResult } from "@/shared/lib/folder-suggestions";
 import type { SiteConfig } from "@/shared/types/site-config";
 import type {
   CatalogEmptyReason,
@@ -466,6 +467,13 @@ export class ApiClient {
 
     return this.fetcher<GlobalSearchResponse>(this.appendReadPreferences(url), {
       signal: options?.signal,
+    });
+  }
+
+  suggestFolder(batch: FolderRequest, signal: AbortSignal) {
+    return this.fetcher<FolderResult>("/api/ai/folder-suggest", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(batch), signal,
     });
   }
 

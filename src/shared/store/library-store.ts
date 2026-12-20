@@ -40,6 +40,7 @@ export type LibraryItem = LibrarySourceProgress & {
   mangaId: string;
 
   title: string;
+  vibeTags?: string[];
   coverUrl?: string;
   author?: string;
   status?: string;
@@ -232,6 +233,11 @@ export const useLibraryStore = create<LibraryState>()(
         set({ items: result.items });
 
         const checkpoint = captureMutation(previousState, get().items);
+        if ((!exact || exact.isBookmarked === false) && itemToPush.vibeTags?.length && !itemToPush.isNsfw) {
+          void import("@/shared/lib/suggest-bookmark-folder").then(({ suggestBookmarkFolder }) => {
+            if (get().items[libraryItemKey(itemToPush)] === itemToPush) suggestBookmarkFolder(itemToPush);
+          }).catch(() => console.warn("Local folder suggestion unavailable"));
+        }
 
         // Q138 Outbox-First Dark Launch Branch
         if (isOutboxPathEnabled() && !itemToPush.savedTitleAliases?.length) {

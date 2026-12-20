@@ -9,10 +9,12 @@ import { ConfirmationModal } from "@/components/ui/confirmation-modal";
 import { CreateCollectionModal, RenameCollectionModal } from "@/components/collection/collection-modals";
 import { toast } from "sonner";
 import { useMounted } from "@/shared/hooks/use-mounted";
+import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
 
 export function CollectionManager() {
   const { collections, membershipsByManga, createCollection, renameCollection, deleteCollection } = useCollectionStore();
   const mounted = useMounted();
+  const folders = useFolderSuggestions();
 
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [isRenameOpen, setIsRenameOpen] = React.useState(false);
@@ -23,13 +25,13 @@ export function CollectionManager() {
 
   const handleCreate = (name: string) => {
     try {
-      createCollection(name);
+      void folders.suggest(createCollection(name));
       toast.success("Koleksi Berhasil Dibuat", {
         description: `Koleksi "${name}" siap digunakan.`,
       });
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Gagal Membuat Koleksi", {
-        description: err?.message || "Periksa kembali nama koleksi dan coba lagi.",
+        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
       });
     }
   };
@@ -42,9 +44,9 @@ export function CollectionManager() {
         description: `Koleksi diubah menjadi "${name}".`,
       });
       setSelectedId(null);
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Gagal Mengubah Koleksi", {
-        description: err?.message || "Periksa kembali nama koleksi dan coba lagi.",
+        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
       });
     }
   };
@@ -91,6 +93,7 @@ export function CollectionManager() {
             <p className="text-xs text-text-secondary mt-0.5">{collections.length} koleksi</p>
           </div>
           <Button
+            data-folder-trigger
             onClick={() => {
               setNewName("");
               setIsCreateOpen(true);
@@ -148,6 +151,7 @@ export function CollectionManager() {
         )}
       </SettingsSection>
 
+      {folders.dialog}
       {/* Create Modal */}
       <CreateCollectionModal
         isOpen={isCreateOpen}

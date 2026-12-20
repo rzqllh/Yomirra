@@ -16,6 +16,7 @@ import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
 import { ReadingTab } from "./reading-tab";
 import { CollectionTab } from "./collection-tab";
 import { DestinationHeader } from "@/components/chrome/header";
+import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
 
 export type BookmarkTab = "reading" | "collection";
 
@@ -32,6 +33,7 @@ export function BookmarkPageView() {
 
   const reading = useBookmarkReading();
   const collection = useBookmarkCollection();
+  const folders = useFolderSuggestions();
   const identityActions = useLibraryIdentityActions();
   const libraryItemCount = collection.visibleCatalogCount;
   const isVisible = useUpdateVisibility();
@@ -143,7 +145,7 @@ export function BookmarkPageView() {
               selectedSmartCollectionId={collection.selectedSmartCollectionId}
               onSelectSmartCollectionId={collection.setSelectedSmartCollectionId}
               onClearCollectionFilters={collection.clearCollectionFilters}
-              onCreateCollection={collection.createCollection}
+              onCreateCollection={(name) => { void folders.suggest(collection.createCollection(name)); }}
               onRenameCollection={collection.renameCollection}
               onDeleteCollection={collection.deleteCollection}
               visibleCatalogGroups={collection.visibleCatalogGroups}
@@ -151,6 +153,7 @@ export function BookmarkPageView() {
             />
           )}
         </div>
+        {folders.dialog}
       </PageContainer>
     </Surface>
   );

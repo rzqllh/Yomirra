@@ -9,7 +9,9 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { isOutboxPathEnabled, enqueueCollectionsUpsert } from "@/shared/lib/outbox";
 
 interface CollectionActions {
-  createCollection: (name: string) => void;
+  createCollection: (name: string) => Collection;
+  folderSeedTags: Record<string, string[]>;
+  applyFolderSuggestions: (id: string, keys: string[], tags: string[]) => void;
   renameCollection: (id: string, name: string) => void;
   deleteCollection: (id: string) => void;
   reorderCollections: (ids: string[]) => void;
@@ -122,7 +124,8 @@ export const useCollectionStore = create<CollectionStore>()(
         void write.then(release, release);
         return write;
       };
-      const syncCloud = (op: PendingCollectionOp) => {
+      const syncCloud = (...ops: PendingCollectionOp[]) => {
+        if (!ops.length) return;
         if (isOutboxPathEnabled()) {
           const state = get();
           void enqueueCollectionsUpsert({
@@ -137,13 +140,14 @@ export const useCollectionStore = create<CollectionStore>()(
         if (!uid) return;
         set(state => ({
           collectionsDirty: true,
-          pendingCollectionOps: [...state.pendingCollectionOps, op],
+          pendingCollectionOps: [...state.pendingCollectionOps, ...ops],
         }));
         void flushCollections(uid).catch(console.error);
       };
 
       return {
         collections: [],
+        folderSeedTags: {},
         membershipsByManga: {},
         readingStatusByManga: {},
         collectionsDirty: false,
@@ -162,6 +166,7 @@ export const useCollectionStore = create<CollectionStore>()(
 
         clearCollections: () => set({
           collections: [],
+          folderSeedTags: {},
           membershipsByManga: {},
           readingStatusByManga: {},
           collectionsDirty: false,
@@ -186,6 +191,26 @@ export const useCollectionStore = create<CollectionStore>()(
 
           set({ collections: [...state.collections, newCollection] });
           syncCloud({ type: "upsertCollection", collection: newCollection });
+          return newCollection;
+        },
+
+        applyFolderSuggestions: (id, keys, tags) => {
+          const state = get();
+          if (!state.collections.some((folder) => folder.id === id)) return;
+          const membershipsByManga = { ...state.membershipsByManga };
+          const ops: PendingCollectionOp[] = [];
+          for (const key of new Set(keys)) {
+            const item = useLibraryStore.getState().items[key];
+            if (!item || item.isBookmarked === false || item.isNsfw || state.getMemberships(key).includes(id)) continue;
+            membershipsByManga[key] = [...(membershipsByManga[key] ?? []), id];
+            ops.push({ type: "addMembership", mangaKey: key, collectionId: id });
+          }
+          // Seeds belong to this device. Only memberships enter the cloud outbox.
+          const folderSeedTags = { ...state.folderSeedTags };
+          if (tags.length) folderSeedTags[id] = tags;
+          else delete folderSeedTags[id];
+          set({ membershipsByManga, folderSeedTags });
+          syncCloud(...ops);
         },
 
         renameCollection: (id: string, name: string) => {
@@ -211,6 +236,8 @@ export const useCollectionStore = create<CollectionStore>()(
           set((state) => {
             // Remove collection
             const newCollections = state.collections.filter(c => c.id !== id);
+            const folderSeedTags = { ...state.folderSeedTags };
+            delete folderSeedTags[id];
 
             // Remove from all memberships
             const newMemberships: Record<MangaKey, string[]> = {};
@@ -229,6 +256,7 @@ export const useCollectionStore = create<CollectionStore>()(
             return {
               collections: sortedCollections,
               membershipsByManga: newMemberships,
+              folderSeedTags,
             };
           });
           syncCloud({ type: "deleteCollection", id });
@@ -337,12 +365,8 @@ export const useCollectionStore = create<CollectionStore>()(
     {
       name: "yomirra-collections",
       version: 1,
-      migrate: (persistedState: any, version: number) => {
+      migrate: (persistedState) => {
         const state = persistedState as Partial<CollectionStore>;
-        
-        if (version === 0) {
-          // Future-proof for initial structure
-        }
         
         return {
           collections: state?.collections || [],

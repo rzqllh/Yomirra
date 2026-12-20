@@ -57,7 +57,7 @@ export function bindReadingPersistence(): void {
 type CapturedReadingState = ReturnType<typeof readLiveReadingState>;
 
 function readLiveReadingState() {
-  const { collections, membershipsByManga, readingStatusByManga, collectionsDirty, pendingCollectionOps } = useCollectionStore.getState();
+  const { collections, membershipsByManga, readingStatusByManga, collectionsDirty, pendingCollectionOps, folderSeedTags } = useCollectionStore.getState();
   const { disabledSources, hiddenFromHomeSources, sourcePreferencesDirty } = useSourcePreferencesStore.getState();
   const { lastSyncedAt, mutedMangaKeys, perTitleSourcePreferences, pendingCanonicalSourcePrefs,
     pendingCanonicalOwnerUid, guestBannerSnoozedUntil, guestBannerDismissCount } = useSettingsStore.getState();
@@ -66,7 +66,7 @@ function readLiveReadingState() {
     history: useHistoryStore.getState().items,
     updates: useUpdateStore.getState().items,
     stats: useStatsStore.getState().totalReadingTimeMs,
-    collections: { collections, membershipsByManga, readingStatusByManga, collectionsDirty, pendingCollectionOps },
+    collections: { collections, membershipsByManga, readingStatusByManga, collectionsDirty, pendingCollectionOps, folderSeedTags },
     sourcePreferences: { disabledSources, hiddenFromHomeSources, sourcePreferencesDirty },
     settings: { lastSyncedAt, mutedMangaKeys, perTitleSourcePreferences, pendingCanonicalSourcePrefs,
       pendingCanonicalOwnerUid, guestBannerSnoozedUntil, guestBannerDismissCount },
@@ -132,6 +132,7 @@ function captureReadingState(): CapturedReadingState {
     updates: savedUpdates ? (savedUpdates.items ?? {}) : live.updates,
     stats: savedStats ? (typeof savedStats.totalReadingTimeMs === "number" ? savedStats.totalReadingTimeMs : 0) : live.stats,
     collections: savedCollections ? {
+      folderSeedTags: savedCollections.folderSeedTags ?? {},
       collections: Array.isArray(savedCollections.collections) ? savedCollections.collections : [],
       membershipsByManga: savedCollections.membershipsByManga && typeof savedCollections.membershipsByManga === "object"
         ? savedCollections.membershipsByManga : {},
@@ -302,6 +303,7 @@ function restoreReadingState(next: CapturedReadingState): void {
   useStatsStore.setState({ totalReadingTimeMs: next.stats });
   useCollectionStore.setState({
     ...next.collections,
+    folderSeedTags: next.collections.folderSeedTags ?? {},
     pendingCollectionOps: next.collections.pendingCollectionOps ?? [],
   });
   useSourcePreferencesStore.setState({ sourcePreferencesDirty: false });
