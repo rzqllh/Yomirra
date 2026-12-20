@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { isIncognito } from "./incognito-store";
 
 interface StatsState {
   totalReadingTimeMs: number;
@@ -11,7 +12,9 @@ export const useStatsStore = create<StatsState>()(
   persist(
     (set) => ({
       totalReadingTimeMs: 0,
-      addReadingTime: (ms) => set((state) => ({ totalReadingTimeMs: state.totalReadingTimeMs + ms })),
+      addReadingTime: (ms) => {
+        if (!isIncognito()) set((state) => ({ totalReadingTimeMs: state.totalReadingTimeMs + ms }));
+      },
       clearStats: () => set({ totalReadingTimeMs: 0 }),
     }),
     {

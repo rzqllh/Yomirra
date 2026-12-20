@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useMounted } from "@/shared/hooks/use-mounted";
+import { IncognitoToggle } from "@/components/chrome/incognito-toggle";
 import { cn } from "@/shared/utils/cn";
 
 interface MangaHeaderActionsProps {
@@ -80,6 +81,7 @@ export function MangaHeaderActions({
 
   return (
     <div className="flex items-center gap-2 shrink-0 pointer-events-auto">
+      <IncognitoToggle />
       <button
         onClick={handleShare}
         aria-label="Bagikan"

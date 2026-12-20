@@ -2,6 +2,7 @@ import * as React from "react";
 import { noteCompletedChapter } from "@/shared/lib/bookmark-suggestion";
 import { canCompleteChapter } from "@/shared/lib/chapter-completion";
 import { useReadingTimer } from "@/shared/hooks/use-reading-timer";
+import { isIncognito } from "@/shared/store/incognito-store";
 import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
 import {
   useReaderStore,
@@ -136,7 +137,7 @@ export function useReaderSession({
 
   const markPageLoaded = React.useCallback(
     (pageIndex: number, slotIndex: number) => {
-      loadedPositionsRef.current.add(slotIndex);
+      if (!isIncognito()) loadedPositionsRef.current.add(slotIndex);
       if (failedPageIndicesRef.current.has(pageIndex)) {
         const next = new Set(failedPageIndicesRef.current);
         next.delete(pageIndex);
@@ -178,7 +179,7 @@ export function useReaderSession({
   );
 
   const completeChapter = React.useCallback(() => {
-    if (!canCompleteChapterNow()) return false;
+    if (isIncognito() || !canCompleteChapterNow()) return false;
     markChapterProgress(
       sourceId,
       mangaId,
@@ -200,7 +201,7 @@ export function useReaderSession({
   ]);
 
   const recordNaturalEndReached = React.useCallback(() => {
-    if (!canCompleteChapterNow()) return false;
+    if (isIncognito() || !canCompleteChapterNow()) return false;
     if (hasMarkedCompletionRef.current === chapterId) return false;
     hasMarkedCompletionRef.current = chapterId;
     noteCompletedChapter(sourceId, mangaId, chapterId);
@@ -260,6 +261,7 @@ export function useReaderSession({
 
   const savePageProgress = React.useCallback(
     (pageIndex: number, pageOffset?: number | null) => {
+      if (isIncognito()) return;
       saveProgress(sourceId, mangaId, chapterId, pageIndex, pageOffset);
     },
     [saveProgress, sourceId, mangaId, chapterId]

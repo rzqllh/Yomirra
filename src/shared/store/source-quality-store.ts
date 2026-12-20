@@ -1,4 +1,5 @@
 import {create} from "zustand";
+import { isIncognito } from "./incognito-store";
 import type { Chapter } from "@/shared/sources/source-types";
 import {chapterQualityEvidence,qualityKey,type QualitySnapshot,type QualitySample,type SharedQualityEvidence} from "@/shared/lib/source-quality";
 
@@ -16,6 +17,7 @@ export const useSourceQualityStore=create<QualityState>((set)=>({
   evidence:{},shared:{},
   recordShared:(shared)=>set({shared:Object.fromEntries(Object.entries(shared).slice(0,80))}),
   record:(sourceId,mangaId,sample)=>set(state=>{
+    if(isIncognito())return state;
     if(!sourceId || !Number.isFinite(sample.ms) || sample.ms<0 || !sample.key ||
        (typeof navigator!=="undefined"&&navigator.onLine===false))return state;
     const evidence={...state.evidence};
@@ -29,6 +31,7 @@ export const useSourceQualityStore=create<QualityState>((set)=>({
     return {evidence};
   }),
   recordChapters:(sourceId,mangaId,chapters)=>set(state=>{
+    if(isIncognito())return state;
     const observed=chapterQualityEvidence(chapters,mangaId);
     const key=qualityKey(sourceId,mangaId);
     const evidence={...state.evidence};

@@ -4,10 +4,12 @@ import * as React from "react";
 import { UserCircle, SignOut, MagnifyingGlass, Question } from "@phosphor-icons/react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { motion, useReducedMotion } from "motion/react";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ThemeToggle } from "@/components/overlays/theme-toggle";
 import { UpdatesBell } from "@/components/overlays/updates-bell";
+import { IncognitoToggle } from "./incognito-toggle";
 import { cn } from "@/shared/utils/cn";
 import { useSidebarStore } from "@/shared/store/sidebar-store";
 import { usePlatformShortcut } from "@/shared/hooks/use-platform-shortcut";
@@ -116,7 +118,7 @@ export function TopNav() {
             </motion.div>
           )}
 
-          {/* Notification Bell */}
+          <IncognitoToggle />
           <UpdatesBell />
 
           {/* Theme Toggle */}
@@ -133,7 +135,7 @@ export function TopNav() {
                   className="overflow-hidden p-0"
                 >
                   {user.photoURL ? (
-                    <img src={user.photoURL} alt="" className="object-cover size-full" referrerPolicy="no-referrer" />
+                    <Image unoptimized width={44} height={44} src={user.photoURL} alt="" className="object-cover size-full" referrerPolicy="no-referrer" />
                   ) : (
                     <UserCircle size={22} weight="regular" className="text-text-primary" aria-hidden="true" />
                   )}

@@ -1,5 +1,6 @@
 import { getLibrarySourceProgress } from "@/shared/lib/library-identity";
 import { validRatio } from "@/shared/lib/reader/scroll-anchor";
+import { isIncognito } from "./incognito-store";
 import { buildVerifiedSavedWorkGroups, historyDisplayKey, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -334,7 +335,7 @@ export const useHistoryStore = create<HistoryState>()(
       _hasHydrated: false,
       setHasHydrated: (state) => set({ _hasHydrated: state }),
 
-      upsertHistory: (item) => set((state) => {
+      upsertHistory: (item) => !isIncognito() && set((state) => {
         const matched = findEquivalentHistoryEntry(state.items, item.sourceId, item.mangaId, item.chapterId);
         const existing = matched?.[1];
         const targetSourceId = existing?.sourceId ?? item.sourceId;
@@ -636,6 +637,7 @@ export const useHistoryStore = create<HistoryState>()(
       },
 
       markChapterProgress: (sourceId, mangaId, chapterId, pageIndex, totalPages, scrollPercent) => {
+        if (isIncognito()) return;
         const previousState = get().items;
         const matched = findEquivalentHistoryEntry(previousState, sourceId, mangaId, chapterId);
         if (!matched) return;
@@ -678,6 +680,7 @@ export const useHistoryStore = create<HistoryState>()(
       },
 
       saveProgress: (sourceId, mangaId, chapterId, pageIndex, pageOffset, offsetRatio) => {
+        if (isIncognito()) return;
         let updatedId: string | null = null;
         set((state) => {
           const matched = findEquivalentHistoryEntry(state.items, sourceId, mangaId, chapterId);

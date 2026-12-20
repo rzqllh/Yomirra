@@ -5,6 +5,7 @@ import { useChapterPreload } from "./use-chapter-preload";
 import { getReaderHref } from "@/shared/lib/routes";
 import { Virtualizer } from "@tanstack/react-virtual";
 import { useVisibilityFlush } from "./use-visibility-flush";
+import { isIncognito, useIncognitoStore } from "@/shared/store/incognito-store";
 import { ANCHOR_INTERVAL_MS, type ScrollAnchor } from "@/shared/lib/reader/scroll-anchor";
 
 interface UseReaderScrollOptions {
@@ -43,7 +44,7 @@ export function useReaderScroll({
   
   // Flush progress immediately if there's pending save
   const flushProgress = React.useCallback(() => {
-    if (pendingProgressSave.current && isReadyToTrack) {
+    if (pendingProgressSave.current && isReadyToTrack && !isIncognito()) {
       const { chapterId: cId, pageIndex, offset, anchor } = pendingProgressSave.current;
       if (anchor) saveProgress(sourceId, mangaId, anchor.chapterId, anchor.imageIndex, offset, anchor.offsetRatio);
       else saveProgress(sourceId, mangaId, cId, pageIndex, offset);
@@ -59,6 +60,13 @@ export function useReaderScroll({
     let frame: number | null = null;
     if (typeof window === "undefined") return;
     let lastScrollY = window.scrollY;
+    const unsubscribe = useIncognitoStore.subscribe(() => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      frame = null;
+      clearTimeout(scrollStopTimer.current);
+      pendingProgressSave.current = null;
+      pendingSince.current = null;
+    });
 
     const handleScroll = () => {
       if (frame === null) {
@@ -89,7 +97,7 @@ export function useReaderScroll({
               }
 
               // Retain the idle flush and cap both continuous scroll and repeated stops.
-              if (isReadyToTrack) {
+              if (isReadyToTrack && !isIncognito()) {
                 const offset = currentScrollY - centerItem.start;
                 pendingProgressSave.current = {
                   chapterId: activeStreamItem.chapterId,
@@ -118,6 +126,7 @@ export function useReaderScroll({
     window.addEventListener("pagehide", flushProgress);
     
     return () => {
+      unsubscribe();
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("pagehide", flushProgress);
       if(frame!==null)window.cancelAnimationFrame(frame);

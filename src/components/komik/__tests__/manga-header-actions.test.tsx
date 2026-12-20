@@ -79,7 +79,7 @@ describe("MangaHeaderActions", () => {
     }
   });
 
-  it("renders only Share and Bell buttons (no copy link button)", () => {
+  it("offers private reading alongside Share and Bell without a separate copy link button", () => {
     render(
       <MangaHeaderActions
         sourceId="shinigami"
@@ -88,6 +88,11 @@ describe("MangaHeaderActions", () => {
       />
     );
 
+    const toggle = screen.getByRole("button", { name: "Mode samaran" });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
     const shareButton = screen.getByRole("button", { name: /Bagikan/i });
     const bellButton = screen.getByRole("button", { name: /Notifikasi pembaruan/i });
     expect(shareButton).toBeDefined();

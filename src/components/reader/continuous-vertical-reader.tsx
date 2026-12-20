@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { useScroll, useMotionValueEvent } from "motion/react"
 import { useReaderStore, useEffectiveReaderPreferences } from "@/shared/store/reader-store"
 import { useSettingsStore } from "@/shared/store/settings-store"
+import { isIncognito } from "@/shared/store/incognito-store"
 import { PageItem } from "@/shared/types/source"
 import { getMangaDetailHref } from "@/shared/lib/routes"
 import { getReaderChapterHref } from "./reader-navigation"
@@ -301,7 +302,7 @@ export function ContinuousVerticalReader({
 
   React.useEffect(() => {
     const saveCache = () => {
-      if (layoutWidth > 0 && typeof sessionStorage !== 'undefined') {
+      if (!isIncognito() && layoutWidth > 0 && typeof sessionStorage !== 'undefined') {
         const measurements = virtualizer.measurementsCache;
         if (measurements && measurements.length > 0) {
           sessionStorage.setItem(cacheKey, JSON.stringify(measurements));

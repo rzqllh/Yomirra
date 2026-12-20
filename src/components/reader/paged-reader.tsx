@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useReaderStore, useEffectiveReaderPreferences } from "@/shared/store/reader-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { isIncognito } from "@/shared/store/incognito-store";
 import { useDownloadStore } from "@/shared/store/download-store";
 import { getOfflineImageUrl } from "@/shared/utils/download-helpers";
 import { PageItem, Chapter } from "@/shared/types/source";
@@ -154,9 +155,10 @@ export function PagedReader({
     }
   }, [hasInitialized, currentSlot, totalPages, decodeVersion, recordNaturalEndReached]);
 
-  // Persist page progress only after initialization
+  // A visibility flush after leaving private mode must not replay a private page.
+  const publicPage = React.useRef<number | null>(null);
   const flushProgress = React.useCallback(() => {
-    if (totalPages > 0 && hasInitialized) {
+    if (totalPages > 0 && hasInitialized && publicPage.current === activePageIndex) {
       // Clear any previous continuous-scroll offset when persisting paged reading.
       savePageProgress(activePageIndex, null);
     }
@@ -164,9 +166,10 @@ export function PagedReader({
 
   React.useEffect(() => {
     if (hasInitialized) {
+      publicPage.current = isIncognito() ? null : activePageIndex;
       flushProgress();
     }
-  }, [flushProgress, hasInitialized]);
+  }, [activePageIndex, flushProgress, hasInitialized]);
 
   useVisibilityFlush(flushProgress);
 

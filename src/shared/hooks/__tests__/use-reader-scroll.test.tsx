@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useReaderScroll } from "../use-reader-scroll";
+import { setIncognito } from "@/shared/store/incognito-store";
 import { apiClient } from "@/shared/api-client";
 import { QueryClient } from "@tanstack/react-query";
 import type { StreamItem } from "@/components/reader/continuous-vertical-reader";
@@ -23,6 +24,7 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
   });
 
   afterEach(() => {
+    setIncognito(false);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -42,6 +44,27 @@ describe("useReaderScroll - Q80 Durability & Q84 Debounce Throttle", () => {
       ]),
     } as unknown as Parameters<typeof useReaderScroll>[0]["virtualizer"];
   };
+
+  it("discards queued frames, idle anchors and hidden-tab flushes across private sessions", () => {
+    const { unmount } = renderHook(() => useReaderScroll({
+      streamItems: mockStreamItems, virtualizer: createMockVirtualizer(),
+      sourceId: "s", mangaId: "m", chapterId: "ch-1", saveProgress, queryClient,
+    }));
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(50);
+      setIncognito(true);
+      window.scrollY = 1800;
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(2000);
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("scroll"));
+      setIncognito(false);
+      vi.advanceTimersByTime(2000);
+    });
+    unmount();
+    expect(saveProgress).not.toHaveBeenCalled();
+  });
 
   it("prefetches next chapter metadata without downloading any of its images", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({

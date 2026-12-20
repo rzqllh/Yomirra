@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
+import { setIncognito } from "@/shared/store/incognito-store";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReaderView } from "../reader-view";
@@ -60,6 +61,28 @@ describe("Wave 2 ReaderView & catalog mode parity", () => {
     capturedProps.prevChapterId = undefined;
     capturedProps.nextChapterId = undefined;
     capturedProps.chapterTitle = undefined;
+  });
+
+  it("suspends both chapter visits and saved library cursors until explicitly resumed", () => {
+    const detail = { id: "series", title: "Komik", status: "ONGOING", genres: [], coverUrl: "", description: "" } as MangaDetail;
+    useLibraryStore.getState().addToLibrary({
+      sourceId: "shinigami", mangaId: "series", title: detail.title, addedAt: "2026-01-01", updatedAt: "2026-01-01",
+    });
+    const library = useLibraryStore.getState().items;
+    setIncognito(true);
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReaderView sourceId="shinigami" mangaId="series" chapterId="chapter"
+          initialDetail={detail} initialPages={[{ index: 1, url: "/p.jpg" }]}
+          initialChapters={[{ id: "chapter", mangaId: "series", number: 1, title: "Chapter 1", date: "" }]} />
+      </QueryClientProvider>
+    );
+    expect(useHistoryStore.getState().items).toEqual({});
+    expect(useLibraryStore.getState().items).toBe(library);
+    act(() => { setIncognito(false); });
+    expect(useHistoryStore.getState().items["shinigami::series::chapter"]).toBeDefined();
+    expect(useLibraryStore.getState().getLibraryItem("shinigami", "series")?.lastReadChapterId).toBe("chapter");
+    view.unmount();
   });
 
   it.each(["off", "active"] as const)(

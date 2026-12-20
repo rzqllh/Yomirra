@@ -13,6 +13,7 @@ import { classifyContent, sourceReadScope } from "@/shared/sources/content-polic
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useReaderStore } from "@/shared/store/reader-store";
 import { useHistoryStore } from "@/shared/store/history-store";
+import { isIncognito, useIncognitoStore } from "@/shared/store/incognito-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useDownloadStore } from "@/shared/store/download-store";
 import { EmptyState } from "@/components/states/empty-state";
@@ -70,6 +71,7 @@ function ReaderContent({
   const router = useRouter();
   const detailHref = getMangaDetailHref(sourceId, mangaId, returnTo);
   const upsertHistory = useHistoryStore(state => state.upsertHistory);
+  const incognito = useIncognitoStore(state => state.incognitoActive);
   const getLibraryItem = useLibraryStore(state => state.getLibraryItem);
   const updateLibraryItem = useLibraryStore(state => state.updateLibraryItem);
   const titleKey = sourceId && mangaId ? `${sourceId}::${mangaId}` : null;
@@ -303,7 +305,7 @@ function ReaderContent({
   }, [isLoading, isFetching, isDeviceOffline, pagesToRender, tryCanonicalFallback]);
 
   useEffect(() => {
-    if (!initialDetail) return;
+    if (!initialDetail || incognito || isIncognito()) return;
     
     // Prevent silently advancing reading progress for locked chapters
     const currentChapterForHistory = currentChapter ?? initialChapters?.find(matchesCurrentChapter);
@@ -352,7 +354,7 @@ function ReaderContent({
         lastReadAt: new Date().toISOString(),
       });
     }
-  }, [initialDetail, chapterId, decodedChapterId, resolvedChapterId, currentChapter, matchesCurrentChapter, sourceId, mangaId, chapterTitle, initialChapters, upsertHistory, getLibraryItem, updateLibraryItem]);
+  }, [initialDetail, incognito, chapterId, decodedChapterId, resolvedChapterId, currentChapter, matchesCurrentChapter, sourceId, mangaId, chapterTitle, initialChapters, upsertHistory, getLibraryItem, updateLibraryItem]);
 
   if (isLoading) {
     return (

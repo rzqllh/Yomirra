@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
@@ -16,6 +17,7 @@ import {
 import { motion, AnimatePresence } from "motion/react"
 import { useMounted } from "@/shared/hooks/use-mounted"
 import { UpdatesBell } from "@/components/overlays/updates-bell"
+import { IncognitoToggle } from "./incognito-toggle"
 import { useAuth } from "@/shared/hooks/use-auth"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -69,6 +71,7 @@ export function HeaderActions({ className }: { className?: string } = {}) {
 
   return (
     <div className={cn("relative flex items-center gap-2 shrink-0", className)} ref={menuRef}>
+      <IncognitoToggle />
       <UpdatesBell />
 
       <IconButton
@@ -82,7 +85,10 @@ export function HeaderActions({ className }: { className?: string } = {}) {
         className={cn("relative overflow-hidden p-0 select-none shrink-0")}
       >
         {user?.photoURL ? (
-          <img
+          <Image
+            width={44}
+            height={44}
+            unoptimized
             src={user.photoURL}
             alt=""
             className="size-full object-cover"

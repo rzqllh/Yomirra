@@ -1,4 +1,5 @@
 import { getLocalDataOwnerUid } from "./local-data-owner";
+import { isIncognito } from "../store/incognito-store";
 
 export const BOOKMARK_SUGGESTION_EVENT = "yomirra:bookmark-suggestion";
 export function bookmarkSuggestionKey(sourceId: string, mangaId: string) {
@@ -30,6 +31,7 @@ function persist(key: string, state: SuggestionState): boolean {
 }
 // Recommendation evidence only: this never writes a reading milestone.
 export function noteCompletedChapter(sourceId: string, mangaId: string, chapterId: string) {
+  if (isIncognito()) return;
   const key = bookmarkSuggestionKey(sourceId, mangaId);
   const state = read(key);
   if (state.offered || state.chapters.includes(chapterId)) return;
@@ -38,6 +40,7 @@ export function noteCompletedChapter(sourceId: string, mangaId: string, chapterI
   if (state.chapters.length > 3) window.dispatchEvent(new Event(BOOKMARK_SUGGESTION_EVENT));
 }
 export function takeBookmarkSuggestion(sourceId: string, mangaId: string) {
+  if (isIncognito()) return false;
   const key = bookmarkSuggestionKey(sourceId, mangaId);
   const state = read(key);
   if (state.offered || state.chapters.length <= 3) return false;
@@ -46,6 +49,7 @@ export function takeBookmarkSuggestion(sourceId: string, mangaId: string) {
 }
 
 export function dismissBookmarkSuggestion(sourceId: string, mangaId: string) {
+  if (isIncognito()) return;
   const key = bookmarkSuggestionKey(sourceId, mangaId);
   persist(key, { ...read(key), offered: true });
 }

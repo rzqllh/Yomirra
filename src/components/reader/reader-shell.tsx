@@ -8,6 +8,8 @@ import { useTheme } from "next-themes"
 import { useReaderStore, useEffectiveReaderPreferences } from "@/shared/store/reader-store"
 import { CaretDoubleLeft, Gear, CaretDoubleRight, List, CaretUp, BookmarkSimple, ArrowLeft, House, Swap } from "@phosphor-icons/react"
 import { useLibraryStore } from "@/shared/store/library-store"
+import { IncognitoToggle } from "@/components/chrome/incognito-toggle"
+import { useIncognitoStore } from "@/shared/store/incognito-store"
 import { cn } from "@/shared/utils/cn"
 import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 import { transitions } from "@/shared/lib/motion/tokens"
@@ -131,6 +133,7 @@ export function ReaderShell({
   }
 
   const isMounted = useMounted()
+  const incognito = useIncognitoStore(state => state.incognitoActive)
   const rawIsSaved = useLibraryStore((state) => state.isInLibrary(sourceId, mangaId))
   const isSaved = isMounted ? rawIsSaved : false
   const toggleLibrary = useLibraryStore((state) => state.toggleLibrary)
@@ -181,6 +184,7 @@ export function ReaderShell({
   React.useEffect(() => {
     const id = bookmarkSuggestionKey(sourceId, mangaId);
     if (!isMounted) return;
+    if (incognito) { toast.dismiss?.(id); return; }
     if (isSaved) { dismissBookmarkSuggestion(sourceId, mangaId); toast.dismiss?.(id); return; }
     const showSuggestion = () => {
       if (useLibraryStore.getState().isInLibrary(sourceId, mangaId) || !takeBookmarkSuggestion(sourceId, mangaId)) return;
@@ -196,7 +200,7 @@ export function ReaderShell({
     showSuggestion();
     window.addEventListener(BOOKMARK_SUGGESTION_EVENT, showSuggestion);
     return () => window.removeEventListener(BOOKMARK_SUGGESTION_EVENT, showSuggestion);
-  }, [isMounted, isSaved, sourceId, mangaId, mangaTitle, isNsfw, toggleLibrary, getResolvedCoverUrl]);
+  }, [isMounted, isSaved, incognito, sourceId, mangaId, mangaTitle, isNsfw, toggleLibrary, getResolvedCoverUrl]);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -410,6 +414,11 @@ export function ReaderShell({
                 </div>
               </header>
             </div>
+            <div className="mx-auto flex max-w-lg justify-end px-3 md:max-w-2xl">
+              <div className="reader-chrome-surface pointer-events-auto rounded-xl">
+                <IncognitoToggle />
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -554,6 +563,12 @@ export function ReaderShell({
           </motion.div>
         )}
       </AnimatePresence>}
+
+      {isMounted && incognito && !isOverlayVisible && (
+        <span className="reader-chrome-surface pointer-events-none fixed bottom-6 left-3 z-30 rounded-full px-2 py-1 text-xs font-medium text-text-primary">
+          Samaran
+        </span>
+      )}
 
       {/* Unobtrusive Minimal Page Badge while reading (overlay hidden) */}
       {dockAllowed && !isOverlayVisible && preferences.showPageProgress && pageNavigation?.key === `${sourceId}::${mangaId}::${currentChapterId}` && (
