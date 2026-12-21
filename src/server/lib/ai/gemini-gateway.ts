@@ -394,6 +394,7 @@ export function resetGeminiGatewayForTesting(): void {
 }
 
 export const DEFAULT_MOCK_AI_RESPONSES: { [K in AiTaskType]: AiTaskData<K> } = {
+  legacy_text: { text: "Teks uji." },
   vibe_search: {
     genres: ["action"],
     vibeTags: ["dark-fantasy"],

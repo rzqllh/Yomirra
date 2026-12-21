@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
       if (!response.success) {
         return NextResponse.json(
           { error: response.error, code: response.code },
-          { status: response.code === "AI_UNCONFIGURED" ? 503 : 502 }
+          { status: response.code === "BYOK_REQUIRED" ? 403 : 502 }
         );
       }
 

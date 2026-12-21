@@ -1,7 +1,7 @@
 import { AI_TEXT_BODY_LIMIT, withAiRequest } from "@/server/lib/ai/request-admission";
 import { requireAuthorizedAiAccess } from "@/server/lib/ai/public-ai-gate";
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
+import { checkRateLimitPolicy, createRateLimitRejection, getRateLimitIdentity } from "@/server/lib/security/rate-limit";
 import { translateMangaText } from "@/server/lib/ai/translation-service";
 import { performPageOCR } from "@/server/lib/ai/ocr-service";
 
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
               stageFailed: "ocr",
               code: ocrResult.code,
             },
-            { status: 422 }
+            { status: ocrResult.code === "BYOK_REQUIRED" ? 403 : 422 }
           );
         }
 
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
           text: ocrResult.text,
           targetLanguage,
           sourceLanguage,
-        });
+        }, getRateLimitIdentity(req));
 
         if (!transResult.success) {
           return NextResponse.json(
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
           text,
           targetLanguage,
           sourceLanguage,
-        });
+        }, getRateLimitIdentity(req));
 
         if (!result.success) {
           return NextResponse.json(

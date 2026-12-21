@@ -1,11 +1,14 @@
 import { env } from "@/env";
-import { logger } from "@/shared/logger";
+import { hashCacheKey, sanitizePrompt } from "@/server/lib/cache/normalizer";
+import { getGeminiGateway } from "./gemini-gateway";
 
-const DEFAULT_AI_MODEL = "gemini-1.5-flash";
-const DEFAULT_TIMEOUT_MS = 12000;
 const MAX_PROMPT_CHARS = 10000;
 
-export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const byokRequired = {
+  success: false,
+  code: "BYOK_REQUIRED",
+  error: "Analisis gambar hanya tersedia di perangkat dengan kunci API pribadi.",
+} as const;
 
 export interface GenerateTextOptions {
   prompt: string;
@@ -27,6 +30,7 @@ export interface AiResponse {
   success: boolean;
   text?: string;
   error?: string;
+  code?: string;
 }
 
 export type GeminiPart =
@@ -43,155 +47,45 @@ export function isAiConfigured(): boolean {
 
 export const isAIConfigured = isAiConfigured;
 
-/**
- * Low-level server-only content generator using Gemini.
- */
+
+/** Legacy text entry point. The gateway owns model selection, budget and timeouts. */
 export async function callGeminiGenerateContent(
   parts: GeminiPart[],
-  options?: {
-    systemInstruction?: string;
-    maxTokens?: number;
-    temperature?: number;
-    timeoutMs?: number;
-  }
+  options: Omit<GenerateTextOptions, "prompt"> & { clientId?: string } = {},
 ): Promise<GeminiResult> {
+  if (parts.some(part => "inlineData" in part)) {
+    return { error: { code: byokRequired.code, message: byokRequired.error } };
+  }
   if (!isAiConfigured()) {
-    return {
-      error: {
-        code: "AI_UNCONFIGURED",
-        message: "AI provider is not configured on this server.",
-      },
-    };
+    return { error: { code: "AI_UNCONFIGURED", message: "AI provider is not configured on this server." } };
   }
-
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const apiKey = env.GEMINI_API_KEY!;
-
-  try {
-    const body: Record<string, unknown> = {
-      contents: [
-        {
-          parts,
-        },
-      ],
-      generationConfig: {
-        maxOutputTokens: options?.maxTokens ?? 1024,
-        temperature: options?.temperature ?? 0.3,
-      },
-    };
-
-    if (options?.systemInstruction) {
-      body.systemInstruction = {
-        parts: [{ text: options.systemInstruction.slice(0, 1000) }],
-      };
-    }
-
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_AI_MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify(body),
-        redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
-      }
-    );
-
-    if (!response.ok) {
-      void response.body?.cancel().catch(() => {});
-      logger.warn("AI generation upstream error", { status: response.status });
-      return {
-        error: {
-          code: "UPSTREAM_ERROR",
-          message: `Upstream AI provider error (${response.status})`,
-        },
-      };
-    }
-
-    const json = (await response.json()) as any;
-    const candidateText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!candidateText || typeof candidateText !== "string") {
-      return {
-        error: {
-          code: "EMPTY_RESPONSE",
-          message: "AI provider returned empty response.",
-        },
-      };
-    }
-
-    return { text: candidateText.trim() };
-  } catch (err) {
-    const isTimeout = err instanceof Error && err.name === "TimeoutError";
-    const errorMessage = isTimeout ? "AI generation request timed out." : "AI service temporarily unavailable.";
-    logger.warn("AI generation failed", { errorType: err instanceof Error ? err.name : "Unknown" });
-    return {
-      error: {
-        code: isTimeout ? "TIMEOUT" : "UNAVAILABLE",
-        message: errorMessage,
-      },
-    };
+  const text = parts.map(part => "text" in part ? part.text : "").join("\n").trim();
+  const prompt = sanitizePrompt(text, MAX_PROMPT_CHARS);
+  if (!prompt || text.length > MAX_PROMPT_CHARS) {
+    return { error: { code: "INVALID_PROMPT", message: "Teks kosong atau terlalu panjang." } };
   }
-}
-
-/**
- * Server-only bounded text generation using Gemini.
- */
-export async function generateAiText(options: GenerateTextOptions): Promise<AiResponse> {
-  const prompt = options.prompt?.trim();
-  if (!prompt) {
-    return { success: false, error: "Prompt must not be empty." };
-  }
-
-  if (prompt.length > MAX_PROMPT_CHARS) {
-    return { success: false, error: `Prompt exceeds maximum length of ${MAX_PROMPT_CHARS} characters.` };
-  }
-
-  const result = await callGeminiGenerateContent([{ text: prompt }], {
-    systemInstruction: options.systemInstruction,
-    maxTokens: options.maxTokens,
-    temperature: options.temperature,
-    timeoutMs: options.timeoutMs,
+  const systemInstruction = sanitizePrompt(options.systemInstruction ?? "", 1000);
+  const result = await getGeminiGateway().generate({
+    taskType: "legacy_text",
+    clientId: options.clientId ?? "legacy-text",
+    prompt,
+    systemInstruction,
+    // Translation depends on punctuation and line breaks. Don't normalize them away.
+    cacheInput: hashCacheKey(JSON.stringify([systemInstruction, prompt])),
   });
-
-  if ("error" in result) {
-    return { success: false, error: result.error.message };
-  }
-
-  return { success: true, text: result.text };
+  return result.ok ? result.data : {
+    error: { code: result.reason.toUpperCase(), message: "Layanan AI sementara tidak tersedia." },
+  };
 }
 
-/**
- * Server-only bounded vision extraction using Gemini Multimodal.
- */
+export async function generateAiText(options: GenerateTextOptions): Promise<AiResponse> {
+  const result = await callGeminiGenerateContent([{ text: options.prompt }], options);
+  return "error" in result
+    ? { success: false, code: result.error.code, error: result.error.message }
+    : { success: true, text: result.text };
+}
+
 export async function generateAiVision(options: GenerateVisionOptions): Promise<AiResponse> {
-  if (!options.imageBase64) {
-    return { success: false, error: "Image data is required." };
-  }
-
-  const result = await callGeminiGenerateContent(
-    [
-      {
-        inlineData: {
-          mimeType: options.mimeType || "image/jpeg",
-          data: options.imageBase64,
-        },
-      },
-      { text: options.prompt.slice(0, 2000) },
-    ],
-    {
-      maxTokens: options.maxTokens,
-      temperature: 0.2,
-      timeoutMs: options.timeoutMs,
-    }
-  );
-
-  if ("error" in result) {
-    return { success: false, error: result.error.message };
-  }
-
-  return { success: true, text: result.text };
+  if (!options.imageBase64) return { success: false, code: "MISSING_IMAGE", error: "Gambar wajib diisi." };
+  return byokRequired;
 }

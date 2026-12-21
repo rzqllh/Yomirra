@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
       if (!result.success) {
         return NextResponse.json(
           { error: result.error || "Gagal melakukan OCR halaman", code: result.code },
-          { status: 422 }
+          { status: result.code === "BYOK_REQUIRED" ? 403 : 422 }
         );
       }
 

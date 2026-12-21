@@ -1,7 +1,7 @@
 import { AI_TEXT_BODY_LIMIT, withAiRequest } from "@/server/lib/ai/request-admission";
 import { requireAuthorizedAiAccess } from "@/server/lib/ai/public-ai-gate";
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
+import { checkRateLimitPolicy, createRateLimitRejection, getRateLimitIdentity } from "@/server/lib/security/rate-limit";
 import { generateTitleSummary } from "@/server/lib/ai/ai-text-service";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
         synopsis,
         genres,
         language,
-      });
+      }, getRateLimitIdentity(req));
 
       if (!result.success) {
         return NextResponse.json(

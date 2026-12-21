@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@/server/lib/security/rate-limit", () => ({
+  getRateLimitIdentity: () => "route-client",
   checkRateLimitPolicy: vi.fn().mockResolvedValue({ success: true, headers: {} }),
   createRateLimitRejection: vi.fn(() => new Response(JSON.stringify({ error: "Rate limit" }), { status: 429 })),
 }));
@@ -10,17 +11,13 @@ vi.mock("@/server/lib/ai/ai-text-service", () => ({
   generateTitleSummary: vi.fn(),
 }));
 
-vi.mock("@/server/lib/ai/ocr-service", () => ({
-  performPageOCR: vi.fn(),
-}));
+vi.mock("@/server/lib/ai/ocr-service", { spy: true });
 
 vi.mock("@/server/lib/ai/translation-service", () => ({
   translateMangaText: vi.fn(),
 }));
 
-vi.mock("@/server/lib/ai/vision-service", () => ({
-  analyzeMangaPageVision: vi.fn(),
-}));
+vi.mock("@/server/lib/ai/vision-service", { spy: true });
 
 import { POST as handleSummary } from "../summary/route";
 import { POST as handleOcr } from "../ocr/route";
@@ -115,25 +112,20 @@ describe("AI API Routes", () => {
       await expect(res.json()).resolves.toEqual({ success: true, summary: "Admin summary" });
     });
 
-    it("allows vision route when YOMIRRA_PUBLIC_GEMINI_ALLOWED=yes", async () => {
+    it("keeps image services disabled even when public text AI is authorized", async () => {
       vi.stubEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", "yes");
-      vi.mocked(analyzeMangaPageVision).mockResolvedValueOnce({
-        success: true,
-        readingDirection: "rtl",
-        detectedBubblesCount: 2,
-        summary: "Test vision",
-      });
-
-      const res = await handleVision(
-        new NextRequest("https://yomirra.example/api/ai/vision", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageUrl: "https://example.com/page.jpg" }),
-        })
-      );
-
-      expect(res.status).toBe(200);
-      await expect(res.json()).resolves.toMatchObject({ success: true, readingDirection: "rtl" });
+      for (const [handler, body] of [
+        [handleVision, { imageUrl: "https://example.test/page.jpg" }],
+        [handleOcr, { imageBase64: "aGVsbG8=" }],
+        [handleTranslate, { pageUrl: "https://example.test/page.jpg", text: "Hello" }],
+      ] as const) {
+        const res = await handler(new NextRequest("https://example.test", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        }));
+        expect(res.status).toBe(403);
+        await expect(res.json()).resolves.toMatchObject({ code: "BYOK_REQUIRED" });
+      }
+      expect(translateMangaText).not.toHaveBeenCalled();
     });
   });
 
@@ -210,27 +202,6 @@ describe("AI API Routes", () => {
 
       const res = await handleSummary(req);
       expect(res.status).toBe(400);
-    });
-  });
-
-  describe("POST /api/ai/ocr", () => {
-    it("returns extracted text", async () => {
-      vi.mocked(performPageOCR).mockResolvedValue({
-        success: true,
-        text: "Extracted line",
-        lines: ["Extracted line"],
-      });
-
-      const req = new NextRequest("https://yomirra.example/api/ai/ocr", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pageUrl: "https://example.com/page.jpg" }),
-      });
-
-      const res = await handleOcr(req);
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.text).toBe("Extracted line");
     });
   });
 

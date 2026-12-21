@@ -116,6 +116,7 @@ export const canonicalVerificationSchema = z.strictObject({
 });
 
 export const AI_TASK_SCHEMAS = {
+  legacy_text: z.object({ text: z.string().trim().min(1).max(10000) }).strict(),
   vibe_search: vibeSearchSchema,
   alias_rescue: aliasRescueSchema,
   plot_detective: plotDetectiveSchema,

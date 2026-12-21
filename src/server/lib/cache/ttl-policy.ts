@@ -22,6 +22,16 @@ const HOUR = 60 * 60;
 const DAY = 24 * HOUR;
 
 export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
+  legacy_text: {
+    taskType: "legacy_text",
+    modelTier: "flash-lite",
+    maxOutputTokens: 1024,
+    ttlSeconds: HOUR,
+    keyPrefix: "v1:text",
+    mode: "interactive",
+    timeoutMs: INTERACTIVE_TIMEOUT_MS,
+    maxInputChars: 10000,
+  },
   vibe_search: {
     taskType: "vibe_search",
     modelTier: "flash-lite",

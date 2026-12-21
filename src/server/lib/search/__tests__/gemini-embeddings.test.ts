@@ -25,37 +25,32 @@ afterEach(() => {
 });
 
 it("coalesces identical work, sheds excess keys, and admits work after completion", async () => {
-  const provider = Promise.withResolvers<Response>();
-  const fetchMock = vi.fn()
-    .mockImplementation(() => provider.promise.then((response) => response.clone()));
+  const pending = Promise.withResolvers<string>();
+  const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-
+  redis.get.mockImplementation(() => pending.promise);
   const shared = embedSearchText(" same title ");
   const duplicate = embedSearchText("same title");
   const unique = Array.from({ length: 7 }, (_, i) => embedSearchText("title " + i));
   await expect(embedSearchText("overflow")).resolves.toBeNull();
   expect(redis.get).toHaveBeenCalledTimes(8);
-  await vi.waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(8));
-  expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-    redirect: "error",
-    headers: expect.objectContaining({ "x-goog-api-key": "fixture-key" }),
-  }));
-
-  provider.resolve(Response.json({ embedding: { values: vector } }));
-  const results = await Promise.all([shared, duplicate, ...unique]);
-  expect(results).toHaveLength(9);
-  expect(results.every((result) => result?.[0] === 1)).toBe(true);
+  pending.resolve(JSON.stringify(vector));
+  expect(await Promise.all([shared, duplicate, ...unique])).toEqual(Array(9).fill(vector));
   await expect(embedSearchText("overflow")).resolves.toEqual(vector);
-  expect(fetchMock).toHaveBeenCalledTimes(9);
+  expect(redis.get).toHaveBeenCalledTimes(9);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
-it("uses a cached vector without spending new admissions and degrades on denied budget",async()=>{
-  const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);admission.mockResolvedValue(false);
-  redis.get.mockResolvedValueOnce(JSON.stringify(vector));
+it("never spends quota on misses, invalid vectors or Redis outages even with both legacy flags", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  redis.get.mockResolvedValueOnce(JSON.stringify(vector)).mockResolvedValueOnce(null)
+    .mockResolvedValueOnce("[1]").mockResolvedValueOnce("{").mockRejectedValueOnce(new Error("offline"));
   expect(await embedSearchText("cached")).toEqual(vector);
+  for (const key of ["uncached", "short", "invalid", "offline"]) expect(await embedSearchText(key)).toBeNull();
   expect(admission).not.toHaveBeenCalled();
-  expect(await embedSearchText("uncached")).toBeNull();
-  expect(admission).toHaveBeenCalledWith("gemini");expect(fetcher).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(redis.set).not.toHaveBeenCalled();
 });
 
 it("fails closed when free-tier or public Gemini flags are not explicitly confirmed", async () => {

@@ -20,7 +20,8 @@ export interface TranslationResponse {
  * Preserves comic tone and dialogue flow without inventing missing text.
  */
 export async function translateMangaText(
-  params: TranslationRequest
+  params: TranslationRequest,
+  clientId?: string,
 ): Promise<TranslationResponse> {
   const cleanText = params.text.trim();
   const targetLang = params.targetLanguage || "id";
@@ -53,7 +54,7 @@ Teks sumber:
 ${cleanText}
 `;
 
-  const result = await callGeminiGenerateContent([{ text: prompt }]);
+  const result = await callGeminiGenerateContent([{ text: prompt }], { clientId });
 
   if ("error" in result) {
     return {

@@ -18,7 +18,8 @@ export interface AISummaryResponse {
  * Generate a concise, spoiler-free manga summary/hook for reader discovery.
  */
 export async function generateTitleSummary(
-  params: AISummaryRequest
+  params: AISummaryRequest,
+  clientId?: string,
 ): Promise<AISummaryResponse> {
   const lang = params.language || "id";
   const languagePrompt =
@@ -35,7 +36,7 @@ Genre: ${params.genres ? params.genres.join(", ") : "Umum"}
 Sinopsis asli: ${params.synopsis || "Tidak tersedia."}
 `;
 
-  const result = await callGeminiGenerateContent([{ text: prompt }]);
+  const result = await callGeminiGenerateContent([{ text: prompt }], { clientId });
 
   if ("error" in result) {
     return {
