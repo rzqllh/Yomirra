@@ -15,7 +15,7 @@ export function ReaderCanvasPicker({ value, onChange }: {
   onChange: (canvas: Canvas) => void;
 }) {
   return (
-    <div role="group" aria-label="Latar kanvas Reader" className="grid grid-cols-2 gap-2">
+    <div role="group" aria-label="Latar bacaan" className="grid grid-cols-2 gap-2">
       {(Object.keys(canvasLabels) as Canvas[]).map(canvas => (
         <button
           key={canvas}

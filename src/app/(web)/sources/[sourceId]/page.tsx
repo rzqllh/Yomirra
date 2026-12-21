@@ -12,7 +12,6 @@ import { WarningCircle, Compass } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { CaretLeft } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/shared/utils/cn";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useCatalogBrowserReady } from "@/shared/hooks/use-catalog-browser-ready";
@@ -60,7 +59,7 @@ export default function SourceBrowsePage({
     return () => window.removeEventListener("sources_updated", loadLocalSources);
   }, []);
 
-  const { data: registrySource, status: sourceStatus } = useQuery({
+  const { data: registrySource, status: sourceStatus, refetch: retrySource } = useQuery({
     ...sourceQueryOptions,
     select: (sources) => sources.find((source) => source.id === sourceId) ?? null,
   });
@@ -95,7 +94,8 @@ export default function SourceBrowsePage({
 
   const {
     data,
-    status
+    status,
+    refetch: retryCatalog,
   } = useQuery({
     queryKey: [...catalogScope, currentPage],
     queryFn: async () => {
@@ -156,7 +156,7 @@ export default function SourceBrowsePage({
         {isMissing ? (
           <p className="py-20 text-center text-text-primary">Sumber tidak ditemukan.</p>
         ) : hasSourceError ? (
-          <p role="alert" className="py-20 text-center text-text-primary">Gagal memuat daftar sumber. Coba lagi nanti.</p>
+          <p role="alert" className="py-20 text-center text-text-primary">Gagal memuat daftar sumber. <Button onClick={() => void retrySource()}>Coba lagi</Button></p>
         ) : !sourceInfo || status === "pending" ? (
           <MangaGridSkeleton
             count={12}
@@ -166,7 +166,8 @@ export default function SourceBrowsePage({
           <div className="flex flex-col items-center justify-center py-20 text-center bg-surface-raised rounded-xl border border-border-subtle">
             <WarningCircle size={48} className="mb-4 text-semantic-error" weight="duotone" />
             <p className="text-base font-medium text-text-primary">Gagal memuat data dari {sourceName}.</p>
-            <p className="text-sm text-text-muted mt-1">Sumber ini sedang tidak dapat dimuat. Coba lagi nanti.</p>
+            <p className="text-sm text-text-muted mt-1">Periksa koneksi atau pilih sumber lain.</p>
+            <Button onClick={() => void retryCatalog()}>Coba lagi</Button>
           </div>
         ) : data?.mangas.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center bg-surface-raised rounded-xl border border-border-subtle">
@@ -185,36 +186,21 @@ export default function SourceBrowsePage({
               ))}
             </MangaGrid>
 
-            {/* Pagination Controls */}
-            <div className="mt-10 flex items-center justify-center gap-4 py-4">
-              <Link
-                href={`/sources/${sourceId}?sort=${sort}&page=${Math.max(1, currentPage - 1)}`}
-                className={cn(
-                  "px-4 py-2 rounded-xl font-bold text-sm transition-all",
-                  currentPage <= 1
-                    ? "opacity-50 pointer-events-none bg-surface-raised text-text-muted"
-                    : "bg-surface-glass border border-border-subtle text-text-primary hover:bg-surface-glass/80"
-                )}
-                aria-disabled={currentPage <= 1}
-              >
-                Sebelumnya
-              </Link>
-              <div className="px-4 py-2 rounded-xl bg-accent text-accent-on font-bold text-sm min-w-10 text-center">
+            <nav aria-label="Paginasi" className="mt-10 flex flex-wrap items-center justify-center gap-2 py-4">
+              <Button variant="secondary" size="sm" disabled={currentPage <= 1} asChild={currentPage > 1}>
+                {currentPage > 1 ? (
+                  <Link href={`/sources/${sourceId}?sort=${sort}&page=${currentPage - 1}`}>Sebelumnya</Link>
+                ) : "Sebelumnya"}
+              </Button>
+              <span aria-current="page" className="px-3 py-2 rounded-xl bg-accent text-accent-on font-bold text-sm min-w-10 text-center">
                 {currentPage}
-              </div>
-              <Link
-                href={`/sources/${sourceId}?sort=${sort}&page=${currentPage + 1}`}
-                className={cn(
-                  "px-4 py-2 rounded-xl font-bold text-sm transition-all",
-                  !data?.hasNextPage
-                    ? "opacity-50 pointer-events-none bg-surface-raised text-text-muted"
-                    : "bg-surface-glass border border-border-subtle text-text-primary hover:bg-surface-glass/80"
-                )}
-                aria-disabled={!data?.hasNextPage}
-              >
-                Selanjutnya
-              </Link>
-            </div>
+              </span>
+              <Button variant="secondary" size="sm" disabled={!data.hasNextPage} asChild={data.hasNextPage}>
+                {data.hasNextPage ? (
+                  <Link href={`/sources/${sourceId}?sort=${sort}&page=${currentPage + 1}`}>Selanjutnya</Link>
+                ) : "Selanjutnya"}
+              </Button>
+            </nav>
           </>
         )}
       </PageContainer>

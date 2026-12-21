@@ -1,10 +1,12 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { UpdatesBell } from '@/components/overlays/updates-bell';
-import { useUpdateStore } from '@/shared/store/update-store';
+import type { UpdateState } from '@/shared/store/update-store';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
+type BellState = Pick<UpdateState, 'items' | 'getUnreadCount' | 'markAllAsSeen'>;
+let mockState: BellState;
 vi.mock('@/shared/store/update-store', () => ({
-  useUpdateStore: vi.fn(),
+  useUpdateStore: (selector: (state: BellState) => unknown) => selector(mockState),
 }));
 
 vi.mock('@/shared/store/settings-store', () => ({
@@ -17,10 +19,10 @@ vi.mock('@/shared/hooks/use-mounted', () => ({
 
 vi.mock('motion/react', () => ({
   motion: {
-    span: ({ children, ...props }: any) => <span {...props}>{children}</span>,
-    div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+    span: ({ children, ...props }: React.ComponentProps<'span'>) => <span {...props}>{children}</span>,
+    div: ({ children, ...props }: React.ComponentProps<'div'>) => <div {...props}>{children}</div>,
   },
-  AnimatePresence: ({ children }: any) => <>{children}</>,
+  AnimatePresence: ({ children }: React.PropsWithChildren) => <>{children}</>,
   useReducedMotion: () => false,
 }));
 
@@ -31,15 +33,8 @@ describe('UpdatesBell Component', () => {
     vi.clearAllMocks();
   });
 
-  const setupStore = (unreadCount: number, items: Record<string, any> = {}) => {
-    (useUpdateStore as any).mockImplementation((selector: any) => {
-      const state = {
-        getUnreadCount: () => unreadCount,
-        items,
-        markAllAsSeen: mockMarkAllAsSeen,
-      };
-      return selector(state);
-    });
+  const setupStore = (unreadCount: number, items: BellState['items'] = {}) => {
+    mockState = { getUnreadCount: () => unreadCount, items, markAllAsSeen: mockMarkAllAsSeen };
   };
 
   it('renders button trigger with accessible label when 0 unread', () => {
@@ -101,6 +96,19 @@ describe('UpdatesBell Component', () => {
     const allUpdatesLink = screen.getByRole('menuitem', { name: /Tampilkan semua notifikasi/i });
     expect(allUpdatesLink).toBeDefined();
     expect(allUpdatesLink.getAttribute('href')).toBe('/updates');
+  });
+
+  it('marks only the five displayed updates until the explicit mark-all action', () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({
+      sourceId: 'shinigami', mangaId: String(index), mangaTitle: 'Title ' + index,
+      latestChapterId: 'new', detectedAt: new Date(Date.now() - index * 1000).toISOString(),
+    }));
+    setupStore(7, Object.fromEntries(rows.map(row => [row.mangaId, row])));
+    render(<UpdatesBell />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Pembaruan, 7/ }));
+    expect(rows.filter(mockMarkAllAsSeen.mock.calls[0][0])).toEqual(rows.slice(0, 5));
+    fireEvent.click(screen.getByText('Tandai semua sudah dilihat'));
+    expect(rows.filter(mockMarkAllAsSeen.mock.calls[1][0])).toEqual(rows);
   });
 
   it('deduplicates multiple entries for the same manga to prevent duplicate keys and duplicate rows', () => {

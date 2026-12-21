@@ -169,7 +169,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
           </div>
           <p className="text-xs text-text-secondary">
             {scope === "title"
-              ? "Hanya berlaku untuk komik ini."
+              ? "Berlaku untuk judul ini di sumber yang sedang dibaca."
               : hasPerTitleOverride
                 ? "Komik ini tetap memakai pengaturan khusus."
                 : "Berlaku untuk semua komik tanpa pengaturan khusus."}
@@ -178,7 +178,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
       )}
 
       <div className="min-w-0 space-y-2">
-        <h3 className="text-sm font-bold">Latar kanvas Reader</h3>
+        <h3 className="text-sm font-bold">Latar bacaan</h3>
         <ReaderCanvasPicker
           value={preferences.background}
           onChange={background => handleUpdate({ background })}

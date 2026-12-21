@@ -41,6 +41,7 @@ type PaginationLinkProps = {
 const PaginationLink = ({
   className,
   isActive = false,
+  disabled,
   size = "icon",
   children,
   ...props
@@ -69,6 +70,7 @@ const PaginationLink = ({
   return (
     <button
       type="button"
+      disabled={disabled || props["aria-disabled"] === true || props["aria-disabled"] === "true"}
       data-state="inactive"
       className={cn(
         baseClassName,

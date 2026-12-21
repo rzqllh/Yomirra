@@ -13,7 +13,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-let mockUser: any = { uid: "test-user-1", email: "test@example.com", displayName: "Tester", getIdToken: vi.fn(async () => "firebase-id-token") };
+const makeUser = () => ({ uid: "test-user-1", email: "test@example.com", displayName: "Tester", getIdToken: vi.fn(async () => "firebase-id-token") });
+let mockUser: ReturnType<typeof makeUser> | null = null;
 // Mock hooks
 vi.mock("@/shared/hooks/use-auth", () => ({
   useAuth: () => ({ user: mockUser, loginWithGoogle: vi.fn(), logout: vi.fn() }),
@@ -25,19 +26,19 @@ vi.mock("@/shared/hooks/use-sync", () => ({
 
 // Mock next-themes
 vi.mock("next-themes", () => ({
-  ThemeProvider: ({ children }: any) => <div>{children}</div>,
+  ThemeProvider: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   useTheme: () => ({ theme: "light", setTheme: vi.fn(), resolvedTheme: "light" }),
 }));
 
 // We need to bypass directional transition which might cause issues
 vi.mock("@/components/ui/directional-transition", () => ({
-  DirectionalTransition: ({ children }: any) => <div>{children}</div>,
+  DirectionalTransition: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 
 describe("SettingsPage - Update Checker UI", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUser = { uid: "test-user-1", email: "test@example.com", displayName: "Tester", getIdToken: vi.fn(async () => "firebase-id-token") };
+    mockUser = makeUser();
     vi.stubGlobal("fetch", vi.fn());
     useSettingsStore.getState().setNonExplicitPreference(false);
     useSettingsStore.setState({
@@ -48,13 +49,11 @@ describe("SettingsPage - Update Checker UI", () => {
   });
 
   const renderWithMount = async () => {
-    let view: any;
     await act(async () => {
-      view = render(<SettingsPage />);
+      render(<SettingsPage />);
       // wait for microtask to flush (for queueMicrotask in the component)
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    return view;
   };
 
   it("waits for the server and resumes only unfinished manual checks", async () => {
@@ -226,7 +225,7 @@ describe("SettingsPage - Update Checker UI", () => {
     ]);
     expect([...nav.querySelectorAll("a")].map(link => link.hash)).toEqual(panels.map(panel => "#" + panel.id));
     expect(panels[1].querySelectorAll(".surface-choice[aria-pressed=true] svg")).toHaveLength(1);
-    const picker = within(panels[2]).getByRole("group", { name: "Latar kanvas Reader" });
+    const picker = within(panels[2]).getByRole("group", { name: "Latar bacaan" });
     const preview = panels[2].querySelector(".settings-canvas-preview");
     expect(preview?.querySelector(".reader-preview-page")).toBeTruthy();
     for (const [label, canvas] of [

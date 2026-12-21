@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import { MagnifyingGlass, Fire, Compass, BookmarkSimple } from "@phosphor-icons/react";
 import { usePlatformShortcut } from "@/shared/hooks/use-platform-shortcut";
@@ -214,7 +215,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
-                  Cari judul atau kreator…
+                  Cari judul di Jelajah…
                 </span>
                 <kbd className="ink-kbd hidden sm:inline-flex">
                   {searchShortcut}
@@ -274,7 +275,9 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                     index === 1 ? "w-30" : "w-26"
                   )}
                 >
-                  <img
+                  <Image
+                    fill
+                    unoptimized
                     src={cover.coverUrl}
                     alt={cover.title}
                     referrerPolicy="no-referrer"
@@ -336,7 +339,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
-                  Cari judul atau kreator…
+                  Cari judul di Jelajah…
                 </span>
                 <kbd className="ink-kbd hidden sm:inline-flex">
                   {searchShortcut}

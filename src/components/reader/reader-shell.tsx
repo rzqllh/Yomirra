@@ -306,6 +306,7 @@ export function ReaderShell({
   },[setOverlayVisible,preferences.toolbarBehavior,currentChapterId]);
 
   return (
+    <>
     <div
       ref={readerRoot}
       className={cn(
@@ -606,6 +607,7 @@ export function ReaderShell({
 
       {children}
 
+    </div>
       {/* Settings Drawer */}
       <ReaderSettingsDrawer
         isOpen={isDrawerOpen}
@@ -623,6 +625,6 @@ export function ReaderShell({
         sourceId={sourceId}
         mangaId={mangaId}
       />
-    </div>
+    </>
   )
 }

@@ -115,6 +115,34 @@ test("direct source detail resolves the actual name and returns to its parent on
   }
 });
 
+test("source catalog retries and preserves sort through keyboard pagination", async ({ page }) => {
+  await page.route("**/api/sources", route => route.fulfill({ json: { data: [source] } }));
+  let available = false;
+  await page.route(`**/api/sources/${source.id}/popular?**`, route => {
+    if (!available) return route.fulfill({ status: 503, json: { error: { message: "Catalog unavailable" } } });
+    const number = new URL(route.request().url()).searchParams.get("page");
+    return route.fulfill({ json: { data: {
+      mangas: [{ id: "work-" + number, title: "Katalog " + number, coverUrl: "", contentRating: "safe" }],
+      hasNextPage: number === "1",
+    } } });
+  });
+  const path = detailPath + "?sort=popular&page=";
+  const main = await openDetail(page, path + "1");
+  await expect(main.getByText("Gagal memuat data dari " + source.name + ".")).toBeVisible({ timeout: 25_000 });
+  available = true;
+  await main.getByRole("button", { name: "Coba lagi" }).press("Enter");
+  const pager = main.getByRole("navigation", { name: "Paginasi" });
+  await expect(pager.getByRole("button", { name: "Sebelumnya" })).toHaveJSProperty("disabled", true);
+  await expect(pager.locator('[aria-current="page"]')).toHaveText("1");
+  await pager.getByRole("link", { name: "Selanjutnya" }).press("Enter");
+  await expect(page).toHaveURL(path + "2");
+  await expect(main.getByText("Katalog 2", { exact: true }).first()).toBeVisible();
+  await expect(pager.getByRole("button", { name: "Selanjutnya" })).toHaveJSProperty("disabled", true);
+  await pager.getByRole("link", { name: "Sebelumnya" }).press("Enter");
+  await expect(page).toHaveURL(path + "1");
+  await expect(main.getByText("Katalog 1", { exact: true }).first()).toBeVisible();
+});
+
 test("Populer Katalog lengkap opens source detail and mobile back goes to Sumber", async ({ page, baseURL }) => {
   const redisUrl = process.env.REDIS_URL;
   test.skip(
@@ -180,7 +208,14 @@ for (const registry of ["unknown", "error"] as const) {
     await page.setViewportSize({ width: mobileWidth, height: 720 });
     const main = await openDetail(page, registry === "error" ? detailPath : "/sources/phase-one-unknown-source");
     if (registry === "error") {
-      await expect(main.getByRole("alert")).toHaveText("Gagal memuat daftar sumber. Coba lagi nanti.");
+      const alert = main.getByRole("alert");
+      await expect(alert).toContainText("Gagal memuat daftar sumber.");
+      const retry = alert.getByRole("button", { name: "Coba lagi", exact: true });
+      await expect(retry).toBeEnabled();
+      const retried = page.waitForRequest(request => new URL(request.url()).pathname === "/api/sources");
+      await retry.click();
+      await retried;
+      await expect(retry).toBeEnabled();
     } else {
       await expect(main.getByText("Sumber tidak ditemukan.", { exact: true })).toBeVisible();
     }

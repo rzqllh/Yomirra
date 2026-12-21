@@ -9,6 +9,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useMergeComparison } from "./duplicate-review-banner";
+import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
+import { getSourceDisplayName } from "@/shared/sources/source-registry";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 
@@ -17,6 +20,7 @@ export interface WorkMergeTargetOption {
   title: string;
   sourceLabel: string;
   blockedReason?: string;
+  sourceBindings?: readonly CanonicalSourceIdentity[];
 }
 
 export interface WorkMergeSheetProps {
@@ -24,7 +28,8 @@ export interface WorkMergeSheetProps {
   onOpenChange: (open: boolean) => void;
   sourceTitle: string;
   targets: WorkMergeTargetOption[];
-  onConfirmMerge: (targetGroupKey: string) => void;
+  origin?: readonly CanonicalSourceIdentity[];
+  onConfirmMerge: (targetGroupKey: string, primary?: CanonicalSourceIdentity) => void;
 }
 
 export function WorkMergeSheet({
@@ -32,8 +37,16 @@ export function WorkMergeSheet({
   onOpenChange,
   sourceTitle,
   targets,
+  origin,
   onConfirmMerge,
 }: WorkMergeSheetProps) {
+  const comparison = useMergeComparison();
+  const [targetKey, setTargetKey] = React.useState("");
+  const [selection, setSelection] = React.useState<string>();
+  const target = targets.find(entry => entry.groupKey === targetKey);
+  const choices = new Map([...(origin ?? []), ...(target?.sourceBindings ?? [])].map(ref => [canonicalSourceKey(ref.sourceId, ref.mangaId), ref]));
+  const recommendation = comparison.recommend([...choices.keys()]);
+  const primary = choices.get(selection ?? recommendation);
   const [query, setQuery] = React.useState("");
 
   React.useEffect(() => {
@@ -59,10 +72,29 @@ export function WorkMergeSheet({
             <span className="truncate">Gabungkan &ldquo;{sourceTitle}&rdquo;</span>
           </SheetTitle>
           <SheetDescription className="text-xs text-text-muted">
-            Pilih judul tujuan untuk digabungkan dalam satu kartu tanpa menghapus data sumber aslinya.
+            {target ? "Gabungkan dengan “" + target.title + "”. Riwayat tiap sumber tetap tersimpan." :
+              "Pilih judul tujuan untuk digabungkan dalam satu kartu tanpa menghapus data sumber aslinya."}
           </SheetDescription>
         </SheetHeader>
 
+        {target ? <fieldset className="merge-source-options space-y-2 overflow-y-auto">
+          <legend className="font-bold">Pilih sumber utama</legend>
+          {[...choices].map(([key, ref]) => <label key={key} className="flex items-center gap-3 rounded-lg border p-3">
+            <input type="radio" name="primary" checked={primary === ref} onChange={() => setSelection(key)} />
+            <span>{getSourceDisplayName(ref.sourceId) || ref.sourceId}
+              <span className="block text-xs">{comparison.describe(key)}</span>
+              {key === recommendation && <span className="block text-xs text-accent">Disarankan · Terakhir dibaca</span>}
+            </span>
+          </label>)}
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={() => { setTargetKey(""); setSelection(undefined); }}>Kembali</Button>
+            <Button disabled={!primary || !!target.blockedReason} onClick={() => {
+              if (!primary) return;
+              onConfirmMerge(target.groupKey, primary);
+              onOpenChange(false);
+            }}>Gabungkan</Button>
+          </div>
+        </fieldset> : <>
         <div className="mt-3">
           <SearchInput
             value={query}
@@ -98,6 +130,7 @@ export function WorkMergeSheet({
                   disabled={Boolean(target.blockedReason)}
                   className="min-h-11 shrink-0 rounded-lg px-3 text-xs font-bold"
                   onClick={() => {
+                    if (origin && target.sourceBindings) {setTargetKey(target.groupKey); return;}
                     onConfirmMerge(target.groupKey);
                     onOpenChange(false);
                   }}
@@ -108,6 +141,7 @@ export function WorkMergeSheet({
             ))
           )}
         </div>
+        </>}
       </SheetContent>
     </Sheet>
   );

@@ -12,7 +12,7 @@ describe("public copy contracts", () => {
     expect(hero).toContain("LANJUT LAGI DI YOMIRRA");
     expect(hero).toContain("BACAANMU DIMULAI DI SINI");
     expect(hero).toContain("Mau baca apa hari ini?");
-    expect(hero).toContain("Cari judul atau kreator…");
+    expect(hero).toContain("Cari judul di Jelajah…");
   });
 
   it("does not expose cloud implementation details in the account surface", () => {

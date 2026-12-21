@@ -27,6 +27,7 @@ import { useCollectionStore } from "@/shared/store/collection-store";
 import { useUpdateStore, getUpdateKey } from "@/shared/store/update-store";
 import { unreadCount } from "@/shared/lib/unread-chapters";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { getReadingOwnerRevision, isLocalReadingOwnerInvalidated } from "@/shared/lib/local-data-owner";
 import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import {
@@ -317,17 +318,12 @@ export function MangaCard({
     };
 
     const rawProgress = computeSeriesProgress();
-    let progress = Math.min(100, Math.max(0, Math.round(rawProgress)));
+    const progress = Math.min(100, Math.max(0, Math.round(rawProgress)));
 
     // Badge "Baru" only displays if user was previously caught up (rawProgress >= 100) and a new release dropped
     const wasCaughtUp = rawProgress >= 100;
     const hasFreshUpdate = Boolean(hasNewChapter || isUnread);
     const showNewBadge = hasFreshUpdate && wasCaughtUp;
-
-    // If there is an unread update / new chapter or manga is ongoing, it cannot be 100% completed
-    if ((hasFreshUpdate || isOngoingStatus) && progress === 100) {
-      progress = 95;
-    }
 
     const isCompleted = progress === 100 && !hasFreshUpdate && !isOngoingStatus;
     const hasMissingPosition = progress === 0 && !resolvedChapterTitle;
@@ -335,14 +331,21 @@ export function MangaCard({
       "--progress-width": `${progress}%`,
     } as React.CSSProperties;
 
+    const deletionRefs = sourceBindings?.length ? sourceBindings : [{ sourceId, mangaId: manga.id }];
+    const scheduleRemoval = (refs: typeof deletionRefs) => {
+      const revision = getReadingOwnerRevision();
+      const timer = setTimeout(() => {
+        if (revision !== getReadingOwnerRevision() || isLocalReadingOwnerInvalidated()) return;
+        for (const ref of refs) removeMangaHistory(ref.sourceId, ref.mangaId);
+      }, 4500);
+      toast.info(refs.length > 1 ? "Riwayat semua sumber akan dihapus" : "Riwayat sumber ini akan dihapus", {
+        duration: 4400, action: { label: "Urungkan", onClick: () => clearTimeout(timer) }
+      });
+    };
     const handleDeleteHistory = (event: React.MouseEvent) => {
       event.stopPropagation();
-      if (onDeleteOverride) {
-        onDeleteOverride(sourceId, manga.id, manga.title);
-      } else {
-        removeMangaHistory(sourceId, manga.id);
-        toast.info("Dihapus dari riwayat");
-      }
+      if (onDeleteOverride) onDeleteOverride(sourceId, manga.id, manga.title);
+      else scheduleRemoval(deletionRefs);
     };
 
     const sourceBadgeCount = Math.max(
@@ -389,7 +392,7 @@ export function MangaCard({
                   className={cn("block text-xs font-bold tabular-nums", isCompleted ? "text-status-success-fg status-success" : "text-accent")}
                   title={progressKind === "series" ? "Perkiraan progres seluruh judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
                 >
-                  {progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "judul" : "chapter"}` : ""}` : "Baru mulai"}
+                  {progress === 100 && isOngoingStatus && progressKind === "series" && !hasFreshUpdate ? "100% · Sudah menyusul" : progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "judul" : "chapter"}` : ""}` : "Baru mulai"}
                 </span>
               )}
               <div className="ink-progress-track">
@@ -457,12 +460,20 @@ export function MangaCard({
                 </>
               )}
               <DropdownMenuSeparator />
+              {deletionRefs.length > 1 && (
+                <DropdownMenuItem onClick={event => {
+                  event.stopPropagation();
+                  scheduleRemoval([{ sourceId, mangaId: manga.id }]);
+                }} className="min-h-11 text-xs text-semantic-error">
+                  Hapus riwayat sumber ini
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 onClick={handleDeleteHistory}
                 className="flex items-center gap-2 cursor-pointer text-xs text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error"
               >
                 <Trash size={14} />
-                <span>Hapus dari riwayat</span>
+                <span>{deletionRefs.length > 1 ? "Hapus riwayat semua sumber (" + deletionRefs.length + ")" : "Hapus dari riwayat"}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

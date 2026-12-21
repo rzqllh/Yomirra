@@ -1,3 +1,4 @@
+import { socialPreview } from "@/shared/lib/social-preview";
 import { getMalPopular } from "@/server/lib/metadata/mal-popular";
 import { Metadata } from "next";
 import { cookies } from "next/headers";
@@ -21,6 +22,7 @@ import { PopularCatalogSnapshot } from "@/components/popular/popular-catalog-sna
 import { catalogSnapshotScope } from "@/shared/lib/catalog-snapshot-scope";
 
 export const metadata: Metadata = {
+  ...socialPreview({ path: "/popular", title: "Komik Populer — Yomirra", description: "Temukan komik paling ramai dibaca dan tren global." }),
   title: "Populer · Yomirra",
   description: "Peringkat komik paling ramai dibaca dari sumber aktif dan tren global.",
 };

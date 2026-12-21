@@ -52,7 +52,7 @@ export function useDockSpring(path: string | null, compact: boolean) {
     const nextTargetWidth = link.offsetWidth
     // The active link already animates its width when scrolling. A second
     // spring trails that transition and can cover the neighbouring icon.
-    const resizing = !drag.current && spring.x === nextTargetX && spring.targetWidth !== nextTargetWidth
+    const resizing = !drag.current && spring.targetX === nextTargetX && spring.targetWidth !== nextTargetWidth
     const snap = calm || resizing || !node.hasAttribute("data-visible")
     spring.targetX = nextTargetX
     spring.targetWidth = nextTargetWidth

@@ -164,7 +164,7 @@ describe('BottomDock Navigation', () => {
     expect(dock.dataset.compact).toBe("true");
     expect(dock.textContent).toBe("");
     fireEvent.click(screen.getByLabelText("Cari"));
-    expect(controls.intent).not.toHaveBeenCalled();
+    expect(controls.intent).toHaveBeenCalledWith("/search");
     expect(dock.dataset.compact).toBe("false");
     for (const [down, up] of [[150, 140], [180, 0], [300, 3000 - window.innerHeight]]) {
       act(() => controls.scroll(down));

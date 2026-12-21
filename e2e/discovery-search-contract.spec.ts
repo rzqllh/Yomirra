@@ -169,8 +169,18 @@ for (const path of ["/library?source=komiku&genre=action", "/search?q=%23action"
     });
     await page.goto(path);
     await expect(page.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.")).toBeVisible({ timeout: 15000 });
-    await page.locator("[aria-label=\"Ke halaman berikutnya\"]").click();
+    const pager = page.getByRole("navigation", { name: "Paginasi" });
+    const previous = pager.getByRole("button", { name: "Ke halaman sebelumnya" });
+    const next = pager.getByRole("button", { name: "Ke halaman berikutnya" });
+    await expect(previous).toHaveJSProperty("disabled", true);
+    await expect(pager.locator('[aria-current="page"]')).toHaveText("1");
+    await next.click();
     await expect(page.getByText("Matching action fixture", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    await expect(pager.locator('[aria-current="page"]')).toHaveText("2");
+    await expect(next).toHaveJSProperty("disabled", true);
+    await previous.press("Enter");
+    await expect(previous).toHaveJSProperty("disabled", true);
+    await expect(pager.locator('[aria-current="page"]')).toHaveText("1");
   });
 }
 
@@ -220,7 +230,7 @@ test("active Jelajah uses snapshot facet counts and keeps exclusions through pag
     const url = new URL(response.url());
     return url.pathname === "/api/catalog/query" && url.searchParams.get("page") === "2" && url.searchParams.get("excludedGenres") === "action";
   });
-  await page.getByRole("button", { name: "Halaman berikutnya" }).click();
+  await page.getByRole("button", { name: "Halaman berikutnya", exact: true }).click();
   await nextPage;
   await trigger.click();
   const excluded = drawer.getByRole("button", { name: "Action (6), dikecualikan" });

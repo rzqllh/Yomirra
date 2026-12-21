@@ -414,6 +414,20 @@ describe("work-resolution consolidation", () => {
         hideNsfw: true, nsfwStatus: "KNOWN", nsfwSourceIds: new Set(), ...options,
       });
 
+    it("projects a personal merge into Home and restores both cursors after splitting", () => {
+      const newer = { ...fixtureCursor("first", 54), sourceId: "shinigami" };
+      const primary = { ...fixtureCursor("second", 1), sourceId: "komiku" };
+      const history = [newer, primary];
+      const cluster = { clusterId: "pair", members: history, primary, updatedAt: "2026-12-18" };
+      const cards = projectHistory(history, {
+        identityOverlay: { clusters: { pair: cluster } },
+      });
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject(primary);
+      expect(cards[0].resumeHref).toBe("/manga/komiku/second/read/chapter-1?returnTo=%2F");
+      expect(projectHistory(history)).toHaveLength(2);
+    });
+
     it("deduplicates observed provider aliases without combining cursors or trusting a shared saved ID", () => {
       const slug = { ...fixtureCursor("synthetic-work", 4), savedTitleId: "stale-id" };
       const numeric = fixtureCursor("901", 2);

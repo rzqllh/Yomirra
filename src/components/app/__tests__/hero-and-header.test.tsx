@@ -46,10 +46,10 @@ vi.mock("@/components/overlays/updates-bell", () => ({
 }));
 
 vi.mock("@/shared/store/history-store", () => ({
-  useHistoryStore: (selector: any) => selector({ items: mockHistoryItems }),
+  useHistoryStore: (selector: (state: { items: typeof mockHistoryItems }) => unknown) => selector({ items: mockHistoryItems }),
 }));
 
-const mockQuerySources: any = [
+const mockQuerySources = [
   { id: "s1", name: "Source 1", isInstalled: true, isEnabled: true, status: "online", isNsfw: false },
   { id: "s2", name: "Source 2", isInstalled: true, isEnabled: true, status: "online", isNsfw: false },
   { id: "s3", name: "Source 3", isInstalled: true, isEnabled: true, status: "online", isNsfw: true },
@@ -229,7 +229,7 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
       expect(screen.getByRole("link", { name: "Sumber" }).getAttribute("href")).toBe(
         "/sources"
       );
-      expect(screen.getByText(/Tema tampilan/i)).toBeTruthy();
+      expect(screen.getByText(/Mode gelap/i)).toBeTruthy();
       // UI language selection is not implemented: no misleading Bahasa shortcut.
       expect(screen.queryByText(/^Bahasa$/i)).toBeNull();
       expect(screen.getByRole("link", { name: /Pusat bantuan/i }).getAttribute("href")).toBe("/help");

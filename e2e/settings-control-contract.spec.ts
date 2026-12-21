@@ -42,8 +42,10 @@ for (const [width, height] of [[375, 812], [390, 844]] as const) {
     await expect(pair).toHaveCSS("height", "56px"); // Keep the full touch target.
     await page.screenshot({ path: test.info().outputPath("settings-sticky.png"), scale: "css" });
     await dock.getByRole("link", { name: "Cari" }).click();
-    await expect(dock).toHaveAttribute("data-compact", "false");
-    await expect.poll(inkHeights).toEqual([56, 56]);
+    await expect(page).toHaveURL(/\/search(?:\?.*)?$/, { timeout: 30000 });
+    await expect(page.getByRole("textbox", { name: "Cari komik" })).toBeVisible({ timeout: 15000 });
+    await page.goBack();
+    await expect(nav).toBeVisible({ timeout: 30000 });
     await expect(page).toHaveURL(/\/settings#membaca$/);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect(nav.getByRole("link", { name: "Penyimpanan" })).toBeInViewport({ ratio: 1 });
@@ -72,11 +74,11 @@ test("Settings controls persist preferences and expose honest, accessible states
   await expect(page.getByRole("button", { name: "Jeda pengecekan: 6 Jam (Default)", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: /^Bahasa utama:/ }).click();
   await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
-  await page.getByRole("button", { name: "Sumi Ink", exact: true }).click();
+  await page.getByRole("button", { name: "Gelap", exact: true }).click();
   await page.getByRole("button", { name: "Kitsune Gold" }).click();
   await page.getByRole("button", { name: "Kiri", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  const canvas = page.getByRole("group", { name: "Latar kanvas Reader" });
+  const canvas = page.getByRole("group", { name: "Latar bacaan" });
   const preview = page.locator(".settings-canvas-preview");
   const sample = preview.locator(".reader-preview-page");
   const artwork = await sample.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -107,8 +109,8 @@ test("Settings controls persist preferences and expose honest, accessible states
   const orb = dock.getByRole("link", { name: "Cari", exact: true });
   await expect(orb).toBeVisible();
   const gap = await dock.locator(".dock-pair").evaluate((element) => {
-    const railEl = element.querySelector(".dock-rail");
-    const orbEl = element.querySelector(".search-orb");
+    const railEl = element.querySelector(".dock-rail .yomirra-dock-glass");
+    const orbEl = element.querySelector(".search-orb .yomirra-dock-glass");
     if (!railEl || !orbEl) throw new Error("Missing dock rail or search orb");
     return railEl.getBoundingClientRect().left - orbEl.getBoundingClientRect().right;
   });

@@ -27,15 +27,20 @@ type CommandDialogProps = React.ComponentPropsWithoutRef<typeof Dialog> &
 
 const CommandDialog = ({ children, shouldFilter, filter, ...props }: CommandDialogProps) => {
   const [viewport, setViewport] = React.useState<{ height: number; offset: number; width: number; left: number; scale: number } | null>(null);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!props.open) return;
     const visual = window.visualViewport;
-    const update = () => setViewport({ height: visual?.height ?? window.innerHeight, offset: visual?.offsetTop ?? 0, width: visual?.width ?? window.innerWidth, left: visual?.offsetLeft ?? 0, scale: visual?.scale ?? 1 });
-    update();
+    const measure = () => setViewport({ height: visual?.height ?? window.innerHeight, offset: visual?.offsetTop ?? 0, width: visual?.width ?? window.innerWidth, left: visual?.offsetLeft ?? 0, scale: visual?.scale ?? 1 });
+    let frame = 0;
+    const update = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure(); });
+    };
+    measure();
     visual?.addEventListener("resize", update);
     visual?.addEventListener("scroll", update);
     window.addEventListener("resize", update);
     return () => {
+      cancelAnimationFrame(frame);
       visual?.removeEventListener("resize", update);
       visual?.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);

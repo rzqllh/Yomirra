@@ -183,7 +183,8 @@ export default function SourcesPage() {
               variant="compact"
               icon={<HardDrives size={36} className="text-danger-text" weight="duotone" />}
               title="Sumber gagal dimuat"
-              description="Daftar sumber belum bisa dimuat. Coba lagi nanti."
+              description="Daftar sumber belum bisa dimuat."
+              action={<button className="ink-btn min-h-11" onClick={() => void refetchSources()}>Coba lagi</button>}
             />
           ) : filteredSources.length === 0 ? (
             <EmptyState

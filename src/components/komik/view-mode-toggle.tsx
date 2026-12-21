@@ -5,6 +5,7 @@ import { SquaresFour, Rows } from "@phosphor-icons/react";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { cn } from "@/shared/utils/cn";
 
+import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { transitions } from "@/shared/lib/motion/tokens";
 
@@ -22,10 +23,33 @@ export function ViewModeToggle({ className, value, onChange }: ViewModeTogglePro
 
   const activeMode = value ?? storeMode;
   const handleToggle = (mode: "grid" | "compact") => {
-    if (onChange) {
-      onChange(mode);
-    } else {
-      setStoreMode(mode);
+    if (mode === activeMode) return;
+    const apply = () => onChange ? onChange(mode) : setStoreMode(mode);
+    if (reducedMotion || document.documentElement.dataset.motion === "calm") {
+      apply();
+      return;
+    }
+    // Match only visible cards. A single title can occur on several shelves.
+    const visibleCards = () => {
+      const cards = new Map<string, { card: HTMLElement; rect: DOMRect }>();
+      for (const card of document.querySelectorAll<HTMLElement>('[data-manga-card="grid"], [data-manga-card="list"], [data-manga-card="leaderboard"]')) {
+        const rect = card.getBoundingClientRect();
+        if (rect.bottom <= 0 || rect.top >= innerHeight || !rect.width) continue;
+        const href = card.querySelector("a")?.href ?? "";
+        let index = 0;
+        while (cards.has(href + "#" + index)) index++;
+        cards.set(href + "#" + index, { card, rect });
+      }
+      return cards;
+    };
+    const previous = visibleCards();
+    flushSync(apply);
+    for (const [key, { card, rect }] of visibleCards()) {
+      const old = previous.get(key)?.rect;
+      const x = old ? old.left - rect.left : 0;
+      const y = old ? old.top - rect.top : 8;
+      card.animate?.([{ opacity: 0.45, translate: x + "px " + y + "px" }, { opacity: 1, translate: "0 0" }],
+        { duration: 220, easing: "cubic-bezier(.2,.7,.2,1)" });
     }
   };
 

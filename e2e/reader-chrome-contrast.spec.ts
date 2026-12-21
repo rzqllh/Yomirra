@@ -218,7 +218,7 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
         await expect(settings).toBeInViewport();
         await expect(settings.getByRole("button", { name: "Semua komik" })).toHaveAttribute("aria-pressed", "true");
         await expect(settings.locator(".reader-swatch")).toHaveCount(4);
-        const picker = settings.getByRole("group", { name: "Latar kanvas Reader" });
+        const picker = settings.getByRole("group", { name: "Latar bacaan" });
         const oled = picker.getByRole("button", { name: "Hitam OLED" });
         await expect(oled).toHaveAttribute("aria-pressed", "true");
         await expect(oled).toHaveCSS("background-color", "rgb(244, 184, 0)");

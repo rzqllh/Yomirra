@@ -28,7 +28,7 @@ describe("standalone Pusat Bantuan", () => {
     expect(links).toHaveLength(6);
     for (const link of links) {
       const href = link.getAttribute("href");
-      expect(href).toMatch(/^\/(?:sources|search|settings|bookmark)?$/);
+      expect(href).toMatch(/^\/(?:sources|downloads|settings|bookmark)?$/);
       expect(href).not.toContain("#");
     }
   });

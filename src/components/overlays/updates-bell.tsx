@@ -6,6 +6,7 @@ import { Bell, ArrowRight, BookOpen } from "@phosphor-icons/react"
 import { useUpdateStore } from "@/shared/store/update-store"
 import { useSettingsStore } from "@/shared/store/settings-store"
 import { useMounted } from "@/shared/hooks/use-mounted"
+import { useUpdateGroups } from "@/shared/hooks/use-update-groups";
 import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility"
 import { getRelativeTime } from "@/shared/utils/date"
 import {
@@ -23,8 +24,9 @@ import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 export function UpdatesBell({ className }: { className?: string } = {}) {
   const mounted = useMounted()
   const itemsMap = useUpdateStore((state) => state.items)
+  const groups = useUpdateGroups();
   const isVisible = useUpdateVisibility(Boolean(itemsMap && Object.keys(itemsMap).length))
-  const unreadCount = useUpdateStore((state) => state.getUnreadCount(isVisible))
+  const unreadCount = useUpdateStore((state) => state.getUnreadCount(isVisible, groups.key))
   const markAllAsSeen = useUpdateStore((state) => state.markAllAsSeen)
   const reducedMotion = useReducedMotion()
 
@@ -46,13 +48,6 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
     prevCountRef.current = unreadCount
   }, [unreadCount, mounted, reducedMotion])
 
-  const handleOpenChange = (open: boolean) => {
-    setIsOpen(open)
-    if (open && typeof markAllAsSeen === "function") {
-      markAllAsSeen(isVisible)
-    }
-  }
-
   // Get recent updates sorted by detectedAt and deduplicated by manga key
   const recentUpdates = React.useMemo(() => {
     if (!itemsMap || typeof itemsMap !== "object") return []
@@ -71,7 +66,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
     const deduped: typeof list = []
 
     for (const item of sorted) {
-      const mangaKey = `${item.sourceId}::${item.mangaId}`
+      const mangaKey = groups.key(item)
       const savedKey = item.savedTitleId
 
       if (seenManga.has(mangaKey) || (savedKey && seenSaved.has(savedKey))) {
@@ -84,7 +79,14 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
     }
 
     return deduped.slice(0, 5)
-  }, [itemsMap, isVisible])
+  }, [itemsMap, isVisible, groups])
+
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open)
+    if (open && typeof markAllAsSeen === "function") {
+      markAllAsSeen(item => isVisible(item) && recentUpdates.includes(item))
+    }
+  }
 
   const displayCount = unreadCount > 99 ? "99+" : unreadCount
   const showBadge = mounted && unreadCount > 0
@@ -156,6 +158,7 @@ export function UpdatesBell({ className }: { className?: string } = {}) {
           )}
         </div>
 
+        {unreadCount > 0 && <DropdownMenuItem onSelect={() => markAllAsSeen(isVisible)} className="min-h-11 justify-center text-sm font-bold text-accent">Tandai semua sudah dilihat</DropdownMenuItem>}
         <div className="min-h-0 max-h-84 overflow-y-auto divide-y divide-ink-hairline py-1">
           {recentUpdates.length === 0 ? (
             <div className="py-8 px-4 text-center flex flex-col items-center justify-center gap-2">

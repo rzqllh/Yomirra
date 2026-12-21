@@ -6,11 +6,11 @@ import {
   ArrowRight,
   Play,
 } from "@phosphor-icons/react";
-import type { HistoryItem } from "@/shared/store/history-store";
+import type { ContinueReadingWorkCard } from "@/shared/lib/work-resolution";
 import { cn } from "@/shared/utils/cn";
 
 export interface ContinueReadingListProps {
-  items: Array<HistoryItem & { canonicalDetailHref?: string; resumeHref?: string }>;
+  items: ContinueReadingWorkCard[];
   variant?: string; // Kept for backward compatibility
   className?: string;
 }
@@ -44,7 +44,7 @@ export function ContinueReadingList({
           href="/bookmark"
           className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 text-xs font-bold text-accent hover:underline"
         >
-          <span>{items.length} judul</span>
+          <span>{items.length > 6 ? "Lihat semua" : items.length + " judul"}</span>
           <span className="sr-only sm:not-sr-only">di Library</span>
           <ArrowRight size={12} weight="regular" className="transition-transform group-hover:translate-x-0.5" />
         </Link>
@@ -56,6 +56,7 @@ export function ContinueReadingList({
           <HistoryCard
             key={`${item.sourceId}-${item.mangaId}-${item.chapterId}`}
             item={item}
+            sourceBindings={item.readingSources}
             clarifyProgress
             canonicalDetailHref={item.canonicalDetailHref}
             resumeHref={item.resumeHref}
