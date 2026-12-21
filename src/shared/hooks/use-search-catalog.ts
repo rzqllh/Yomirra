@@ -7,10 +7,11 @@ import {
   useQueries,
   useQueryClient,
 } from "@tanstack/react-query";
-import { apiClient } from "@/shared/api-client";
+import { apiClient, type SourceHealthSummary } from "@/shared/api-client";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useSourceHealthStore, type SourceHealth } from "@/shared/store/source-health-store";
 import { useSearchReset } from "@/shared/hooks/use-search-reset";
 import {
   mergeFilters,
@@ -57,6 +58,29 @@ import type { FilterList, MangaItem, SourceMetadata } from "@/shared/sources/sou
 import { isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
 import { useCatalogBrowserReady } from "@/shared/hooks/use-catalog-browser-ready";
+
+const CLIENT_HEALTH_FRESH_MS = 5 * 60_000;
+
+export function isSourceHealthyForDefaultSearch(
+  serverHealth?: SourceHealthSummary,
+  clientHealth?: SourceHealth,
+  now = Date.now(),
+): boolean {
+  if (serverHealth?.status === "unavailable") {
+    const code = serverHealth.evidence?.diagnostic?.code;
+    if (!code || code === "UPSTREAM_BLOCKED" || code === "SOURCE_DOWN") {
+      return false;
+    }
+  }
+  if (clientHealth) {
+    const lastAt = Math.max(clientHealth.lastSuccessAt ?? 0, clientHealth.lastErrorAt ?? 0);
+    const isFresh = lastAt > 0 && now >= lastAt && now - lastAt <= CLIENT_HEALTH_FRESH_MS;
+    if (isFresh && clientHealth.status === "offline" && clientHealth.consecutiveFailures >= 2) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function useSearchCatalog() {
   const isMounted = useCatalogBrowserReady();
@@ -154,17 +178,37 @@ export function useSearchCatalog() {
 
   const searchFilterStore = useSearchFilterStore();
   const disabledSources = useSourcePreferencesStore((state) => state.disabledSources);
+  const clientHealthBySource = useSourceHealthStore((state) => state.healthBySource);
   const selectedSources = searchFilterStore.selectedSources;
   const hasCustomizedSources = searchFilterStore.hasCustomizedSources;
+  const hasHealthClient = typeof apiClient.getHealth === "function";
+  const sourceHealthQuery = useQuery({
+    queryKey: ["sources-health"],
+    queryFn: () => apiClient.getHealth(),
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: isMounted && hasHealthClient,
+  });
+  const defaultHealthPending =
+    !hasCustomizedSources &&
+    selectedSources === null &&
+    hasHealthClient &&
+    (!isMounted || sourceHealthQuery.isPending);
 
   const defaultActiveSourceIds = React.useMemo(() => {
     if (!searchableSources.length) return [];
     const disabledSet = new Set(disabledSources);
-    const active = searchableSources
-      .filter((source) => !disabledSet.has(source.id))
-      .map((source) => source.id);
-    return active.length > 0 ? active : searchableSources.map((source) => source.id);
-  }, [searchableSources, disabledSources]);
+    const nonDisabled = searchableSources.filter((source) => !disabledSet.has(source.id));
+    const base = nonDisabled.length > 0 ? nonDisabled : searchableSources;
+    const healthy = base.filter((source) =>
+      isSourceHealthyForDefaultSearch(
+        sourceHealthQuery.data?.[source.id],
+        clientHealthBySource[source.id],
+      ),
+    );
+    return (healthy.length > 0 ? healthy : base).map((source) => source.id);
+  }, [searchableSources, disabledSources, sourceHealthQuery.data, clientHealthBySource]);
 
   const activeSelectedSources = React.useMemo(() => {
     if (!searchableSources.length) return [];
@@ -242,7 +286,7 @@ export function useSearchCatalog() {
       queryFn: (): Promise<FilterList> => apiClient.getFilters(sourceId),
       staleTime: 5 * 60 * 1000,
       retry: false,
-      enabled: shouldRunLegacyCatalogEarly || hybridLiveFiltersEnabled,
+      enabled: !defaultHealthPending && (shouldRunLegacyCatalogEarly || hybridLiveFiltersEnabled),
     })),
   });
 
@@ -684,6 +728,7 @@ export function useSearchCatalog() {
         );
       },
       enabled:
+        !defaultHealthPending &&
         shouldRunLegacySearch &&
         hasSearchIntent &&
         !spec.isExhausted &&

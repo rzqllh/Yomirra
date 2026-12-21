@@ -26,6 +26,13 @@ function hasStoredReadingOwner() {
   }
 }
 
+export function shouldOpenOnboardingOnBoot(
+  pathname: string | null | undefined,
+  hasCompletedOnboarding: boolean,
+): boolean {
+  return !hasCompletedOnboarding && pathname === "/";
+}
+
 export function BootGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith("/admin");
@@ -43,12 +50,12 @@ export function BootGate({ children }: { children: React.ReactNode }) {
 
   const handleSplashComplete = React.useCallback(() => {
     setSplashExitSettled(false);
-    if (useOnboardingStore.getState().hasCompletedOnboarding) {
-      setPhase("app");
-    } else {
+    if (shouldOpenOnboardingOnBoot(pathname, useOnboardingStore.getState().hasCompletedOnboarding)) {
       setPhase("onboarding");
+    } else {
+      setPhase("app");
     }
-  }, []);
+  }, [pathname]);
 
   const handleOnboardingComplete = React.useCallback(() => {
     setOnboardingExitSettled(false);

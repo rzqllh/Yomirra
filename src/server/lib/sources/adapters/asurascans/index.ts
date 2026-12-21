@@ -20,6 +20,7 @@ import {
   parseAsuraChapterId,
 } from "./normalizer";
 import type {
+  AsuraChapterItem,
   AsuraChapterReadResponse,
   AsuraChaptersResponse,
   AsuraGenresResponse,
@@ -33,6 +34,28 @@ const manifest = asurascansManifest;
 
 function isSeriesSlug(value: string): boolean {
   return value.length <= 240 && /^[a-z0-9_-]+$/i.test(value);
+}
+
+function hasReadableChapters(item: AsuraSeriesItem): boolean {
+  return !(
+    item.chapter_count === 0 &&
+    (!Array.isArray(item.latest_chapters) || item.latest_chapters.length === 0)
+  );
+}
+
+function filterReadableSeries(items: AsuraSeriesItem[]): AsuraSeriesItem[] {
+  const readable = items.filter(hasReadableChapters);
+  return readable.length > 0 ? readable : items;
+}
+
+function extractAsuraChapters(res: AsuraChaptersResponse | null | undefined): AsuraChapterItem[] {
+  if (!res) return [];
+  if (Array.isArray(res.data)) return res.data;
+  if (res.data && typeof res.data === "object" && Array.isArray(res.data.chapters)) {
+    return res.data.chapters;
+  }
+  if (Array.isArray(res.chapters)) return res.chapters;
+  return [];
 }
 
 export class AsuraScansSource implements MangaSource {
@@ -108,7 +131,7 @@ export class AsuraScansSource implements MangaSource {
       order: "popular",
     });
 
-    const items = Array.isArray(res?.data) ? res.data : [];
+    const items = filterReadableSeries(Array.isArray(res?.data) ? res.data : []);
     const hasNextPage = Boolean(res?.meta?.has_more);
 
     return {
@@ -124,7 +147,7 @@ export class AsuraScansSource implements MangaSource {
       order: "update",
     });
 
-    const items = Array.isArray(res?.data) ? res.data : [];
+    const items = filterReadableSeries(Array.isArray(res?.data) ? res.data : []);
     const hasNextPage = Boolean(res?.meta?.has_more);
 
     return {
@@ -256,11 +279,8 @@ export class AsuraScansSource implements MangaSource {
       fillSourcePath(manifest.urlPatterns.chapters, { id: encodeURIComponent(slug) })
     );
 
-    if (!res || !Array.isArray(res.data)) {
-      return [];
-    }
-
-    return res.data.map((c) => normalizeAsuraChapter(c, slug));
+    const chapters = extractAsuraChapters(res);
+    return chapters.map((c) => normalizeAsuraChapter(c, slug));
   }
 
   async getPages(chapterId: string): Promise<ChapterPages> {

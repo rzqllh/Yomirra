@@ -73,7 +73,8 @@ export interface AsuraChapterItem {
 }
 
 export interface AsuraChaptersResponse {
-  data: AsuraChapterItem[];
+  data?: AsuraChapterItem[] | { chapters?: AsuraChapterItem[] };
+  chapters?: AsuraChapterItem[];
 }
 
 export interface AsuraPageItem {

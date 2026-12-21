@@ -109,15 +109,16 @@ describe("AsuraScansSource Adapter", () => {
     });
 
     it("normalizeAsuraChapter flags locked chapters correctly", () => {
+      const chapterItems = Array.isArray(mockAsuraChapters.data) ? mockAsuraChapters.data : [];
       // Unlocked
-      const unlocked = normalizeAsuraChapter(mockAsuraChapters.data[0], "war-of-extinction");
+      const unlocked = normalizeAsuraChapter(chapterItems[0], "war-of-extinction");
       expect(unlocked.id).toBe("war-of-extinction::chapter-7");
       expect(unlocked.number).toBe(7);
       expect(unlocked.title).toBe("Chapter 7");
       expect(unlocked.isLocked).toBe(false);
 
       // Locked via is_locked / is_premium / early_access_until
-      const locked = normalizeAsuraChapter(mockAsuraChapters.data[2], "war-of-extinction");
+      const locked = normalizeAsuraChapter(chapterItems[2], "war-of-extinction");
       expect(locked.id).toBe("war-of-extinction::chapter-8");
       expect(locked.number).toBe(8);
       expect(locked.isLocked).toBe(true);
@@ -159,6 +160,44 @@ describe("AsuraScansSource Adapter", () => {
         order: "update",
       });
       expect(res.mangas).toHaveLength(2);
+    });
+
+    it("filters zero-chapter placeholders from getLatest and getPopular while preserving omitted counts and all-zero pages", async () => {
+      const [readable, omitted] = mockAsuraSeriesList.data;
+      const emptyPlaceholder = {
+        ...readable,
+        id: 7001,
+        slug: "top-tier-providence",
+        title: "Top Tier Providence",
+        chapter_count: 0,
+        latest_chapters: undefined,
+      };
+      const unknownCount = {
+        ...omitted,
+        chapter_count: undefined,
+        latest_chapters: undefined,
+      };
+
+      mockHttpClient.get.mockResolvedValueOnce({
+        ...mockAsuraSeriesList,
+        data: [emptyPlaceholder, readable, unknownCount],
+      });
+      const latest = await adapter.getLatest(1);
+      expect(latest.mangas.map((m) => m.id)).toEqual([readable.slug, unknownCount.slug]);
+
+      mockHttpClient.get.mockResolvedValueOnce({
+        ...mockAsuraSeriesList,
+        data: [emptyPlaceholder, readable],
+      });
+      const popular = await adapter.getPopular(1);
+      expect(popular.mangas.map((m) => m.id)).toEqual([readable.slug]);
+
+      mockHttpClient.get.mockResolvedValueOnce({
+        ...mockAsuraSeriesList,
+        data: [emptyPlaceholder],
+      });
+      const allZero = await adapter.getLatest(1);
+      expect(allZero.mangas.map((m) => m.id)).toEqual([emptyPlaceholder.slug]);
     });
 
     it("search queries series with text and filters", async () => {
@@ -317,6 +356,18 @@ describe("AsuraScansSource Adapter", () => {
 
       const chapters = await adapter.getChapters("war-of-extinction");
       expect(chapters).toEqual([]);
+    });
+
+    it("getChapters supports nested data.chapters and top-level chapters envelopes", async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ data: { chapters: mockAsuraChapters.data } });
+      const nested = await adapter.getChapters("war-of-extinction");
+      expect(nested).toHaveLength(3);
+      expect(nested[0].id).toBe("war-of-extinction::chapter-7");
+
+      mockHttpClient.get.mockResolvedValueOnce({ chapters: mockAsuraChapters.data });
+      const topLevel = await adapter.getChapters("war-of-extinction");
+      expect(topLevel).toHaveLength(3);
+      expect(topLevel[1].id).toBe("war-of-extinction::chapter-6");
     });
   });
 
