@@ -8,8 +8,9 @@ import { SourceError } from "./sources/error";
 
 export function signChapterImages(
   chapter: ChapterPages, sourceId: string, mangaId: string, baseUrl: string | undefined,
-  _readOptions: SourceReadOptions,
+  ..._rest: [SourceReadOptions?]
 ): ChapterPages {
+  void _rest;
   const secret = env.IMAGE_PROXY_SECRET;
   if (!secret) throw new Error("SECURITY_CONFIG_ERROR: IMAGE_PROXY_SECRET is required for chapter images");
   const scope = sourceId === "mangadex" ? encodeMangaDexReadingScope(
@@ -55,6 +56,49 @@ export function signImageUrl(url: string, referer?: string, scope?: string, chap
   if (chapter) searchParams.set("chapter", "1");
 
   return `/api/proxy/image?${searchParams.toString()}`;
+}
+
+const CORP_BLOCKED_COVER_HOST_RULES: ReadonlyArray<{ suffix: string; referer?: string }> = [
+  { suffix: "asurascans.com" },
+  { suffix: "cdnkomiku.xyz", referer: "https://01.komiku.asia/" },
+];
+
+function matchCoverProxyRule(url: string): { suffix: string; referer?: string } | null {
+  if (!url || url.startsWith("/api/proxy/image")) return null;
+  let parsed: URL;
+  try {
+    parsed = parseSafeOutboundUrl(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  const hostname = parsed.hostname.toLowerCase();
+  return (
+    CORP_BLOCKED_COVER_HOST_RULES.find(
+      (rule) => hostname === rule.suffix || hostname.endsWith(`.${rule.suffix}`)
+    ) ?? null
+  );
+}
+
+export function coverRefererForUrl(url: string): string | undefined {
+  return matchCoverProxyRule(url)?.referer;
+}
+
+export function shouldProxyCoverUrl(url: string): boolean {
+  return matchCoverProxyRule(url) !== null;
+}
+
+export function signCoverUrlIfNeeded(url: string | undefined, referer?: string): string | undefined {
+  if (!url) return url;
+  const rule = matchCoverProxyRule(url);
+  if (!rule || !env.IMAGE_PROXY_SECRET) return url;
+  return signImageUrl(url, referer ?? rule.referer);
+}
+
+export function signItemCover<T extends { coverUrl?: string }>(item: T, referer?: string): T {
+  const signed = signCoverUrlIfNeeded(item.coverUrl, referer);
+  if (signed === item.coverUrl || !signed) return item;
+  return { ...item, coverUrl: signed };
 }
 
 export function verifyImageUrl(url: string, signature: string, referer?: string, scope?: string, chapter = false): boolean {

@@ -20,6 +20,7 @@ import { getSourceCapabilities } from "@/shared/sources/source-capabilities";
 import type { MangaItem } from "@/shared/sources/source-types";
 import type { GlobalSearchResponse } from "@/shared/types/search";
 import { hasHardCatalogFacets } from "@/shared/utils/genre-filter";
+import { signItemCover } from "@/server/lib/sign-proxy-url";
 
 const GLOBAL_SEARCH_CACHE_POLICY = { maxAge: 120, sMaxAge: 900, staleWhileRevalidate: 3600 };
 
@@ -264,7 +265,8 @@ export async function GET(req: NextRequest) {
             ...group,
             results: group.results
               .map(applyLocalCanonicalMetadata)
-              .filter((item) => isPreferenceContentVisible(item, readOptions, id)),
+              .filter((item) => isPreferenceContentVisible(item, readOptions, id))
+              .map((item) => signItemCover(item)),
           },
         ])
       );

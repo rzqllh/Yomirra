@@ -1,5 +1,13 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { signChapterImages, signImageUrl, verifyImageUrl } from "../sign-proxy-url";
+import {
+  coverRefererForUrl,
+  shouldProxyCoverUrl,
+  signChapterImages,
+  signCoverUrlIfNeeded,
+  signImageUrl,
+  signItemCover,
+  verifyImageUrl,
+} from "../sign-proxy-url";
 
 describe("Utils: image signing", () => {
   afterEach(() => {
@@ -80,5 +88,29 @@ describe("Utils: image signing", () => {
 
     const mod = await import("../sign-proxy-url");
     expect(mod.signImageUrl("https://example.com/image.jpg")).toBe("https://example.com/image.jpg");
+  });
+
+  it("proxies CORP-blocked cover hosts while omitting referer for public CDN caching", () => {
+    const asura = "https://cdn.asurascans.com/asura-images/covers/solo.webp";
+    const komiku = "https://cdnkomiku.xyz/wp-content/9/abc/cover.webp";
+    const mangadex = "https://uploads.mangadex.org/covers/id/cover.jpg";
+
+    expect(shouldProxyCoverUrl(asura)).toBe(true);
+    expect(shouldProxyCoverUrl(komiku)).toBe(true);
+    expect(shouldProxyCoverUrl(mangadex)).toBe(false);
+    expect(coverRefererForUrl(asura)).toBeUndefined();
+    expect(coverRefererForUrl(komiku)).toBe("https://01.komiku.asia/");
+
+    const signedAsura = signCoverUrlIfNeeded(asura)!;
+    expect(signedAsura).toContain("/api/proxy/image?");
+    expect(signedAsura).not.toContain("ref=");
+    expect(shouldProxyCoverUrl(signedAsura)).toBe(false);
+
+    const signedKomiku = signCoverUrlIfNeeded(komiku)!;
+    expect(signedKomiku).toContain("/api/proxy/image?");
+    expect(signedKomiku).toContain("ref=https%3A%2F%2F01.komiku.asia%2F");
+
+    expect(signItemCover({ id: "1", coverUrl: asura }).coverUrl).toBe(signedAsura);
+    expect(signItemCover({ id: "2", coverUrl: mangadex }).coverUrl).toBe(mangadex);
   });
 });

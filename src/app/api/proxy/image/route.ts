@@ -105,9 +105,17 @@ export async function GET(request: NextRequest) {
 
     if (!response.ok) {
       await response.body?.cancel();
+      const cacheBlockedPublicCover =
+        !isPrivateResponse && (response.status === 403 || response.status === 404);
+      const failureHeaders: Record<string, string> = cacheBlockedPublicCover
+        ? {
+            "Cache-Control": "public, max-age=300, s-maxage=300",
+            "CDN-Cache-Control": "public, s-maxage=300",
+          }
+        : { "Cache-Control": "private, no-store" };
       return limited(new NextResponse("Failed to fetch image", {
         status: response.status,
-        headers: { "Cache-Control": "private, no-store" },
+        headers: failureHeaders,
       }));
     }
 

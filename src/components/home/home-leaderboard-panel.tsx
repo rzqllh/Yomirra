@@ -6,6 +6,7 @@ import { ArrowRight } from "@phosphor-icons/react";
 import { LeaderboardRow } from "@/components/komik/card/leaderboard-row";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useMounted } from "@/shared/hooks/use-mounted";
 import { selectSourceLeaderboardEntries } from "./home-feed-selection";
 import { cn } from "@/shared/utils/cn";
 import type { HomeFeedManga } from "./home-feed-selection";
@@ -19,6 +20,8 @@ export interface HomeLeaderboardPanelProps {
   className?: string;
 }
 
+const EMPTY_DISABLED_SOURCES: string[] = [];
+
 export function HomeLeaderboardPanel({
   items,
   title = "Populer di sumber",
@@ -27,7 +30,9 @@ export function HomeLeaderboardPanel({
   seeAllHref,
   className,
 }: HomeLeaderboardPanelProps) {
-  const disabledSources = useSourcePreferencesStore((state) => state.disabledSources);
+  const mounted = useMounted();
+  const storedDisabledSources = useSourcePreferencesStore((state) => state.disabledSources);
+  const disabledSources = mounted ? storedDisabledSources : EMPTY_DISABLED_SOURCES;
 
   const availableSources = React.useMemo(() => {
     const sources = new Map<string, string>();

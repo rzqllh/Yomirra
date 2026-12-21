@@ -12,6 +12,7 @@ import { isTursoCatalogEnabled, lookupTursoCatalog } from "@/server/lib/metadata
 import { comicFormat, inheritCanonicalRating, matchCanonicalMetadata } from "@/shared/lib/metadata-catalog";
 import { assertMangaDexReadingAllowed, getMangaDexRemovalRegistry, isMangaDexReadingRemoved, mangaDexReadingScope } from "./adapters/mangadex/reading-policy";
 import { attachCanonicalMirrorsToDetail } from "./canonical-matcher";
+import { signItemCover } from "@/server/lib/sign-proxy-url";
 
 /** Public request options are always safe. Do not treat a browser cookie as age proof. */
 export function getRequestReadOptions(request: NextRequest): SourceReadOptions {
@@ -80,7 +81,13 @@ export async function loadSourceCatalog(source: MangaSource, operation: "popular
   assertSourceAccess(source, options);
   const result = await withCache(contentCacheKey(source, operation, String(page), options),
     () => loadSourceUpstream(source.id, "search", null, () => operation === "popular" ? source.getPopular(page, options) : source.getLatest(page, options), source.cacheFingerprint), CACHE_TTL.DISCOVERY);
-  return { ...result, mangas: result.mangas.map(applyLocalCanonicalMetadata).filter((item) => isPreferenceContentVisible(item, options, source.id)) };
+  return {
+    ...result,
+    mangas: result.mangas
+      .map(applyLocalCanonicalMetadata)
+      .filter((item) => isPreferenceContentVisible(item, options, source.id))
+      .map((item) => signItemCover(item)),
+  };
 }
 
 export async function loadSourceMetadata(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {
@@ -100,7 +107,7 @@ export async function loadSourceMetadata(source: MangaSource, mangaId: string, o
       code: "CONTENT_RESTRICTED", sourceId: source.id, stage: "detail", statusCode: 403,
     });
   }
-  return detail;
+  return signItemCover(detail);
 }
 
 export async function loadSourceDetail(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {

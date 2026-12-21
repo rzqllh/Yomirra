@@ -3,6 +3,7 @@
 import * as React from "react";
 import { SquaresFour, Rows } from "@phosphor-icons/react";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { useMounted } from "@/shared/hooks/use-mounted";
 import { cn } from "@/shared/utils/cn";
 
 import { flushSync } from "react-dom";
@@ -16,12 +17,14 @@ export interface ViewModeToggleProps {
 }
 
 export function ViewModeToggle({ className, value, onChange }: ViewModeToggleProps) {
+  const mounted = useMounted();
   const storeMode = useSettingsStore((state) => state.listingViewMode);
   const setStoreMode = useSettingsStore((state) => state.setListingViewMode);
-  const reducedMotion = useReducedMotion();
+  const prefersReducedMotion = useReducedMotion();
+  const reducedMotion = mounted ? Boolean(prefersReducedMotion) : false;
   const indicatorId = React.useId();
 
-  const activeMode = value ?? storeMode;
+  const activeMode = value ?? (mounted ? storeMode : "grid");
   const handleToggle = (mode: "grid" | "compact") => {
     if (mode === activeMode) return;
     const apply = () => onChange ? onChange(mode) : setStoreMode(mode);

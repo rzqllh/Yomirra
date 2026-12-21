@@ -6,6 +6,7 @@ import { isPreferenceContentVisible, isSourceContentVisible } from "@/shared/sou
 import { isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import type { SourceReadOptions } from "@/shared/sources/source-types";
 import type { SearchHit, SearchScope } from "@/shared/types/search";
+import { signCoverUrlIfNeeded } from "@/server/lib/sign-proxy-url";
 
 export async function eligibleSearchSources(scope: SearchScope, options: SourceReadOptions) {
   const sources = await getRuntimeSources();
@@ -30,7 +31,7 @@ export function projectCanonicalHit(
   return {
     sourceId,
     manga: {
-      id, canonicalId: row.canonicalId, title: row.primaryTitle, coverUrl: row.coverUrl ?? "",
+      id, canonicalId: row.canonicalId, title: row.primaryTitle, coverUrl: signCoverUrlIfNeeded(row.coverUrl ?? "") ?? "",
       format: row.format, author: row.author ?? undefined, status: row.status ?? undefined,
       description: row.cleanedSynopsis ?? undefined, genres: row.vibeTags, vibeTags: row.vibeTags,
       readerRadar: radar.success ? radar.data : undefined,

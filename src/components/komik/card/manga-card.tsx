@@ -30,6 +30,7 @@ import { useSourcePreferencesStore } from "@/shared/store/source-preferences-sto
 import { getReadingOwnerRevision, isLocalReadingOwnerInvalidated } from "@/shared/lib/local-data-owner";
 import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { useMounted } from "@/shared/hooks/use-mounted";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -176,8 +177,10 @@ export function MangaCard({
   const publicationStatusLabel = formatDisplayStatus(publicationStatus);
   const pathname = usePathname() || "";
   const searchParams = useSearchParams();
-  const reducedMotion = useReducedMotion();
-  const hasIntersectionObserver = typeof window !== "undefined" && typeof window.IntersectionObserver !== "undefined";
+  const mounted = useMounted();
+  const prefersReducedMotion = useReducedMotion();
+  const reducedMotion = mounted ? Boolean(prefersReducedMotion) : false;
+  const hasIntersectionObserver = mounted && typeof window !== "undefined" && typeof window.IntersectionObserver !== "undefined";
   const shouldReveal = Boolean(animateReveal && !reducedMotion && hasIntersectionObserver);
 
   const mangaKey = `${sourceId}::${manga.id}` as MangaKey;

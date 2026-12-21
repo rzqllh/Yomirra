@@ -75,7 +75,7 @@ export function MangaCover({
       urls: previous?.coverKey === coverKey ? [...previous.urls, effectiveSrc] : [effectiveSrc],
     }));
     if (sourceId && mangaId && !hasNextCandidate) {
-      if (sourceId === "mangadex" && isCurrentImageProxyUrl(effectiveSrc)) {
+      if (isCurrentImageProxyUrl(effectiveSrc)) {
         const store = useCoverCacheStore.getState();
         if (store.getResolvedCover(sourceId, mangaId) === effectiveSrc) store.markFailed(sourceId, mangaId);
       } else {
@@ -94,6 +94,7 @@ export function MangaCover({
   return (
     <div ref={containerRef} className={cn("relative w-full h-full overflow-hidden bg-surface-muted", className)}>
       {effectiveSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
         <img
           key={effectiveSrc}
           src={effectiveSrc}

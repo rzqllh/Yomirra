@@ -18,6 +18,7 @@ import {
 import { getVerifiedRequestReadOptions } from "@/server/lib/sources/content-access";
 import type { CatalogQueryRequest } from "@/shared/catalog/catalog-query-engine";
 import { extractDiscoverySearchIntent } from "@/shared/lib/search/discovery-intent";
+import { signCoverUrlIfNeeded } from "@/server/lib/sign-proxy-url";
 
 const CATALOG_QUERY_CACHE_POLICY = {
   maxAge: 60,
@@ -310,6 +311,18 @@ export async function GET(request: NextRequest) {
     semanticDiagnostics = augmented.semantic;
   }
 
+  const signedResult = {
+    ...finalResult,
+    items: finalResult.items.map((item) => ({
+      ...item,
+      bindings: item.bindings.map((binding) =>
+        binding.coverUrl
+          ? { ...binding, coverUrl: signCoverUrlIfNeeded(binding.coverUrl) }
+          : binding
+      ),
+    })),
+  };
+
   return applySourceCacheHeaders(
     NextResponse.json({
       mode,
@@ -319,7 +332,7 @@ export async function GET(request: NextRequest) {
       intent: intentDiagnostics,
       ...(indexResult.coverage ? { coverage: indexResult.coverage } : {}),
       ...(semanticDiagnostics ? { semantic: semanticDiagnostics } : {}),
-      ...finalResult,
+      ...signedResult,
     }),
     request,
     readOptions,

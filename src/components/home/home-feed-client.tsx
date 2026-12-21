@@ -48,6 +48,9 @@ export const SPOTLIGHT_AUTOPLAY_MS = 8_000;
 const SWIPE_THRESHOLD_PX = 40;
 const EMPTY_PER_TITLE_PREFS: Record<string, string> = {};
 
+const EMPTY_DISABLED_SOURCES: string[] = [];
+const EMPTY_SOURCE_IDS: ReadonlySet<string> = new Set();
+
 export function HomeFeedClient({
   unifiedPopular,
   unifiedLatest,
@@ -58,7 +61,7 @@ export function HomeFeedClient({
   React.useEffect(() => setIsMounted(true), []);
 
   const identityOverlay = useLibraryIdentityStore(state => state.overlay);
-  const hiddenFromHome = useSourcePreferencesStore(state => state.hiddenFromHomeSources);
+  const storedHiddenFromHome = useSourcePreferencesStore(state => state.hiddenFromHomeSources);
   const historyItemsMap = useHistoryStore((state) => state.items);
   const getContinueReadingBySource = useHistoryStore((state) => state.getContinueReadingBySource);
   const savedLibraryMap = useLibraryStore((state) => state.items);
@@ -66,15 +69,23 @@ export function HomeFeedClient({
     (state) => state.perTitleSourcePreferences ?? EMPTY_PER_TITLE_PREFS,
   );
 
-  const disabledSourceIds = useSourcePreferencesStore((state) => state.disabledSources);
-  const hideNsfw = useSettingsStore((state) => state.hideNsfw);
-  const showNonExplicit = useSettingsStore((state) => state.showNonExplicit);
-  const listingViewMode = useSettingsStore((state) => state.listingViewMode);
-  const { status: nsfwStatus, ids: nsfwSourceIds } = useNsfwSourceIds();
+  const storedDisabledSourceIds = useSourcePreferencesStore((state) => state.disabledSources);
+  const storedHideNsfw = useSettingsStore((state) => state.hideNsfw);
+  const storedShowNonExplicit = useSettingsStore((state) => state.showNonExplicit);
+  const storedListingViewMode = useSettingsStore((state) => state.listingViewMode);
+  const { status: nsfwStatus, ids: storedNsfwSourceIds } = useNsfwSourceIds();
   const readingStatusByManga = useCollectionStore(
     (state) => state.readingStatusByManga
   );
-  const reducedMotion = useReducedMotion();
+  const prefersReducedMotion = useReducedMotion();
+
+  const hiddenFromHome = isMounted ? storedHiddenFromHome : EMPTY_DISABLED_SOURCES;
+  const disabledSourceIds = isMounted ? storedDisabledSourceIds : EMPTY_DISABLED_SOURCES;
+  const hideNsfw = isMounted ? storedHideNsfw : true;
+  const showNonExplicit = isMounted ? storedShowNonExplicit : false;
+  const listingViewMode = isMounted ? storedListingViewMode : "grid";
+  const nsfwSourceIds = isMounted ? storedNsfwSourceIds : EMPTY_SOURCE_IDS;
+  const reducedMotion = isMounted ? Boolean(prefersReducedMotion) : false;
 
   const historyItems = React.useMemo(() => {
     if (!isMounted || !historyItemsMap) return [];

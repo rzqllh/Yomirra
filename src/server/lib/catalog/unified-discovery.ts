@@ -24,6 +24,7 @@ import {
 export { projectCatalogItemToLegacyShape };
 import type { PopularSourceFeed } from "@/shared/lib/popular-ranking";
 import type { MangaItem, SourceReadOptions } from "@/shared/sources/source-types";
+import { signCoverUrlIfNeeded, signItemCover } from "@/server/lib/sign-proxy-url";
 
 export interface UnifiedDiscoverySourceInfo {
   id: string;
@@ -73,7 +74,7 @@ function toHomeFeedManga(
   const sourceName =
     sourceNameById.get(projected.sourceId.toLowerCase()) ?? projected.sourceId;
   return {
-    ...projected,
+    ...signItemCover(projected),
     sourceName,
   };
 }
@@ -172,7 +173,7 @@ export async function resolveHomeUnifiedFeed(
         const latestPresent = new Set(legacy.unifiedLatest.map((m) => m.sourceId.toLowerCase()));
 
         const enrichedPopular = legacy.unifiedPopular.map((manga) =>
-          overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup),
+          signItemCover(overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup)),
         );
         for (const item of popularRes.result.items) {
           const projected = toHomeFeedManga(item, sourceNameById);
@@ -182,7 +183,7 @@ export async function resolveHomeUnifiedFeed(
         }
 
         const enrichedLatest = legacy.unifiedLatest.map((manga) =>
-          overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup),
+          signItemCover(overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup)),
         );
         for (const item of latestRes.result.items) {
           const projected = toHomeFeedManga(item, sourceNameById);
@@ -317,7 +318,7 @@ export async function resolvePopularUnifiedFeeds(
             ...projected,
             id: binding.sourceMangaId,
             sourceId: binding.sourceId,
-            coverUrl: binding.coverUrl ?? projected.coverUrl,
+            coverUrl: signCoverUrlIfNeeded(binding.coverUrl ?? projected.coverUrl) ?? "",
             ...(binding.latestChapterLabel
               ? { latestChapter: binding.latestChapterLabel }
               : {}),

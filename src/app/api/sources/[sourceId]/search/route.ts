@@ -8,6 +8,7 @@ import { loadSourceUpstream } from "@/server/lib/sources/source-upstream";
 import { searchSchema, sourceParamsSchema } from "@/server/lib/validation/api";
 import { isPreferenceContentVisible } from "@/shared/sources/content-policy";
 import { hasHardCatalogFacets } from "@/shared/utils/genre-filter";
+import { signItemCover } from "@/server/lib/sign-proxy-url";
 
 const SEARCH_CACHE_POLICY = { maxAge: 120, sMaxAge: 900, staleWhileRevalidate: 3600 };
 
@@ -79,7 +80,8 @@ export async function GET(
       ...data,
       mangas: data.mangas
         .map(applyLocalCanonicalMetadata)
-        .filter((item) => isPreferenceContentVisible(item, readOptions, source.id)),
+        .filter((item) => isPreferenceContentVisible(item, readOptions, source.id))
+        .map((item) => signItemCover(item)),
     }),
   });
 }

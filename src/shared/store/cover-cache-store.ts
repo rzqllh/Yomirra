@@ -195,9 +195,12 @@ export async function resolveMangaCover(
     // Non-blocking library store check
   }
 
-  const withCoverFallback = sourceId === "mangadex" && failedCoverUrls.some((url) =>
-    getMangaDexOriginalCoverUrl(url, mangaId) === url
-  );
+  const withCoverFallback = failedCoverUrls.some((url) => {
+    if (sourceId === "mangadex") {
+      return getMangaDexOriginalCoverUrl(url, mangaId) === url;
+    }
+    return /^https:\/\//i.test(url) && !isCurrentImageProxyUrl(url);
+  });
   const url = `/api/sources/${encodeURIComponent(sourceId)}/manga/${encodeURIComponent(mangaId)}${withCoverFallback ? "?coverFallback=1" : ""}`;
   let request = inFlightRequests.get(url);
 

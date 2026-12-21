@@ -26,6 +26,12 @@ import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-dis
 
 const noop = () => {};
 
+function extractRawSynopsis(value: unknown): unknown {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  return record.description ?? record.synopsis ?? record.summary ?? record.excerpt;
+}
+
 function SpotlightMetadataFallback({ manga }: { manga: MangaItem }) {
   const statusLabel = formatDisplayStatus(manga.status);
   const genres = Array.isArray(manga.genres) ? manga.genres.slice(0, 3) : [];
@@ -98,11 +104,7 @@ function SpotlightLazySynopsis({
     refetchOnWindowFocus: false,
   });
 
-  const raw =
-    data?.description ||
-    (data as any)?.synopsis ||
-    (data as any)?.summary ||
-    (data as any)?.excerpt;
+  const raw = extractRawSynopsis(data);
   const synopsis = raw ? normalizeSynopsis(String(raw)).trim() : "";
 
   if (!synopsis) {
@@ -148,13 +150,14 @@ export function EditorialSpotlight({
   onTogglePause,
   className,
 }: EditorialSpotlightProps) {
-  const reducedMotion = useReducedMotion();
+  const prefersReducedMotion = useReducedMotion();
   const mounted = useMounted();
+  const reducedMotion = mounted ? Boolean(prefersReducedMotion) : false;
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const source = getSourceMetadata(sourceId);
   const restricted = hideNsfw && (source?.isNsfw === true || !isContentVisible(manga, true));
   const href = getCatalogWorkHref(manga.catalogWorkId) ?? getMangaDetailHref(sourceId, manga.id, "/");
-  const rawDesc = manga.description || (manga as any)?.synopsis || (manga as any)?.summary || (manga as any)?.excerpt;
+  const rawDesc = extractRawSynopsis(manga);
   const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)).trim() : "";
   const formatLabel = formatDisplayFormat(manga.format);
 
