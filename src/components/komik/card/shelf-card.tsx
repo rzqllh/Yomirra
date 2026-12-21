@@ -12,7 +12,7 @@ export interface ShelfCardProps extends BaseCardProps {
   savedLibraryCard?: boolean;
   savedChapterUpdates?: MangaUpdateItem[];
   savedReadingStatus?: ReadingStatus;
-  savedUnread?: boolean;
+  savedUnread?: boolean | number;
   sourceBindings?: SourceBinding[];
   canonicalDetailHref?: string;
   showBookmarkAction?: boolean;

@@ -39,6 +39,7 @@ import { cn } from "@/shared/utils/cn";
 import type { Collection } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
 import { getUpdateKey, useUpdateStore } from "@/shared/store/update-store";
+import { unreadCount } from "@/shared/lib/unread-chapters";
 import type {
   SmartCollection,
   SmartCollectionId,
@@ -553,10 +554,10 @@ export function CollectionTab({
                   <div inert={isSelectionMode ? true : undefined} className="h-full flex flex-col">
                     <ShelfCard
                       savedReadingStatus={savedKeys.map((key) => readingStatuses[key]).find(Boolean)}
-                      savedUnread={savedKeys.some((key) => {
+                      savedUnread={Math.max(0, ...savedKeys.map((key) => {
                         const row = chapterUpdates[key];
-                        return row && !row.seenAt && Boolean(row.latestChapterId || row.manualUnread);
-                      })}
+                        return unreadCount(row) ?? Number(Boolean(row?.latestChapterId && !row.seenAt));
+                      }))}
                       manga={{
                         id: manga.mangaId,
                         title: manga.title,

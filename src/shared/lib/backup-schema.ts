@@ -88,6 +88,8 @@ export const statsBackupSchema = z.object({
   totalReadingTimeMs: z.number().min(0).finite(),
 });
 
+const chapterPosition = z.tuple([z.number().int().nonnegative().nullable(), z.number().nonnegative()]);
+
 export const updateItemBackupSchema = z.object({
   sourceId: z.string().min(1),
   mangaId: z.string().min(1),
@@ -99,6 +101,9 @@ export const updateItemBackupSchema = z.object({
   lastKnownChapterTitle: z.string().optional(),
   latestChapterId: z.string().optional(),
   latestChapterNumber: z.number().optional(),
+  latestChapterVolume: z.number().int().nonnegative().optional(),
+  unreadChapters: z.array(chapterPosition).optional(),
+  readThrough: chapterPosition.optional(),
   latestChapterTitle: z.string().optional(),
   detectedAt: z.string().optional(),
   lastCheckedAt: z.string().optional(),

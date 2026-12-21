@@ -25,6 +25,7 @@ import { BookmarkButton } from "../bookmark-button";
 import { Button } from "@/components/ui/button";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { useUpdateStore, getUpdateKey } from "@/shared/store/update-store";
+import { unreadCount } from "@/shared/lib/unread-chapters";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useHistoryStore, type HistoryItem } from "@/shared/store/history-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -71,7 +72,7 @@ export interface MangaCardProps extends BaseCardProps {
   savedLibraryCard?: boolean;
   savedChapterUpdates?: MangaUpdateItem[];
   savedReadingStatus?: ReadingStatus;
-  savedUnread?: boolean;
+  savedUnread?: boolean | number;
   sourceBindings?: SourceBinding[];
   canonicalDetailHref?: string;
   resumeHref?: string;
@@ -184,20 +185,23 @@ export function MangaCard({
   );
   const savedTitleId = historyItem?.savedTitleId;
   const legacyUpdateKey = getUpdateKey(sourceId, manga.id);
-  const isUnread = useUpdateStore((state) => {
-    if (savedUnread !== undefined) return savedUnread;
-    const byId = state.items[manga.id];
-    if (byId && !byId.seenAt) return true;
-    const byLegacy = state.items[legacyUpdateKey];
-    return Boolean(byLegacy && !byLegacy.seenAt);
+  const progressUpdateItem = useUpdateStore((state) => {
+    if (savedUnread !== undefined && variant !== "progress") return;
+    const byId = savedTitleId ? state.items[savedTitleId] : undefined;
+    if (byId) return byId;
+    return state.items[legacyUpdateKey] ?? Object.values(state.items).find(
+      row => row.sourceId === sourceId && row.mangaId === manga.id,
+    );
   });
-  const progressUpdateItem = useUpdateStore((state) =>
-    variant === "progress"
-      ? (savedTitleId ? state.items[savedTitleId] : undefined) ||
-        state.items[manga.id] ||
-        state.items[legacyUpdateKey]
-      : undefined
-  );
+  const count = typeof savedUnread === "number" ? savedUnread : unreadCount(progressUpdateItem);
+  const isUnread = count !== undefined ? count > 0 : savedUnread ?? Boolean(progressUpdateItem?.latestChapterId && !progressUpdateItem.seenAt);
+  const unreadLabel = count ? count + " chapter belum dibaca" : undefined;
+  const unreadBadge = count ? (
+    <span className="inline-flex items-center gap-1 rounded-sm bg-accent px-1.5 py-0.5 text-xs font-bold tabular-nums text-accent-on"
+      data-testid="unread-chapters" title={unreadLabel}>
+      <BookOpen size={14} weight="bold" aria-hidden="true" />{count}
+    </span>
+  ) : null;
   const storedDisabledSources = useSourcePreferencesStore((state) => state.disabledSources);
   const disabledSources = Array.isArray(storedDisabledSources) ? storedDisabledSources : [];
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
@@ -291,7 +295,7 @@ export function MangaCard({
 
     const updateItem = progressUpdateItem;
 
-    const hasNewChapter = Boolean(
+    const hasNewChapter = count === undefined && Boolean(
       (updateItem && !updateItem.seenAt) ||
       (updateItem?.latestChapterId && effChapterId && updateItem.latestChapterId !== effChapterId)
     );
@@ -355,6 +359,7 @@ export function MangaCard({
         hasMenu
         link={{
           href: detailHref,
+          "aria-description": unreadLabel,
           "aria-label": `Buka katalog ${manga.title}`,
           onClick: () => beginNavigationIntent(detailHref),
         }}
@@ -372,7 +377,7 @@ export function MangaCard({
             <MangaCardMeta className="wrap-anywhere font-semibold text-accent">
               {sourceBadgeCount > 1 ? `${sourceDisplayName} · +${sourceBadgeCount - 1} sumber` : sourceDisplayName}
             </MangaCardMeta>
-            {showNewBadge && <span className="ink-caption ink-caption-sm ink-caption-accent">Baru</span>}
+            {unreadBadge ?? (showNewBadge && <span className="ink-caption ink-caption-sm ink-caption-accent">Baru</span>)}
           </>
         }
         chapter={hasMissingPosition ? "Posisi baca belum tersedia" : effChapterTitle}
@@ -506,6 +511,7 @@ export function MangaCard({
       revealIndex={shouldReveal ? index ?? 0 : undefined}
       link={{
         href: unavailable ? "#" : cardDetailHref,
+        "aria-description": unreadLabel,
         "aria-label": variant === "rank" && !noEligibleSource && !isMultiSource ? `Baca ${manga.title}` : cardAriaLabel,
         "aria-disabled": unavailable || undefined,
         "aria-haspopup": opensSourcePicker ? "dialog" : undefined,
@@ -523,7 +529,7 @@ export function MangaCard({
       }
       stamps={
         <>
-          {isUnread && <span className="ink-caption ink-caption-sm ink-caption-accent">{savedLibraryCard ? "Belum dibaca" : "Baru"}</span>}
+          {unreadBadge ?? (isUnread && <span className="ink-caption ink-caption-sm ink-caption-accent">{savedLibraryCard ? "Belum dibaca" : "Baru"}</span>)}
           {readingLabel && <span className="ink-caption ink-caption-sm">{readingLabel}</span>}
           {publicationStatusLabel && !readingLabel && (
             <span className="ink-caption ink-caption-sm">{publicationStatusLabel}</span>

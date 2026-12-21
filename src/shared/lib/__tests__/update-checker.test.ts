@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useUpdateStore } from "@/shared/store/update-store";
 import { scanLibraryUpdates, DEFAULT_COOLDOWN_MS } from "../update-checker";
@@ -11,6 +11,7 @@ vi.mock("@/shared/api-client", () => ({
 }));
 
 describe("UpdateChecker Engine (Slice 1.2)", () => {
+  afterEach(() => { vi.useRealTimers(); });
   beforeEach(() => {
     vi.clearAllMocks();
     useLibraryStore.setState({ items: {} });
@@ -25,6 +26,7 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
   });
 
   it("pauses a large scan without overwriting saved chapters, then resumes just the pending titles", async () => {
+    vi.useFakeTimers();
     const now = new Date().toISOString();
     const entries = Array.from({ length: 142 }, (_, index) => {
       const mangaId = `title-${index}`;
@@ -50,7 +52,10 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
     expect(Object.keys(useUpdateStore.getState().items)).toHaveLength(2);
 
     getChapters.mockClear().mockResolvedValue([]);
-    const resumed = await scanLibraryUpdates({ forceRefresh: true, onlyKeys: result.deferred?.keys });
+    await vi.advanceTimersByTimeAsync(15_000);
+    const retry = scanLibraryUpdates({ forceRefresh: true, onlyKeys: result.deferred?.keys });
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    const resumed = await retry;
     expect(resumed.deferred).toBeUndefined();
     expect(resumed.totalScanned).toBe(141);
     expect(getChapters).not.toHaveBeenCalledWith("src", "title-0", expect.anything());
@@ -98,7 +103,7 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockResolvedValue([
+    vi.mocked(apiClient.getChapters).mockResolvedValue([
       { id: "ch100", mangaId: "m1", number: 100, title: "Chapter 100", date: "2026-08-01" },
       { id: "ch99", mangaId: "m1", number: 99, title: "Chapter 99", date: "2026-07-25" },
     ]);
@@ -145,7 +150,7 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockResolvedValue([
+    vi.mocked(apiClient.getChapters).mockResolvedValue([
       { id: "ch101", mangaId: "m1", number: 101, title: "Chapter 101", date: "2026-08-08" },
       { id: "ch100", mangaId: "m1", number: 100, title: "Chapter 100", date: "2026-08-01" },
     ]);
@@ -183,8 +188,8 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockResolvedValue([
-      { id: "ch1", mangaId: "m2", number: 1, title: "Chapter 1" },
+    vi.mocked(apiClient.getChapters).mockResolvedValue([
+      { id: "ch1", mangaId: "m2", number: 1, title: "Chapter 1", date: "" },
     ]);
 
     const res = await scanLibraryUpdates({
@@ -264,7 +269,7 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockResolvedValue([
+    vi.mocked(apiClient.getChapters).mockResolvedValue([
       { id: "ch100", mangaId: "m1", number: 100, title: "Chapter 100", date: "2026-08-01" },
     ]);
 
@@ -294,7 +299,7 @@ describe("UpdateChecker Engine (Slice 1.2)", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockImplementation(async (sourceId: string) => {
+    vi.mocked(apiClient.getChapters).mockImplementation(async (sourceId: string) => {
       if (sourceId === "srcA") {
         throw new Error("HTTP 500 Source Down");
       }

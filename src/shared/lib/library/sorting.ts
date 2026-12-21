@@ -6,6 +6,7 @@ import type { ReadingStatus } from "@/shared/types/collection";
 import type { VerifiedCatalogGroup } from "../canonical-identity";
 import { libraryMembershipKeys } from "../library-identity";
 import { furthestChapter } from "./hygiene";
+import { unreadCount } from "../unread-chapters";
 
 export const librarySortOptions = [
   { value: "updatedAt", label: "Terbaru" },
@@ -60,6 +61,7 @@ export function sortLibrary(
         const update = updates[key];
         if (!update) continue;
         if (by === "release") score = Math.max(score, timestamp(update.detectedAt));
+        else if (unreadCount(update) !== undefined) score = Math.max(score, unreadCount(update) ?? 0);
         else if (!update.seenAt && (update.latestChapterId || update.manualUnread)) {
           const lastRead = progress ?? update.lastKnownChapterNumber;
           // A release on two mirrors counts once. Avoid subtracting volume-local chapter numbers.

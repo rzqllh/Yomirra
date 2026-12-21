@@ -1,3 +1,5 @@
+export type ChapterPosition = [volume: number | null, chapter: number];
+
 export interface MangaUpdateItem {
   savedTitleId?: string;
   sourceId: string;
@@ -25,5 +27,8 @@ export interface MangaUpdateItem {
   lastCheckedAt?: string;
   seenAt?: string;
   manualUnread?: boolean;
+  /** Separate chapter backlog from whether the notification has been seen. */
+  unreadChapters?: ChapterPosition[];
+  readThrough?: ChapterPosition;
   error?: string;
 }

@@ -9,9 +9,13 @@ import { chapterNavigationLabel, readChapterNumberEvidence } from "@/shared/lib/
 import { groupVerifiedCatalogEntries, resolveCanonicalGroupPreference } from "@/shared/lib/canonical-identity";
 import { getReadingOwnerRevision, readBoundLocalOwner } from "@/shared/lib/local-data-owner";
 import type { Chapter } from "@/shared/sources/source-types";
+import type { ChapterPosition } from "@/shared/types/update";
+import { useHistoryStore } from "@/shared/store/history-store";
+import { CONCURRENCY_LIMIT, updateQueue } from "./update-queue";
+import { chapterBacklog } from "./unread-chapters";
 
 export const DEFAULT_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
-export const CONCURRENCY_LIMIT = 3;
+export { CONCURRENCY_LIMIT };
 
 export interface ScanOptions {
   forceRefresh?: boolean;
@@ -53,14 +57,15 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
   };
   const requested = options.onlyKeys && new Set(options.onlyKeys);
   let libraryItems = Object.values(useLibraryStore.getState().items || {})
-    .filter((item) => item?.sourceId && item.mangaId &&
+    .filter((item) => item?.sourceId && item.mangaId && item.isBookmarked !== false &&
       (!requested || requested.has(getUpdateKey(item.sourceId, item.mangaId))));
-  const updateItems = useUpdateStore.getState().items || {};
-  const getExistingUpdate = (item: LibraryItem) =>
-    [
+  const getExistingUpdate = (item: LibraryItem) => {
+    const updateItems = useUpdateStore.getState().items;
+    return [
       item.id ? updateItems[item.id] : undefined,
       updateItems[getUpdateKey(item.sourceId, item.mangaId)],
     ].find((update) => update?.sourceId === item.sourceId && update.mangaId === item.mangaId);
+  };
   const cooldown = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
   const now = Date.now();
 
@@ -104,12 +109,15 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
   // untouched so a temporary limit cannot become a saved error per comic.
   let retryAt = 0;
   const pending = new Set(itemsToScan);
+  const poll = <T>(source: string, load: () => Promise<T>) => updateQueue.run(source, () => {
+    if (cancelled() || retryAt) throw new DOMException("Scan interrupted", "AbortError");
+    return load();
+  }, options.signal);
 
   // Helper for bounded concurrency pool
   async function poolWorker(items: LibraryItem[]) {
     for (const item of items) {
       if (cancelled() || retryAt) break;
-      const existingUpdate = getExistingUpdate(item);
 
       const settings = useSettingsStore.getState();
       const [group] = groupVerifiedCatalogEntries([item]);
@@ -186,9 +194,9 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       for (const target of targetsToPoll) {
         if (cancelled() || retryAt) return;
         try {
-          const chapters = await apiClient.getChapters(target.sourceId, target.mangaId, {
+          const chapters = await poll(target.sourceId, () => apiClient.getChapters(target.sourceId, target.mangaId, {
             signal: options.signal,
-          });
+          }));
           if (chapters && chapters.length > 0) {
             for (const ch of chapters) {
               if (!ch || !ch.id || ch.isLocked === true || (ch.mangaId && ch.mangaId !== target.mangaId)) continue;
@@ -236,10 +244,11 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       const needsHealing = isCorruptedTitle || !resolvedCoverUrl;
       if (needsHealing && !retryAt) {
         try {
-          const detail = await apiClient.getDetail(item.sourceId, item.mangaId, {
+          const detail = await poll(item.sourceId, () => apiClient.getDetail(item.sourceId, item.mangaId, {
             signal: options.signal,
-          });
-          if (detail?.title && !cancelled()) {
+          }));
+          const saved = useLibraryStore.getState().getLibraryItem(item.sourceId, item.mangaId);
+          if (detail?.title && !cancelled() && saved && saved.isBookmarked !== false && saved.id === item.id) {
             resolvedTitle = detail.title;
             resolvedCoverUrl = detail.coverUrl || resolvedCoverUrl;
             useLibraryStore.getState().updateLibraryItem(item.sourceId, item.mangaId, {
@@ -256,6 +265,9 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       if (cancelled()) break;
 
       pending.delete(item);
+      const current = useLibraryStore.getState().getLibraryItem(item.sourceId, item.mangaId);
+      if (!current || current.isBookmarked === false || current.id !== item.id) continue;
+      const existingUpdate = getExistingUpdate(item);
       result.totalScanned++;
       // Preserve the cursor's numbering convention. A volume-local and a
       // global chapter number are not directly comparable. For a new cursor,
@@ -296,17 +308,22 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
         const keepPrevious = Boolean(existingUpdate?.latestChapterId &&
           cursorOrder<=0);
 
-        if (isNewChapter) {
-          result.updatesDetected++;
-        }
-
         const checkTimeIso = new Date().toISOString();
         const resolvedSeenAt = isNewChapter ? undefined : isFirstScan ? checkTimeIso : existingUpdate?.seenAt;
         const resolvedDetectedAt = isNewChapter
           ? checkTimeIso
           : (existingUpdate?.detectedAt || checkTimeIso);
+        const observed = comparable.map<ChapterPosition>(c => [c.volume ?? null, c.normalizedNumber]);
+        // A stale mirror must not silently clear a newer unread release.
+        const missing = keepPrevious && cursorOrder < 0 ? existingUpdate?.unreadChapters ?? [] : [];
+        const backlog = chapterBacklog(
+          [...observed, ...missing],
+          group.sourceBindings, Object.values(useHistoryStore.getState().items), existingUpdate,
+        );
+        if (isNewChapter && backlog.unreadChapters.length) result.updatesDetected++;
 
         useUpdateStore.getState().upsertUpdate({
+          ...backlog,
           savedTitleId: item.id,
           sourceId: item.sourceId,
           mangaId: item.mangaId,
@@ -325,7 +342,7 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
           isAlternateSource: keepPrevious ? existingUpdate?.isAlternateSource : !latest.isPrimary,
           lastCheckedAt: checkTimeIso,
           detectedAt: resolvedDetectedAt,
-          seenAt: resolvedSeenAt,
+          seenAt: backlog.unreadChapters.length ? resolvedSeenAt : resolvedSeenAt ?? checkTimeIso,
         });
       } else if (pollErrors.length > 0 && pollErrors.length === targetsToPoll.length) {
         // All candidate polls errored -> record isolated error

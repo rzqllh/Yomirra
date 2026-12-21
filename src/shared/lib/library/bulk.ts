@@ -40,6 +40,10 @@ export async function applyBulk(groups: SavedGroup[], action: BulkAction) {
           sourceId: member.sourceId, mangaId: member.mangaId, mangaTitle: member.title, savedTitleId: member.id,
         };
         items[key] = { ...update, seenAt, manualUnread: !seenAt };
+        if (seenAt && update.latestChapterNumber !== undefined) {
+          items[key].readThrough = [update.latestChapterVolume ?? null, update.latestChapterNumber];
+          items[key].unreadChapters = [];
+        }
         changed.add(key);
       }
     }

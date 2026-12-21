@@ -32,7 +32,7 @@ interface MangaCardLayoutProps {
   className?: string;
   style?: CSSProperties;
   revealIndex?: number;
-  link?: Pick<ComponentProps<typeof Link>, "href" | "aria-label" | "aria-disabled" | "aria-haspopup" | "onClick">;
+  link?: Pick<ComponentProps<typeof Link>, "href" | "aria-label" | "aria-description" | "aria-disabled" | "aria-haspopup" | "onClick">;
 }
 
 export function MangaCardLayout({
