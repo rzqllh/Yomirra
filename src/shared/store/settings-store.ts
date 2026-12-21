@@ -97,6 +97,8 @@ interface SettingsState {
   setMinimumCheckIntervalMinutes: (minutes: number) => void;
   notifyForAllLibraryItems: boolean;
   setNotifyForAllLibraryItems: (enabled: boolean) => void;
+  suppressNoticeUpdates: boolean;
+  setSuppressNoticeUpdates: (enabled: boolean) => void;
   mutedMangaKeys: string[];
   muteManga: (key: string) => void;
   unmuteManga: (key: string) => void;
@@ -169,6 +171,8 @@ export const useSettingsStore = create<SettingsState>()(
       setMinimumCheckIntervalMinutes: (minutes) => set({ minimumCheckIntervalMinutes: minutes }),
       notifyForAllLibraryItems: true,
       setNotifyForAllLibraryItems: (enabled) => set({ notifyForAllLibraryItems: enabled }),
+      suppressNoticeUpdates: true,
+      setSuppressNoticeUpdates: (enabled) => set({ suppressNoticeUpdates: enabled }),
       mutedMangaKeys: [],
       muteManga: (key) => set((state) => ({
         mutedMangaKeys: state.mutedMangaKeys.includes(key)
@@ -294,6 +298,7 @@ export const useSettingsStore = create<SettingsState>()(
           dealbreakerBlacklist: normalizeBlacklist(state?.dealbreakerBlacklist),
           readingCleanupDays: cleanupPeriod(state?.readingCleanupDays),
           bookmarkSort: librarySort(state?.bookmarkSort),
+          suppressNoticeUpdates: state?.suppressNoticeUpdates !== false,
           accentPalette: normalizeAccent(state?.accentPalette),
           motionMode: normalizeMotionMode(state?.motionMode),
           searchDockPosition: state?.searchDockPosition === "left" ? "left" : "right",

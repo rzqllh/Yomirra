@@ -10,6 +10,9 @@ import { bindLocalReadingOwner } from "@/shared/lib/local-data-owner";
 vi.mock("@/shared/api-client", () => ({
   apiClient: {
     getChapters: vi.fn(),
+    pagesQuery: (_source: string, _manga: string, chapterId: string) => ({
+      queryFn: async () => ({ chapterId, pages: [{}, {}, {}] }),
+    }),
     getDetail: vi.fn(),
   },
 }));
@@ -42,8 +45,8 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockResolvedValue([
-      { id: "ch-100", number: 100, title: "Chapter 100" },
+    vi.mocked(apiClient.getChapters).mockResolvedValue([
+      { id: "ch-100", mangaId: "solo-leveling", date: "", number: 100, title: "Chapter 100" },
     ]);
 
     const res = await scanLibraryUpdates({ forceRefresh: true });
@@ -100,13 +103,13 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
     });
 
     // Primary throws error; alternate succeeds
-    (apiClient.getChapters as any).mockImplementation((sourceId: string) => {
+    vi.mocked(apiClient.getChapters).mockImplementation((sourceId: string) => {
       if (sourceId === "broken-src") {
         return Promise.reject(new Error("503 Service Unavailable"));
       }
       if (sourceId === "healthy-alt") {
         return Promise.resolve([
-          { id: "alt-ch-55", mangaId:"alt-manga-2",isLocked:false,number: 55, title: "Chapter 55" },
+          { id: "alt-ch-55", date: "", mangaId:"alt-manga-2",isLocked:false,number: 55, title: "Chapter 55" },
         ]);
       }
       return Promise.resolve([]);
@@ -148,8 +151,8 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockResolvedValue([
-      { id: "alt-ch-1", number: 1, title: "Chapter 1" },
+    vi.mocked(apiClient.getChapters).mockResolvedValue([
+      { id: "alt-ch-1", mangaId: "", date: "", number: 1, title: "Chapter 1" },
     ]);
 
     await scanLibraryUpdates({ forceRefresh: true });
@@ -183,15 +186,15 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
     });
 
     // Both sources report Chapter 80
-    (apiClient.getChapters as any).mockImplementation((sourceId: string) => {
+    vi.mocked(apiClient.getChapters).mockImplementation((sourceId: string) => {
       if (sourceId === "src-1") {
         return Promise.resolve([
-          { id: "src1-ch80", number: 80, title: "Chapter 80" },
+            { id: "src1-ch80", date: "", mangaId: "m-1", number: 80, title: "Chapter 80" },
         ]);
       }
       if (sourceId === "src-2") {
         return Promise.resolve([
-          { id: "src2-ch80", mangaId:"m-2",isLocked:false,number: 80, title: "Ch. 80" },
+            { id: "src2-ch80", date: "", mangaId:"m-2",isLocked:false,number: 80, title: "Ch. 80" },
         ]);
       }
       return Promise.resolve([]);
@@ -237,9 +240,9 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockResolvedValue([
-      { id: "ch-105-5", number: 0, title: "Chapter 105.5 Special Edition" },
-      { id: "ch-105", number: 105, title: "Chapter 105" },
+    vi.mocked(apiClient.getChapters).mockResolvedValue([
+      { id: "ch-105-5", date: "", mangaId: "m-decimal", number: 0, title: "Chapter 105.5 Special Edition" },
+      { id: "ch-105", date: "", mangaId: "m-decimal", number: 105, title: "Chapter 105" },
     ]);
 
     await scanLibraryUpdates({ forceRefresh: true });
@@ -278,14 +281,14 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockImplementation((sourceId: string) => {
+    vi.mocked(apiClient.getChapters).mockImplementation((sourceId: string) => {
       if (sourceId === "source-preferred") {
         return Promise.resolve([
-          { id: "pref-ch-200",mangaId:"manga-preferred",isLocked:false,number: 200, title: "Chapter 200" },
+          { id: "pref-ch-200",date:"",mangaId:"manga-preferred",isLocked:false,number: 200, title: "Chapter 200" },
         ]);
       }
       return Promise.resolve([
-        { id: "def-ch-190", number: 190, title: "Chapter 190" },
+        { id: "def-ch-190", date: "", mangaId: "manga-default", number: 190, title: "Chapter 190" },
       ]);
     });
 
@@ -351,10 +354,10 @@ describe("Phase 8 — Source-Agnostic Update Engine", () => {
       },
     });
 
-    (apiClient.getChapters as any).mockImplementation((sourceId: string) => {
+    vi.mocked(apiClient.getChapters).mockImplementation((sourceId: string) => {
       if (sourceId === "healthy-alt") {
         return Promise.resolve([
-          { id: "healthy-ch-1",mangaId:"manga-7-alt",isLocked:false,number: 1, title: "Chapter 1" },
+          { id: "healthy-ch-1",date:"",mangaId:"manga-7-alt",isLocked:false,number: 1, title: "Chapter 1" },
         ]);
       }
       return Promise.reject(new Error("Down"));

@@ -1,5 +1,7 @@
 import type { ChapterPosition, MangaUpdateItem } from "@/shared/types/update";
 import type { HistoryItem } from "@/shared/store/history-store";
+import type { LibraryItem } from "@/shared/store/library-store";
+import { isNoticeChapter } from "./sources/chapter-validator";
 import { readChapterNumberEvidence } from "./alternate-chapter-mapping";
 import type { CanonicalSourceIdentity } from "./canonical-identity";
 
@@ -7,8 +9,10 @@ function compare(a: ChapterPosition, b: ChapterPosition) {
   return (a[0] ?? 0) - (b[0] ?? 0) || a[1] - b[1];
 }
 
-export function completedPosition(row: HistoryItem): ChapterPosition | undefined {
+export function completedPosition(row: HistoryItem, series?: LibraryItem, suppressNotices = true): ChapterPosition | undefined {
   if (row.progressPercent !== 100) return;
+  if (suppressNotices && isNoticeChapter({ title: row.chapterTitle ?? "", pageCount: row.totalPages },
+    { ...series, genres: row.genres })) return;
   const evidence = readChapterNumberEvidence(row.chapterTitle);
   const number = evidence?.number ?? row.chapterNumber;
   if (number !== undefined && Number.isFinite(number) && number >= 0) return [evidence?.volume ?? null, number];
@@ -17,6 +21,7 @@ export function completedPosition(row: HistoryItem): ChapterPosition | undefined
 export function chapterBacklog(
   releases: ChapterPosition[], refs: readonly CanonicalSourceIdentity[],
   history: HistoryItem[], previous?: MangaUpdateItem,
+  series?: LibraryItem, suppressNotices = true,
 ) {
   if (!releases.length) return { unreadChapters: [], readThrough: previous?.readThrough };
   const volumeMode = releases[0][0] !== null;
@@ -24,7 +29,7 @@ export function chapterBacklog(
   if (readThrough && (readThrough[0] !== null) !== volumeMode) readThrough = undefined;
   for (const entry of history) {
     if (!refs.some(ref => ref.sourceId === entry.sourceId && ref.mangaId === entry.mangaId)) continue;
-    const position = completedPosition(entry);
+    const position = completedPosition(entry, series, suppressNotices);
     if (position && (position[0] !== null) === volumeMode && (!readThrough || compare(position, readThrough) > 0)) {
       readThrough = position;
     }

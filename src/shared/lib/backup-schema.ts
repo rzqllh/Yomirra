@@ -103,6 +103,7 @@ export const updateItemBackupSchema = z.object({
   latestChapterNumber: z.number().optional(),
   latestChapterVolume: z.number().int().nonnegative().optional(),
   unreadChapters: z.array(chapterPosition).optional(),
+  shortChapterKeys: z.array(z.string()).optional(),
   readThrough: chapterPosition.optional(),
   latestChapterTitle: z.string().optional(),
   detectedAt: z.string().optional(),

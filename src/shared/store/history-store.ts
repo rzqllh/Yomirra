@@ -1,6 +1,7 @@
 import { getLibrarySourceProgress, libraryMembershipKeys } from "@/shared/lib/library-identity";
 import { validRatio } from "@/shared/lib/reader/scroll-anchor";
 import { isIncognito } from "./incognito-store";
+import { useSettingsStore } from "./settings-store";
 import { useUpdateStore, getUpdateKey } from "./update-store";
 import { afterCompletion, completedPosition } from "@/shared/lib/unread-chapters";
 import { buildVerifiedSavedWorkGroups, historyDisplayKey, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
@@ -679,11 +680,13 @@ export const useHistoryStore = create<HistoryState>()(
         });
         queueHistoryWrite(updatedItem);
         promoteVerifiedLibraryMilestone(updatedItem);
-        const position = completedPosition(updatedItem);
-        if (!position) return;
+        if (updatedItem.progressPercent !== 100) return;
         const saved = useLibraryStore.getState().getLibraryItem(sourceId, mangaId);
         const keys = saved ? libraryMembershipKeys(saved) : [getUpdateKey(sourceId, mangaId)];
         const updates = useUpdateStore.getState().items;
+        if (!keys.some(key => updates[key]?.unreadChapters)) return;
+        const position = completedPosition(updatedItem, saved, useSettingsStore.getState().suppressNoticeUpdates);
+        if (!position) return;
         const next = { ...updates };
         let changed = false;
         for (const key of keys) {

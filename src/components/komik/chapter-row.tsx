@@ -3,6 +3,7 @@ import Link from "next/link"
 import { getReaderHref } from "@/shared/lib/routes"
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent"
 import { ChapterDownloadButton } from "@/components/komik/chapter-download-button"
+import { NoticeBadge } from "./notice-badge"
 import { cn } from "@/shared/utils/cn"
 import { CaretRight, Lock, Check } from "@phosphor-icons/react"
 
@@ -17,6 +18,7 @@ interface ChapterRowProps {
   isRead?: boolean
   isLastRead?: boolean
   isLocked?: boolean
+  isNotice?: boolean
   returnTo?: string
 }
 
@@ -31,6 +33,7 @@ export function ChapterRow({
   isRead = false,
   isLastRead = false,
   isLocked = false,
+  isNotice = false,
   returnTo
 }: ChapterRowProps) {
 
@@ -66,7 +69,8 @@ export function ChapterRow({
               Terkunci
             </span>
           )}
-          {!isRead && !isLastRead && !isLocked && (
+          {isNotice && <NoticeBadge />}
+          {!isNotice && !isRead && !isLastRead && !isLocked && (
             <span className="ink-caption ink-caption-sm ink-caption-accent shrink-0" aria-label="Belum dibaca">
               Baru
             </span>
@@ -90,7 +94,7 @@ export function ChapterRow({
         "chapter-row-ink flex items-center gap-1 border-b border-b-ink-hairline px-1.5",
         isLastRead && "chapter-row-ink-reading",
         isRead && !isLastRead && "chapter-row-ink-read",
-        !isRead && !isLastRead && !isLocked && "chapter-row-ink-new",
+        !isNotice && !isRead && !isLastRead && !isLocked && "chapter-row-ink-new",
         !isLocked && "focus-within:bg-surface-hover"
       )}
     >
@@ -101,7 +105,7 @@ export function ChapterRow({
           <Link
             href={readerHref}
             onClick={() => beginNavigationIntent(readerHref)}
-            aria-label={isLastRead ? `Lanjutkan bacaan terakhir: ${chapterTitle}` : isRead ? `Baca ulang ${chapterTitle}` : `Belum dibaca: baca ${chapterTitle}`}
+            aria-label={isNotice ? `Baca Info: ${chapterTitle}` : isLastRead ? `Lanjutkan bacaan terakhir: ${chapterTitle}` : isRead ? `Baca ulang ${chapterTitle}` : `Belum dibaca: baca ${chapterTitle}`}
             aria-current={isLastRead || undefined}
             className={cn(rowContentClass, "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:bg-accent/10 cursor-pointer select-none")}
           >

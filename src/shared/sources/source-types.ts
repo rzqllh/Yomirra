@@ -127,6 +127,7 @@ export interface Chapter {
   language?: string;
   volume?: string;
   pageCount?: number;
+  isNotice?: boolean;
   chapterNumber?: string;
 }
 

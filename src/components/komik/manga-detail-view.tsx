@@ -5,6 +5,8 @@ import { Play, SortAscending, SortDescending, Book, MagnifyingGlass } from "@pho
 import { MangaCover } from "@/components/komik/manga-cover";
 import Link from "next/link";
 import { useMounted } from "@/shared/hooks/use-mounted";
+import { useValidatedChapters } from "@/shared/hooks/use-short-chapters";
+import { isShortForm } from "@/shared/lib/sources/chapter-validator";
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 import { getReaderHref, getSafeMangaDetailBackHref } from "@/shared/lib/routes";
@@ -89,7 +91,7 @@ function MangaDetailContent({
   sourceId,
   mangaId,
   detail,
-  chapters,
+  chapters: sourceChapters,
   chapterLoadError,
   metadataReference,
 }: MangaDetailViewProps) {
@@ -133,6 +135,10 @@ function MangaDetailContent({
   const getLatestForManga = useHistoryStore((state) => state.getLatestForManga);
   const getHighestMilestoneForManga = useHistoryStore((state) => state.getHighestMilestoneForManga);
   const historyItems = useHistoryStore((state) => state.items); // keep subscription
+  const chapters = useValidatedChapters(sourceId, mangaId, sourceChapters, detail, historyItems);
+  const savedTags = detail.vibeTags
+    ? [...new Set([...detail.vibeTags, ...detail.genres.filter(tag => isShortForm(tag))])]
+    : detail.genres;
   const highestMilestone = isMounted ? getHighestMilestoneForManga(sourceId, mangaId) : undefined;
   const latestRead = isMounted ? getLatestForManga(sourceId, mangaId) : undefined;
   const historyItem = highestMilestone || latestRead;
@@ -304,7 +310,8 @@ function MangaDetailContent({
     <>
       <MangaActions
         canonicalId={detail.canonicalId}
-        vibeTags={detail.vibeTags ?? detail.genres}
+        vibeTags={savedTags}
+        format={detail.format}
         sourceId={sourceId}
         mangaId={mangaId}
         title={detail.title}
@@ -320,7 +327,8 @@ function MangaDetailContent({
         mangaDetail={{
           title: detail.title,
           canonicalId: detail.canonicalId,
-          vibeTags: detail.vibeTags ?? detail.genres,
+          vibeTags: savedTags,
+          format: detail.format,
           isNsfw: detail.isNsfw,
           coverUrl: detail.coverUrl,
           author: detail.author,
@@ -567,6 +575,7 @@ function MangaDetailContent({
                           isRead={isRead}
                           isLastRead={isLastRead}
                           isLocked={chapter.isLocked}
+                          isNotice={chapter.isNotice}
                         />
                       </div>
                     );

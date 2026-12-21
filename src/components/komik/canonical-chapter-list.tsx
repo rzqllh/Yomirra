@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { NoticeBadge } from "./notice-badge";
+import { useShortChapters } from "@/shared/hooks/use-short-chapters";
+import { isNoticeChapter } from "@/shared/lib/sources/chapter-validator";
 import { apiClient } from "@/shared/api-client";
 import {
   chapterBindingKey,
@@ -45,6 +48,7 @@ export function CanonicalChapterList({ workId, sources, returnTo, reviewed }: {
   const scope = useSettingsStore(sourceReadScope);
   const preferences = useSettingsStore(state => state.perTitleSourcePreferences);
   const saved = useLibraryStore(state => state.items);
+  const short = useShortChapters();
   const savePreference = useSettingsStore(state => state.setPerTitleSourcePreference);
   const clearPreference = useSettingsStore(state => state.clearPerTitleSourcePreference);
   const sourceOrder = useSettingsStore(state => state.globalSourceOrder);
@@ -88,6 +92,8 @@ export function CanonicalChapterList({ workId, sources, returnTo, reviewed }: {
             language: (chapter.language ?? ref.language)?.toLowerCase(),
             label: chapter.title,
             date: chapter.date,
+            isNotice: chapter.isNotice,
+            pageCount: chapter.pageCount,
           }];
         });
       }));
@@ -196,11 +202,14 @@ export function CanonicalChapterList({ workId, sources, returnTo, reviewed }: {
         {chapters.slice(0, visibleCount).map(chapter => {
           const bindings = orderChapterBindings(chapter.bindings, options);
           const selected = bindings[0];
+          const series = Object.values(saved).find(item => item.sourceId === selected.sourceId && item.mangaId === selected.mangaId);
+          const notice = isNoticeChapter({ ...selected, title: selected.label }, series, short.has(chapterBindingKey(selected)));
           return (
             <li key={chapter.id} className="space-y-2 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 break-words text-sm font-medium text-text-primary">
                   {chapter.label} <span className="text-text-muted">· {chapter.language?.toUpperCase() ?? "Bahasa belum diketahui"}</span>
+                  {notice && <> <NoticeBadge /></>}
                 </p>
                 {fallbackEnabled && chapter.verifiedEquivalent ? (
                   <Button variant="outline" disabled={pending !== null} onClick={() => void openChapter(chapter, bindings)}>

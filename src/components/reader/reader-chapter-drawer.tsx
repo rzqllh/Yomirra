@@ -1,5 +1,6 @@
 import * as React from "react"
 import { List, SortAscending, SortDescending } from "@phosphor-icons/react"
+import { NoticeBadge } from "@/components/komik/notice-badge"
 import { cn } from "@/shared/utils/cn"
 import { IconButton } from "@/components/ui/icon-button"
 import { Chapter } from "@/shared/types/source"
@@ -190,10 +191,11 @@ export function ReaderChapterDrawer({
                         : "border-transparent bg-surface-muted text-text-secondary hover:border-border-strong hover:text-text-primary hover:bg-surface-hover"
                     )}
                     aria-current={isCurrent ? "page" : undefined}
-                    aria-label={`Chapter ${numberLabel}${isCurrent ? ", sedang dibaca" : ""}`}
+                    aria-label={`Chapter ${numberLabel}${chapter.isNotice ? ", Info" : ""}${isCurrent ? ", sedang dibaca" : ""}`}
                     title={chapter.title}
                   >
                     {numberLabel}
+                    {chapter.isNotice && <span className="flex justify-center"><NoticeBadge /></span>}
                   </button>
                 )
               })}

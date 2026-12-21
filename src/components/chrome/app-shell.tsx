@@ -7,6 +7,7 @@ import { BottomDock } from "./bottom-dock"
 import { NetworkStatus } from "@/components/overlays/network-status"
 import { cn } from "@/shared/utils/cn"
 import { useSync } from "@/shared/hooks/use-sync"
+import { useAuth } from "@/shared/hooks/use-auth"
 import { useUpdateChecker } from "@/shared/hooks/use-update-checker"
 import { TopNav } from "./top-nav"
 import { DesktopRail } from "./desktop-rail"
@@ -44,8 +45,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   )
   
   useSync()
-  // Trigger background chapter scan on app open (respects checkOnAppStart + cooldown settings)
-  useUpdateChecker({ checkOnMount: true })
+  // A slow chapter or manifest request must not race the initial owner binding.
+  const { loading, readingScopeInvalidated } = useAuth()
+  useUpdateChecker({ checkOnMount: !loading && !readingScopeInvalidated })
 
   React.useEffect(() => {
     void useSidebarStore.persist.rehydrate()

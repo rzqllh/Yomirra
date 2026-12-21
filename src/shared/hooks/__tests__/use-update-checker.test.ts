@@ -21,7 +21,7 @@ describe("useUpdateChecker Integration with Preferences", () => {
 
   it("app-start scan berjalan saat enabled", async () => {
     const options = { checkOnMount: true };
-    const { result } = renderHook(() => useUpdateChecker(options));
+    renderHook(() => useUpdateChecker(options));
     
     // In React 18 StrictMode or just regular testing, we wait for the effect to settle
     await act(async () => {
@@ -43,6 +43,24 @@ describe("useUpdateChecker Integration with Preferences", () => {
     useSettingsStore.setState({ checkOnAppStart: false });
     renderHook(() => useUpdateChecker({ checkOnMount: true }));
     expect(updateCheckerLib.scanLibraryUpdates).not.toHaveBeenCalled();
+  });
+
+  it("waits for the initial owner binding and cancels the scan if access changes", async () => {
+    const pending = Promise.withResolvers<updateCheckerLib.ScanResult>();
+    vi.mocked(updateCheckerLib.scanLibraryUpdates).mockReturnValueOnce(pending.promise);
+    const { rerender } = renderHook((ready: boolean) => useUpdateChecker({ checkOnMount: ready }), { initialProps: false });
+    expect(updateCheckerLib.scanLibraryUpdates).not.toHaveBeenCalled();
+    await act(async () => rerender(true));
+    rerender(true);
+    expect(updateCheckerLib.scanLibraryUpdates).toHaveBeenCalledTimes(1);
+    const signal = vi.mocked(updateCheckerLib.scanLibraryUpdates).mock.calls[0][0]?.signal;
+    expect(signal?.aborted).toBe(false);
+    rerender(false);
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      pending.resolve({ totalScanned: 0, updatesDetected: 0, errors: [], skippedCooldown: 0 });
+      await pending.promise;
+    });
   });
 
   it("honors the persisted startup opt-out during React hydration", async () => {

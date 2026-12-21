@@ -6,6 +6,7 @@ import { apiClient } from "@/shared/api-client";
 import { ReaderPageSkeleton } from "@/components/skeletons/reader-page-skeleton";
 import { ReaderShell } from "@/components/reader/reader-shell";
 import { useReaderMirrors } from "./reader-mirror-dialog";
+import { useValidatedChapters } from "@/shared/hooks/use-short-chapters";
 import { resolveReadingMode } from "@/shared/lib/reader-load-order";
 import { ContinuousVerticalReader } from "@/components/reader/continuous-vertical-reader";
 import { PagedReader } from "@/components/reader/paged-reader";
@@ -296,6 +297,8 @@ function ReaderContent({
 
   const isLoading = isCheckingOffline || (!offlinePages && !initialPages && isQueryLoading);
   const pagesToRender = offlinePages || initialPages || chapterPages?.pages;
+  const validatedChapters = useValidatedChapters(sourceId, mangaId, initialChapters, initialDetail,
+    undefined, resolvedChapterId, pagesToRender?.length);
   const readingMode = resolveReadingMode(perTitleReadingMode ?? globalReadingMode, initialDetail?.format, pagesToRender);
 
   useEffect(() => {
@@ -334,6 +337,7 @@ function ReaderContent({
       contentRating: initialDetail.contentRating,
       genres: initialDetail.genres,
       chapterTitle,
+      totalPages: pagesToRender?.length || undefined,
       coverUrl: initialDetail.coverUrl,
       sourceName: sourceId,
       chapterIndex: readCount,
@@ -354,7 +358,7 @@ function ReaderContent({
         lastReadAt: new Date().toISOString(),
       });
     }
-  }, [initialDetail, incognito, chapterId, decodedChapterId, resolvedChapterId, currentChapter, matchesCurrentChapter, sourceId, mangaId, chapterTitle, initialChapters, upsertHistory, getLibraryItem, updateLibraryItem]);
+  }, [initialDetail, incognito, chapterId, decodedChapterId, resolvedChapterId, currentChapter, matchesCurrentChapter, sourceId, mangaId, chapterTitle, initialChapters, pagesToRender?.length, upsertHistory, getLibraryItem, updateLibraryItem]);
 
   if (isLoading) {
     return (
@@ -479,7 +483,7 @@ function ReaderContent({
       currentChapterId={chapterId}
       sourceId={sourceId}
       mangaId={mangaId}
-      chapters={initialChapters}
+      chapters={validatedChapters}
       format={initialDetail?.format}
       readingMode={readingMode}
       onOpenMirrors={openMirrors && switchSource}

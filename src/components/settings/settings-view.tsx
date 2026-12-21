@@ -157,6 +157,8 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
     setMinimumCheckIntervalMinutes,
     notifyForAllLibraryItems,
     setNotifyForAllLibraryItems,
+    suppressNoticeUpdates,
+    setSuppressNoticeUpdates,
     preferredLanguages,
     setPreferredLanguages,
     accentPalette,
@@ -604,6 +606,22 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
                 checked={mounted ? notifyForAllLibraryItems : true}
                 onCheckedChange={setNotifyForAllLibraryItems}
                 label="Tandai pembaruan baru"
+              />
+            }
+          />
+
+          <div className="mx-3 my-1 border-b border-ink-hairline" />
+
+          <SettingsItem
+            icon={<IconWrapper><Bell size={19} weight="regular" /></IconWrapper>}
+            title="Abaikan pengumuman dan promo"
+            description="Mulai pemeriksaan berikutnya, chapter berlabel Info tetap bisa dibaca tanpa menambah notifikasi atau jumlah chapter belum dibaca."
+            right={
+              <ToggleSwitch
+                id="suppress-notice-updates"
+                checked={mounted ? suppressNoticeUpdates : true}
+                onCheckedChange={setSuppressNoticeUpdates}
+                label="Abaikan pengumuman dan promo"
               />
             }
           />

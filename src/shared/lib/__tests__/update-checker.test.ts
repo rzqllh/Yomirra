@@ -7,6 +7,9 @@ import { apiClient } from "@/shared/api-client";
 vi.mock("@/shared/api-client", () => ({
   apiClient: {
     getChapters: vi.fn(),
+    pagesQuery: (_source: string, _manga: string, chapterId: string) => ({
+      queryFn: async () => ({ chapterId, pages: [{}, {}, {}] }),
+    }),
   },
 }));
 

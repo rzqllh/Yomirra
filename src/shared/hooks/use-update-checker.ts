@@ -13,8 +13,7 @@ export function useUpdateChecker(options: UseUpdateCheckerOptions = {}) {
   const unreadCount = useUpdateStore((state) => state.getUnreadCount());
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Stable ref so the mount-only effect doesn't re-fire when caller's options object is recreated
-  const checkOnMountRef = useRef(options.checkOnMount);
+  const checkOnMount = options.checkOnMount;
   const optionsRef = useRef(options);
   useEffect(() => {
     optionsRef.current = options;
@@ -51,10 +50,10 @@ export function useUpdateChecker(options: UseUpdateCheckerOptions = {}) {
     }
   }, []);
 
-  // Run once on mount — reads from ref to avoid triggering on every re-render
+  // Start once the reading owner is ready. An options object change alone must not restart a scan.
   useEffect(() => {
     // During hydration the render snapshot can still contain the defaults.
-    if (checkOnMountRef.current && useSettingsStore.getState().checkOnAppStart) {
+    if (checkOnMount && useSettingsStore.getState().checkOnAppStart) {
       triggerScan({
         forceRefresh: false,
         prioritizeRecent: optionsRef.current.prioritizeRecent ?? true,
@@ -66,7 +65,7 @@ export function useUpdateChecker(options: UseUpdateCheckerOptions = {}) {
         abortControllerRef.current.abort();
       }
     };
-  }, [triggerScan]);
+  }, [checkOnMount, triggerScan]);
 
   return {
     isScanning,

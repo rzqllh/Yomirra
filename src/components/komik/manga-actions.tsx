@@ -12,6 +12,7 @@ interface MangaActionsProps {
   mangaId: string;
   title: string;
   vibeTags?: string[];
+  format?: string;
   canonicalId?: string;
   coverUrl: string;
   author?: string;
@@ -25,6 +26,7 @@ export function MangaActions({
   mangaId,
   title,
   vibeTags,
+  format,
   canonicalId,
   coverUrl,
   author,
@@ -49,6 +51,7 @@ export function MangaActions({
       mangaId,
       title,
       vibeTags,
+      format,
       canonicalId,
       coverUrl,
       author,

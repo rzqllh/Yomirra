@@ -7,6 +7,8 @@ export interface CanonicalChapterBinding {
   language?: string;
   label: string;
   date: string;
+  isNotice?: boolean;
+  pageCount?: number;
 }
 
 export interface ReviewedChapterGroup {

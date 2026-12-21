@@ -18,8 +18,11 @@ interface ReaderFixture {
   mode?: "paged" | "vertical";
   format?: string;
   chapters?: number[];
+  chapterTitles?: string[];
+  stubRelated?: boolean;
   mirrors?: number[];
   pages?: number;
+  pageCounts?: number[];
   malformedTitle?: boolean;
 }
 
@@ -29,6 +32,7 @@ export async function withReader(page: Page, baseURL: string | undefined, option
     const health = await page.request.get("/api/health");
     expect((await health.json()).redis).toMatch(/^(ok|slow)$/);
     const main = edition("shinigami", options.chapters ?? [12.5]);
+    main.chapters.forEach((chapter, index) => { chapter.title = options.chapterTitles?.[index] ?? chapter.title; });
     const mirror = edition("kiryuu", options.mirrors ?? [12.5]);
     const canonicalId = randomUUID();
     const prefix = "yomirra:canonical:v1:";
@@ -46,8 +50,9 @@ export async function withReader(page: Page, baseURL: string | undefined, option
         contentRating: "safe", isNsfw: false, description: "Sinopsis", genres: [], status: "ONGOING" } });
       await seed(key("chapters", id), { expiresAt, data: options.malformedTitle
         ? chapters.map(chapter => ({ ...chapter, title: { invalid: true } })) : chapters });
-      for (const chapter of chapters) {
-        const pages = Array.from({ length: options.pages ?? 4 }, (_, index) => ({
+      for (const [position, chapter] of chapters.entries()) {
+        const count = sourceId === main.sourceId ? options.pageCounts?.[position] : undefined;
+        const pages = Array.from({ length: count ?? options.pages ?? 4 }, (_, index) => ({
           index: index + 1, url: "https://example.test/" + chapter.id + "/" + index + ".png", width: 80, height: 120,
         }));
         await seed(key("pages", JSON.stringify([id, chapter.id])), { expiresAt, data: { chapterId: chapter.id, pages } });
@@ -71,7 +76,11 @@ export async function withReader(page: Page, baseURL: string | undefined, option
     await page.route("https://example.test/**", route => route.fulfill({ contentType: "image/png", body: image }));
     await page.route("**/api/sources/health**", route => route.fulfill({ json: { data: {} } }));
     const ai: string[] = [];
+    if (options.stubRelated) {
+      await page.route("**/api/search/related**", route => route.fulfill({ json: { data: [] } }));
+    }
     page.on("request", req => {
+      if (options.stubRelated && new URL(req.url()).pathname === "/api/search/related") return;
       if (/\/api\/(ai|search)\/|generativelanguage/.test(req.url())) ai.push(new URL(req.url()).pathname);
     });
     if (!options.malformedTitle) {

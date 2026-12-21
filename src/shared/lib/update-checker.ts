@@ -13,6 +13,8 @@ import type { ChapterPosition } from "@/shared/types/update";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { CONCURRENCY_LIMIT, updateQueue } from "./update-queue";
 import { chapterBacklog } from "./unread-chapters";
+import { chapterBindingKey } from "./canonical-chapters";
+import { isNoticeChapter, isShortForm, validateChapter } from "./sources/chapter-validator";
 
 export const DEFAULT_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
 export { CONCURRENCY_LIMIT };
@@ -189,6 +191,9 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       };
 
       const discoveredChapters: DiscoveredChapter[] = [];
+      const baseline = getExistingUpdate(item);
+      const shortKeys = new Set(baseline?.shortChapterKeys);
+      const history = useHistoryStore.getState().items;
       const pollErrors: Array<{ sourceId: string; mangaId: string; error: string }> = [];
 
       for (const target of targetsToPoll) {
@@ -208,8 +213,11 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
               const parsedNum = explicit?.number ?? parseChapterNumber(ch.title);
               const normNum = parsedNum ?? (typeof ch.number === "number" ? ch.number : NaN);
               if (!Number.isFinite(normNum) || normNum < 0) continue;
+              const key = chapterBindingKey({ ...target, chapterId: ch.id });
+              const count = ch.pageCount || history[`${target.sourceId}::${target.mangaId}::${ch.id}`]?.totalPages;
+              if (count && count > 2) shortKeys.delete(key);
               discoveredChapters.push({
-                chapter: ch,
+                chapter: validateChapter(count ? { ...ch, pageCount: count } : ch, item, shortKeys.has(key)),
                 normalizedNumber: normNum,
                 volume: explicit?.volume,
                 isPrimary: target.isPrimary,
@@ -235,6 +243,36 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
         }
       }
 
+      if (cancelled()) break;
+
+      // Only inspect advancing releases, never fan out over an entire archive.
+      // Fetch page references through the same queue without downloading images.
+      if (baseline?.latestChapterId && settings.suppressNoticeUpdates !== false) {
+        const volume = baseline.latestChapterVolume ?? readChapterNumberEvidence(baseline.latestChapterTitle)?.volume;
+        const advancing = discoveredChapters.filter(c =>
+          !c.chapter.isNotice && !c.chapter.pageCount && !isShortForm(c.chapter.title, item) &&
+          (c.volume === undefined) === (volume === undefined) &&
+          ((c.volume ?? 0) - (volume ?? 0) || c.normalizedNumber - (baseline.latestChapterNumber ?? 0)) > 0
+        ).sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0) || b.normalizedNumber - a.normalizedNumber);
+        for (const candidate of advancing.slice(0, 2)) {
+          const { chapter, sourceId, mangaId } = candidate;
+          try {
+            const result = await poll(sourceId, () => apiClient.pagesQuery(sourceId, mangaId, chapter.id)
+              .queryFn(options.signal ? { signal: options.signal } : undefined));
+            if (result.chapterId !== chapter.id || !result.pages?.length) continue;
+            candidate.chapter = validateChapter({ ...chapter, pageCount: result.pages.length }, item);
+            if (candidate.chapter.isNotice) shortKeys.add(chapterBindingKey({ sourceId, mangaId, chapterId: chapter.id }));
+          } catch (error) {
+            if (cancelled() || (error instanceof Error && error.name === "AbortError")) return;
+            const retry = retryTimeForLimit(error);
+            if (retry) {
+              retryAt = Math.max(retryAt, retry);
+              return;
+            }
+            // An unavailable manifest supplies no evidence of a notice.
+          }
+        }
+      }
       if (cancelled()) break;
 
       // The saved title and cover belong to the original reference even after relinking.
@@ -267,14 +305,24 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       pending.delete(item);
       const current = useLibraryStore.getState().getLibraryItem(item.sourceId, item.mangaId);
       if (!current || current.isBookmarked === false || current.id !== item.id) continue;
-      const existingUpdate = getExistingUpdate(item);
+      const savedUpdate = getExistingUpdate(item);
+      const suppress = useSettingsStore.getState().suppressNoticeUpdates !== false;
+      const shortChapterKeys = Array.from(shortKeys);
+      const previousIsNotice = suppress && savedUpdate?.latestChapterId && (
+        isNoticeChapter({ title: savedUpdate.latestChapterTitle ?? "" }) ||
+        discoveredChapters.some(c => c.chapter.isNotice && c.chapter.id === savedUpdate.latestChapterId &&
+          c.sourceId === (savedUpdate.detectedSourceId ?? item.sourceId) &&
+          c.mangaId === (savedUpdate.detectedMangaId ?? item.mangaId))
+      );
+      const existingUpdate = previousIsNotice ? undefined : savedUpdate;
+      const releases = suppress ? discoveredChapters.filter(c => !c.chapter.isNotice) : discoveredChapters;
       result.totalScanned++;
       // Preserve the cursor's numbering convention. A volume-local and a
       // global chapter number are not directly comparable. For a new cursor,
       // use the primary source's convention (or the only observed convention).
       // Backfill an old cursor only from the exact same source/chapter/number.
       // A different chapter with the same number cannot establish its volume.
-      const previousObservation=existingUpdate?.latestChapterId ? discoveredChapters.find(c=>
+      const previousObservation=existingUpdate?.latestChapterId ? releases.find(c=>
         c.sourceId===(existingUpdate.detectedSourceId??item.sourceId) &&
         (!existingUpdate.detectedMangaId || c.mangaId===existingUpdate.detectedMangaId) &&
         c.chapter.id===existingUpdate.latestChapterId &&
@@ -282,9 +330,9 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
       const previousVolume = existingUpdate?.latestChapterVolume ??
         readChapterNumberEvidence(existingUpdate?.latestChapterTitle)?.volume ??
         previousObservation?.volume;
-      const anchor = discoveredChapters.find(c=>c.isPrimary) ?? discoveredChapters[0];
+      const anchor = releases.find(c=>c.isPrimary) ?? releases[0];
       const volumeMode = existingUpdate?.latestChapterId ? previousVolume !== undefined : anchor?.volume !== undefined;
-      const comparable = discoveredChapters.filter(c=>(c.volume!==undefined)===volumeMode);
+      const comparable = releases.filter(c=>(c.volume!==undefined)===volumeMode);
       if (comparable.length > 0) {
         // Compare explicitly numbered volumes before the chapter within them.
         const latest = comparable.reduce((prev, curr) => {
@@ -318,12 +366,13 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
         const missing = keepPrevious && cursorOrder < 0 ? existingUpdate?.unreadChapters ?? [] : [];
         const backlog = chapterBacklog(
           [...observed, ...missing],
-          group.sourceBindings, Object.values(useHistoryStore.getState().items), existingUpdate,
+          group.sourceBindings, Object.values(useHistoryStore.getState().items), savedUpdate, item, suppress,
         );
         if (isNewChapter && backlog.unreadChapters.length) result.updatesDetected++;
 
         useUpdateStore.getState().upsertUpdate({
           ...backlog,
+          shortChapterKeys,
           savedTitleId: item.id,
           sourceId: item.sourceId,
           mangaId: item.mangaId,
@@ -365,8 +414,14 @@ export async function scanLibraryUpdates(options: ScanOptions = {}): Promise<Sca
           error: primaryError,
         });
       } else {
-        // 0 chapters returned without error
+        // A scan containing only notices must not erase a legitimate previous cursor.
         useUpdateStore.getState().upsertUpdate({
+          shortChapterKeys,
+          ...(previousIsNotice && {
+            latestChapterId: undefined, latestChapterNumber: undefined, latestChapterVolume: undefined,
+            latestChapterTitle: undefined, detectedSourceId: undefined, detectedSourceName: undefined,
+            detectedMangaId: undefined, isAlternateSource: undefined, unreadChapters: [], seenAt: new Date().toISOString(),
+          }),
           savedTitleId: item.id,
           sourceId: item.sourceId,
           mangaId: item.mangaId,
