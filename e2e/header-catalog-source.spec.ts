@@ -125,6 +125,10 @@ test("Populer Katalog lengkap opens source detail and mobile back goes to Sumber
     "Requires the production build and disposable local Redis used for server-rendered fixtures",
   );
 
+  // The liveness endpoint used by Playwright does not open the app's lazy Redis connection.
+  const health = await page.request.get("/api/health");
+  expect((await health.json()).redis).toMatch(/^(ok|slow)$/);
+  await health.dispose();
   const preferredLanguages = ["en", "id", "zz-XA"];
   const scope = sourceContentCacheScope({ preferredLanguages, dataSaver: true });
   const key = `source:${source.id}:popular:${scope}:1`;
