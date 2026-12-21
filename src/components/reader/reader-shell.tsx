@@ -17,6 +17,7 @@ import { transitions } from "@/shared/lib/motion/tokens"
 import { getMangaDetailHref } from "@/shared/lib/routes"
 import { getReaderChapterHref, getReaderReturnTo, isSavedReaderReturnTo } from "./reader-navigation"
 import { Chapter } from "@/shared/types/source"
+import type { ChapterIssue } from "@/shared/lib/sources/chapter-validator"
 import dynamic from "next/dynamic"
 
 const ReaderSettingsDrawer = dynamic(() => import("./reader-settings-drawer").then(mod => mod.ReaderSettingsDrawer), {
@@ -46,6 +47,8 @@ interface ReaderShellProps {
   sourceId: string
   mangaId: string
   chapters?: Chapter[]
+  issues?: ReadonlyMap<string, ChapterIssue>
+  nextWarning?: React.ReactNode
   format?: string
   onOpenMirrors?: () => void
   readingMode?: "vertical" | "paged"
@@ -61,6 +64,8 @@ export function ReaderShell({
   sourceId,
   mangaId,
   chapters,
+  issues,
+  nextWarning,
   currentChapterId,
   format,
   onOpenMirrors,
@@ -83,6 +88,14 @@ export function ReaderShell({
   const {endVisible,dockAwaitingTap}=useReaderDockGate(readerRoot,`${sourceId}::${mangaId}::${currentChapterId??""}`,readingMode ?? preferences.readingMode);
   const dockAllowed=!endVisible&&(!dockAwaitingTap||preferences.toolbarBehavior==="always-visible");
   const showDock=isOverlayVisible&&dockAllowed;
+  const warningId = React.useId();
+  const atPagedWarning = !!nextWarning && pageNavigation?.mode === "paged" &&
+    pageNavigation.key === `${sourceId}::${mangaId}::${currentChapterId}` &&
+    pageNavigation.index === pageNavigation.total - 1;
+  // Reveal the warning once at the end, leaving the reader free to hide the dock again.
+  React.useEffect(() => {
+    if (atPagedWarning) setOverlayVisible(true);
+  }, [atPagedWarning, setOverlayVisible]);
 
   const isScrubbingRef = React.useRef(false);
   const scrubbingTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -479,6 +492,7 @@ export function ReaderShell({
                   </>
                 )}
 
+                {nextWarning && <div id={warningId}>{nextWarning}</div>}
                 {/* Chapter Navigation Controls */}
                 <div className="flex h-[var(--dock-target)] items-center justify-between gap-1">
                   <motion.button
@@ -516,6 +530,7 @@ export function ReaderShell({
 
                   <motion.button
                     aria-label="Chapter berikutnya"
+                    aria-describedby={nextWarning ? warningId : undefined}
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
                     className={cn(
                       "yomirra-chrome-control reader-chrome-control flex size-11 items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-colors motion-reduce:transition-none shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
@@ -602,6 +617,7 @@ export function ReaderShell({
         isOpen={isChapterDrawerOpen}
         onClose={() => setIsChapterDrawerOpen(false)}
         chapters={chapters}
+        issues={issues}
         currentChapterId={currentChapterId || ""}
         sourceId={sourceId}
         mangaId={mangaId}

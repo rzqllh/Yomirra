@@ -4,6 +4,7 @@ import { NoticeBadge } from "@/components/komik/notice-badge"
 import { cn } from "@/shared/utils/cn"
 import { IconButton } from "@/components/ui/icon-button"
 import { Chapter } from "@/shared/types/source"
+import type { ChapterIssue } from "@/shared/lib/sources/chapter-validator"
 import { useRouter } from "next/navigation"
 import { getReaderChapterHref } from "./reader-navigation"
 import { SearchInput } from "@/components/ui/search-input"
@@ -14,6 +15,7 @@ interface ReaderChapterDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   chapters?: Chapter[];
+  issues?: ReadonlyMap<string, ChapterIssue>;
   currentChapterId?: string;
   sourceId: string;
   mangaId: string;
@@ -23,6 +25,7 @@ export function ReaderChapterDrawer({
   isOpen,
   onClose,
   chapters,
+  issues,
   currentChapterId,
   sourceId,
   mangaId
@@ -168,6 +171,12 @@ export function ReaderChapterDrawer({
             <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
               {sortedChapters.map((chapter) => {
                 const isCurrent = chapter === currentChapter;
+                const issue = issues?.get(chapter.id);
+                const gap = issue?.gap;
+                const warning = [
+                  issue?.duplicate && "Nomor ganda",
+                  gap && `Ch. ${gap.first}${gap.last > gap.first ? "–" + gap.last : ""} hilang`,
+                ].filter(Boolean).join(", ");
                 const numberLabel =
                   chapter.number != null
                     ? String(chapter.number)
@@ -191,11 +200,12 @@ export function ReaderChapterDrawer({
                         : "border-transparent bg-surface-muted text-text-secondary hover:border-border-strong hover:text-text-primary hover:bg-surface-hover"
                     )}
                     aria-current={isCurrent ? "page" : undefined}
-                    aria-label={`Chapter ${numberLabel}${chapter.isNotice ? ", Info" : ""}${isCurrent ? ", sedang dibaca" : ""}`}
+                    aria-label={`Chapter ${numberLabel}${chapter.isNotice ? ", Info" : ""}${warning ? ", " + warning : ""}${isCurrent ? ", sedang dibaca" : ""}`}
                     title={chapter.title}
                   >
                     {numberLabel}
                     {chapter.isNotice && <span className="flex justify-center"><NoticeBadge /></span>}
+                    {warning && <span className="block text-xs font-medium text-semantic-warning">{warning}</span>}
                   </button>
                 )
               })}

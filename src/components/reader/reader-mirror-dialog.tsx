@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiClient } from "@/shared/api-client";
-import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
+import { useEligibleMirrors } from "@/shared/hooks/use-eligible-mirrors";
 import { beginNavigationIntent, NAVIGATION_INTENT_EVENT } from "@/shared/lib/navigation-intent";
 import { matchMirrorChapter, mirrorNumber } from "@/shared/lib/reader/mirror-switcher";
 import { getReaderHref } from "@/shared/lib/routes";
-import { isCanonicalBindingAvailable, isWorkContentVisible } from "@/shared/lib/work-resolution";
+import { isCanonicalBindingAvailable } from "@/shared/lib/work-resolution";
 import { sourceReadScope } from "@/shared/sources/content-policy";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import type { CanonicalMirror, Chapter, MangaDetail } from "@/shared/sources/source-types";
@@ -21,14 +21,8 @@ export function useReaderMirrors(
   sourceId: string, detail: MangaDetail, current: Chapter | undefined, returnTo: string | undefined,
 ) {
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
-  const disabled = useSourcePreferencesStore(state => state.disabledSources);
-  const hideNsfw = useSettingsStore(state => state.hideNsfw);
   const scope = useSettingsStore(sourceReadScope);
-  const { status, ids } = useNsfwSourceIds(Boolean(detail?.mirrors?.length && hideNsfw));
-  const mirrors = detail?.mirrors?.filter(mirror => detail.canonicalId && mirror.canonicalId === detail.canonicalId &&
-    mirror.sourceId !== sourceId &&
-    isCanonicalBindingAvailable({ sourceId: mirror.sourceId, mangaId: mirror.sourceSlug }, disabled) &&
-    isWorkContentVisible({ sourceId: mirror.sourceId, hideNsfw, nsfwStatus: status, nsfwSourceIds: ids }));
+  const mirrors = useEligibleMirrors(sourceId, detail);
   const number = mirrorNumber(current);
   const available = !!mirrors?.length && current && !current.isLocked && number;
   const close = useCallback(() => setTrigger(null), []);

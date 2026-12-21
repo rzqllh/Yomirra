@@ -6,7 +6,7 @@ import { MangaCover } from "@/components/komik/manga-cover";
 import Link from "next/link";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useValidatedChapters } from "@/shared/hooks/use-short-chapters";
-import { isShortForm } from "@/shared/lib/sources/chapter-validator";
+import { chapterIssues, isShortForm } from "@/shared/lib/sources/chapter-validator";
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 import { getReaderHref, getSafeMangaDetailBackHref } from "@/shared/lib/routes";
@@ -16,6 +16,7 @@ import { useHistoryStore } from "@/shared/store/history-store";
 import { Button } from "@/components/ui/button";
 import { classifyContent } from "@/shared/sources/content-policy";
 import { ChapterRow } from "@/components/komik/chapter-row";
+import { ChapterSequenceWarning } from "./chapter-sequence-warning";
 import { MangaRecommendations } from "@/components/komik/manga-recommendations";
 import { MangaStatusButton } from "@/components/komik/manga-status-button";
 import { MangaCollectionButton } from "@/components/komik/manga-collection-button";
@@ -136,6 +137,7 @@ function MangaDetailContent({
   const getHighestMilestoneForManga = useHistoryStore((state) => state.getHighestMilestoneForManga);
   const historyItems = useHistoryStore((state) => state.items); // keep subscription
   const chapters = useValidatedChapters(sourceId, mangaId, sourceChapters, detail, historyItems);
+  const issues = useMemo(() => chapterIssues(mangaId, chapters ?? [], detail), [mangaId, chapters, detail]);
   const savedTags = detail.vibeTags
     ? [...new Set([...detail.vibeTags, ...detail.genres.filter(tag => isShortForm(tag))])]
     : detail.genres;
@@ -549,6 +551,10 @@ function MangaDetailContent({
                     const chapter = sortedChapters[virtualRow.index];
                     const isRead = historyItems[`${sourceId}::${mangaId}::${chapter.id}`] !== undefined;
                     const isLastRead = historyItem?.chapterId === chapter.id;
+                    const issue = issues.get(chapter.id);
+                    const warning = issue && (
+                      <ChapterSequenceWarning issue={issue} context={{ sourceId, detail, returnTo: readerReturnTo }} />
+                    );
 
                     return (
                       <div
@@ -563,6 +569,7 @@ function MangaDetailContent({
                           transform: `translateY(${virtualRow.start}px)`,
                         }}
                       >
+                        {sortOrder === "desc" && warning}
                         <ChapterRow
                           sourceId={sourceId}
                           mangaId={mangaId}
@@ -577,6 +584,7 @@ function MangaDetailContent({
                           isLocked={chapter.isLocked}
                           isNotice={chapter.isNotice}
                         />
+                        {sortOrder === "asc" && warning}
                       </div>
                     );
                   })}

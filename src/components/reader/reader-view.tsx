@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { ReaderPageSkeleton } from "@/components/skeletons/reader-page-skeleton";
 import { ReaderShell } from "@/components/reader/reader-shell";
 import { useReaderMirrors } from "./reader-mirror-dialog";
 import { useValidatedChapters } from "@/shared/hooks/use-short-chapters";
+import { chapterIssues } from "@/shared/lib/sources/chapter-validator";
+import { ChapterSequenceWarning } from "@/components/komik/chapter-sequence-warning";
 import { resolveReadingMode } from "@/shared/lib/reader-load-order";
 import { ContinuousVerticalReader } from "@/components/reader/continuous-vertical-reader";
 import { PagedReader } from "@/components/reader/paged-reader";
@@ -299,6 +301,8 @@ function ReaderContent({
   const pagesToRender = offlinePages || initialPages || chapterPages?.pages;
   const validatedChapters = useValidatedChapters(sourceId, mangaId, initialChapters, initialDetail,
     undefined, resolvedChapterId, pagesToRender?.length);
+  const issues = useMemo(() => chapterIssues(mangaId, validatedChapters ?? [], initialDetail),
+    [mangaId, validatedChapters, initialDetail]);
   const readingMode = resolveReadingMode(perTitleReadingMode ?? globalReadingMode, initialDetail?.format, pagesToRender);
 
   useEffect(() => {
@@ -473,8 +477,19 @@ function ReaderContent({
     }
   }
 
+  const issue = issues.get(resolvedChapterId);
+  const nextWarning = nextChapterId && issue && (
+    <ChapterSequenceWarning issue={issue} context={isDeviceOffline ? undefined : {
+      sourceId, detail: initialDetail, returnTo,
+      onRescue: () => {
+        const handler = useReaderStore.getState().chapterCompletionHandler;
+        if (handler?.key === `${sourceId}::${mangaId}::${chapterId}`) handler.tryComplete();
+      },
+    }} />
+  );
+
   return (
-    <ReaderShell 
+    <ReaderShell
       mangaTitle={initialDetail?.title}
       coverUrl={initialDetail?.coverUrl}
       isNsfw={initialDetail?.isNsfw}
@@ -484,6 +499,8 @@ function ReaderContent({
       sourceId={sourceId}
       mangaId={mangaId}
       chapters={validatedChapters}
+      issues={issues}
+      nextWarning={nextWarning}
       format={initialDetail?.format}
       readingMode={readingMode}
       onOpenMirrors={openMirrors && switchSource}
@@ -529,6 +546,7 @@ function ReaderContent({
           chapters={initialChapters}
           prevChapterId={prevChapterId}
           nextChapterId={nextChapterId}
+          nextWarning={nextWarning}
           onOpenAlternateSource={switchSource}
           onRefreshChapter={refreshChapter}
           onCurrentChapterImageFailure={tryCanonicalFallback}

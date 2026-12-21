@@ -48,6 +48,7 @@ interface ContinuousVerticalReaderProps {
   chapters?: Chapter[];
   prevChapterId?: string;
   nextChapterId?: string;
+  nextWarning?: React.ReactNode;
   onOpenAlternateSource?: () => void;
   onRefreshChapter?: () => Promise<PageItem[] | null>;
   onCurrentChapterImageFailure?: () => void;
@@ -102,11 +103,13 @@ export function ContinuousVerticalReader({
   chapters,
   prevChapterId: _prevChapterId,
   nextChapterId,
+  nextWarning,
   onOpenAlternateSource,
   onRefreshChapter,
   onCurrentChapterImageFailure,
   returnTo,
 }: ContinuousVerticalReaderProps) {
+  const warningId = React.useId();
   const toggleOverlay = useReaderStore(state => state.toggleOverlay);
   const router = useRouter()
   const detailHref = getMangaDetailHref(sourceId, mangaId, returnTo)
@@ -735,7 +738,7 @@ export function ContinuousVerticalReader({
 
       {/* End-of-chapter actions; outer Reader padding already reserves space for the dock. */}
       <div data-reader-end-controls className="w-full max-w-md mx-auto px-4 pt-4 pb-4 flex flex-col items-center gap-4 relative z-10 select-none">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-85 h-50 bg-accent/12 rounded-full blur-3xl pointer-events-none -z-10" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-85 max-w-full h-50 bg-accent/12 rounded-full blur-3xl pointer-events-none -z-10" />
 
         {/* Milestone Card Dock */}
         <div className="w-full rounded-xl bg-surface-raised/85 border border-border-glass backdrop-blur-2xl p-4 sm:p-5 flex flex-col gap-4 shadow-heavy relative">
@@ -754,7 +757,8 @@ export function ContinuousVerticalReader({
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 w-full">
+          {nextWarning && <div id={warningId}>{nextWarning}</div>}
+          <div className="flex flex-wrap items-center gap-2.5 w-full">
             {_prevChapterId && (
               <Button
                 variant="outline"
@@ -776,6 +780,7 @@ export function ContinuousVerticalReader({
                   _prevChapterId ? "flex-1" : "w-full"
                 )}
                 onClick={handleNextChapter}
+                aria-describedby={nextWarning ? warningId : undefined}
               >
                 <span>{_prevChapterId ? "Selanjutnya" : "Lanjut chapter berikutnya"}</span>
                 <CaretRight size={16} weight="regular" />

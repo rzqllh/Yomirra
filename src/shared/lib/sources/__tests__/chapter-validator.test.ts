@@ -6,12 +6,79 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { scanLibraryUpdates } from "@/shared/lib/update-checker";
 import { chapterBindingKey } from "@/shared/lib/canonical-chapters";
-import { isNoticeChapter, validateChapter } from "../chapter-validator";
+import { chapterIssues, findGapRescue, isNoticeChapter, validateChapter } from "../chapter-validator";
 
 vi.mock("@/shared/api-client", () => ({ apiClient: { getChapters: vi.fn(), pagesQuery: vi.fn() } }));
 
 const chapter = (number: number, title = "Chapter " + number, pageCount?: number) =>
   ({ number, title, pageCount, id: "c" + number, mangaId: "m", date: "", isLocked: false });
+
+describe("chapter sequence", () => {
+  it("sorts numerically without mutating the input or inventing a gap before the first release", () => {
+    const input = Object.freeze([chapter(11), chapter(8), chapter(9)]);
+    expect([...chapterIssues("m", input)]).toEqual([
+      ["c9", { number: 9, duplicate: false, gap: { first: 10, last: 10 } }],
+    ]);
+    expect(input.map(entry => entry.number)).toEqual([11, 8, 9]);
+  });
+
+  it("keeps fractions distinct and reports only missing integers between them", () => {
+    expect(chapterIssues("m", [chapter(45), chapter(44.5), chapter(44)]).size).toBe(0);
+    const issues = chapterIssues("m", [chapter(44), chapter(45.5), chapter(44.5), chapter(48)]);
+    expect(issues.get("c44.5")?.gap).toEqual({ first: 45, last: 45 });
+    expect(issues.get("c45.5")?.gap).toEqual({ first: 46, last: 47 });
+    expect(issues.size).toBe(2);
+  });
+
+  it("marks every distinct 45, 45.0 and 45 Fixed release and keeps a following gap", () => {
+    const input = [chapter(45), { ...chapter(45, "45.0"), id: "decimal" },
+      { ...chapter(45, "45 Fixed"), id: "fixed", number: null }, chapter(47)];
+    const issues = chapterIssues("m", input);
+    expect([...issues.keys()]).toEqual(["c45", "decimal", "fixed"]);
+    for (const issue of issues.values()) {
+      expect(issue).toEqual({ duplicate: true, number: 45, gap: { first: 46, last: 46 } });
+    }
+    expect(chapterIssues("m", [chapter(45), chapter(45)]).size).toBe(0);
+  });
+
+  it("keeps volumes, foreign chapters, conflicting labels and notices out of the sequence", () => {
+    const input = [
+      { ...chapter(44), volume: "1" }, { ...chapter(46), volume: "1" },
+      { ...chapter(45), volume: "2" }, { ...chapter(45), volume: "1", mangaId: "other" },
+      { ...chapter(45, "Ch. 50"), volume: "1" }, { ...chapter(45, "Ch. 45 Info"), volume: "1" },
+      { ...chapter(45, "Special"), volume: "1", number: null },
+      { ...chapter(45, "Chapter 45", 2), volume: "1" },
+    ];
+    expect([...chapterIssues("m", input)]).toEqual([
+      ["c44", { number: 44, duplicate: false, gap: { first: 45, last: 45, volume: 1 } }],
+    ]);
+    expect(chapterIssues("m", input, { format: "4-koma" }).size).toBe(0);
+  });
+
+  it("represents even a very wide gap with a single range", () => {
+    expect(chapterIssues("m", [chapter(0), chapter(1e9)]).get("c0")?.gap).toEqual({ first: 1, last: 999999999 });
+  });
+});
+
+describe("exact gap rescue", () => {
+  const gap = { first: 45, last: 45 };
+  it("selects the earliest unique unlocked integer inside a gap in the same volume", () => {
+    const target = { ...chapter(46, "Vol. 3 Ch. 46.0"), volume: "3" };
+    expect(findGapRescue({ ...gap, last: 47, volume: 3 }, "m", [
+      { ...chapter(47), volume: "3" }, target, chapter(45), { ...chapter(45), volume: "2" },
+    ])).toEqual({ number: 46, chapter: target });
+  });
+  it("rejects approximate, foreign, locked, ambiguous, malformed and notice releases", () => {
+    for (const candidates of [
+      [chapter(44), chapter(44.999), chapter(45.001), chapter(46)],
+      [{ ...chapter(45), mangaId: "another" }], [{ ...chapter(45), id: " " }],
+      [{ ...chapter(45), isLocked: true }], [{ ...chapter(45), isLocked: undefined }],
+      [chapter(45), { ...chapter(45, "45 Fixed"), id: "fixed", isLocked: true }],
+      [{ ...chapter(45), chapterNumber: "46" }], [chapter(45, "Chapter 45 - Promo")],
+      [chapter(45, undefined, 2)], [{ ...chapter(45), isNotice: true }],
+    ]) expect(findGapRescue(gap, "m", candidates)).toBeUndefined();
+  });
+});
 
 describe("notice classification", () => {
   it.each(["Notice", "Chapter 93 (PENGUMUMAN)", "Hiatus!", "promo: 11", "Info [EN]", "12 - IKLAN"])(
