@@ -1,0 +1,90 @@
+name: Yomirra V1 Scheduled Jobs
+
+on:
+  schedule:
+    # Daily canonical enrichment batch at 01:15 UTC (08:15 WIB)
+    - cron: "15 1 * * *"
+    # Weekly editorial micro-shelves at 01:45 UTC Mondays (08:45 WIB), 30m after enrichment
+    - cron: "45 1 * * 1"
+  workflow_dispatch:
+    inputs:
+      job_type:
+        description: "V1 job to trigger"
+        required: true
+        default: "enrich-batch"
+        type: choice
+        options:
+          - enrich-batch
+          - micro-shelves
+          - both
+
+jobs:
+  trigger-v1-cron:
+    name: Trigger Yomirra V1 Cron Endpoint
+    runs-on: ubuntu-latest
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Verify CRON_SECRET is configured
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET secret is missing or empty"
+            exit 1
+          fi
+
+      - name: Trigger Enrichment Batch
+        if: |
+          github.event_name == 'schedule' && github.event.schedule == '15 1 * * *' ||
+          github.event_name == 'workflow_dispatch' && (inputs.job_type == 'enrich-batch' || inputs.job_type == 'both')
+        run: |
+          set -euo pipefail
+          BODY_FILE=$(mktemp)
+          trap 'rm -f "$BODY_FILE"' EXIT
+          STATUS=$(curl -sS -o "$BODY_FILE" -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/cron/enrich-batch" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json")
+          echo "enrich-batch HTTP Status: $STATUS"
+          if [ "$STATUS" -ne 200 ]; then
+            echo "Failed to trigger enrich-batch (HTTP $STATUS)"
+            exit 1
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const d = payload.data ?? payload;
+            console.log(JSON.stringify({
+              selected: d.selected,
+              enriched: d.enriched,
+              cached: d.cached,
+              failed: d.failed,
+              stopped: d.stopped,
+            }));
+          ' "$BODY_FILE"
+
+      - name: Trigger Editorial Micro-Shelves
+        if: |
+          github.event_name == 'schedule' && github.event.schedule == '45 1 * * 1' ||
+          github.event_name == 'workflow_dispatch' && (inputs.job_type == 'micro-shelves' || inputs.job_type == 'both')
+        run: |
+          set -euo pipefail
+          BODY_FILE=$(mktemp)
+          trap 'rm -f "$BODY_FILE"' EXIT
+          STATUS=$(curl -sS -o "$BODY_FILE" -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/cron/micro-shelves" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json")
+          echo "micro-shelves HTTP Status: $STATUS"
+          if [ "$STATUS" -ne 200 ]; then
+            echo "Failed to trigger micro-shelves (HTTP $STATUS)"
+            exit 1
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const d = payload.data ?? payload;
+            console.log(JSON.stringify({
+              attempts: d.attempts,
+              cached: d.cached,
+              published: d.published,
+              reason: d.reason,
+            }));
+          ' "$BODY_FILE"
