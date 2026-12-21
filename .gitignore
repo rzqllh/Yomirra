@@ -101,6 +101,7 @@ test-results*.json
 /docs/architecture/*AUDIT*.md
 /docs/_internal/
 /docs/internal/
+/docs/next_plan/
 /internal/
 /aiartefact/
 /ai-artifacts/
