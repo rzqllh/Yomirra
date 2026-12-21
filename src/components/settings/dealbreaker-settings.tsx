@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { normalizeDealbreakerTag } from "@/shared/lib/dealbreakers";
@@ -10,13 +10,23 @@ export function DealbreakerSettings({ ready }: { ready: boolean }) {
   const { tags, mode } = useSettingsStore((s) => s.dealbreakerBlacklist);
   const update = useSettingsStore((s) => s.setDealbreakerBlacklist);
   const [value, setValue] = useState("");
+  const section = useRef<HTMLFieldSetElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!ready || typeof window === "undefined" || window.location.hash !== "#tema-dihindari") return;
+    // The router can scroll before the fieldset is enabled. Focus the group without opening a mobile keyboard.
+    const target = section.current;
+    if (!target || target.contains(document.activeElement)) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center" });
+  }, [ready]);
   const tag = normalizeDealbreakerTag(value);
   const duplicate = tags.includes(tag);
   const enabled = Boolean(tag.trim()) && tag.length <= 64 && !duplicate;
 
   return (
-    <fieldset id="tema-dihindari" disabled={!ready} className="min-w-0 scroll-mt-24 space-y-3 p-3">
+    <fieldset ref={section} id="tema-dihindari" tabIndex={-1} disabled={!ready}
+      className="min-w-0 scroll-mt-24 space-y-3 p-3 focus-visible:outline-2 focus-visible:outline-accent">
       <legend className="pt-3 text-sm font-bold text-text-primary">Tema yang dihindari</legend>
       <p className="text-sm text-text-secondary" id="tema-description">
         Sembunyikan atau buramkan komik dengan tag ini di Jelajah dan Pencarian. Berlaku di perangkat ini.

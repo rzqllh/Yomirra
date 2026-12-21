@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { setCompactViewport, test, expect } from "./fixtures";
 import { withReader } from "./reader-fixture";
 import { prepareTitleSearch } from "./search-fixture";
 
@@ -23,7 +23,7 @@ test("an announcement and a one-page update stay readable without inflating the 
       localStorage.setItem("yomirra-library", JSON.stringify({ state: { items: { saved: item } }, version: 1 }));
       localStorage.setItem("yomirra-updates", JSON.stringify({ state: { items: { saved } }, version: 2 }));
     }, { sourceId: main.sourceId, mangaId: main.id, latestChapterId: main.chapters[2].id });
-    await page.setViewportSize({ width: 320, height: 720 });
+    await setCompactViewport(page);
     const manifest = page.waitForResponse(response =>
       new URL(response.url()).pathname.endsWith("/chapters/" + main.chapters[1].id + "/pages"), { timeout: 45_000 });
     await page.goto("/bookmark?tab=collection");

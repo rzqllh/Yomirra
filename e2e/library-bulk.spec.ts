@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { setCompactViewport, expect, test, type Page } from "./fixtures";
 import { prepareTitleSearch } from "./search-fixture";
 import { EXPLICIT_DOWNLOADS_CACHE_NAME, PWA_CACHE_VERSION } from "../src/shared/lib/pwa-cache-policy";
 
@@ -60,8 +60,8 @@ async function apply(page: Page, value: string) {
   return undo;
 }
 
-test("keyboard bulk move and status restore the exact selection at 320px", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+test("keyboard bulk move and status restore the exact selection", async ({ page }) => {
+  await setCompactViewport(page);
   const before = await stored(page);
   const undo = await apply(page, "folder-Sore");
   expect((await stored(page)).membershipsByManga).toEqual({ a: ["Sore"], b: ["Sore"] });

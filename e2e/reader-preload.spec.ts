@@ -56,12 +56,18 @@ test("manual mode overrides automatic selection after reload", async ({ page, ba
   await withReader(page, baseURL, { format: "manhwa", pages: 10 }, async main => {
     await page.goto(main.path());
     await expect(page.locator('[data-reader-tap-owner="vertical"]')).toBeVisible({ timeout: 25_000 });
-    await page.getByRole("button", { name: "Pengaturan pembaca" }).press("Enter");
+    const settings = page.getByRole("button", { name: "Pengaturan pembaca" });
+    // The desktop side panel is open by default. Mobile uses a collapsed drawer.
+    const desktop = page.viewportSize()!.width >= 768;
+    await expect(settings).toHaveAttribute("aria-expanded", String(desktop));
+    if (!desktop) await settings.press("Enter");
+    await expect(settings).toHaveAttribute("aria-expanded", "true");
     const mode = page.getByRole("group", { name: "Mode baca" });
     await expect(mode.getByRole("button", { name: "Otomatis" })).toHaveAttribute("aria-pressed", "true");
     await mode.getByRole("button", { name: "Per halaman" }).press("Enter");
     await page.keyboard.press("Escape");
     await expect(page.locator('[data-reader-tap-owner="paged"]')).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await page.reload();
     await expect(page.getByRole("slider", { name: "Pindah halaman" })).toBeVisible({ timeout: 20_000 });
   });

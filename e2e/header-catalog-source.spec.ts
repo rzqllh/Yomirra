@@ -15,8 +15,9 @@ const source = {
   capabilities: { popular: true, latest: true, search: true, detail: true, chapters: true, pages: true },
 };
 const detailPath = `/sources/${source.id}`;
-const mobileWidth = 767;
-const desktopWidth = 768;
+// Keep both sides of the breakpoint in the default suite and exercise the full audit range here.
+const mobileWidth = process.env.V1_AUDIT === "1" ? 320 : 767;
+const desktopWidth = process.env.V1_AUDIT === "1" ? 1366 : 768;
 
 test.use({ reducedMotion: "reduce", serviceWorkers: "block" });
 
@@ -67,6 +68,10 @@ async function desktopBackLink(page: Page) {
 }
 
 test("direct source detail resolves the actual name and returns to its parent on mobile and desktop", async ({ page }) => {
+  // Compile the parent before timing keyboard navigation on the local dev server.
+  const parent = await page.request.get("/sources");
+  expect(parent.ok()).toBe(true);
+  await parent.dispose();
   const previousPath = "/phase-one-source-history";
   await page.route(url => url.pathname === previousPath, route => route.fulfill({
     contentType: "text/html",
@@ -96,6 +101,7 @@ test("direct source detail resolves the actual name and returns to its parent on
     await expectHeading(page, source.name);
     await mobileBack.press("Enter");
     await expect(page).toHaveURL(/\/sources$/);
+    await page.waitForLoadState("networkidle");
 
     await page.setViewportSize({ width: desktopWidth, height: 720 });
     await openDetail(page, detailPath);

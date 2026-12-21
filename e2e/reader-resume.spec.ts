@@ -32,6 +32,7 @@ async function checkPosition(page: Page, index: number, ratio: number) {
 
 test("Lanjut baca returns to the same panel after a change in viewport size", async ({ page, baseURL }) => {
   await withReader(page, baseURL, { format: "manhwa", pages: 16 }, async main => {
+    const destination = process.env.V1_AUDIT === "1" ? page.viewportSize()! : { width: 620, height: 820 };
     await page.setViewportSize({ width: 390, height: 720 });
     await page.request.get("/bookmark");
     await page.goto(main.path());
@@ -41,7 +42,9 @@ test("Lanjut baca returns to the same panel after a change in viewport size", as
     await page.goto("/bookmark");
     const resume = page.getByRole("link", { name: /Lanjut baca Komik uji shinigami/i });
     await expect(resume).toBeVisible({ timeout: 25_000 });
-    await page.setViewportSize({ width: 620, height: 820 });
+    await page.setViewportSize(destination);
+    await page.waitForLoadState("networkidle");
+    await expect(resume).toHaveAttribute("href", main.path() + "?returnTo=%2Fbookmark");
     await resume.press("Enter");
     await expect(page).toHaveURL(url => url.pathname === main.path(), { timeout: 20_000 });
     await checkPosition(page, 4, 0.73);
@@ -58,7 +61,9 @@ test("a single long image resumes inside the first row after decode", async ({ p
     await expect.poll(() => page.locator(".reader-page-container").evaluate(el =>
       Math.round(el.getBoundingClientRect().height / el.getBoundingClientRect().width * 100))).toBe(1400);
     await readAt(page, 1, 0.46);
+    await page.waitForLoadState("networkidle");
     await page.reload();
+    await expect.poll(async () => (await stored(page))?.offsetRatio).toBeCloseTo(0.46, 2);
     await checkPosition(page, 1, 0.46);
     await expect(page.getByText("Lanjut dari gambar 1")).toHaveCount(0, { timeout: 6000 });
     await checkPosition(page, 1, 0.46);

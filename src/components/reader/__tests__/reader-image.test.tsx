@@ -5,9 +5,12 @@ import { ReaderImage } from "../reader-image";
 
 // Mock next/image to manually trigger error and load
 vi.mock("next/image", () => ({
-  default: ({ unoptimized, priority, ...props }: any) => {
-    // eslint-disable-next-line @next/next/no-img-element
+  default: ({ unoptimized, priority, ...props }: React.ComponentProps<"img"> & {
+    unoptimized?: boolean;
+    priority?: boolean;
+  }) => {
     return (
+      // eslint-disable-next-line @next/next/no-img-element -- Simulate next/image load and error events.
       <img
         alt=""
         {...props}
@@ -255,7 +258,7 @@ describe("ReaderImage - Failure Recovery", () => {
     expect(screen.getByRole("img").getAttribute("src")).toContain("new.jpg");
   });
 
-  it("reserves known page geometry before decode", () => {
+  it("reserves vertical geometry and applies the decoded height without an intermediate size", async () => {
     const { container } = render(
       <ReaderImage
         {...defaultProps}
@@ -272,6 +275,12 @@ describe("ReaderImage - Failure Recovery", () => {
     const img = screen.getByRole("img");
     expect(img.getAttribute("width")).toBe("1600");
     expect(img.getAttribute("height")).toBe("2400");
+    Object.defineProperty(img, "naturalWidth", { configurable: true, value: 100 });
+    Object.defineProperty(img, "naturalHeight", { configurable: true, value: 1400 });
+    await act(async () => { fireEvent.load(img); });
+    expect(page.dataset.loadState).toBe("decoded");
+    expect(Number.parseFloat(page.style.aspectRatio)).toBeCloseTo(100 / 1400);
+    expect(page.style.transition).not.toContain("aspect-ratio");
   });
 
   it("falls back from a missing offline page to the network URL without failing the job", () => {

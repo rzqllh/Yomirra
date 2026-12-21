@@ -60,10 +60,12 @@ export default function SourceBrowsePage({
     return () => window.removeEventListener("sources_updated", loadLocalSources);
   }, []);
 
-  const { data: serverSource, status: sourceStatus } = useQuery({
+  const { data: registrySource, status: sourceStatus } = useQuery({
     ...sourceQueryOptions,
     select: (sources) => sources.find((source) => source.id === sourceId) ?? null,
   });
+  // A sibling can populate the query cache before this route hydrates.
+  const serverSource = browserReady ? registrySource : undefined;
   const wasRestrictedOnServer = restrictedServerIds.has(sourceId);
   if (serverSource && (serverSource.isNsfw === true) !== wasRestrictedOnServer) {
     // A safe-mode registry response can omit this ID without releasing its server identity.

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "./fixtures";
+import { setCompactViewport, expect, test, type Page } from "./fixtures";
 import { prepareTitleSearch } from "./search-fixture";
 import { withIsolatedRedis } from "./isolated-redis";
 
@@ -72,7 +72,7 @@ test("mapping API rejects private payloads and returns only public mirror refere
 });
 
 test("keyboard merge retains the furthest progress, both folders and the working source after reload", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await seed(page, 2);
   const lookups: unknown[] = [];
   const ai: string[] = [];

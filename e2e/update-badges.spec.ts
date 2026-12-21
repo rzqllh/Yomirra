@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { setCompactViewport, test, expect } from "./fixtures";
 import { withReader } from "./reader-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
@@ -14,10 +14,11 @@ test("background scan counts real releases and verified reader completion clears
       localStorage.setItem("yomirra-settings", JSON.stringify({ state: { checkOnAppStart: true }, version: 7 }));
       localStorage.setItem("yomirra-library", JSON.stringify({ state: { items: { saved: item } }, version: 1 }));
     }, { sourceId: main.sourceId, mangaId: main.id });
-    await page.setViewportSize({ width: 320, height: 720 });
+    await setCompactViewport(page);
     await page.goto(bookmark);
     const badge = page.getByTestId("unread-chapters");
     await expect(badge).toHaveText("3", { timeout: 30_000 });
+    const initialViewport = page.viewportSize()!;
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(badge).toBeVisible();
@@ -29,6 +30,7 @@ test("background scan counts real releases and verified reader completion clears
           rect.right <= frame.right + 1 && document.documentElement.scrollWidth <= innerWidth;
       })).toBe(true);
     }
+    await page.setViewportSize(initialViewport);
     await page.waitForLoadState("networkidle");
     await page.goto(main.path());
     const range = page.getByRole("slider", { name: "Pindah halaman" });

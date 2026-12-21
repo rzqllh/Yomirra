@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { setCompactViewport, expect, test } from "./fixtures";
 import { openSearchMode, prepareTitleSearch, searchFixtureHit } from "./search-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
@@ -21,7 +21,7 @@ test("Lupa Judul runs only on submission and offers usable cards and honest avai
       { title: "Night", aliases: [], confidence: 0.5, hit: null, partial: true },
     ] } } });
   });
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await openSearchMode(page, "Lupa Judul");
   const submit = page.getByRole("button", { name: "Tebak judul" });
   await expect(submit).toBeDisabled();
@@ -40,7 +40,7 @@ test("Lupa Judul runs only on submission and offers usable cards and honest avai
   await expect(list).toContainText("Ketersediaan belum bisa dipastikan");
   expect(queries).toEqual(["sekolah saat purnama"]);
   expect(page.url()).not.toContain("purnama");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await list.getByRole("button", { name: "Ubah petunjuk" }).press("Enter");
   await expect(input).toBeFocused();
   await input.fill("petunjuk lain");

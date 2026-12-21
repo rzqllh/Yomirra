@@ -72,7 +72,9 @@ export function ReaderShell({
   readingMode,
 }: ReaderShellProps) {
   const router = useRouter()
-  const reducedMotion = useReducedMotion()
+  const isMounted = useMounted()
+  const prefersReducedMotion = useReducedMotion()
+  const reducedMotion = !isMounted || prefersReducedMotion
   const isOverlayVisible = useReaderStore(state => state.isOverlayVisible);
   const isDesktopPanelOpen = useReaderStore(state => state.isDesktopPanelOpen);
   const toggleDesktopPanel = useReaderStore(state => state.toggleDesktopPanel);
@@ -145,7 +147,6 @@ export function ReaderShell({
     }
   }
 
-  const isMounted = useMounted()
   const incognito = useIncognitoStore(state => state.incognitoActive)
   const rawIsSaved = useLibraryStore((state) => state.isInLibrary(sourceId, mangaId))
   const isSaved = isMounted ? rawIsSaved : false

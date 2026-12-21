@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { setCompactViewport, expect, test, type Page } from "./fixtures";
 import { openSearchMode, prepareTitleSearch, searchFixtureHit } from "./search-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
@@ -47,7 +47,7 @@ async function configure(page: Page) {
 }
 
 test("hide survives reload in Explore and Search without triggering automatic rescue", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 740 });
+  await setCompactViewport(page, 740);
   const ai: string[] = [];
   page.on("request", (request) => {
     if (/generativelanguage|\/api\/(ai|search\/(resolve-alias|vibe|plot-detective))/.test(request.url())) ai.push(request.url());
@@ -63,7 +63,12 @@ test("hide survives reload in Explore and Search without triggering automatic re
   }
   await page.getByRole("link", { name: "Atur tema" }).press("Enter");
   await expect(page).toHaveURL(/settings#tema-dihindari/);
-  await page.getByRole("button", { name: "Hapus tema harem" }).press("Enter");
+  await expect(page.locator("#tema-dihindari")).toBeFocused();
+  const remove = page.getByRole("button", { name: "Hapus tema harem" });
+  await expect(remove).toBeEnabled();
+  await expect(remove).toBeInViewport();
+  await remove.press("Enter");
+  await expect(remove).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Tema yang dihindari" })).toBeFocused();
   await page.goto(search);
   await expect(page.getByRole("link", { name: "Lihat " + manga.title })).toBeVisible({ timeout: 20_000 });

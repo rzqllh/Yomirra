@@ -213,7 +213,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
 
       <ReaderSettingsOption
         icon={<SlidersHorizontal size={18} className="text-accent" />}
-        title="Kontrol pembaca"
+        title="Tampilan bilah kontrol"
         options={TOOLBAR_BEHAVIORS}
         value={preferences.toolbarBehavior}
         onChange={(val) => handleUpdate({ toolbarBehavior: val })}

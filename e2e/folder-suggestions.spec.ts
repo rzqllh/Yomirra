@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { setCompactViewport, expect, test, type Page } from "./fixtures";
 import { prepareTitleSearch, searchFixtureHit } from "./search-fixture";
 
 test.use({ serviceWorkers: "block", actionTimeout: 15_000 });
@@ -37,7 +37,10 @@ async function create(page: Page) {
   await page.getByRole("menuitem", { name: "Buat koleksi" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Koleksi Baru" });
   await dialog.getByLabel("Nama Koleksi").fill("Murim");
-  await dialog.getByRole("button", { name: "Buat", exact: true }).press("Enter");
+  await Promise.all([
+    page.waitForResponse("**" + endpoint),
+    dialog.getByRole("button", { name: "Buat", exact: true }).press("Enter"),
+  ]);
   await expect(dialog).toHaveCount(0);
   return options;
 }
@@ -56,7 +59,7 @@ test("API validates request bodies before using the gateway", async ({ request }
 });
 
 test("keyboard checklist saves only selected titles and suggests a future match locally", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await seed(page);
   const batches: unknown[] = [];
   await page.route("**" + endpoint, async (route) => {
@@ -86,6 +89,7 @@ test("keyboard checklist saves only selected titles and suggests a future match 
   await page.route("**/api/sources/shinigami/search**", (route) => route.fulfill({ json: { data: {
     sourceId: "shinigami", results: [{ ...searchFixtureHit.manga, title: "Pendekar", genres: ["Murim"] }], hasNextPage: false,
   } } }));
+  await page.waitForLoadState("networkidle");
   await page.goto("/search?q=judul");
   await page.getByRole("button", { name: "Simpan Pendekar ke rak" }).first().press("Enter");
   await page.getByRole("button", { name: "Tambahkan", exact: true }).press("Enter");
@@ -102,9 +106,7 @@ for (const mode of ["escape", "fallback"]) {
     await page.route("**" + endpoint, (route) => route.fulfill({
       json: { data: mode === "escape" ? matches : { ok: false, fallback: true } },
     }));
-    const responded = page.waitForResponse("**" + endpoint);
     const options = await create(page);
-    await responded;
     if (mode === "escape") {
       await expect(page.getByText(/Ditemukan 2 judul/)).toBeVisible();
       await page.keyboard.press("Escape");

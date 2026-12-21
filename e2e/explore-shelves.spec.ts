@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "./fixtures";
+import { setCompactViewport, expect, test, type Page } from "./fixtures";
 import { withIsolatedRedis } from "./isolated-redis";
 import { prepareTitleSearch, searchFixtureHit } from "./search-fixture";
 
@@ -62,7 +62,7 @@ test("the mock cron publishes once and Explore renders only local, playable titl
       const url = new URL(req.url());
       if (/generativelanguage|\/api\/(ai|search|cron)\/|\/api\/sources\/[^/]+\/manga\//.test(url.href)) calls.push(url.pathname);
     });
-    await page.setViewportSize({ width: 320, height: 740 });
+    await setCompactViewport(page, 740);
     await expect(await open(page)).toHaveAttribute("aria-pressed", "true");
     const panel = page.getByRole("region", { name: label, exact: true });
     await expect(panel.getByRole("heading", { level: 2 })).toHaveCount(4, { timeout: 20000 });

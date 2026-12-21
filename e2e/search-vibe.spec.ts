@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { setCompactViewport, test, expect } from "./fixtures";
 import { openSearchMode, prepareTitleSearch, searchFixtureHit } from "./search-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
@@ -20,7 +20,7 @@ test("only explicit keyboard submission searches by vibe and renders a readable 
     queries.push(route.request().postDataJSON().query);
     await route.fulfill({ json: { data: { ok: true, items: [searchFixtureHit] } } });
   });
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await openSearchMode(page, "Vibe");
   const input = page.getByRole("textbox", { name: /Suasana atau alur/ });
   await input.fill("");
@@ -33,7 +33,7 @@ test("only explicit keyboard submission searches by vibe and renders a readable 
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(detailRequests).toEqual([]);
   expect(queries).toEqual(["fantasi gelap tanpa romansa"]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("unavailable vibe falls back to keyword search with a hint", async ({ page }) => {

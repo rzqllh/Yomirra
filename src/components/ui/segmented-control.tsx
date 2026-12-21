@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { cn } from "@/shared/utils/cn";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { transitions } from "@/shared/lib/motion/tokens";
 
 export interface SegmentedControlOption {
@@ -41,7 +42,7 @@ export function SegmentedControl({
   ariaLabel,
 }: SegmentedControlProps) {
   const instanceId = React.useId();
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const scopedLayoutId = reducedMotion || scrollable ? undefined : `${layoutId}-${instanceId}`;
   const rail = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {

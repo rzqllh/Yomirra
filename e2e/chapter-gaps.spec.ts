@@ -1,23 +1,13 @@
-import { test, expect, type Page } from "./fixtures";
-import { withReader } from "./reader-fixture";
+import { setCompactViewport, test, expect } from "./fixtures";
+import { warmMirror, withReader } from "./reader-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 
 const missing = "Chapter 45 tidak ada di sumber ini.";
 const rescue = "Ch. 45 tersedia di Kiryuu";
 
-// Compile the local Next route before the browser's eight-second lookup deadline.
-async function warmMirror(page: Page, mangaId: string) {
-  const path = "/api/sources/kiryuu/manga/" + mangaId + "/chapters";
-  const response = await page.request.get(path, { timeout: 60_000 });
-  expect(response.ok()).toBe(true);
-  expect((await response.json()).data[0].mangaId).toBe(mangaId);
-  await response.dispose();
-  return path;
-}
-
 test("the chapter list and vertical end card offer the same exact keyboard rescue", async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await withReader(page, baseURL, { mode: "vertical", chapters: [46, 44, 43], mirrors: [46, 45, 44], stubRelated: true },
     async (main, mirror) => {
       const detail = "/manga/" + main.sourceId + "/" + main.id;

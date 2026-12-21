@@ -252,7 +252,8 @@ export const ReaderImage = React.memo(function ReaderImage({
       style={{ 
         aspectRatio: aspectRatio ? estimatedAspectRatio : (isWebtoon ? "auto" : estimatedAspectRatio),
         minHeight: aspectRatio ? "auto" : "50vh",
-        transition: "aspect-ratio 0.3s ease-out"
+        // Vertical resume measures the decoded row immediately, before a transition would finish.
+        transition: isWebtoon ? undefined : "aspect-ratio 0.3s ease-out"
       }}
     >
       {hasError && isAllowedToReveal ? (

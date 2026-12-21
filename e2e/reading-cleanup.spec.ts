@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { setCompactViewport, expect, test, type Page } from "./fixtures";
 import { prepareTitleSearch } from "./search-fixture";
 
 test.use({ serviceWorkers: "block", actionTimeout: 15_000 });
@@ -40,7 +40,7 @@ function statuses(page: Page) {
 }
 
 test("cleanup requires confirmation, supports keyboard undo and keeps history intact", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   const panel = await seed(page);
   const before = await statuses(page);
   const original = await page.evaluate(() => JSON.parse(localStorage.getItem("yomirra-history")!).state.items);

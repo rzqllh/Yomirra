@@ -1,11 +1,12 @@
-import { test, expect } from "./fixtures";
-import { withReader } from "./reader-fixture";
+import { setCompactViewport, test, expect } from "./fixtures";
+import { warmMirror, withReader } from "./reader-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 
 test("toolbar switches directly to the decimal chapter by keyboard", async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await withReader(page, baseURL, { mode: "paged", mirrors: [13, 12.5, 12] }, async (main, mirror) => {
+    await warmMirror(page, mirror.id);
     let lookups = 0;
     await page.route("**/api/sources/kiryuu/manga/*/chapters*", route => {
       lookups++;
@@ -31,6 +32,7 @@ test("toolbar switches directly to the decimal chapter by keyboard", async ({ pa
 
 test("retry a failed lookup and warn before the nearest earlier chapter", async ({ page, baseURL }) => {
   await withReader(page, baseURL, { mode: "vertical", mirrors: [13, 12] }, async (main, mirror) => {
+    await warmMirror(page, mirror.id);
     await page.route("**/api/sources/kiryuu/manga/*/chapters*", route => route.fulfill({ json: { data: [] } }), { times: 1 });
     await page.goto(main.path());
     await page.getByRole("button", { name: "Pindah sumber" }).press("Enter");

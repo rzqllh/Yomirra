@@ -6,6 +6,16 @@ import { withIsolatedRedis } from "./isolated-redis";
 
 const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAFAAAAB4AQAAAABNlUhbAAAAGklEQVR42mP8zwADTAyjzFHmKHOUOcrEYAIAkioB78sU6ikAAAAASUVORK5CYII=", "base64");
 
+// Compile the real local route before the browser's eight-second mirror lookup deadline.
+export async function warmMirror(page: Page, mangaId: string) {
+  const path = "/api/sources/kiryuu/manga/" + mangaId + "/chapters";
+  const response = await page.request.get(path, { timeout: 60_000 });
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).data[0].mangaId).toBe(mangaId);
+  await response.dispose();
+  return path;
+}
+
 function edition(sourceId: string, numbers: number[]) {
   const id = randomUUID();
   const chapters = numbers.map(number => ({
@@ -77,6 +87,9 @@ export async function withReader(page: Page, baseURL: string | undefined, option
     await page.route("**/api/sources/health**", route => route.fulfill({ json: { data: {} } }));
     const ai: string[] = [];
     if (options.stubRelated) {
+      await page.route("**/api/metadata/rating-batch", route => route.fulfill({ json: { data: {} } }));
+      await page.route("**/api/sources/shinigami/latest**", route =>
+        route.fulfill({ json: { data: { mangas: [], hasNextPage: false } } }));
       await page.route("**/api/search/related**", route => route.fulfill({ json: { data: [] } }));
     }
     page.on("request", req => {

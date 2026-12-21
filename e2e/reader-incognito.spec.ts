@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./fixtures";
+import { setCompactViewport, test, expect, type Page } from "./fixtures";
 import { withReader } from "./reader-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
@@ -12,7 +12,7 @@ function readingState(page: Page) {
 }
 
 test("start private before opening, switch chapters and resume only the current one", async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await withReader(page, baseURL, { mode: "paged", chapters: [2, 1] }, async main => {
     const toggle = page.getByRole("button", { name: "Mode samaran", exact: true });
     await page.goto("/bookmark");

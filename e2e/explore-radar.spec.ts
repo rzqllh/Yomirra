@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { test, expect } from "./fixtures";
+import { setCompactViewport, test, expect } from "./fixtures";
 import { withIsolatedRedis } from "./isolated-redis";
 import { prepareTitleSearch, searchFixtureHit } from "./search-fixture";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
@@ -82,8 +82,12 @@ test("stored radar filters intersect across the catalog and detail renders the s
     await expect(page).toHaveURL((url) => url.pathname === detailPath, { timeout: 20_000 });
     await mounted;
     const info = page.getByRole("tab", { name: "Sinopsis & Info" });
-    await info.press("Enter");
-    await expect(info).toHaveAttribute("aria-selected", "true");
+    if (page.viewportSize()!.width < 768) {
+      await info.press("Enter");
+      await expect(info).toHaveAttribute("aria-selected", "true");
+    } else {
+      await expect(info).toBeHidden();
+    }
     const badges = page.getByRole("region", { name: "Radar pembaca" });
     await expect(badges).toBeVisible({ timeout: 25_000 });
     for (const label of ["Anti hero", "Dark", "Slow burn", "Non-harem"]) {
@@ -97,7 +101,7 @@ test("stored radar filters intersect across the catalog and detail renders the s
 });
 
 test("keyboard pagination disables the edges and changing a chip returns to page one", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  await setCompactViewport(page);
   await page.route("**/api/explore/radar**", (route) => {
     const params = new URL(route.request().url()).searchParams;
     const current = Number(params.get("page"));
