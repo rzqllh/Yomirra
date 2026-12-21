@@ -283,8 +283,8 @@ export function ReaderShell({
         const y=Math.max(0,window.scrollY),delta=y-lastScrollY;
         lastScrollY=y;
         setShowBackToTop(y>1200);
-        // Slider focus alone is not an active scrub; release/blur ends it.
-        if(isScrubbingRef.current||preferences.toolbarBehavior==="always-visible"){
+        // Slider focus alone is not an active scrub; programmatic resume also preserves chrome.
+        if(isScrubbingRef.current||useReaderStore.getState().isRestoringScroll||preferences.toolbarBehavior==="always-visible"){
           distance=0;return;
         }
         distance+=Math.abs(delta);
@@ -295,7 +295,7 @@ export function ReaderShell({
     // Snapshot the current position synchronously; later genuine movement can
     // still hide the chrome normally.
     const unsubscribe=useReaderStore.subscribe((state,prior)=>{
-      if(state.isOverlayVisible&&!prior.isOverlayVisible){
+      if((state.isOverlayVisible&&!prior.isOverlayVisible)||(prior.isRestoringScroll&&!state.isRestoringScroll)){
         if(frame!==null)window.cancelAnimationFrame(frame);
         frame=null;distance=0;lastScrollY=Math.max(0,window.scrollY);
         setShowBackToTop(lastScrollY>1200);

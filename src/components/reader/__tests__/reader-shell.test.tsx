@@ -27,11 +27,11 @@ vi.mock("next/dynamic", () => ({
 }));
 
 vi.mock("motion/react", async (importOriginal) => {
-  const actual: any = await importOriginal();
+  const actual = await importOriginal<typeof import("motion/react")>();
   return {
     ...actual,
     useScroll: () => ({ scrollYProgress: { get: () => 0.5 } }),
-    useSpring: (val: any) => val,
+    useSpring: <T,>(val: T) => val,
   };
 });
 
@@ -565,5 +565,38 @@ describe("ReaderShell Header & Progress Bar", () => {
 
     expect(tryComplete).not.toHaveBeenCalled();
     expect(mockRouterReplace).toHaveBeenCalledWith("/manga/srcA/m1/read/ch2");
+  });
+
+  it("keeps top chrome and incognito toggle visible during programmatic resume scrolling", async () => {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    const origScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+    let scrollY = 0;
+    Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrollY });
+    useReaderStore.setState({ isOverlayVisible: true, isRestoringScroll: true });
+
+    try {
+      render(
+        <ReaderShell sourceId="srcA" mangaId="m1" currentChapterId="ch1">
+          <div>Content</div>
+        </ReaderShell>
+      );
+      scrollY = 2400;
+      fireEvent.scroll(window);
+      expect(useReaderStore.getState().isOverlayVisible).toBe(true);
+      expect(screen.getByRole("button", { name: "Mode samaran" })).toBeTruthy();
+
+      useReaderStore.getState().setRestoringScroll(false);
+      // Small scroll below 60px threshold after restore must not auto-hide immediately.
+      scrollY = 2410;
+      fireEvent.scroll(window);
+      expect(useReaderStore.getState().isOverlayVisible).toBe(true);
+    } finally {
+      useReaderStore.setState({ isRestoringScroll: false });
+      raf.mockRestore();
+      if (origScrollY) Object.defineProperty(window, "scrollY", origScrollY);
+    }
   });
 });

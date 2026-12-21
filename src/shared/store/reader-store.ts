@@ -37,6 +37,8 @@ interface ReaderState {
   isOverlayVisible: boolean;
   toggleOverlay: () => void;
   setOverlayVisible: (visible: boolean) => void;
+  isRestoringScroll: boolean;
+  setRestoringScroll: (restoring: boolean) => void;
   isDesktopPanelOpen: boolean;
   toggleDesktopPanel: () => void;
   pagedProgress: number;
@@ -103,6 +105,8 @@ export const useReaderStore = create<ReaderState>()(
       toggleOverlay: () =>
         set((state) => ({ isOverlayVisible: !state.isOverlayVisible })),
       setOverlayVisible: (visible) => set({ isOverlayVisible: visible }),
+      isRestoringScroll: false,
+      setRestoringScroll: (isRestoringScroll) => set({ isRestoringScroll }),
       isDesktopPanelOpen: true,
       toggleDesktopPanel: () =>
         set((state) => ({ isDesktopPanelOpen: !state.isDesktopPanelOpen })),

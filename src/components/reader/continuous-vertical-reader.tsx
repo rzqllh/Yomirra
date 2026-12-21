@@ -118,7 +118,7 @@ export function ContinuousVerticalReader({
   const isDownloaded = useDownloadStore(state => state.isDownloaded(sourceId, mangaId, chapterId))
   const [isRestored, setIsRestored] = React.useState(false)
   const isRestoredRef = React.useRef(isRestored);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     isRestoredRef.current = isRestored;
   }, [isRestored]);
   const [isReportOpen, setIsReportOpen] = React.useState(false)
@@ -294,14 +294,12 @@ export function ContinuousVerticalReader({
     estimateSize: index => estimateVerticalPageSize(streamItems[index],layoutWidth,pageGap),
     overscan: Math.max(3, lookAheadWindow),
     initialOffset: 0,
-    ...(initialCache ? { initialMeasurementsCache: initialCache } : {})
+    ...(initialCache ? { initialMeasurementsCache: initialCache } : {}),
   });
 
-  // Recompute unmounted rows and invalidate old measurements after a
-  // genuine width/gap change, not after every page decode or scroll.
-  React.useLayoutEffect(()=>{
-    if(layoutWidth>0)virtualizer.measure();
-  },[virtualizer,layoutWidth,pageGap]);
+  React.useLayoutEffect(() => {
+    if (layoutWidth > 0) virtualizer.measure();
+  }, [virtualizer, layoutWidth, pageGap]);
 
   React.useEffect(() => {
     const saveCache = () => {
@@ -342,8 +340,11 @@ export function ContinuousVerticalReader({
   const centerRow = React.useRef<Element | null>(null);
   const virtualizerRef = React.useRef(virtualizer);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     virtualizerRef.current = virtualizer;
+    // TanStack Virtual v3 exposes this hook on the instance, not in VirtualizerOptions.
+    virtualizerRef.current.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
+      isRestoredRef.current && item.start < (instance.scrollOffset ?? 0);
   }, [virtualizer]);
 
   const registerRowElement = React.useCallback((virtualIndex: number, el: HTMLDivElement | null) => {
@@ -576,15 +577,31 @@ export function ContinuousVerticalReader({
         icon: <BookOpen size={15} weight="fill" className="text-accent shrink-0" />,
       });
       if (validRatio(ratio) && comicContainerRef.current) {
-        return restoreScrollAnchor(comicContainerRef.current, {
-          chapterId, imageIndex: restored.pageIndex, offsetRatio: ratio,
-        }, () => setIsRestored(true));
+        useReaderStore.getState().setRestoringScroll(true);
+        const stopRestore = restoreScrollAnchor(
+          comicContainerRef.current,
+          { chapterId, imageIndex: restored.pageIndex, offsetRatio: ratio },
+          () => {
+            useReaderStore.getState().setRestoringScroll(false);
+            setIsRestored(true);
+          },
+          { seekTarget: () => virtualizerRef.current.scrollToIndex(restored.slotIndex, { align: "start" }) },
+        );
+        return () => {
+          stopRestore?.();
+          useReaderStore.getState().setRestoringScroll(false);
+        };
       }
+      useReaderStore.getState().setRestoringScroll(true);
       const frame = requestAnimationFrame(() => {
         virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
+        useReaderStore.getState().setRestoringScroll(false);
         setIsRestored(true);
       });
-      return () => cancelAnimationFrame(frame);
+      return () => {
+        cancelAnimationFrame(frame);
+        useReaderStore.getState().setRestoringScroll(false);
+      };
     } else {
       setActivePageIndex(restored.pageIndex);
       if (typeof window !== "undefined") {
