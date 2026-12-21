@@ -60,7 +60,7 @@ export async function runV1Ddl(args, env, { log = console.log, fetchImpl, schema
   for (const sql of statements) log(sql + ";");
 
   const valid = {
-    GEMINI_API_KEY: /^[A-Za-z0-9_-]{32,256}$/.test(env.GEMINI_API_KEY ?? ""),
+    GEMINI_API_KEY: /^[A-Za-z0-9._-]{32,256}$/.test(env.GEMINI_API_KEY ?? ""),
     YOMIRRA_TURSO_URL: !!createTursoWriteClientFromEnv({
       YOMIRRA_TURSO_URL: env.YOMIRRA_TURSO_URL, YOMIRRA_TURSO_WRITE_TOKEN: "format-check",
     }),
