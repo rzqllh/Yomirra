@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { logger } from "@/shared/logger";
 import {
   DEFAULT_MOCK_AI_RESPONSES,
   GeminiGateway,
   GeminiRestUpstream,
   MockGeminiGateway,
+  resolveGeminiEndpoint,
+  resolveGeminiEndpointMode,
 } from "../gemini-gateway";
 import { MemoryAiCacheStore, CacheManager } from "@/server/lib/cache/cache-manager";
 
@@ -410,6 +413,100 @@ describe("GeminiRestUpstream", () => {
     }) as unknown as typeof fetch;
     const timeout = await new GeminiRestUpstream({ apiKey: "k", fetchImpl: timeoutFetch }).generate(base);
     expect(timeout).toEqual({ ok: false, kind: "timeout" });
+  });
+
+  it("routes AIza keys to AI Studio and AQ. keys to Vertex Express in auto mode with env overrides", () => {
+    expect(resolveGeminiEndpoint("AIzaSyDummyKey123", "gemini-2.5-flash", "auto")).toEqual({
+      family: "ai-studio",
+      url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    });
+    expect(resolveGeminiEndpoint("AQ.AbCdEf12345", "gemini-2.5-flash-lite", "auto")).toEqual({
+      family: "vertex-express",
+      url: "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+    });
+    expect(resolveGeminiEndpoint("AIzaSyDummyKey123", "gemini-2.5-flash", "vertex-express").family).toBe("vertex-express");
+    expect(resolveGeminiEndpoint("AQ.AbCdEf12345", "gemini-2.5-flash", "ai-studio").family).toBe("ai-studio");
+    expect(resolveGeminiEndpointMode(undefined, "vertex-express")).toBe("vertex-express");
+    expect(resolveGeminiEndpointMode(undefined, "ai-studio")).toBe("ai-studio");
+    expect(resolveGeminiEndpointMode(undefined, "invalid")).toBe("auto");
+  });
+
+  it("sends Vertex Express requests with x-goog-api-key for AQ. keys", async () => {
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), headers: (init?.headers ?? {}) as Record<string, string> });
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"text":"OK"}' }] } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    const apiKey = "AQ.UnitTestVertexExpressKey.999";
+    const result = await new GeminiRestUpstream({ apiKey, fetchImpl }).generate({
+      taskType: "legacy_text",
+      model: "gemini-2.5-flash-lite",
+      prompt: "reply ok",
+      maxOutputTokens: 64,
+      timeoutMs: 6000,
+      responseMimeType: "application/json",
+      responseSchema: { type: "object" },
+    });
+
+    expect(result).toEqual({ ok: true, text: '{"text":"OK"}' });
+    expect(calls[0]?.url).toBe(
+      "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+    );
+    expect(calls[0]?.headers["x-goog-api-key"]).toBe(apiKey);
+  });
+
+  it("logs sanitized upstream diagnostics without leaking API keys or prompts", async () => {
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const secretKey = "AQ.VerySecretVertexKeyValue.123456";
+    const userPrompt = "my private comic plot clue";
+    try {
+      for (const status of [400, 401, 404, 429, 503]) {
+        warnSpy.mockClear();
+        const fetchImpl = (async () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                code: status,
+                status: status === 429 ? "RESOURCE_EXHAUSTED" : "INVALID_ARGUMENT",
+                message: `Bad request with key ${secretKey} and AIzaFakeOtherKey1234567890 ?key=leak123`,
+              },
+            }),
+            { status, headers: { "Content-Type": "application/json" } },
+          )) as unknown as typeof fetch;
+
+        const out = await new GeminiRestUpstream({ apiKey: secretKey, fetchImpl }).generate({
+          taskType: "vibe_search",
+          model: "gemini-2.5-flash-lite",
+          prompt: userPrompt,
+          maxOutputTokens: 128,
+          timeoutMs: 6000,
+          responseMimeType: "application/json",
+          responseSchema: { type: "object" },
+        });
+        expect(out.ok).toBe(false);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        const [msg, meta] = warnSpy.mock.calls[0]!;
+        expect(msg).toBe("Gemini upstream request failed");
+        expect(meta).toMatchObject({
+          status,
+          model: "gemini-2.5-flash-lite",
+          endpointFamily: "vertex-express",
+          taskType: "vibe_search",
+          upstreamCode: status,
+        });
+        const serialized = JSON.stringify(warnSpy.mock.calls);
+        expect(serialized).not.toContain(secretKey);
+        expect(serialized).not.toContain("AIzaFakeOtherKey1234567890");
+        expect(serialized).not.toContain("leak123");
+        expect(serialized).not.toContain(userPrompt);
+      }
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
 

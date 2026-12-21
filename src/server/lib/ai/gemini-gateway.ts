@@ -56,10 +56,44 @@ export interface GeminiUpstream {
   generate(request: GeminiUpstreamRequest): Promise<GeminiUpstreamResponse>;
 }
 
+export type GeminiEndpointMode = "auto" | "ai-studio" | "vertex-express";
+export type GeminiEndpointFamily = "ai-studio" | "vertex-express";
+
 export const DEFAULT_GEMINI_MODELS: Record<GeminiModelTier, string> = {
   flash: "gemini-2.5-flash",
   "flash-lite": "gemini-2.5-flash-lite",
 };
+
+export function resolveGeminiEndpointMode(
+  override?: GeminiEndpointMode,
+  envValue = process.env.YOMIRRA_GEMINI_ENDPOINT_MODE,
+): GeminiEndpointMode {
+  const candidate = (override ?? envValue ?? "auto").trim().toLowerCase();
+  if (candidate === "vertex-express" || candidate === "ai-studio") {
+    return candidate;
+  }
+  return "auto";
+}
+
+export function resolveGeminiEndpoint(
+  apiKey: string,
+  model: string,
+  mode: GeminiEndpointMode = "auto",
+): { family: GeminiEndpointFamily; url: string } {
+  const encodedModel = encodeURIComponent(model);
+  const useVertexExpress =
+    mode === "vertex-express" || (mode === "auto" && apiKey.trim().startsWith("AQ."));
+  if (useVertexExpress) {
+    return {
+      family: "vertex-express",
+      url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodedModel}:generateContent`,
+    };
+  }
+  return {
+    family: "ai-studio",
+    url: `https://generativelanguage.googleapis.com/v1beta/models/${encodedModel}:generateContent`,
+  };
+}
 
 export function resolveGeminiModels(
   overrides: Partial<Record<GeminiModelTier, string>> = {},
@@ -76,22 +110,110 @@ export function resolveGeminiModels(
   };
 }
 
+const MAX_ERROR_BODY_BYTES = 4096;
+const MAX_ERROR_MESSAGE_CHARS = 160;
+
+function sanitizeUpstreamText(raw: string, apiKey: string): string {
+  let text = raw;
+  const trimmedKey = apiKey.trim();
+  if (trimmedKey) text = text.split(trimmedKey).join("[redacted]");
+  return text
+    .replace(/AIza[A-Za-z0-9_-]+/g, "[redacted]")
+    .replace(/AQ\.[A-Za-z0-9._-]+/g, "[redacted]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/([?&]key=)[^&\s"']+/gi, "$1[redacted]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_ERROR_MESSAGE_CHARS);
+}
+
+async function readBoundedErrorText(response: Response): Promise<string> {
+  try {
+    if (response.body && typeof response.body.getReader === "function") {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (total < MAX_ERROR_BODY_BYTES) {
+          const { done, value } = await reader.read();
+          if (done || !value) break;
+          const take = Math.min(value.byteLength, MAX_ERROR_BODY_BYTES - total);
+          chunks.push(take === value.byteLength ? value : value.subarray(0, take));
+          total += take;
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+      }
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return new TextDecoder().decode(merged);
+    }
+    if (typeof response.text === "function") {
+      const text = await response.text();
+      return text.slice(0, MAX_ERROR_BODY_BYTES);
+    }
+  } catch {
+    // Error body parsing is diagnostic only.
+  }
+  await response.body?.cancel?.().catch(() => {});
+  return "";
+}
+
+async function readSanitizedErrorSummary(
+  response: Response,
+  apiKey: string,
+): Promise<{ upstreamStatus?: string; upstreamCode?: number; upstreamMessage?: string }> {
+  const raw = await readBoundedErrorText(response);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as {
+      error?: { status?: unknown; code?: unknown; message?: unknown };
+    };
+    const err = parsed?.error;
+    if (err && typeof err === "object") {
+      return {
+        ...(typeof err.status === "string"
+          ? { upstreamStatus: sanitizeUpstreamText(err.status, apiKey).slice(0, 64) }
+          : {}),
+        ...(typeof err.code === "number" && Number.isFinite(err.code)
+          ? { upstreamCode: err.code }
+          : {}),
+        ...(typeof err.message === "string"
+          ? { upstreamMessage: sanitizeUpstreamText(err.message, apiKey) }
+          : {}),
+      };
+    }
+  } catch {
+    // Non-JSON upstream error body; fall through to sanitized snippet.
+  }
+  const snippet = sanitizeUpstreamText(raw, apiKey);
+  return snippet ? { upstreamMessage: snippet } : {};
+}
+
 export interface GeminiRestUpstreamOptions {
   apiKey: string;
+  endpointMode?: GeminiEndpointMode;
   fetchImpl?: typeof fetch;
 }
 
 /** Bounded REST transport. The only place in the gateway that talks to Gemini. */
 export class GeminiRestUpstream implements GeminiUpstream {
   private readonly apiKey: string;
+  private readonly endpointMode: GeminiEndpointMode;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: GeminiRestUpstreamOptions) {
     this.apiKey = options.apiKey;
+    this.endpointMode = resolveGeminiEndpointMode(options.endpointMode);
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
   async generate(request: GeminiUpstreamRequest): Promise<GeminiUpstreamResponse> {
+    const endpoint = resolveGeminiEndpoint(this.apiKey, request.model, this.endpointMode);
     const body = {
       contents: [{ role: "user", parts: [{ text: request.prompt }] }],
       ...(request.systemInstruction
@@ -106,27 +228,38 @@ export class GeminiRestUpstream implements GeminiUpstream {
     };
 
     try {
-      const response = await this.fetchImpl(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(request.model)}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": this.apiKey,
-          },
-          body: JSON.stringify(body),
-          redirect: "error",
-          signal: AbortSignal.timeout(request.timeoutMs),
+      const response = await this.fetchImpl(endpoint.url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": this.apiKey,
         },
-      );
+        body: JSON.stringify(body),
+        redirect: "error",
+        signal: AbortSignal.timeout(request.timeoutMs),
+      });
 
       if (response.status === 429) {
-        await response.body?.cancel().catch(() => {});
+        const summary = await readSanitizedErrorSummary(response, this.apiKey);
+        logger.warn("Gemini upstream request failed", {
+          status: response.status,
+          model: request.model,
+          endpointFamily: endpoint.family,
+          taskType: request.taskType,
+          ...summary,
+        });
         return { ok: false, kind: "rate_limited" };
       }
 
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
+        const summary = await readSanitizedErrorSummary(response, this.apiKey);
+        logger.warn("Gemini upstream request failed", {
+          status: response.status,
+          model: request.model,
+          endpointFamily: endpoint.family,
+          taskType: request.taskType,
+          ...summary,
+        });
         return { ok: false, kind: "unavailable" };
       }
 
@@ -137,6 +270,12 @@ export class GeminiRestUpstream implements GeminiUpstream {
       return { ok: true, text: typeof text === "string" ? text : "" };
     } catch (error) {
       const name = error instanceof Error ? error.name : "";
+      logger.warn("Gemini upstream transport error", {
+        model: request.model,
+        endpointFamily: endpoint.family,
+        taskType: request.taskType,
+        errorType: name || "Unknown",
+      });
       if (name === "TimeoutError" || name === "AbortError") {
         return { ok: false, kind: "timeout" };
       }
@@ -151,6 +290,7 @@ export interface GeminiGatewayOptions {
   rateLimiter?: RateLimiter;
   rateLimiterOptions?: RateLimiterOptions;
   models?: Partial<Record<GeminiModelTier, string>>;
+  endpointMode?: GeminiEndpointMode;
   apiKey?: string | null;
   enabled?: boolean;
   now?: () => number;
@@ -240,7 +380,7 @@ export class GeminiGateway {
     if (options.upstream !== undefined) {
       this.upstream = options.upstream;
     } else if (apiKey) {
-      this.upstream = new GeminiRestUpstream({ apiKey });
+      this.upstream = new GeminiRestUpstream({ apiKey, endpointMode: options.endpointMode });
     } else {
       this.upstream = null;
     }
