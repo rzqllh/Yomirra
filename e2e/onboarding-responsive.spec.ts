@@ -151,7 +151,7 @@ test("desktop keyboard hint follows pointer capability and enlarged text keeps a
   try {
     const page = await context.newPage();
     await openHomeWithFeed(page, baseURL);
-    await expect(page.getByText(/Gunakan tombol panah keyboard/)).toBeVisible();
+    await expect(page.getByText("Gunakan tombol panah kiri dan kanan untuk navigasi cepat", { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 568 });
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     const next = page.getByRole("button", { name: "Lanjut", exact: true });
