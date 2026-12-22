@@ -91,13 +91,14 @@ export function BookmarkPageView() {
 
           <Link
             href="/updates"
-            className="ink-btn ink-btn-secondary ml-auto min-h-11 min-w-11 shrink-0 gap-1.5 px-3 text-xs"
+            className="ink-btn ink-btn-secondary relative ml-auto size-11 shrink-0 gap-1.5 p-0 text-xs sm:size-auto sm:min-h-11 sm:px-3"
           >
             <CalendarBlank size={18} weight="regular" className="text-text-muted" aria-hidden="true" />
             <span className="sr-only sm:not-sr-only">Jadwal rilis mingguan</span>
             {unreadCount > 0 && (
-              <span className="text-2xs px-1.5 py-0.5 rounded-md bg-status-error-bg text-status-error-fg font-bold">
-                {unreadCount > 99 ? "99+" : unreadCount} baru
+              <span className="absolute -right-1.5 -top-1.5 rounded-md bg-status-error-bg px-1.5 py-0.5 text-2xs font-bold text-status-error-fg sm:static">
+                <span aria-hidden="true" className="sm:hidden">{unreadCount > 99 ? "99+" : unreadCount}</span>
+                <span className="sr-only sm:not-sr-only">{unreadCount > 99 ? "99+" : unreadCount} baru</span>
               </span>
             )}
           </Link>

@@ -117,8 +117,12 @@ test("Weekly schedule keeps the full accessible title, real chapter and both act
       expect(metrics.left).toBeGreaterThanOrEqual(0);
       expect(metrics.right).toBeGreaterThanOrEqual(-1);
     }
-    expect(await select.locator("span").first().evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await select.evaluate(el => el.getBoundingClientRect().width >= 44)).toBe(true);
+    expect(await read.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
+  await select.click();
+  await expect(page.getByRole("menuitemradio", { name: /^Otomatis ·/ })).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("Home keeps the active reading shelf, bell count and compact dock clear", async ({ page, baseURL }) => {

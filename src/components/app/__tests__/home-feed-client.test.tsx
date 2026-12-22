@@ -44,13 +44,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Reuse each test's mutable legacy getter for the new per-source selector.
-function readMockHistoryBySource(): any[] {
+function readMockHistoryBySource() {
   return mockHistoryState.getContinueReading();
 }
 
 let mockHistoryState = {
   _hasHydrated: true,
-  items: {} as Record<string, any>,
+  items: {} as Record<string, unknown>,
   getContinueReading: () => [
     {
       sourceId: "source-a",
@@ -67,7 +67,7 @@ let mockHistoryState = {
 };
 
 vi.mock("@/shared/store/history-store", () => ({
-  useHistoryStore: (selector: any) =>
+  useHistoryStore: (selector?: (state: typeof mockHistoryState) => unknown) =>
     typeof selector === "function"
       ? selector(mockHistoryState)
       : mockHistoryState,
@@ -83,7 +83,7 @@ const mockSettingsState = {
 
 vi.mock("@/shared/store/settings-store", () => ({
   useSettingsStore: Object.assign(
-    (selector: any) =>
+    (selector?: (state: typeof mockSettingsState) => unknown) =>
       typeof selector === "function"
         ? selector(mockSettingsState)
         : mockSettingsState,

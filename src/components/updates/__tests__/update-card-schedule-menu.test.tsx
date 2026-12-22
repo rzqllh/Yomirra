@@ -9,18 +9,18 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/components/ui/dropdown-menu", async () => {
   const React = await import("react");
-  const Select = React.createContext<(value: string) => void>(() => undefined);
+  const Select = React.createContext<{ value?: string; onChange: (value: string) => void }>({ onChange: () => undefined });
   type Children = { children?: React.ReactNode };
   return {
     DropdownMenu: ({ children }: Children) => <div>{children}</div>,
     DropdownMenuTrigger: ({ children }: Children) => <>{children}</>,
     DropdownMenuContent: ({ children }: Children) => <div role="menu">{children}</div>,
     DropdownMenuLabel: ({ children }: Children) => <div>{children}</div>,
-    DropdownMenuRadioGroup: ({ children, onValueChange }: Children & { onValueChange: (value: string) => void }) =>
-      <Select.Provider value={onValueChange}>{children}</Select.Provider>,
+    DropdownMenuRadioGroup: ({ children, value, onValueChange }: Children & { value?: string; onValueChange: (value: string) => void }) =>
+      <Select.Provider value={{ value, onChange: onValueChange }}>{children}</Select.Provider>,
     DropdownMenuRadioItem: ({ children, value }: Children & { value: string }) => {
-      const choose = React.useContext(Select);
-      return <button role="menuitemradio" onClick={() => choose(value)}>{children}</button>;
+      const ctx = React.useContext(Select);
+      return <button role="menuitemradio" aria-checked={ctx.value === value} onClick={() => ctx.onChange(value)}>{children}</button>;
     },
   };
 });

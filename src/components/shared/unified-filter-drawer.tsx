@@ -615,7 +615,7 @@ export function UnifiedFilterDrawer({
           {/* Urutkan — active state uses accent-solid red per 07-component-buttons.md */}
           {dynamicFilters.sorts.length > 0 && (
             <FilterSection title="Urutkan">
-              {dynamicFilters.sorts.map((sort: any) => {
+              {dynamicFilters.sorts.map((sort) => {
                 const isSelected = selectedSort === sort.id;
                 return (
                   <FilterChip
@@ -770,7 +770,7 @@ export function UnifiedFilterDrawer({
           {/* Koleksi (Lokal) — Library context only */}
           {context === "library" && collections.length > 0 && (
             <FilterSection title="Koleksi (Lokal)">
-              {collections.map((col: any) => {
+              {collections.map((col) => {
                 const isSelected = selectedCollections.includes(col.id);
                 return (
                   <FilterChip
@@ -789,7 +789,7 @@ export function UnifiedFilterDrawer({
           {/* Status Membaca (Lokal) — Library context only */}
           {context === "library" && (
             <FilterSection title="Status Membaca (Lokal)">
-              {LOCAL_READING_STATUSES.map((status: any) => {
+              {LOCAL_READING_STATUSES.map((status) => {
                 const isSelected = selectedReadingStatuses.includes(status.id);
                 return (
                   <FilterChip

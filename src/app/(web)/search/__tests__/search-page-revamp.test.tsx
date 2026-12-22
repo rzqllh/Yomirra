@@ -8,6 +8,7 @@ import { useSettingsStore } from '@/shared/store/settings-store';
 import { apiClient } from '@/shared/api-client';
 import { dynamicSourceRegistry } from '@/shared/sources/dynamic-source-registry';
 import { getSourceMetadata } from '@/shared/sources/source-registry';
+import type { SourceMetadata } from '@/shared/sources/source-types';
 import { useSourcePreferencesStore } from '@/shared/store/source-preferences-store';
 
 vi.mock('next/navigation', () => ({
@@ -51,6 +52,7 @@ describe('Search Page Revamp Unit Tests', () => {
     queryClient.clear();
     useSearchFilterStore.setState({
       selectedSources: ['source1', 'source2'],
+      hasCustomizedSources: true,
       genres: [],
       formats: [],
       status: '',
@@ -58,17 +60,15 @@ describe('Search Page Revamp Unit Tests', () => {
     });
     useSettingsStore.setState({ hideNsfw: false });
 
-    (dynamicSourceRegistry.getAll as any).mockReturnValue([
+    const mockSources = [
       { id: 'source1', name: 'Shinigami', isInstalled: true, capabilities: { search: true }, status: 'online' },
       { id: 'source2', name: 'Komikindo', isInstalled: true, capabilities: { search: true }, status: 'online' },
-    ]);
-    (apiClient.getSources as any).mockResolvedValue([
-      { id: 'source1', name: 'Shinigami', isInstalled: true, capabilities: { search: true }, status: 'online' },
-      { id: 'source2', name: 'Komikindo', isInstalled: true, capabilities: { search: true }, status: 'online' },
-    ]);
-    (apiClient.getFilters as any).mockResolvedValue({ genres: [], formats: [], statuses: [], sorts: [] });
-    (apiClient.search as any).mockResolvedValue({ sourceId: 'source1', query: 'test', page: 1, results: [] });
-    (apiClient.rankSearchIntelligence as any).mockResolvedValue({
+    ] as unknown as SourceMetadata[];
+    vi.mocked(dynamicSourceRegistry.getAll).mockReturnValue(mockSources);
+    vi.mocked(apiClient.getSources).mockResolvedValue(mockSources);
+    vi.mocked(apiClient.getFilters).mockResolvedValue({ genres: [], formats: [], statuses: [], sorts: [] });
+    vi.mocked(apiClient.search).mockResolvedValue({ sourceId: 'source1', query: 'test', page: 1, results: [] });
+    vi.mocked(apiClient.rankSearchIntelligence).mockResolvedValue({
       semanticAvailable: false,
       scores: {},
       catalogMatches: [],
@@ -121,9 +121,10 @@ describe('Search Page Revamp Unit Tests', () => {
     const disabledSources = useSourcePreferencesStore.getState().disabledSources;
     const previousViewMode = useSettingsStore.getState().listingViewMode;
     useSourcePreferencesStore.setState({ disabledSources: ['mangadex', 'komiku'] });
-    useSearchFilterStore.setState({ selectedSources: [sourceId], hasCustomizedSources: true });
+    useSearchFilterStore.setState({ selectedSources: [], hasCustomizedSources: true });
     useSettingsStore.setState({ hideNsfw: true, listingViewMode });
-    vi.mocked(apiClient.getSources).mockResolvedValue([getSourceMetadata(sourceId)!]);
+    const sourceMeta = getSourceMetadata(sourceId)!;
+    vi.mocked(apiClient.getSources).mockResolvedValue([sourceMeta]);
     vi.mocked(apiClient.search).mockResolvedValue({
       sourceId, query: 'test', page: 1,
       results: [
@@ -134,6 +135,8 @@ describe('Search Page Revamp Unit Tests', () => {
 
     const view = render(<QueryClientProvider client={queryClient}><SearchPage /></QueryClientProvider>);
     try {
+      // Explicitly opt the disabled source into this search session via its chip.
+      fireEvent.click(await screen.findByRole('button', { name: sourceMeta.name }));
       const links = await screen.findAllByRole('link', { name: 'Lihat Safe Title' });
       for (const link of links) {
         expect(link.getAttribute('href')).toContain(`/manga/${sourceId}/safe`);
@@ -150,7 +153,7 @@ describe('Search Page Revamp Unit Tests', () => {
   });
 
   it('displays compact warning for partial source failure alongside successful results', async () => {
-    (apiClient.search as any).mockImplementation(async (sourceId: string) => {
+    vi.mocked(apiClient.search).mockImplementation(async (sourceId: string) => {
       if (sourceId === 'source1') {
         return { sourceId: 'source1', query: '', page: 1, results: [{ id: 'm1', title: 'Overgeared', coverUrl: '/c.jpg' }] };
       }
@@ -180,13 +183,14 @@ describe('Search Page Revamp Unit Tests', () => {
   it('displays single-source failure title when only one source is selected and fails', async () => {
     useSearchFilterStore.setState({
       selectedSources: ['source1'],
+      hasCustomizedSources: true,
       genres: [],
       formats: [],
       status: '',
       sort: 'popular'
     });
 
-    (apiClient.search as any).mockRejectedValue(new Error('MangaDex Server Error'));
+    vi.mocked(apiClient.search).mockRejectedValue(new Error('MangaDex Server Error'));
 
     render(
       <QueryClientProvider client={queryClient}>
@@ -202,7 +206,7 @@ describe('Search Page Revamp Unit Tests', () => {
   });
 
   it('places a single ViewModeToggle inside SearchToolbar before the filter drawer', async () => {
-    (apiClient.search as any).mockImplementation(async (sourceId: string) => {
+    vi.mocked(apiClient.search).mockImplementation(async (sourceId: string) => {
       if (sourceId === 'source1') {
         return { sourceId: 'source1', query: 'test', page: 1, results: [{ id: 'm1', title: 'Overgeared', coverUrl: '/c.jpg' }] };
       }

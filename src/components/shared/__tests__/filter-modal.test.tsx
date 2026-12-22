@@ -6,6 +6,7 @@ import { useSearchFilterStore } from "@/shared/store/search-filter-store";
 import { useLibraryFilterStore } from "@/shared/store/library-filter-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { SourceMetadata } from "@/shared/sources/source-types";
 import React from "react";
 
 // Mock ResizeObserver
@@ -263,7 +264,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
         capabilities: { search: true, filters: false },
         isNsfw: false,
         isDynamic: false,
-      } as any,
+      } as unknown as SourceMetadata,
     ]);
 
     render(<UnifiedFilterDrawer context="library" activeSourceId="local-only" />, { wrapper });
@@ -318,7 +319,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
         capabilities: { search: true, filters: false },
         isNsfw: false,
         isDynamic: false,
-      } as any,
+      } as unknown as SourceMetadata,
       {
         id: "source-with-filters",
         name: "Source With Filters",
@@ -327,7 +328,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
         capabilities: { search: true, filters: true },
         isNsfw: false,
         isDynamic: false,
-      } as any,
+      } as unknown as SourceMetadata,
     ]);
 
     const { rerender } = render(
@@ -362,7 +363,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
         isEnabled: true,
         capabilities: { search: true, filters: true },
         isNsfw: false,
-      } as any,
+      } as unknown as SourceMetadata,
       {
         id: "disabled-src",
         name: "Disabled Source",
@@ -370,7 +371,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
         isEnabled: true,
         capabilities: { search: true, filters: true },
         isNsfw: false,
-      } as any,
+      } as unknown as SourceMetadata,
     ]);
 
     render(<UnifiedFilterDrawer context="search" />, { wrapper });
