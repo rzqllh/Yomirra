@@ -74,6 +74,7 @@ jobs:
         run: node --test scripts/__tests__/readable-catalog-v3.test.mjs scripts/__tests__/publish-turso-catalog.test.mjs
 
       - name: Validate read-only Turso & Upstash configuration
+        id: preflight
         if: env.RUN_MODE == 'renew'
         env:
           YOMIRRA_TURSO_URL: ${{ secrets.YOMIRRA_TURSO_URL }}
@@ -135,7 +136,7 @@ jobs:
             --min-remaining-hours "$MIN_REMAINING_HOURS"
 
       - name: Renew Slot B freshness (if remaining TTL < threshold)
-        if: env.RUN_MODE == 'renew' && (env.TARGET_SLOT == 'both' || env.TARGET_SLOT == 'B')
+        if: "!cancelled() && steps.preflight.outcome == 'success' && env.RUN_MODE == 'renew' && (env.TARGET_SLOT == 'both' || env.TARGET_SLOT == 'B')"
         env:
           YOMIRRA_TURSO_FREE_CONFIRMED: 'yes'
           YOMIRRA_TURSO_POINTER_ENABLED: 'yes'

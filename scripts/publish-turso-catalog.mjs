@@ -4,7 +4,7 @@ import {
   catalogSlots,
   CATALOG_POINTER_KEY,
   isSnapshot,
-  parseReadableCatalogFreshness,
+  parseReadableCatalogEvidence,
   selectCatalogSlot,
   SWITCH_CATALOG_LUA,
 } from "../src/server/lib/metadata/catalog-slots.mjs";
@@ -38,25 +38,17 @@ export function publicationPlan(env,options){
 export async function verifyTarget(slot,options,{redis}={}){
   if(slot.namespace){
     const transport=createDefaultHranaTransport({originUrl:slot.origin,readToken:slot.token});
-    try{
-      return await verifyReadableSnapshot(slot,options,transport);
-    }catch(err){
-      const msg=err instanceof Error?err.message:"";
-      if(msg!=="Missing or stale readable snapshot manifest"||typeof redis?.get!=="function"){
-        throw err;
-      }
-      const rawReceipt=await redis.get(catalogFreshnessKey(slot.snapshot));
-      if(typeof rawReceipt!=="string"||!rawReceipt.trim()){
-        throw err;
-      }
-      const verified=await verifyReadableSnapshot(slot,options,transport,{allowExpiredOriginal:true});
-      parseReadableCatalogFreshness(rawReceipt,{
-        snapshot:slot.snapshot,
-        digest:verified.digest,
-        createdAt:verified.createdAt,
-      });
-      return verified;
-    }
+    const rawReceipt=await redis?.get?.(catalogFreshnessKey(slot.snapshot));
+    if(rawReceipt==null)return verifyReadableSnapshot(slot,options,transport);
+    // A renewal can narrow coverage before the original manifest expires.
+    const verified=await verifyReadableSnapshot(slot,options,transport,{allowExpiredOriginal:true});
+    const {scope}=parseReadableCatalogEvidence(rawReceipt,{
+      snapshot:slot.snapshot,
+      digest:verified.digest,
+      createdAt:verified.createdAt,
+    });
+    if(scope && scope.worksCount>verified.accepted)throw Error("Invalid readable source scope");
+    return scope?{...verified,accepted:scope.worksCount,scope}:verified;
   }
   const root=await mkdtemp(join(tmpdir(),"yomirra-publication-"));
   try{
@@ -101,6 +93,7 @@ export async function publishCatalog(env,options,{redis,verify=verifyTarget}){
     throw Error("Publication conflict; no overwrite");
   return {status:"POINTER_SWITCHED",previous:options.expected,active:options.target,
     accepted:evidence.accepted,sampled:evidence.sampled,verifiedAt:evidence.verifiedAt,
+    ...(evidence.scope?{scope:evidence.scope}:{}),
     deploymentTriggered:false,maximumNormalObservationDelaySeconds:30};
 }
 

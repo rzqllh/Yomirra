@@ -4,7 +4,7 @@ import {
   isSnapshot,
   MAX_CATALOG_FRESHNESS_MS,
   parseCatalogFreshnessAttestation,
-  parseReadableCatalogFreshness,
+  parseReadableCatalogEvidence,
 } from "./catalog-slots.mjs";
 
 type FreshnessObservation=
@@ -83,11 +83,19 @@ export async function resolveCatalogVerifiedAt(input:{
 export async function resolveReadableCatalogVerifiedAt(input:{
   snapshot:string;digest:string;createdAt:string;now?:number;
 }):Promise<number>{
+  const evidence=await resolveReadableCatalogEvidence(input);
+  return evidence&&!evidence.scope?evidence.verifiedAt:0;
+}
+
+export async function resolveReadableCatalogEvidence(input:{
+  snapshot:string;digest:string;createdAt:string;now?:number;
+}){
   const observed=await observeCatalogFreshness(input.snapshot);
-  if(observed.state!=="present")return 0;
+  if(observed.state!=="present")return null;
   try{
-    return parseReadableCatalogFreshness(observed.raw,input);
+    return parseReadableCatalogEvidence(observed.raw,input);
   }catch{
-    return 0;
+    // A corrupt restriction must not restore full access via the original date.
+    return {verifiedAt:0,scope:undefined};
   }
 }

@@ -19,7 +19,7 @@ import type { CatalogCoverageSummary } from "@/shared/catalog/project-catalog-it
 import {
   executeIndexedCatalogQuery,
   inspectIndexedCatalogStatus,
-  readableCatalogExpiry,
+  readableCatalogAccess,
   type CatalogSqlExecutor,
   type SqlQuerySpec,
 } from "@/server/lib/catalog/indexed-query";
@@ -443,6 +443,7 @@ function buildGenresByWorkMap(
 
 function assembleV3Snapshot(input: {
   manifest: Record<string, unknown>;
+  verifiedSources?: readonly string[];
   fallbackSnapshotId: string;
   workRows: readonly Record<string, unknown>[];
   genresByWork: ReadonlyMap<string, string[]>;
@@ -494,6 +495,7 @@ function assembleV3Snapshot(input: {
     const sourceMangaId =
       row.source_manga_id ?? row.sourceMangaId ?? row.manga_id ?? row.mangaId;
     if (!sourceId || sourceMangaId === undefined || sourceMangaId === null) continue;
+    if (input.verifiedSources && !input.verifiedSources.includes(sourceId)) continue;
     const bindingIdRaw = row.binding_id ?? row.bindingId ?? row.id;
     const bindingId =
       bindingIdRaw !== undefined && bindingIdRaw !== null
@@ -563,10 +565,11 @@ function assembleV3Snapshot(input: {
       ? input.manifest.source_sha256.trim()
       : undefined;
 
+  const verifiedWorks = input.verifiedSources && new Set(bindings.map(binding => binding.workId));
   return {
     snapshotId,
     ...(sourceSha256 ? { sourceSha256 } : {}),
-    works,
+    works: verifiedWorks ? works.filter(work => verifiedWorks.has(work.workId)) : works,
     bindings,
     ...(Object.keys(sourceStatus).length > 0 ? { sourceStatus } : {}),
   };
@@ -665,7 +668,8 @@ async function readV3SqliteSnapshot(
     if (!manifest || Number(manifest.schema_version) !== 3) {
       return { available: false, reason: "unsupported-schema-version" };
     }
-    if (requireReadableManifest && await readableCatalogExpiry(manifest) <= Date.now()) {
+    const access = requireReadableManifest ? await readableCatalogAccess(manifest) : null;
+    if (requireReadableManifest && !access) {
       return { available: false, reason: "unverified-snapshot" };
     }
 
@@ -824,6 +828,7 @@ async function readV3SqliteSnapshot(
       source: "sqlite-v3",
       snapshot: assembleV3Snapshot({
         manifest,
+        verifiedSources: access?.scope?.verifiedSources,
         fallbackSnapshotId: "sqlite-v3",
         workRows,
         genresByWork,
@@ -1160,7 +1165,8 @@ async function loadTursoV3Snapshot(
     if (!manifest || Number(manifest.schema_version) !== 3) {
       return { available: false, reason: "unsupported-schema-version" };
     }
-    if (options.requireReadableManifest && await readableCatalogExpiry(manifest, slot.snapshot) <= Date.now()) {
+    const access = options.requireReadableManifest ? await readableCatalogAccess(manifest, slot.snapshot) : null;
+    if (options.requireReadableManifest && !access) {
       return { available: false, reason: "unverified-snapshot" };
     }
     if (!worksTable || worksColsIdx < 0) {
@@ -1554,6 +1560,7 @@ async function loadTursoV3Snapshot(
       source: "turso-v3",
       snapshot: assembleV3Snapshot({
         manifest,
+        verifiedSources: access?.scope?.verifiedSources,
         fallbackSnapshotId: slot.snapshot || "turso-v3",
         workRows,
         genresByWork,

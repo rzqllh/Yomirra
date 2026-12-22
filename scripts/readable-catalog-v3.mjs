@@ -8,7 +8,7 @@ import { applyV3Schema } from "../src/server/lib/catalog/schema-v3.mjs";
 import { hasPublicationClearance, READABLE_BASE_PUBLICATION_PROJECTION } from "../src/server/lib/catalog/publication-clearance.mjs";
 import {
   catalogFreshnessKey, catalogSlots, encodeReadableCatalogFreshness, isSnapshot,
-  MAX_CATALOG_FRESHNESS_MS, parseReadableCatalogFreshness, RENEW_INACTIVE_READABLE_CATALOG_LUA,
+  MAX_CATALOG_FRESHNESS_MS, parseReadableCatalogEvidence, RENEW_INACTIVE_READABLE_CATALOG_LUA,
   RENEW_READABLE_CATALOG_LUA, resolveCatalogPointerKey, selectCatalogSlot, VALID_TURSO_NAMESPACE_RE,
 } from "../src/server/lib/metadata/catalog-slots.mjs";
 import { createDefaultHranaTransport } from "./sync-turso-catalog.mjs";
@@ -29,7 +29,7 @@ const validId = (id) => typeof id === "string" && id.length > 0 && id.length <= 
   !/[\\\x00-\x20\x7f]/.test(id) && id.split("/").every((part) => part && part !== "." && part !== "..");
 const normalizeDate = (value) => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 
-export async function collectReadableWorks(candidates, { attest, maxChecks }) {
+export async function collectReadableWorks(candidates, { attest, maxChecks, onSourceOutage = undefined }) {
   if (!Number.isSafeInteger(maxChecks) || maxChecks < 1) throw new Error("Positive --max-checks is required");
   const accepted = new Map();
   const seenBindings = new Map();
@@ -61,7 +61,17 @@ export async function collectReadableWorks(candidates, { attest, maxChecks }) {
         if (attempted >= maxChecks) throw new Error("Observation budget exhausted before all proposed bindings could be checked");
         const target = { sourceId, mangaId, chapterId: chapter.sourceChapterId };
         attempted++;
-        const result = await attest(target, AbortSignal.timeout(18_000), candidate).catch(() => null);
+        let result;
+        try {
+          result = await attest(target, AbortSignal.timeout(18_000), candidate);
+        } catch (error) {
+          if ((error?.code === "UPSTREAM_BLOCKED" || error?.code === "SOURCE_DOWN") &&
+              (error.sourceId === undefined || error.sourceId === sourceId)) {
+            onSourceOutage?.(sourceId, error.code);
+          }
+          failed++;
+          continue;
+        }
         const checkedAt = normalizeDate(result?.checkedAt);
         const age = Date.now() - Date.parse(checkedAt);
         if (result?.sourceId !== sourceId || result.mangaId !== mangaId || result.chapterId !== target.chapterId ||
@@ -182,7 +192,8 @@ async function materialFingerprint(transport, namespace, headroom, checkPublicat
       if (rowsSeen > headroom || providerRowsRead > headroom) throw new Error("Readable candidate exceeds verification read headroom");
       counts[table] += page.rows.length;
       for (const row of page.rows) {
-        checkPublicationRow?.(table, row);
+        const line = JSON.stringify([table, ...projection.split(", ").map((column) => row[column])]) + "\n";
+        checkPublicationRow?.(table, row, line);
         if (collectIntegrity) {
           if (table === "works") workIds.add(row.work_id);
           else if (table === "source_bindings" && row.is_available === 1 && row.confidence === "CONFIRMED") {
@@ -191,7 +202,7 @@ async function materialFingerprint(transport, namespace, headroom, checkPublicat
             chapterPairs.add(`${row.work_id}\0${row.source_id}`);
           }
         }
-        hash.update(JSON.stringify([table, ...projection.split(", ").map((column) => row[column])]) + "\n");
+        hash.update(line);
       }
       if (page.rows.length < pageLimit) break;
       cursor = keys.map((key) => page.rows.at(-1)[key]);
@@ -209,7 +220,7 @@ async function materialFingerprint(transport, namespace, headroom, checkPublicat
   return { digest: hash.digest("hex"), counts, rowsSeen, providerRowsRead };
 }
 
-export async function writeReadableSnapshot(db, readable, { apply, plan, createdAt = new Date().toISOString() }) {
+export async function writeReadableSnapshot(db, readable, { apply, plan, createdAt = new Date().toISOString(), onMaterialRow = undefined }) {
   if (readable.length === 0) throw new Error("No exact, decoded reader evidence was accepted");
   applyV3Schema(db);
   const bindings = readable.reduce((sum, work) => sum + work.bindings.length, 0);
@@ -218,7 +229,7 @@ export async function writeReadableSnapshot(db, readable, { apply, plan, created
   const selection = plan(readable, { maxWorks: readable.length, maxChapters: bindings, maxRowWrites: maxRows });
   if (selection.skipped.length || selection.totals.truncatedChapters) throw new Error("Snapshot build would omit attested rows");
   apply(db, selection, { updateManifest: false, syncedAt: createdAt, snapshotId: "pending" });
-  const { digest, counts } = await materialFingerprint(sqliteTransport(db), "", maxRows);
+  const { digest, counts } = await materialFingerprint(sqliteTransport(db), "", maxRows, onMaterialRow);
   if (counts.works !== readable.length || counts.source_bindings !== bindings || counts.chapters !== bindings) {
     throw new Error("Snapshot row counts do not match the exact reader observations");
   }
@@ -244,13 +255,16 @@ function validateRemoteManifest(remote, snapshot, allowExpiredOriginal) {
 }
 
 export async function verifyReadableSnapshot(slot, options, transport, {
-  allowExpiredOriginal = false, hasClearance = hasPublicationClearance,
+  allowExpiredOriginal = false, hasClearance = hasPublicationClearance, onMaterialRow = undefined,
 } = {}) {
   if (!VALID_TURSO_NAMESPACE_RE.test(slot.namespace ?? "")) throw new Error("Invalid readable slot namespace");
   if (!Number.isSafeInteger(options?.readHeadroom) || options.readHeadroom < 1) {
     throw new Error("Positive --read-headroom is required");
   }
-  const checkPublicationRow = (table, row) => assertPublicationRow(table, row, hasClearance);
+  const checkPublicationRow = (table, row, line) => {
+    assertPublicationRow(table, row, hasClearance);
+    onMaterialRow?.(table, row, line);
+  };
   const stagePath = typeof options?.stage === "string" && options.stage.trim() ? options.stage.trim() : "";
 
   if (!stagePath) {
@@ -297,7 +311,7 @@ export async function verifyReadableSnapshot(slot, options, transport, {
     ) LIMIT 1`).get();
     if (invalid) throw new Error("Local snapshot contains unreadable works");
     const sources = db.prepare("SELECT source_id FROM source_bindings UNION SELECT source_id FROM chapters");
-    for (const source of sources.iterate()) checkPublicationRow("source_bindings", source);
+    for (const source of sources.iterate()) assertPublicationRow("source_bindings", source, hasClearance);
     const [manifests] = await transport.execute([{
       sql: `SELECT * FROM "${slot.namespace}coverage_manifest" ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`,
     }], { write: false });
@@ -393,6 +407,22 @@ async function loadRenewalTuples(slot, options, upstream, expectedCount) {
   return candidates;
 }
 
+// Compare in the same table and primary-key order as the immutable manifest.
+// Shared work aggregates can depend on an excluded edition. Its remaining
+// bindings and chapters still have to match the hosted rows exactly.
+function retainedMaterial(rows, excluded, affectedWorks) {
+  const hash = createHash("sha256");
+  for (const { table, sourceId, workId, line } of rows) {
+    if (excluded.has(sourceId) || (table === "works" && affectedWorks.has(workId))) continue;
+    hash.update(line);
+  }
+  return hash.digest("hex");
+}
+
+function recordMaterial(rows) {
+  return (table, row, line) => rows.push({ table, sourceId: row.source_id, workId: row.work_id, line });
+}
+
 export async function renewReadableCatalog(env, options, { redis, transport, attest, apply, plan }) {
   if (env.YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED !== "yes" ||
       env.YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED !== "yes" ||
@@ -427,9 +457,11 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
     let verifiedAt = 0;
     if (typeof rawReceipt === "string" && rawReceipt.trim()) {
       try {
-        verifiedAt = parseReadableCatalogFreshness(rawReceipt, {
+        const evidence = parseReadableCatalogEvidence(rawReceipt, {
           snapshot: targetSlot.snapshot, digest: manifest.source_sha256, createdAt: manifest.created_at, now,
         });
+        // Retry degraded sources on the next scheduled run, even with TTL left.
+        if (!evidence.scope) verifiedAt = evidence.verifiedAt;
       } catch {
         verifiedAt = 0;
       }
@@ -455,16 +487,45 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
     }
   }
 
-  const current = await verifyReadableSnapshot(targetSlot, options, upstream, { allowExpiredOriginal: true });
-  const candidates = await loadRenewalTuples(targetSlot, options, upstream, current.sampled);
-  const { readable, failed, attempted } = await collectReadableWorks(candidates.values(), {
-    attest, maxChecks: options.maxChecks,
+  const hosted = [];
+  const current = await verifyReadableSnapshot(targetSlot, options, upstream, {
+    allowExpiredOriginal: true, onMaterialRow: recordMaterial(hosted),
   });
-  if (failed > 0 || attempted !== current.sampled) throw new Error("Published reader evidence is incomplete");
+  const candidates = await loadRenewalTuples(targetSlot, options, upstream, current.sampled);
+  const outages = new Map();
+  let blocked = 0;
+  const { readable: observed, failed, attempted } = await collectReadableWorks(candidates.values(), {
+    attest, maxChecks: options.maxChecks,
+    onSourceOutage(sourceId, code) {
+      outages.set(sourceId, code);
+      blocked++;
+    },
+  });
+  if (failed !== blocked || attempted !== current.sampled) throw new Error("Published reader evidence is incomplete");
+  // One failed chapter disqualifies the whole source, including earlier successes.
+  const readable = outages.size ? observed.map(entry => ({
+    ...entry,
+    bindings: entry.bindings.filter(binding => !outages.has(binding.sourceId)),
+    chapters: entry.chapters.filter(chapter => !outages.has(chapter.sourceId)),
+  })).filter(entry => entry.bindings.length) : observed;
+  if (!readable.length) throw new Error("Published reader evidence is incomplete");
+  const scope = outages.size ? {
+    verifiedSources: [...new Set(readable.flatMap(entry => entry.bindings.map(binding => binding.sourceId)))].sort(),
+    excludedSources: [...outages.keys()].sort(),
+    worksCount: readable.length,
+  } : undefined;
   const proposed = new DatabaseSync(":memory:");
   try {
-    const reobserved = await writeReadableSnapshot(proposed, readable, { apply, plan });
-    if (reobserved.snapshot !== current.snapshot) throw new Error("Reader material changed; stage a new snapshot");
+    const rebuilt = [];
+    const reobserved = await writeReadableSnapshot(proposed, readable, {
+      apply, plan, onMaterialRow: scope ? recordMaterial(rebuilt) : undefined,
+    });
+    const affectedWorks = new Set(hosted.flatMap(({ table, sourceId, workId }) =>
+      table === "source_bindings" && outages.has(sourceId) ? [workId] : []));
+    const matches = scope
+      ? retainedMaterial(hosted, outages, affectedWorks) === retainedMaterial(rebuilt, outages, affectedWorks)
+      : reobserved.snapshot === current.snapshot;
+    if (!matches) throw new Error("Reader material changed; stage a new snapshot");
   } finally {
     proposed.close();
   }
@@ -472,7 +533,7 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
     (time, chapter) => Math.min(time, Date.parse(chapter.updatedAt)), oldest,
   ), Date.now());
   const { json, ttlMs } = encodeReadableCatalogFreshness({
-    snapshot: current.snapshot, digest: current.digest, createdAt: current.createdAt, verifiedAt,
+    snapshot: current.snapshot, digest: current.digest, createdAt: current.createdAt, verifiedAt, scope,
   });
   const outcome = isActive
     ? await redis.eval(RENEW_READABLE_CATALOG_LUA, 2, pointer, catalogFreshnessKey(current.snapshot),
@@ -488,6 +549,7 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
     active: isActive,
     verifiedAt: new Date(verifiedAt).toISOString(),
     checked: attempted,
+    ...(scope ? { verifiedSources: scope.verifiedSources, degradedSources: Object.fromEntries(outages) } : {}),
   };
 }
 

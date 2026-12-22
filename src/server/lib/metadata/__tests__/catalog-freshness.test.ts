@@ -1,5 +1,10 @@
 // @vitest-environment node
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
+import { collectReadableWorks, renewReadableCatalog, writeReadableSnapshot } from "../../../../../scripts/readable-catalog-v3.mjs";
+import { fixtureTursoJwt } from "../../../../../scripts/__tests__/turso-jwt-fixture.mjs";
+import { applyIncrementalSyncBatch, openCatalogV3Database, planIncrementalSync, type SqliteDatabaseLike } from "../../catalog/incremental-sync";
+import { executeIndexedCatalogQuery, type SqlQuerySpec } from "../../catalog/indexed-query";
+import { SourceError } from "../../sources/error";
 
 const redisState=vi.hoisted(()=>({
   configured:true,
@@ -16,9 +21,11 @@ vi.mock("@/server/lib/cache/redis",()=>({
 import {resolveCatalogVerifiedAt,resolveReadableCatalogVerifiedAt,resetCatalogFreshnessForTests} from "../catalog-freshness";
 import {
   catalogFreshnessKey,
+  CATALOG_POINTER_KEY,
   encodeCatalogFreshnessAttestation,
   encodeReadableCatalogFreshness,
   MAX_CATALOG_FRESHNESS_MS,
+  parseReadableCatalogEvidence,
   parseReadableCatalogFreshness,
   RENEW_INACTIVE_READABLE_CATALOG_LUA,
   RENEW_READABLE_CATALOG_LUA,
@@ -26,6 +33,59 @@ import {
 
 const snapshot="c".repeat(64);
 const sha1="d".repeat(40);
+
+type Target = { sourceId: string; mangaId: string; chapterId: string };
+const attest = async (target: Target) => ({
+  ...target, title: target.mangaId, chapterNumber: 1, chapterLabel: "First",
+  language: "id", checkedAt: new Date(Date.now() - 1000).toISOString(),
+});
+
+async function renewalFixture(db: SqliteDatabaseLike, slot: "A" | "B" = "A") {
+  const sync = { apply: applyIncrementalSyncBatch, plan: planIncrementalSync };
+  const candidates = [["shinigami"], ["komiku"], ["komiku", "mangadex"], ["komiku-ii"], ["asurascans"]]
+    .map((sources, i) => ({
+      work: { workId: "work-" + i, provider: "mangabaka" },
+      bindings: sources.map(sourceId => ({ sourceId, sourceMangaId: "title-" + i, confidence: "CONFIRMED", isAvailable: true })),
+      chapters: sources.map(sourceId => ({ sourceId, sourceChapterId: "chapter-" + i })),
+    }));
+  const { readable } = await collectReadableWorks(candidates, { attest, maxChecks: 6 });
+  const createdAt = new Date(Date.now() - (slot === "A" ? 10 : 6) * 86400000).toISOString();
+  const { snapshot } = await writeReadableSnapshot(db, readable, { ...sync, createdAt });
+  const namespace = "yv3read_123456789abc_" + slot.toLowerCase() + "_";
+  const env = {
+    YOMIRRA_TURSO_FREE_CONFIRMED: "yes", YOMIRRA_TURSO_POINTER_ENABLED: "yes",
+    YOMIRRA_CATALOG_FRESHNESS_RENEWAL_CONFIRMED: "yes", YOMIRRA_TURSO_CANDIDATE_READ_ONLY_CONFIRMED: "yes",
+    YOMIRRA_TURSO_URL: "https://a.turso.io", YOMIRRA_TURSO_READ_TOKEN: fixtureTursoJwt(),
+    YOMIRRA_TURSO_SNAPSHOT: slot === "A" ? snapshot : "a".repeat(64), YOMIRRA_TURSO_NAMESPACE: "yv3read_123456789abc_a_",
+    YOMIRRA_TURSO_STANDBY_URL: "https://b.turso.io", YOMIRRA_TURSO_STANDBY_READ_TOKEN: fixtureTursoJwt(),
+    YOMIRRA_TURSO_STANDBY_SNAPSHOT: slot === "B" ? snapshot : "b".repeat(64), YOMIRRA_TURSO_STANDBY_NAMESPACE: "yv3read_123456789abc_b_",
+  };
+  const read = ({ sql, args = [] }: SqlQuerySpec) => db.prepare(sql.replaceAll(namespace, "")).all(...args);
+  const transport = {
+    async execute(specs: SqlQuerySpec[], options: { write: boolean }) {
+      expect(options.write).toBe(false);
+      return specs.map(spec => ({ rows: read(spec) }));
+    },
+  };
+  let receipt: string | null = null;
+  const redis = { get: async (key: string) => key === CATALOG_POINTER_KEY ? null : receipt, eval: vi.fn(async (...args: string[]) => {
+    expect(args[0]).toBe(slot === "A" ? RENEW_READABLE_CATALOG_LUA : RENEW_INACTIVE_READABLE_CATALOG_LUA);
+    expect(args[3]).toBe(catalogFreshnessKey(snapshot));
+    receipt = args.at(-2)!;
+    redisState.get.mockResolvedValue(receipt);
+    resetCatalogFreshnessForTests();
+    return 1;
+  }) };
+  const renew = (observe: (target: Target) => Promise<unknown>) =>
+    renewReadableCatalog(env, { slot, readHeadroom: 30, maxChecks: 6, minRemainingMs: 48 * 3600000 },
+      { ...sync, transport, redis, attest: observe });
+  const query = (sources?: string[]) => executeIndexedCatalogQuery({
+    source: "sqlite-v3", requireReadableManifest: true, expectedSnapshotId: snapshot,
+    fallbackSnapshotId: snapshot, executor: { executeBatch: async specs => specs.map(read) },
+  }, { sources, sort: "popular" });
+  const digest = db.prepare("SELECT source_sha256 FROM coverage_manifest").get()!.source_sha256 as string;
+  return { renew, query, redis, identity: { snapshot, digest, createdAt } };
+}
 
 describe("INF-08 snapshot freshness attestation",()=>{
   beforeEach(()=>{
@@ -38,6 +98,64 @@ describe("INF-08 snapshot freshness attestation",()=>{
   afterEach(()=>{
     vi.useRealTimers();
     resetCatalogFreshnessForTests();
+  });
+
+  it.each([["UPSTREAM_BLOCKED", "A"], ["SOURCE_DOWN", "B"]] as const)("excludes a whole source on %s in slot %s and restores it only after full attestation", async (code, slot) => {
+    const db = openCatalogV3Database(":memory:");
+    try {
+      const { renew, query, redis, identity } = await renewalFixture(db, slot);
+      if (slot === "A") expect(await query()).toMatchObject({ available: false, reason: "unverified-snapshot" });
+      else expect(await query()).toMatchObject({ result: { totalMatched: 5 } });
+      const result = await renew(async target => {
+        if (target.sourceId === "komiku" && target.chapterId === "chapter-2")
+          throw new SourceError("unavailable", { sourceId: target.sourceId, code });
+        return attest(target);
+      });
+      const healthy = ["asurascans", "komiku-ii", "mangadex", "shinigami"];
+      expect(result).toMatchObject({ checked: 6, verifiedSources: healthy, degradedSources: { komiku: code } });
+      const receipt = redis.eval.mock.calls[0].at(-2)!;
+      expect(parseReadableCatalogEvidence(receipt, identity).scope).toEqual({
+        verifiedSources: healthy, excludedSources: ["komiku"], worksCount: 4,
+      });
+      expect(() => parseReadableCatalogFreshness(receipt, identity)).toThrow(/source-restricted/);
+      expect(() => parseReadableCatalogEvidence(receipt, { ...identity, digest: "f".repeat(64) })).toThrow(/Mismatched/);
+      const malformed = JSON.parse(receipt);
+      malformed.scope.verifiedSources.push("komiku");
+      expect(() => parseReadableCatalogEvidence(JSON.stringify(malformed), identity)).toThrow(/Invalid readable source scope/);
+      const all = await query();
+      expect(all).toMatchObject({ available: true, coverage: { coveredSources: healthy, worksCount: 4 },
+        result: { totalMatched: 4, degradedSources: ["komiku"] } });
+      if (!all.available) throw new Error(all.reason);
+      expect(all.result.items.flatMap(item => item.bindings.map(binding => binding.sourceId)).sort()).toEqual(healthy);
+      expect(await query(["komiku"])).toMatchObject({ result: { totalMatched: 0, items: [] } });
+      expect(await query(["komiku", "mangadex"])).toMatchObject({ result: { totalMatched: 1, items: [
+        { bindings: [{ sourceId: "mangadex" }] },
+      ] } });
+      await renew(attest);
+      expect(parseReadableCatalogFreshness(redis.eval.mock.calls[1].at(-2)!, identity)).toBeGreaterThan(0);
+      expect(await query()).toMatchObject({ result: { totalMatched: 5, degradedSources: [] } });
+      expect(await renew(attest)).toMatchObject({ status: "READABLE_FRESHNESS_STILL_FRESH" });
+      expect(redis.eval).toHaveBeenCalledTimes(2);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("never renews an empty cohort, incomplete evidence or changed retained material", async () => {
+    const db = openCatalogV3Database(":memory:");
+    try {
+      const { renew, redis } = await renewalFixture(db);
+      const blocked = async (target: Target) => { throw new SourceError("down", { sourceId: target.sourceId, code: "SOURCE_DOWN" }); };
+      await expect(renew(blocked)).rejects.toThrow(/incomplete/);
+      await expect(renew(async target => target.sourceId === "komiku" ? blocked(target) : null)).rejects.toThrow(/incomplete/);
+      await expect(renew(async target => target.sourceId === "komiku" ? blocked(target) :
+        { ...await attest(target), chapterId: "wrong" })).rejects.toThrow(/incomplete/);
+      await expect(renew(async target => target.sourceId === "komiku" ? blocked(target) :
+        { ...await attest(target), chapterLabel: "Changed" })).rejects.toThrow(/material changed/);
+      expect(redis.eval).not.toHaveBeenCalled();
+    } finally {
+      db.close();
+    }
   });
 
   it("renews an unchanged >7-day snapshot using valid snapshot-bound Redis attestation while preserving created_at",async()=>{

@@ -44,6 +44,14 @@ export function encodeCatalogFreshnessAttestation(input:{
 export function parseReadableCatalogFreshness(raw:unknown,input:{
   snapshot:string;digest:string;createdAt:string;now?:number
 }):number;
+export interface ReadableSourceScope {
+  verifiedSources:string[];
+  excludedSources:string[];
+  worksCount:number;
+}
+export function parseReadableCatalogEvidence(raw:unknown,input:{
+  snapshot:string;digest:string;createdAt:string;now?:number
+}):{verifiedAt:number;scope?:ReadableSourceScope};
 export function encodeReadableCatalogFreshness(input:{
-  snapshot:string;digest:string;createdAt:string;verifiedAt:number;now?:number
+  snapshot:string;digest:string;createdAt:string;verifiedAt:number;scope?:ReadableSourceScope;now?:number
 }):{json:string;ttlMs:number};

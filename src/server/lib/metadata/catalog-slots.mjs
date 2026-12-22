@@ -127,11 +127,11 @@ export function encodeCatalogFreshnessAttestation({sourceSha256,createdAt,lastVe
     throw Error("Invalid catalog freshness TTL");
   return {json:payload,record,ttlMs};
 }
-export function parseReadableCatalogFreshness(raw,{snapshot,digest,createdAt,now=Date.now()}){
+export function parseReadableCatalogEvidence(raw,{snapshot,digest,createdAt,now=Date.now()}){
   if(!isSnapshot(snapshot)||!isSnapshot(digest)||typeof raw!=="string"||Buffer.byteLength(raw,"utf8")>1024)
     throw Error("Malformed readable freshness receipt");
   const parsed=JSON.parse(raw);
-  if(parsed?.schema_version!==2||parsed.provider!=="yomirra"||parsed.snapshot!==snapshot||
+  if(![2,3].includes(parsed?.schema_version)||parsed.provider!=="yomirra"||parsed.snapshot!==snapshot||
      parsed.source_sha256!==digest||parsed.created_at!==createdAt||
      typeof parsed.verified_at!=="string"||!ISO_UTC_RE.test(parsed.verified_at))
     throw Error("Mismatched readable freshness receipt");
@@ -140,14 +140,29 @@ export function parseReadableCatalogFreshness(raw,{snapshot,digest,createdAt,now
      !Number.isFinite(Date.parse(createdAt))||verifiedAt<Date.parse(createdAt)||verifiedAt>now||
      now-verifiedAt>=MAX_CATALOG_FRESHNESS_MS)
     throw Error("Invalid or expired readable freshness receipt");
-  return verifiedAt;
+  if(parsed.schema_version===2 && parsed.scope===undefined)return {verifiedAt};
+  const {verifiedSources,excludedSources,worksCount}=parsed.scope??{};
+  if(parsed.schema_version!==3||!Array.isArray(verifiedSources)||!verifiedSources.length||
+     !Array.isArray(excludedSources)||!excludedSources.length||
+     !Number.isSafeInteger(worksCount)||worksCount<1)
+    throw Error("Invalid readable source scope");
+  const ids=[...verifiedSources,...excludedSources];
+  if(new Set(ids).size!==ids.length||ids.some(id=>typeof id!=="string"||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)))
+    throw Error("Invalid readable source scope");
+  return {verifiedAt,scope:{verifiedSources,excludedSources,worksCount}};
 }
-export function encodeReadableCatalogFreshness({snapshot,digest,createdAt,verifiedAt,now=Date.now()}){
+// Timestamp-only consumers cannot safely authorize a source-restricted snapshot.
+export function parseReadableCatalogFreshness(raw,input){
+  const evidence=parseReadableCatalogEvidence(raw,input);
+  if(evidence.scope)throw Error("Readable freshness is source-restricted");
+  return evidence.verifiedAt;
+}
+export function encodeReadableCatalogFreshness({snapshot,digest,createdAt,verifiedAt,scope,now=Date.now()}){
   const json=JSON.stringify({
-    schema_version:2,provider:"yomirra",snapshot,source_sha256:digest,created_at:createdAt,
+    schema_version:scope?3:2,provider:"yomirra",snapshot,source_sha256:digest,created_at:createdAt,scope,
     verified_at:new Date(verifiedAt).toISOString(),verified_epoch_ms:verifiedAt,
   });
-  parseReadableCatalogFreshness(json,{snapshot,digest,createdAt,now});
+  parseReadableCatalogEvidence(json,{snapshot,digest,createdAt,now});
   return {json,ttlMs:MAX_CATALOG_FRESHNESS_MS-(now-verifiedAt)};
 }
 export const SWITCH_CATALOG_LUA=`
@@ -188,7 +203,7 @@ if current~=ARGV[1] then return 0 end
 local existing=redis.call('GET',KEYS[2])
 if existing then
   local ok,prev=pcall(cjson.decode,existing)
-  if not ok or type(prev)~='table' or prev.schema_version~=2 or prev.provider~='yomirra' or
+  if not ok or type(prev)~='table' or (prev.schema_version~=2 and prev.schema_version~=3) or prev.provider~='yomirra' or
     prev.snapshot~=ARGV[1] or prev.source_sha256~=ARGV[3] or prev.created_at~=ARGV[4] then return 0 end
   local prev_ms=tonumber(prev.verified_epoch_ms)
   if not prev_ms or prev_ms>=tonumber(ARGV[5]) then return 0 end
@@ -205,7 +220,7 @@ if current==ARGV[1] or current~=ARGV[3] then return 0 end
 local existing=redis.call('GET',KEYS[2])
 if existing then
   local ok,prev=pcall(cjson.decode,existing)
-  if not ok or type(prev)~='table' or prev.schema_version~=2 or prev.provider~='yomirra' or
+  if not ok or type(prev)~='table' or (prev.schema_version~=2 and prev.schema_version~=3) or prev.provider~='yomirra' or
     prev.snapshot~=ARGV[1] or prev.source_sha256~=ARGV[4] or prev.created_at~=ARGV[5] then return 0 end
   local prev_ms=tonumber(prev.verified_epoch_ms)
   if not prev_ms or prev_ms>=tonumber(ARGV[6]) then return 0 end

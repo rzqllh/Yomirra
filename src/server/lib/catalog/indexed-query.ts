@@ -21,8 +21,8 @@ import {
 import type { CatalogCoverageSummary } from "@/shared/catalog/project-catalog-item";
 import { normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
 import { normalizeTitle } from "@/shared/lib/title-matcher";
-import { isSnapshot, MAX_CATALOG_FRESHNESS_MS } from "@/server/lib/metadata/catalog-slots.mjs";
-import { resolveReadableCatalogVerifiedAt } from "@/server/lib/metadata/catalog-freshness";
+import { isSnapshot, MAX_CATALOG_FRESHNESS_MS, type ReadableSourceScope } from "@/server/lib/metadata/catalog-slots.mjs";
+import { resolveReadableCatalogEvidence } from "@/server/lib/metadata/catalog-freshness";
 
 export type SqlScalar = string | number | null;
 
@@ -155,6 +155,7 @@ interface DiscoveredSchema {
   manifestNotes?: string;
   manifestWorksCount?: number;
   readableExpiresAt: number;
+  readableScope?: ReadableSourceScope;
   verifiedExpectedSnapshotIds: Set<string>;
   worksTable: string;
   workCols: Set<string>;
@@ -536,10 +537,10 @@ function setCachedDiscoveredSchema(cacheKey: string | undefined, schema: Discove
   });
 }
 
-export async function readableCatalogExpiry(
+export async function readableCatalogAccess(
   manifest: Record<string, unknown>,
   expectedSnapshotId?: string,
-): Promise<number> {
+): Promise<{ expiresAt: number; scope?: ReadableSourceScope } | null> {
   if (manifest.notes !== "readable-only-v1" || manifest.provider !== "yomirra" ||
       !isSnapshot(manifest.snapshot_id) || !isSnapshot(manifest.source_sha256) ||
       (expectedSnapshotId && manifest.snapshot_id !== expectedSnapshotId) ||
@@ -547,16 +548,17 @@ export async function readableCatalogExpiry(
       !Number.isSafeInteger(manifest.bindings_count) ||
       Number(manifest.bindings_count) < Number(manifest.works_count) ||
       manifest.chapters_count !== manifest.bindings_count ||
-      typeof manifest.created_at !== "string") return 0;
+      typeof manifest.created_at !== "string") return null;
   const created = Date.parse(manifest.created_at);
   const now = Date.now();
-  if (!Number.isFinite(created) || created > now) return 0;
-  const expiry = created + MAX_CATALOG_FRESHNESS_MS;
-  if (expiry > now) return expiry;
-  const verifiedAt = await resolveReadableCatalogVerifiedAt({
+  if (!Number.isFinite(created) || created > now) return null;
+  // A partial renewal may already restrict an otherwise unexpired manifest.
+  const evidence = await resolveReadableCatalogEvidence({
     snapshot: manifest.snapshot_id, digest: manifest.source_sha256, createdAt: manifest.created_at, now,
   });
-  return verifiedAt ? verifiedAt + MAX_CATALOG_FRESHNESS_MS : 0;
+  const expiresAt = (evidence?.verifiedAt ?? created) + MAX_CATALOG_FRESHNESS_MS;
+  if (expiresAt <= now || (evidence?.scope && evidence.scope.worksCount > Number(manifest.works_count))) return null;
+  return { expiresAt, scope: evidence?.scope };
 }
 
 async function discoverSchema(
@@ -702,8 +704,8 @@ async function discoverSchemaUncached(
   if (!manifest || Number(manifest.schema_version) !== 3) {
     return { ok: false, reason: "unsupported-schema-version" };
   }
-  const readableExpiresAt = ctx.requireReadableManifest ? await readableCatalogExpiry(manifest, ctx.expectedSnapshotId) : 0;
-  if (ctx.requireReadableManifest && readableExpiresAt <= Date.now()) {
+  const access = ctx.requireReadableManifest ? await readableCatalogAccess(manifest, ctx.expectedSnapshotId) : null;
+  if (ctx.requireReadableManifest && !access) {
     return { ok: false, reason: "unverified-snapshot" };
   }
   const latestSourceSha256 =
@@ -951,10 +953,11 @@ async function discoverSchemaUncached(
   const schema: DiscoveredSchema = {
       snapshotId,
       manifestNotes: typeof manifest.notes === "string" ? manifest.notes.trim() : undefined,
-      manifestWorksCount: Number.isSafeInteger(Number(manifest.works_count))
+      manifestWorksCount: access?.scope?.worksCount ?? (Number.isSafeInteger(Number(manifest.works_count))
         ? Number(manifest.works_count)
-        : undefined,
-      readableExpiresAt,
+        : undefined),
+      readableExpiresAt: access?.expiresAt ?? 0,
+      readableScope: access?.scope,
       verifiedExpectedSnapshotIds,
       worksTable,
       workCols,
@@ -1021,7 +1024,7 @@ async function discoverSchemaUncached(
       hasUnboundSafeLatest,
       sourceStatus,
       downSourceIds,
-      knownSourceIds: Object.keys(sourceStatus),
+      knownSourceIds: access?.scope?.verifiedSources ?? Object.keys(sourceStatus),
       hasKnownTaxonomyTerms:
         taxonomyMode === "normalized" ? taxonomyTermsMap.size > 0 : taxonomyMode !== "none",
   };
@@ -2492,7 +2495,7 @@ async function executeIndexedCatalogQueryUncaught(
       ? Math.min(MAX_PAGE_SIZE, request.pageSize)
       : DEFAULT_PAGE_SIZE;
 
-  const requestedSources = dedupeStrings(request.sources).map((s) => s.toLowerCase());
+  const originalSources = dedupeStrings(request.sources).map((s) => s.toLowerCase());
   const requestedLanguages = dedupeStrings(request.languages).map((l) => l.toLowerCase());
   const preferredLanguages = dedupeStrings(
     requestedLanguages.length > 0 ? requestedLanguages : request.preferredLanguages,
@@ -2511,6 +2514,13 @@ async function executeIndexedCatalogQueryUncaught(
   }
   const schema = discovered.schema;
 
+  // Scope before facet computation, ranking and pagination. Empty source lists
+  // normally mean "all", so a disjoint explicit selection must match no rows.
+  const scope = schema.readableScope;
+  const requestedSources = scope && !originalSources.length ? scope.verifiedSources : originalSources;
+  const eligibleSources = scope
+    ? requestedSources.filter(id => scope.verifiedSources.includes(id))
+    : requestedSources;
   const capabilityError = validateSchemaCapabilities(schema, {
     hideNsfw,
     q,
@@ -2527,7 +2537,7 @@ async function executeIndexedCatalogQueryUncaught(
   }
 
   // Track degraded sources in scope
-  const degradedSet = new Set<string>();
+  const degradedSet = new Set(scope?.excludedSources.filter(id => !originalSources.length || originalSources.includes(id)));
   for (const [sourceId, entry] of Object.entries(schema.sourceStatus)) {
     const normSourceId = sourceId.trim().toLowerCase();
     if (requestedSources.length > 0 && !requestedSources.includes(normSourceId)) continue;
@@ -2543,8 +2553,8 @@ async function executeIndexedCatalogQueryUncaught(
 
   // Build base-scope predicates (hideNsfw, requestedSources, requestedLanguages, onlyAvailable, q)
   const workSafeFrag = buildWorkSafeFragment(schema);
-  const scopedBindingFilter = buildScopedBindingFragment(schema, "b", {
-    requestedSources,
+  const scopedBindingFilter = scope && !eligibleSources.length ? { sql: "0", args: [] } : buildScopedBindingFragment(schema, "b", {
+    requestedSources: eligibleSources,
     requestedLanguages,
     hideNsfw,
   });
@@ -3423,7 +3433,7 @@ async function executeIndexedCatalogQueryUncaught(
     const bindingsByWork =
       bindHydrateIdx >= 0
         ? hydrateBindingRows(hydrateResults[bindHydrateIdx] ?? [], coverFallbacks, chapterFallbacks, {
-            requestedSources,
+            requestedSources: eligibleSources,
             requestedLanguages,
             preferredLanguages,
             hideNsfw,
@@ -3564,7 +3574,7 @@ async function executeIndexedCatalogQueryUncaught(
     emptyReason,
     appliedQuery: {
       q,
-      sources: requestedSources,
+      sources: originalSources,
       genres: includeGenreIds,
       genreMode,
       excludedGenres: excludeGenreIds,
@@ -3607,6 +3617,7 @@ async function executeIndexedCatalogQueryUncaught(
     emptyReason === "no-matches" &&
     requestedSources.some((sourceId) => !coveredSourcesSet.has(sourceId.trim().toLowerCase()));
   const isPartialProjection =
+    Boolean(scope) ||
     (schema.manifestNotes === "readable-only-v1" &&
       !hasCovers &&
       !hasRichMetadata &&
