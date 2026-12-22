@@ -118,7 +118,7 @@ export async function collectReadableWorks(candidates, { attest, maxChecks, onSo
       }
     }
   }
-  const readable = [...accepted.values()].map(({ facetObservations, displaySource, ...record }) => {
+  const readable = [...accepted.values()].map(({ work, bindings, chapters, facetObservations }) => {
     const consensus = (field) => {
       const observations = [...new Set(facetObservations.flatMap((entry) => entry?.[field] ? [entry[field]] : []))];
       return observations.length === 1 ? observations[0] : "unknown";
@@ -130,14 +130,15 @@ export async function collectReadableWorks(candidates, { attest, maxChecks, onSo
       }
     }
     return {
-      ...record,
       work: {
-        ...record.work,
+        ...work,
         format: consensus("format"),
         status: consensus("status"),
         taxonomyKnown: facetObservations.every((entry) => entry?.taxonomy?.taxonomyKnown === true &&
           entry.taxonomy.unmappedRawTags.length === 0),
       },
+      bindings,
+      chapters,
       taxonomyTerms: [...terms.values()],
     };
   });
