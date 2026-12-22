@@ -177,3 +177,38 @@ describe('SettingsStore Notification Preferences', () => {
     });
   });
 });
+
+describe('Library sort/filter persistence', () => {
+  afterEach(() => {
+    useSettingsStore.setState({ bookmarkSort: 'updatedAt', bookmarkFilters: [] });
+  });
+
+  it.each(['unread', 'completed', 'offline'] as const)(
+    'migrates a legacy bookmarkSort of %s into a filter with the default sort',
+    async (legacy) => {
+      localStorage.setItem('yomirra-settings', JSON.stringify({ version: 7, state: { bookmarkSort: legacy } }));
+      await useSettingsStore.persist.rehydrate();
+      expect(useSettingsStore.getState().bookmarkSort).toBe('updatedAt');
+      expect(useSettingsStore.getState().bookmarkFilters).toEqual([legacy]);
+    },
+  );
+
+  it('keeps genuine sorts, merges stored filters and drops unknown values', async () => {
+    localStorage.setItem('yomirra-settings', JSON.stringify({
+      version: 7,
+      state: { bookmarkSort: 'title', bookmarkFilters: ['offline', 'nope', 'unread'] },
+    }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().bookmarkSort).toBe('title');
+    expect(useSettingsStore.getState().bookmarkFilters).toEqual(['unread', 'offline']);
+  });
+
+  it('routes a legacy value passed to setBookmarkSort to the filter list', () => {
+    useSettingsStore.getState().setBookmarkSort('release');
+    useSettingsStore.getState().setBookmarkSort('completed' as never);
+    expect(useSettingsStore.getState().bookmarkSort).toBe('updatedAt');
+    expect(useSettingsStore.getState().bookmarkFilters).toEqual(['completed']);
+    useSettingsStore.getState().setBookmarkFilters(['offline', 'offline', 'bogus' as never]);
+    expect(useSettingsStore.getState().bookmarkFilters).toEqual(['offline']);
+  });
+});

@@ -7,6 +7,7 @@ import {
   WarningCircle,
   ArrowsClockwise,
   CalendarBlank,
+  DotsThreeVertical,
   Play,
   BookOpen
 } from "@phosphor-icons/react";
@@ -19,11 +20,18 @@ import type { MangaUpdateItem } from "@/shared/types/update";
 import { useManualUpdateCheck } from "@/shared/hooks/use-manual-update-check";
 import { useUpdateGroups } from "@/shared/hooks/use-update-groups";
 import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
-import { CustomSelect } from "@/components/ui/custom-select";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { MangaCover } from "@/components/komik/manga-cover";
 import { MangaCardLayout } from "@/components/komik/card/manga-card-layout";
@@ -46,6 +54,8 @@ export const WEEKDAYS = [
   { key: "0", name: "Minggu", dayIndex: 0 },
   { key: "flexible", name: "Fleksibel", dayIndex: -2 },
 ];
+
+const AUTO_SCHEDULE = "auto";
 
 export interface WeeklyMangaItem {
   key: string;
@@ -75,6 +85,8 @@ export interface UpdateCardProps {
   historyItem?: HistoryItem;
   onScheduleChange: (value: string) => void;
   onMarkSeen?: (sourceId: string, mangaId: string) => void;
+  /** Show the release-day estimate as card metadata (redundant inside a weekday tab). */
+  showScheduleDay?: boolean;
 }
 
 function getWeeklyChapter(update?: MangaUpdateItem, linkedSources?: SourceRef[]) {
@@ -107,7 +119,7 @@ function getWeeklyChapter(update?: MangaUpdateItem, linkedSources?: SourceRef[])
   };
 }
 
-export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: UpdateCardProps) {
+export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen, showScheduleDay = false }: UpdateCardProps) {
   const hasHistory = Boolean(historyItem?.chapterId);
   const detailHref = getMangaDetailHref(item.sourceId, item.mangaId, "/updates");
   const chapterSource = item.latestChapterSource === undefined ? item : item.latestChapterSource;
@@ -123,9 +135,10 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: 
     : false;
   const isNewRelease = isUnread || (Boolean(item.latestChapterId) && isWithin24h);
   const dayName = WEEKDAYS.find((day) => day.dayIndex === item.effectiveDay)?.name ?? "Fleksibel";
-  const scheduleDisplayLabel = item.releaseDay !== undefined
-    ? "Otomatis"
-    : item.effectiveDay === -2 ? dayName : `Estimasi · ${dayName}`;
+  const inferredDayName = WEEKDAYS.find((day) => day.dayIndex === item.inferredDay)?.name ?? "Fleksibel";
+  const scheduleMeta = item.effectiveDay === -2
+    ? dayName
+    : `${item.releaseDay !== undefined ? "Jadwal" : "Estimasi"} · ${dayName}`;
   const lastRead = historyItem?.chapterTitle?.trim() ||
     (historyItem?.chapterNumber != null ? `Chapter ${historyItem.chapterNumber}` : undefined);
   const latest = item.latestChapterTitle?.trim() ||
@@ -156,6 +169,7 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: 
           </MangaCardMeta>
           {isNewRelease && <span className="ink-caption ink-caption-sm ink-caption-accent">Baru</span>}
           {item.publicationStatus === "hiatus" && <span className="ink-caption ink-caption-sm ink-badge-warn">Jeda</span>}
+          {showScheduleDay && <MangaCardMeta className="text-text-muted">{scheduleMeta}</MangaCardMeta>}
         </>
       }
       chapter={latest || lastRead}
@@ -164,20 +178,31 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen }: 
       )}
       actions={
         <>
-          <div className="min-w-0 flex-1 basis-36">
-            <CustomSelect
-              label={`Jadwal rilis untuk ${item.mangaTitle}`}
-              value={item.releaseDay !== undefined ? String(item.releaseDay) : ""}
-              onChange={onScheduleChange}
-              options={[
-                { value: "", label: scheduleDisplayLabel },
-                ...WEEKDAYS.slice(1).map(day => ({ value: String(day.dayIndex), label: day.name })),
-              ]}
-              buttonClassName="min-h-11 gap-1.5 px-2.5 text-xs"
-              align="left"
-            />
-          </div>
-          <Button asChild variant="primary" className="shrink-0 gap-1.5 px-3 text-xs">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="min-h-11 min-w-11"
+                aria-label={`Jadwal rilis untuk ${item.mangaTitle}`}
+              >
+                <DotsThreeVertical size={20} weight="regular" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Hari rilis</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={item.releaseDay !== undefined ? String(item.releaseDay) : AUTO_SCHEDULE}
+                onValueChange={(value) => onScheduleChange(value === AUTO_SCHEDULE ? "" : value)}
+              >
+                <DropdownMenuRadioItem value={AUTO_SCHEDULE}>Otomatis · {inferredDayName}</DropdownMenuRadioItem>
+                {WEEKDAYS.slice(1).map((day) => (
+                  <DropdownMenuRadioItem key={day.key} value={String(day.dayIndex)}>{day.name}</DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button asChild variant="primary" className="min-w-0 flex-1 gap-1.5 px-3 text-xs">
             <Link
               href={readerHref}
               prefetch={false}
@@ -597,6 +622,7 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
                     key={item.key}
                     item={item}
                     historyItem={historyItem}
+                    showScheduleDay={selectedDayKey === "all"}
                     onMarkSeen={() => {
                       const recordKey = item.updateRecordKey ?? item.key;
                       markAsSeenById(recordKey);

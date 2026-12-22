@@ -70,8 +70,8 @@ export function BookmarkPageView() {
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="bookmark" />
 
-        {/* Unified Navigation & Utility Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 w-full">
+        {/* Tabs + compact schedule utility share one row on every tab. */}
+        <div className="flex items-center gap-2 w-full">
           <SegmentedControl
             options={[
               { value: "reading", label: "Sedang dibaca" },
@@ -83,18 +83,16 @@ export function BookmarkPageView() {
             value={activeTab}
             onChange={(val) => handleTabChange(val as BookmarkTab)}
             variant="quick-rail"
-            className="w-full sm:w-auto"
+            className="min-w-0 flex-1 sm:flex-none"
             layoutId="bookmark-tab-pill"
           />
 
           <Link
             href="/updates"
-            className="ink-btn ink-btn-secondary min-h-11 flex-wrap justify-between sm:justify-start gap-2 text-xs shrink-0"
+            className="ink-btn ink-btn-secondary ml-auto min-h-11 min-w-11 shrink-0 gap-1.5 px-3 text-xs"
           >
-            <span className="flex items-center gap-2">
-              <CalendarBlank size={16} weight="regular" className="text-text-muted" />
-              <span>Jadwal rilis mingguan</span>
-            </span>
+            <CalendarBlank size={18} weight="regular" className="text-text-muted" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">Jadwal rilis mingguan</span>
             {unreadCount > 0 && (
               <span className="text-2xs px-1.5 py-0.5 rounded-md bg-status-error-bg text-status-error-fg font-bold">
                 {unreadCount > 99 ? "99+" : unreadCount} baru
@@ -124,6 +122,8 @@ export function BookmarkPageView() {
               onSearchClear={() => collection.setSearchQuery("")}
               sortBy={collection.sortBy}
               onSortChange={collection.setSortBy}
+              filters={collection.statusFilters}
+              onFiltersChange={collection.setStatusFilters}
               sourceFilter={collection.sourceFilter}
               onSourceFilterChange={collection.setSourceFilter}
               availableSources={collection.availableSources}

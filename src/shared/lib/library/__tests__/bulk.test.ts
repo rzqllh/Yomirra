@@ -6,7 +6,7 @@ import { useUpdateStore } from "@/shared/store/update-store";
 import { groupVerifiedCatalogEntries } from "../../canonical-identity";
 import { LOCAL_DATA_OWNER_EPOCH_KEY } from "../../local-data-owner";
 import { applyBulk } from "../bulk";
-import { librarySort, sortLibrary, type LibrarySort } from "../sorting";
+import { librarySort, libraryFilters, filterLibrary, sortLibrary, splitLegacyLibrarySort, type LibrarySort } from "../sorting";
 
 const date = "2026-01-01";
 const entries: LibraryItem[] = ["a", "b", "c"].map((id) => ({
@@ -122,16 +122,36 @@ describe("atomic library actions", () => {
   });
 });
 
-it("sorts by distinct release, activity, completion, availability and unread counts", () => {
+it("sorts by genuine orders only: release and activity", () => {
   const activity = { last: { sourceId: "src", mangaId: "a", mangaTitle: "a", chapterId: "x", readAt: 12 } };
   function order(sort: LibrarySort) {
-    return sortLibrary([...entries], groups, sort, { b: "completed" }, updates, activity,
-      { c: downloads["src::c::x"] }).map((entry) => entry.id);
+    return sortLibrary([...entries], groups, sort, updates, activity).map((entry) => entry.id);
   }
-  expect(order("unread")).toEqual(["b", "a", "c"]);
   expect(order("release")).toEqual(["c", "b", "a"]);
   expect(order("activity")).toEqual(["a", "b", "c"]);
-  expect(order("completed")).toEqual(["b", "a", "c"]);
-  expect(order("offline")).toEqual(["c", "a", "b"]);
+  expect(order("title")).toEqual(["a", "b", "c"]);
   expect(librarySort("invalid")).toBe("updatedAt");
+});
+
+it("filters unread, completed and offline titles and composes them with AND", () => {
+  const only = (...filters: Parameters<typeof libraryFilters>[0][]) => filterLibrary(
+    [...entries], groups, libraryFilters(filters), { b: "completed" }, updates, {},
+    { c: downloads["src::c::x"] },
+  ).map((entry) => entry.id);
+  expect(only("unread")).toEqual(["a", "b"]);
+  expect(only("completed")).toEqual(["b"]);
+  expect(only("offline")).toEqual(["c"]);
+  expect(only("unread", "completed")).toEqual(["b"]);
+  expect(only("unread", "offline")).toEqual([]);
+  expect(only()).toEqual(["a", "b", "c"]);
+});
+
+it("maps legacy filter-like sort values to a filter plus a safe default sort", () => {
+  expect(splitLegacyLibrarySort("unread")).toEqual({ sort: "updatedAt", filters: ["unread"] });
+  expect(splitLegacyLibrarySort("completed")).toEqual({ sort: "updatedAt", filters: ["completed"] });
+  expect(splitLegacyLibrarySort("offline")).toEqual({ sort: "updatedAt", filters: ["offline"] });
+  expect(splitLegacyLibrarySort("title")).toEqual({ sort: "title", filters: [] });
+  expect(splitLegacyLibrarySort(42)).toEqual({ sort: "updatedAt", filters: [] });
+  expect(libraryFilters(["offline", "bogus", "unread", "offline"])).toEqual(["unread", "offline"]);
+  expect(libraryFilters("unread")).toEqual([]);
 });

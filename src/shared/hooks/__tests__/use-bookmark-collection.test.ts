@@ -102,6 +102,28 @@ describe("useBookmarkCollection smart filters", () => {
     expect(result.current.selectedCollectionId).toBeNull();
     expect(result.current.selectedSmartCollectionId).toBeNull();
   });
+  it("composes status filters with folder selection and clears them with the rest", () => {
+    useCollectionStore.setState({
+      collections: [],
+      membershipsByManga: {},
+      readingStatusByManga: { reading: "completed" },
+    });
+    useSettingsStore.setState({ bookmarkFilters: [], bookmarkSort: "updatedAt" });
+    const { result } = renderHook(() => useBookmarkCollection());
+    expect(result.current.filteredAndSortedLibraryItems.map((item) => item.id)).toEqual(["reading", "unread"]);
+
+    act(() => result.current.setStatusFilters(["completed"]));
+    expect(result.current.filteredAndSortedLibraryItems.map((item) => item.id)).toEqual(["reading"]);
+
+    act(() => result.current.setStatusFilters(["completed", "offline"]));
+    expect(result.current.filteredAndSortedLibraryItems).toEqual([]);
+
+    act(() => result.current.clearCollectionFilters());
+    expect(result.current.statusFilters).toEqual([]);
+    expect(result.current.filteredAndSortedLibraryItems).toHaveLength(2);
+    useCollectionStore.setState({ readingStatusByManga: {} });
+  });
+
   it("shows a single saved card for confirmed source bindings and keeps unverified collision separate", () => {
     const now = "2026-09-29T00:00:00.000Z";
     useLibraryStore.setState({ items: {

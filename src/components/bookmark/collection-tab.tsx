@@ -18,7 +18,7 @@ import { WorkIdentitySheets, type ManagedWorkTarget, type MergeSourceTarget } fr
 import { getSourceDisplayName } from "@/shared/sources/source-registry";
 import type { VerifiedCatalogGroup, CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import type { LibraryItem } from "@/shared/store/library-store";
-import type { LibrarySort } from "@/shared/lib/library/sorting";
+import type { LibraryFilter, LibrarySort } from "@/shared/lib/library/sorting";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { libraryMembershipKeys } from "@/shared/lib/library-identity";
@@ -52,6 +52,8 @@ export interface CollectionTabProps {
   onSearchClear: () => void;
   sortBy: LibrarySort;
   onSortChange: (v: LibrarySort) => void;
+  filters?: LibraryFilter[];
+  onFiltersChange?: (v: LibraryFilter[]) => void;
   sourceFilter?: string | null;
   onSourceFilterChange?: (v: string | null) => void;
   availableSources?: { id: string; name: string }[];
@@ -92,6 +94,8 @@ export function CollectionTab({
   onSearchClear,
   sortBy,
   onSortChange,
+  filters = [],
+  onFiltersChange,
   sourceFilter,
   onSourceFilterChange,
   availableSources,
@@ -202,7 +206,8 @@ export function CollectionTab({
       collection.items.length > 0 || collection.id === selectedSmartCollectionId
   );
 
-  const hasCollectionFilter = Boolean(selectedCollectionId) || Boolean(selectedSmartCollectionId);
+  const hasCollectionFilter = Boolean(selectedCollectionId) || Boolean(selectedSmartCollectionId) ||
+    filters.length > 0 || Boolean(sourceFilter);
 
   const clearCollectionFilters = () => {
     if (onClearCollectionFilters) {
@@ -227,9 +232,14 @@ export function CollectionTab({
           onSearchClear={onSearchClear}
           sortBy={sortBy}
           onSortChange={onSortChange}
+          filters={filters}
+          onFiltersChange={onFiltersChange}
           sourceFilter={sourceFilter}
           onSourceFilterChange={onSourceFilterChange}
           availableSources={availableSources}
+          smartCollections={visibleSmartCollections}
+          selectedSmartCollectionId={selectedSmartCollectionId}
+          onSelectSmartCollectionId={onSelectSmartCollectionId}
           isSelectionMode={isSelectionMode}
           onToggleSelectionMode={onToggleSelectionMode}
           totalCount={totalItemsCount}
@@ -239,75 +249,18 @@ export function CollectionTab({
           }}
         />
 
-        <div className="space-y-3">
-          {/* Row 1: System Reading Status (Smart Collections) */}
+          {/* One chip row: all saved titles, folders (pinned first), then create. */}
           <div>
-            <div className="mb-2 flex items-center gap-2 px-0.5">
-              <span className="text-xs font-semibold text-text-muted">
-                Otomatis
-              </span>
-              <span className="text-xs text-text-muted">
-                Dari aktivitas bacamu
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:thin] overscroll-x-contain touch-pan-x py-1 px-0.5">
+            <div
+              role="group"
+              aria-label="Koleksi"
+              className="flex items-center gap-2 overflow-x-auto [scrollbar-width:thin] overscroll-x-contain touch-pan-x py-1 px-0.5"
+            >
               <FilterChip
                 label={
                   <span className="flex items-center gap-1.5">
                     <span>Semua</span>
                     <span className="text-2xs opacity-70">{uniqueTitlesCount || totalItemsCount}</span>
-                  </span>
-                }
-                aria-label={`Semua bookmark, ${uniqueTitlesCount || totalItemsCount} judul`}
-                selected={!selectedSmartCollectionId}
-                variant={!selectedSmartCollectionId ? "accent-solid" : "default"}
-                onClick={() => onSelectSmartCollectionId?.(null)}
-                className="shrink-0"
-              />
-
-              {visibleSmartCollections.map((collection) => {
-                const isSelected = selectedSmartCollectionId === collection.id;
-                const count = collection.items.length;
-                return (
-                  <FilterChip
-                    key={collection.id}
-                    label={
-                      <span className="flex items-center gap-1.5">
-                        <span>{collection.label}</span>
-                        <span className={cn("text-2xs", count === 0 ? "opacity-40" : "opacity-70")}>
-                          {count}
-                        </span>
-                      </span>
-                    }
-                    aria-label={`${collection.label}, ${count} judul`}
-                    selected={isSelected}
-                    variant={isSelected ? "accent-solid" : "default"}
-                    onClick={() =>
-                      onSelectSmartCollectionId?.(
-                        isSelected ? null : collection.id
-                      )
-                    }
-                    className="shrink-0"
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Row 2: User Custom Collections */}
-          <div>
-            <div className="mb-2 flex items-center gap-2 px-0.5">
-              <span className="text-xs font-semibold text-text-muted">
-                Koleksi Kamu
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:thin] overscroll-x-contain touch-pan-x py-1 px-0.5">
-              <FilterChip
-                label={
-                  <span className="flex items-center gap-1.5">
-                    <span>Semua Koleksi</span>
                   </span>
                 }
                 aria-label="Semua koleksi kamu"
@@ -406,7 +359,6 @@ export function CollectionTab({
               </button>
             </div>
           </div>
-        </div>
       </PageToolbar>
 
       {isSelectionMode && (

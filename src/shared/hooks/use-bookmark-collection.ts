@@ -14,7 +14,7 @@ import { useCollectionStore } from "@/shared/store/collection-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useUpdateStore } from "@/shared/store/update-store";
 import { useDownloadStore } from "@/shared/store/download-store";
-import { sortLibrary } from "@/shared/lib/library/sorting";
+import { filterLibrary, sortLibrary } from "@/shared/lib/library/sorting";
 import { combinedFolders } from "@/shared/lib/library/hygiene";
 import { libraryItemKey } from "@/shared/lib/library-identity";
 import {
@@ -51,6 +51,8 @@ export function useBookmarkCollection() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const sortBy = useSettingsStore((state) => state.bookmarkSort);
   const setSortBy = useSettingsStore((state) => state.setBookmarkSort);
+  const statusFilters = useSettingsStore((state) => state.bookmarkFilters);
+  const setStatusFilters = useSettingsStore((state) => state.setBookmarkFilters);
   const [sourceFilter, setSourceFilter] = React.useState<string | null>(null);
   const [isSelectionMode, setIsSelectionMode] = React.useState(false);
   const [selectedItems, setSelectedItems] = React.useState<Set<string>>(new Set());
@@ -186,7 +188,8 @@ export function useBookmarkCollection() {
     setSelectedCollectionId(null);
     setSelectedSmartCollectionId(null);
     setSourceFilter(null);
-  }, []);
+    setStatusFilters([]);
+  }, [setStatusFilters]);
 
   const availableSources = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -238,9 +241,13 @@ export function useBookmarkCollection() {
       result = result.filter((item) => item.title.toLowerCase().includes(q));
     }
 
-    return sortLibrary(result, visibleCatalogGroups, sortBy, readingStatusByManga, updates, historyItemsMap, downloads);
+    return sortLibrary(
+      filterLibrary(result, visibleCatalogGroups, statusFilters, readingStatusByManga, updates, historyItemsMap, downloads),
+      visibleCatalogGroups, sortBy, updates, historyItemsMap,
+    );
   }, [
     visibleCatalogGroups, readingStatusByManga, updates, historyItemsMap, downloads,
+    statusFilters,
     membershipsByManga,
     searchQuery,
     selectedCollectionId,
@@ -257,7 +264,7 @@ export function useBookmarkCollection() {
   React.useEffect(() => {
     setCollectionPage(1);
     setSelectedItems(new Set());
-  }, [searchQuery, sortBy, selectedCollectionId, selectedSmartCollectionId, sourceFilter]);
+  }, [searchQuery, sortBy, statusFilters, selectedCollectionId, selectedSmartCollectionId, sourceFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedLibraryItems.length / ITEMS_PER_PAGE));
   const paginatedCollection = React.useMemo(() => {
@@ -325,6 +332,8 @@ export function useBookmarkCollection() {
     setSearchQuery,
     sortBy,
     setSortBy,
+    statusFilters,
+    setStatusFilters,
     sourceFilter,
     setSourceFilter,
     availableSources,

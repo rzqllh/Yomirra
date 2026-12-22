@@ -1,5 +1,10 @@
 import { cleanupPeriod } from "@/shared/lib/library/reading-queue";
-import { librarySort, type LibrarySort } from "@/shared/lib/library/sorting";
+import {
+  libraryFilters,
+  splitLegacyLibrarySort,
+  type LibraryFilter,
+  type LibrarySort,
+} from "@/shared/lib/library/sorting";
 import { create } from "zustand";
 import {
   normalizeAccent,
@@ -91,6 +96,8 @@ interface SettingsState {
   readingCleanupDays: number;
   bookmarkSort: LibrarySort;
   setBookmarkSort: (value: LibrarySort) => void;
+  bookmarkFilters: LibraryFilter[];
+  setBookmarkFilters: (value: readonly LibraryFilter[]) => void;
   setReadingCleanupDays: (days: number) => void;
   setCheckOnAppStart: (enabled: boolean) => void;
   minimumCheckIntervalMinutes: number;
@@ -164,7 +171,16 @@ export const useSettingsStore = create<SettingsState>()(
       checkOnAppStart: true,
       readingCleanupDays: 60,
       bookmarkSort: "updatedAt",
-      setBookmarkSort: (value) => set({ bookmarkSort: librarySort(value) }),
+      // A legacy filter value ("unread" | "completed" | "offline") keeps its meaning as a filter.
+      setBookmarkSort: (value) => set((state) => {
+        const legacy = splitLegacyLibrarySort(value);
+        return {
+          bookmarkSort: legacy.sort,
+          bookmarkFilters: libraryFilters([...state.bookmarkFilters, ...legacy.filters]),
+        };
+      }),
+      bookmarkFilters: [],
+      setBookmarkFilters: (value) => set({ bookmarkFilters: libraryFilters(value) }),
       setReadingCleanupDays: (days) => set({ readingCleanupDays: cleanupPeriod(days) }),
       setCheckOnAppStart: (enabled) => set({ checkOnAppStart: enabled }),
       minimumCheckIntervalMinutes: 360,
@@ -292,12 +308,14 @@ export const useSettingsStore = create<SettingsState>()(
       version: 7,
       merge: (saved, current) => {
         const state = saved as Partial<SettingsState> | undefined;
+        const legacySort = splitLegacyLibrarySort(state?.bookmarkSort);
         return {
           ...current,
           ...state,
           dealbreakerBlacklist: normalizeBlacklist(state?.dealbreakerBlacklist),
           readingCleanupDays: cleanupPeriod(state?.readingCleanupDays),
-          bookmarkSort: librarySort(state?.bookmarkSort),
+          bookmarkSort: legacySort.sort,
+          bookmarkFilters: libraryFilters([...libraryFilters(state?.bookmarkFilters), ...legacySort.filters]),
           suppressNoticeUpdates: state?.suppressNoticeUpdates !== false,
           accentPalette: normalizeAccent(state?.accentPalette),
           motionMode: normalizeMotionMode(state?.motionMode),

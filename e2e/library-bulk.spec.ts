@@ -99,10 +99,11 @@ test("keyboard folder reorder, pin and offline sort survive reload", async ({ pa
   await page.getByRole("button", { name: "Sore, 0 judul" }).press("Enter");
   await page.getByRole("button", { name: "Sematkan Sore" }).press("Space");
   await page.getByRole("button", { name: "Semua koleksi kamu" }).press("Enter");
-  await page.getByRole("button", { name: "Urutkan koleksi: Terbaru" }).press("Enter");
-  await page.getByRole("menuitemradio", { name: "Tersedia offline" }).press("Enter");
+  await page.getByRole("button", { name: "Filter dan urutan" }).press("Enter");
+  await page.getByRole("button", { name: "Tersedia offline" }).press("Enter");
+  await page.getByRole("button", { name: "Terapkan" }).press("Enter");
   await page.reload();
-  await expect(page.getByRole("button", { name: "Urutkan koleksi: Tersedia offline" })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole("button", { name: "Filter dan urutan, 1 aktif" })).toBeVisible({ timeout: 25_000 });
   expect((await stored(page)).collections.map((row: { id: string }) => row.id)).toEqual(["Sore", "Siang", "Pagi"]);
   await page.getByRole("button", { name: "Sore, 0 judul" }).press("Enter");
   await expect(page.getByRole("button", { name: "Sematkan Sore" })).toHaveAttribute("aria-pressed", "true");

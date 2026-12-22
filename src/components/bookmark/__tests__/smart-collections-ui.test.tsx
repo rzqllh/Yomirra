@@ -5,6 +5,18 @@ import { CollectionTab } from "../collection-tab";
 import type { MangaUpdateItem } from "@/shared/types/update";
 import { useHistoryStore } from "@/shared/store/history-store";
 
+vi.mock("vaul", () => ({
+  Drawer: {
+    Root: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Trigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Portal: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Overlay: () => null,
+    Content: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+    Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
+  },
+}));
+
 vi.mock("@/components/komik/card", () => ({
   ShelfCard: vi.fn(({ manga }: { manga: { title: string } }) => <div>{manga.title}</div>),
 }));
@@ -100,8 +112,9 @@ describe("CollectionTab smart collections", () => {
       />
     );
 
-    expect(screen.getByText("Otomatis")).toBeTruthy();
-    expect(screen.getByText("Koleksi Kamu")).toBeTruthy();
+    // Automatic status chips live in the filter sheet; the visible row is folders only.
+    expect(screen.queryByText("Otomatis")).toBeNull();
+    expect(screen.queryByText("Koleksi Kamu")).toBeNull();
     expect(screen.getByRole("button", { name: "Lanjut Dibaca, 1 judul" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Lama Tidak Dibuka, 0 judul" })).toBeNull();
     expect(screen.getByRole("button", { name: "Favorit, 1 judul" })).toBeTruthy();
@@ -119,6 +132,8 @@ describe("CollectionTab smart collections", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Lanjut Dibaca, 1 judul" }));
+    expect(onSelectSmart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
     expect(onSelectSmart).toHaveBeenCalledWith("continue-reading");
 
     fireEvent.click(screen.getByRole("button", { name: "Favorit, 1 judul" }));
@@ -167,7 +182,7 @@ describe("CollectionTab smart collections", () => {
     expect(screen.getByText("Belum ada bookmark yang masuk kategori ini.")).toBeTruthy();
   });
 
-  it("places Otomatis helper label inline, uses raised SearchInput surface, and links empty CTA to Katalog", () => {
+  it("keeps one search + filter row and one collection chip row above the grid", () => {
     const { container } = render(
       <CollectionTab
         searchQuery=""
@@ -196,9 +211,8 @@ describe("CollectionTab smart collections", () => {
       />
     );
 
-    const autoHeading = screen.getByText("Otomatis").parentElement;
-    expect(autoHeading?.className).toContain("gap-2");
-    expect(autoHeading?.className).not.toContain("justify-between");
+    expect(screen.queryByText("Otomatis")).toBeNull();
+    expect(screen.getByRole("button", { name: "Filter dan urutan" })).toBeTruthy();
 
     const searchForm = container.querySelector("form");
     expect(searchForm?.className).toContain("bg-surface-raised");
