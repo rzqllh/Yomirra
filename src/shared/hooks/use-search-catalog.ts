@@ -175,8 +175,27 @@ export function useSearchCatalog() {
   const searchFilterStore = useSearchFilterStore();
   const disabledSources = useSourcePreferencesStore((state) => state.disabledSources);
   const clientHealthBySource = useSourceHealthStore((state) => state.healthBySource);
-  const selectedSources = searchFilterStore.selectedSources;
-  const hasCustomizedSources = searchFilterStore.hasCustomizedSources;
+  const selectedSources = searchFilterStore.hasCustomizedSources ? searchFilterStore.selectedSources : null;
+  // Only a tap in this search session can opt a disabled source back in.
+  const [manualDisabledIds, setManualDisabledIds] = React.useState<string[]>([]);
+  const explicitSources = React.useMemo(() => {
+    if (!selectedSources?.length) return selectedSources; // [] deliberately selects nothing.
+    const valid = selectedSources.filter(id =>
+      searchableSources.some(source => source.id === id) &&
+      (!disabledSources.includes(id) || manualDisabledIds.includes(id))
+    );
+    return valid.length ? valid : null;
+  }, [selectedSources, searchableSources, disabledSources, manualDisabledIds]);
+
+  React.useEffect(() => {
+    // An empty or still-loading registry cannot establish that a saved ID is gone.
+    if (!sourcesData || !searchableSources.length || !selectedSources?.length ||
+        explicitSources?.length === selectedSources.length) return;
+    useSearchFilterStore.setState({
+      selectedSources: explicitSources,
+      hasCustomizedSources: explicitSources !== null,
+    });
+  }, [sourcesData, searchableSources, selectedSources, explicitSources]);
   const hasHealthClient = typeof apiClient.getHealth === "function";
   const sourceHealthQuery = useQuery({
     queryKey: ["sources-health"],
@@ -187,16 +206,14 @@ export function useSearchCatalog() {
     enabled: isMounted && hasHealthClient,
   });
   const defaultHealthPending =
-    !hasCustomizedSources &&
-    selectedSources === null &&
+    explicitSources === null &&
     hasHealthClient &&
     (!isMounted || sourceHealthQuery.isPending);
 
   const defaultActiveSourceIds = React.useMemo(() => {
     if (!searchableSources.length) return [];
     const disabledSet = new Set(disabledSources);
-    const nonDisabled = searchableSources.filter((source) => !disabledSet.has(source.id));
-    const base = nonDisabled.length > 0 ? nonDisabled : searchableSources;
+    const base = searchableSources.filter((source) => !disabledSet.has(source.id));
     const healthy = base.filter((source) =>
       isSourceHealthyForDefaultSearch(
         sourceHealthQuery.data?.[source.id],
@@ -206,19 +223,12 @@ export function useSearchCatalog() {
     return (healthy.length > 0 ? healthy : base).map((source) => source.id);
   }, [searchableSources, disabledSources, sourceHealthQuery.data, clientHealthBySource]);
 
-  const activeSelectedSources = React.useMemo(() => {
-    if (!searchableSources.length) return [];
-    if (!hasCustomizedSources || selectedSources === null) {
-      return defaultActiveSourceIds;
-    }
-    const filtered = selectedSources.filter((id) =>
-      searchableSources.some((source) => source.id === id)
-    );
-    // Explicit zero-selected-source state: user intentionally unchecked all sources
-    return filtered;
-  }, [hasCustomizedSources, selectedSources, searchableSources, defaultActiveSourceIds]);
+  const activeSelectedSources = explicitSources ?? defaultActiveSourceIds;
 
   const toggleSource = (id: string) => {
+    if (disabledSources.includes(id)) {
+      setManualDisabledIds(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]);
+    }
     searchFilterStore.toggleSource(id, defaultActiveSourceIds);
   };
 
@@ -1286,7 +1296,7 @@ export function useSearchCatalog() {
     setPage,
     searchableSources,
     activeSelectedSources,
-    explicitSearchSourceIds: hasCustomizedSources && selectedSources !== null ? activeSelectedSources : undefined,
+    explicitSearchSourceIds: explicitSources ?? undefined,
     toggleSource,
     searchMangas: effectiveSearchMangas,
     titleSearchSettled: usePureUnifiedCatalog

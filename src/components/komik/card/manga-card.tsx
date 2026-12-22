@@ -197,7 +197,8 @@ export function MangaCard({
       row => row.sourceId === sourceId && row.mangaId === manga.id,
     );
   });
-  const count = typeof savedUnread === "number" ? savedUnread : unreadCount(progressUpdateItem);
+  const count = useHistoryStore((state) => typeof savedUnread === "number" ? savedUnread :
+    unreadCount(progressUpdateItem, variant === "progress" ? state.items : undefined, sourceBindings));
   const isUnread = count !== undefined ? count > 0 : savedUnread ?? Boolean(progressUpdateItem?.latestChapterId && !progressUpdateItem.seenAt);
   const unreadLabel = count ? count + " chapter belum dibaca" : undefined;
   const unreadBadge = count ? (

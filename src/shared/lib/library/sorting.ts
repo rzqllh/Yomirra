@@ -60,8 +60,12 @@ export function sortLibrary(
       for (const key of keys) {
         const update = updates[key];
         if (!update) continue;
-        if (by === "release") score = Math.max(score, timestamp(update.detectedAt));
-        else if (unreadCount(update) !== undefined) score = Math.max(score, unreadCount(update) ?? 0);
+        if (by === "release") {
+          score = Math.max(score, timestamp(update.detectedAt));
+          continue;
+        }
+        const unread = unreadCount(update, history, group.sourceBindings);
+        if (unread !== undefined) score = Math.max(score, unread);
         else if (!update.seenAt && (update.latestChapterId || update.manualUnread)) {
           const lastRead = progress ?? update.lastKnownChapterNumber;
           // A release on two mirrors counts once. Avoid subtracting volume-local chapter numbers.

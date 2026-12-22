@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { useUpdateStore } from "@/shared/store/update-store";
+import { useHistoryStore } from "@/shared/store/history-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { MangaCard, CollapsibleBadgeRow } from "../manga-card";
@@ -513,6 +514,24 @@ describe("MangaCard", () => {
 
     expect(screen.getByRole("heading", { name: "Reveal Manga" })).toBeDefined();
     expect(container.firstChild).toBeDefined();
+  });
+
+  it("hides the full backlog at the latest series position and shows the next release", async () => {
+    const { HistoryCard } = await import("../history-card");
+    const work = { sourceId: "shinigami", mangaId: "work", mangaTitle: "Work", savedTitleId: "saved" };
+    const item = { ...work, readAt: 1, chapterId: "118", chapterTitle: "Chapter 118", seriesProgressPercent: 100 };
+    const release = (n: number) => ({
+      ...work, latestChapterId: String(n), latestChapterNumber: n,
+      unreadChapters: Array.from({ length: n }, (_, i): [null, number] => [null, i + 1]),
+    });
+    useHistoryStore.setState({ items: { latest: item } });
+    useUpdateStore.setState({ items: { saved: release(118) } });
+    render(<HistoryCard item={item} clarifyProgress />);
+    expect(screen.getByText("100% judul")).toBeTruthy();
+    expect(screen.queryByTestId("unread-chapters")).toBeNull();
+    expect(screen.queryByText("Baru")).toBeNull();
+    act(() => useUpdateStore.setState({ items: { saved: release(119) } }));
+    expect(screen.getByTestId("unread-chapters").textContent).toBe("1");
   });
 
   it("preserves 100% progress and displays Baru badge when new chapter release exists in updateStore", () => {

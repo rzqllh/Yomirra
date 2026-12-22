@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { HelpTopicLink } from "./help-topic-link";
 import { DestinationHeader } from "@/components/chrome/header";
 import { ContentLane, PageContainer } from "@/components/ui/layout";
@@ -69,7 +70,8 @@ export default function HelpPage() {
               >
                 <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
                   {topic.title}
-                  <span aria-hidden="true" className="shrink-0 text-text-muted group-open:rotate-180">⌄</span>
+                  <CaretDown size={18} weight="bold" aria-hidden="true"
+                    className="shrink-0 text-text-muted transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" />
                 </summary>
                 <div className="space-y-3 border-t border-border-subtle px-4 py-3">
                   <p className="text-sm leading-relaxed text-text-muted">{topic.answer}</p>

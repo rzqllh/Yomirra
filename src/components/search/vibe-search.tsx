@@ -82,7 +82,7 @@ export function VibeSearch({ initialQuery, onKeyword }: {
       </CatalogControls>
       {busy && <p role="status" className="text-sm text-text-secondary">Mencocokkan suasana…</p>}
       {items?.length === 0 && !busy && (
-        <EmptyState icon={<Sparkle size={36} />} title="Belum ada komik dengan suasana ini"
+        <EmptyState showThoughtDots={false} icon={<Sparkle size={36} />} title="Belum ada komik dengan suasana ini"
           description="Coba deskripsi yang lebih singkat atau cari dengan kata kunci."
           action={<Button variant="outline" onClick={() => onKeyword(query, false)}>Cari dengan kata kunci</Button>} />
       )}

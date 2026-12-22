@@ -21,6 +21,14 @@ const baseProps: SearchResultsProps = {
 };
 
 describe("SearchResults empty actions", () => {
+  it("keeps decorative dots out of the single-source error state", () => {
+    const { container } = render(
+      <SearchResults {...baseProps} activeSelectedSources={["komiknesia"]} allSourcesFailed hasSearchIntent />
+    );
+    expect(screen.getByText("Sumber tidak dapat dimuat")).toBeTruthy();
+    expect(container.querySelector(".thought-dots")).toBeNull();
+  });
+
   it("offers source management when no source is active", () => {
     render(<SearchResults {...baseProps} activeSelectedSources={[]} />);
 

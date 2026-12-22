@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
+import { sourceCardObservation } from "@/shared/sources/health-evidence";
 import { HardDrives, ShieldWarning, WarningCircle } from "@phosphor-icons/react";
 import { SourceListSkeleton } from "@/components/skeletons/source-list-skeleton";
 import { EmptyState } from "@/components/states/empty-state";
@@ -84,9 +85,8 @@ export default function SourcesPage() {
       // Health is observation, not authorization to promote a staged source.
       if (source.status === "in-fix" || source.status === "in-dev") return source;
       if (health) {
-        const observedAt = Date.parse(health.checkedAt || "");
-        const evidence = health.evidence;
-        const isFresh = evidence?.listingFresh ?? false;
+        const { evidence, isFresh } = sourceCardObservation(health);
+        const observedAt = Date.parse(evidence?.checkedAt ?? health.checkedAt ?? "");
         return {
           ...source,
           status: isFresh ? health.status : "unknown" as const,

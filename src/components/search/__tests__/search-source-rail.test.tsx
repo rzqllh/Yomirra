@@ -47,6 +47,20 @@ describe("SearchSourceRail candidate health & visibility", () => {
     expect(warningBadges).toHaveLength(2);
   });
 
+  it("moves selections to the front in stable registry order without mutating the list", () => {
+    const { rerender } = render(
+      <SearchSourceRail searchableSources={mockSources} activeSelectedSources={["komikindo"]} onToggleSource={vi.fn()} />
+    );
+    expect(screen.getByText("1 dipilih")).toBeTruthy();
+    const order = () => screen.getAllByRole("button").map(button => button.getAttribute("aria-label")?.split(",")[0]);
+    expect(order()).toEqual(["Komikindo", "Shinigami", "Komiku"]);
+    rerender(
+      <SearchSourceRail searchableSources={mockSources} activeSelectedSources={["komikindo", "komiku"]} onToggleSource={vi.fn()} />
+    );
+    expect(order()).toEqual(["Komiku", "Komikindo", "Shinigami"]);
+    expect(mockSources.map(source => source.id)).toEqual(["shinigami", "komiku", "komikindo"]);
+  });
+
   it("triggers onToggleSource callback when chip is clicked", () => {
     const onToggleSource = vi.fn();
     render(
@@ -58,7 +72,10 @@ describe("SearchSourceRail candidate health & visibility", () => {
     );
 
     const komikuChip = screen.getByRole("button", { name: /Komiku/i });
-    fireEvent.click(komikuChip);
+    const rail = komikuChip.parentElement!;
+    rail.scrollLeft = 240;
+    fireEvent.click(komikuChip, { detail: 1 });
+    expect(rail.scrollLeft).toBe(0);
     expect(onToggleSource).toHaveBeenCalledWith("komiku");
   });
 });

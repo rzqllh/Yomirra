@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ShelfCard } from "@/components/komik/card";
 import { CollectionTab } from "../collection-tab";
 import type { MangaUpdateItem } from "@/shared/types/update";
+import { useHistoryStore } from "@/shared/store/history-store";
 
 vi.mock("@/components/komik/card", () => ({
   ShelfCard: vi.fn(({ manga }: { manga: { title: string } }) => <div>{manga.title}</div>),
@@ -10,7 +11,7 @@ vi.mock("@/components/komik/card", () => ({
 
 const { updates } = vi.hoisted(() => {
   const updates: Record<string, MangaUpdateItem> = {
-    "saved-a": { sourceId: "source-a", mangaId: "a", mangaTitle: "A", latestChapterId: "ch-81", latestChapterTitle: "Chapter 81" },
+    "saved-a": { sourceId: "source-a", mangaId: "a", mangaTitle: "A", latestChapterId: "ch-81", latestChapterTitle: "Chapter 81", unreadChapters: [[null, 80], [null, 81]] },
     "source-a::b": { sourceId: "source-a", mangaId: "b", mangaTitle: "B", latestChapterId: "ch-0", latestChapterNumber: 0 },
     "saved-c": { sourceId: "source-a", mangaId: "c", mangaTitle: "C", latestChapterId: "ch-99", latestChapterNumber: 99, detectedSourceId: "source-b" },
     "saved-d": { sourceId: "source-b", mangaId: "d", mangaTitle: "D", latestChapterId: "ch-999", latestChapterNumber: 999 },
@@ -28,6 +29,10 @@ describe("CollectionTab smart collections", () => {
   it("separates automatic filters from user-created collections", () => {
     const onSelectSmart = vi.fn();
     const onSelectCollection = vi.fn();
+    useHistoryStore.setState({ items: { latest: {
+      sourceId: "source-a", mangaId: "a", mangaTitle: "A", chapterId: "ch-81",
+      chapterNumber: 81, seriesProgressPercent: 100, readAt: 1,
+    } } });
 
     render(
       <CollectionTab
@@ -103,6 +108,7 @@ describe("CollectionTab smart collections", () => {
     const chaptersByTitle = Object.fromEntries(vi.mocked(ShelfCard).mock.calls.map(([props]) => [
       props.manga.title, props.savedChapterUpdates,
     ]));
+    expect(vi.mocked(ShelfCard).mock.calls.find(([props]) => props.manga.title === "A")?.[0].savedUnread).toBe(0);
     expect(chaptersByTitle).toEqual({
       A: [updates["saved-a"]],
       B: [updates["source-a::b"]],

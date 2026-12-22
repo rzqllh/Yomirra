@@ -39,6 +39,7 @@ import { cn } from "@/shared/utils/cn";
 import type { Collection } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
 import { getUpdateKey, useUpdateStore } from "@/shared/store/update-store";
+import { useHistoryStore } from "@/shared/store/history-store";
 import { unreadCount } from "@/shared/lib/unread-chapters";
 import type {
   SmartCollection,
@@ -124,6 +125,7 @@ export function CollectionTab({
   identityActions,
 }: CollectionTabProps) {
   const chapterUpdates = useUpdateStore((state) => state.items);
+  const history = useHistoryStore((state) => state.items);
   const readingStatuses = useCollectionStore((state) => state.readingStatusByManga);
   const dragFolder = React.useRef<string | null>(null);
   const [managingWork, setManagingWork] = React.useState<ManagedWorkTarget | null>(null);
@@ -556,7 +558,7 @@ export function CollectionTab({
                       savedReadingStatus={savedKeys.map((key) => readingStatuses[key]).find(Boolean)}
                       savedUnread={Math.max(0, ...savedKeys.map((key) => {
                         const row = chapterUpdates[key];
-                        return unreadCount(row) ?? Number(Boolean(row?.latestChapterId && !row.seenAt));
+                        return unreadCount(row, history, allBindings) ?? Number(Boolean(row?.latestChapterId && !row.seenAt));
                       }))}
                       manga={{
                         id: manga.mangaId,

@@ -14,6 +14,11 @@ describe("standalone Pusat Bantuan", () => {
     const summaries = screen.getAllByText(/Sumber komik gagal dimuat|Progres membaca atau bookmark belum tersinkron/);
     expect(summaries).toHaveLength(2);
     const providerTopic = screen.getByText("Sumber komik gagal dimuat").closest("details")!;
+    for (const summary of document.querySelectorAll("summary")) {
+      const caret = summary.querySelector('svg[aria-hidden="true"]');
+      expect(caret?.classList.contains("group-open:rotate-180")).toBe(true);
+      expect(summary.textContent).not.toContain("⌄");
+    }
     expect(providerTopic.open).toBe(false);
     fireEvent.click(screen.getByText("Sumber komik gagal dimuat"));
     expect(providerTopic.open).toBe(true);

@@ -1,5 +1,5 @@
 import React from "react";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient, type SourceHealthSummary } from "@/shared/api-client";
@@ -178,6 +178,41 @@ describe("useSearchCatalog health filtering", () => {
     await waitFor(() => expect(result.current.activeSelectedSources).toEqual(["komiku-ii"]));
     await waitFor(() => expect(apiClient.search).toHaveBeenCalledWith("komiku-ii", "solo", 1, expect.anything(), expect.anything(), expect.anything()));
     expect(vi.mocked(apiClient.search).mock.calls.some(([id]) => id === "kiryuu")).toBe(false);
+  });
+
+  it("recovers a disabled-only saved selection before searching and allows a fresh manual opt-in", async () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["kiryuu"] });
+    useSearchFilterStore.setState({ selectedSources: ["kiryuu"], hasCustomizedSources: true });
+    vi.mocked(apiClient.getHealth).mockResolvedValue({ kiryuu: makeHealth("unavailable", "SOURCE_DOWN") });
+    const { result } = renderHook(() => useSearchCatalog(), { wrapper });
+    await waitFor(() => expect(apiClient.search).toHaveBeenCalled());
+    expect(vi.mocked(apiClient.search).mock.calls.map(([id]) => id)).toEqual(["komiku-ii"]);
+    expect(result.current.explicitSearchSourceIds).toBeUndefined();
+    expect(useSearchFilterStore.getState()).toMatchObject({ selectedSources: null, hasCustomizedSources: false });
+
+    act(() => result.current.toggleSource("komiku-ii"));
+    expect(result.current.activeSelectedSources).toEqual([]);
+    act(() => result.current.toggleSource("kiryuu"));
+    expect(result.current.explicitSearchSourceIds).toEqual(["kiryuu"]);
+    await waitFor(() => expect(vi.mocked(apiClient.search).mock.calls.some(([id]) => id === "kiryuu")).toBe(true));
+  });
+
+  it("keeps only the enabled part of a restored mixed selection", async () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["kiryuu"] });
+    useSearchFilterStore.setState({ selectedSources: ["deleted", "komiku-ii", "kiryuu"], hasCustomizedSources: true });
+    vi.mocked(apiClient.getHealth).mockResolvedValue({});
+    const { result } = renderHook(() => useSearchCatalog(), { wrapper });
+    await waitFor(() => expect(result.current.explicitSearchSourceIds).toEqual(["komiku-ii"]));
+    expect(useSearchFilterStore.getState().selectedSources).toEqual(["komiku-ii"]);
+  });
+
+  it("does not silently enable all sources when all preferences are off", async () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["kiryuu", "komiku-ii"] });
+    vi.mocked(apiClient.getHealth).mockResolvedValue({});
+    const { result } = renderHook(() => useSearchCatalog(), { wrapper });
+    await waitFor(() => expect(result.current.searchableSources).toHaveLength(2));
+    expect(result.current.activeSelectedSources).toEqual([]);
+    expect(apiClient.search).not.toHaveBeenCalled();
   });
 
   it("honors explicit user selection of a blocked source", async () => {

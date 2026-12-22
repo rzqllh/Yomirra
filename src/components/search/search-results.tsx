@@ -147,6 +147,7 @@ export function SearchResults({
             className="pt-8"
           >
             <EmptyState
+              showThoughtDots={false}
               icon={<WarningCircle size={40} className="text-semantic-error" weight="duotone" />}
               title={
                 activeSelectedSources.length === 1
@@ -189,6 +190,7 @@ export function SearchResults({
             className="pt-8"
           >
             <EmptyState
+              showThoughtDots={false}
               icon={<WarningCircle size={40} className="text-accent" weight="duotone" />}
               title="Pilih sumber untuk mulai mencari"
               description="Aktifkan setidaknya satu sumber pencarian."
@@ -208,6 +210,7 @@ export function SearchResults({
             className="pt-8"
           >
             <EmptyState
+              showThoughtDots={false}
               icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
               title="Cari komik"
               description="Ketik judul atau kreator untuk mulai mencari."
@@ -341,6 +344,7 @@ export function SearchResults({
             className="pt-8"
           >
             <EmptyState
+              showThoughtDots={false}
               icon={<MagnifyingGlass size={40} className="text-text-muted" weight="duotone" />}
               title={
                 hasActiveFilters

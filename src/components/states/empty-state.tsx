@@ -11,6 +11,7 @@ export interface EmptyStateProps extends React.HTMLAttributes<HTMLDivElement> {
   action?: React.ReactNode
   variant?: "default" | "compact"
   fullHeight?: boolean
+  showThoughtDots?: boolean
 }
 
 export function EmptyState({
@@ -19,6 +20,7 @@ export function EmptyState({
   description,
   action,
   fullHeight = false,
+  showThoughtDots = true,
   className,
   ...props
 }: EmptyStateProps) {
@@ -69,11 +71,13 @@ export function EmptyState({
           )}
         </div>
 
-        <div className="thought-dots" aria-hidden="true">
-          <span className="thought-dot-lg" />
-          <span className="thought-dot-md" />
-          <span className="thought-dot-sm" />
-        </div>
+        {showThoughtDots && (
+          <div className="thought-dots" aria-hidden="true">
+            <span className="thought-dot-lg" />
+            <span className="thought-dot-md" />
+            <span className="thought-dot-sm" />
+          </div>
+        )}
       </div>
     </div>
   )
