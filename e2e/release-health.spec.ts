@@ -5,8 +5,9 @@ test("browser and PWA receive valid documents and health JSON", async ({ page, b
   const document = await page.goto("/settings");
   expect(document?.headers()["x-vercel-mitigated"]).toBeUndefined();
   expect(document?.status()).toBe(200);
-  await page.getByRole("button", { name: "Lewati", exact: true }).click();
+  await expect(page.getByTestId("splash-screen")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Pengaturan", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lewati", exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
     .toBe(new URL("/sw.js", baseURL).href);
 

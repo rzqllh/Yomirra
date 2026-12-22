@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { openHomeWithFeed } from "./home-feed";
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -92,9 +93,9 @@ for (const [width, side, motion] of [[320, "left", "reduce"], [390, "right", "no
   });
 }
 
-test("desktop onboarding keeps the primary action in view and supports the keyboard", async ({ page }) => {
+test("desktop onboarding keeps the primary action in view and supports the keyboard", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/settings");
+  await openHomeWithFeed(page, baseURL);
   const dialog = page.getByRole("dialog");
   const next = dialog.getByRole("button", { name: "Lanjut" });
   await expect(next).toBeInViewport({ timeout: 30_000 });

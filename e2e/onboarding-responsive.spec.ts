@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { openHomeWithFeed } from "./home-feed";
 
 const VIEWPORTS = [
   { width: 320, height: 568 },
@@ -10,7 +11,7 @@ const VIEWPORTS = [
 ];
 
 for (const { width, height } of VIEWPORTS) {
-  test(`onboarding responsive fit, CTA visibility and a11y at ${width}x${height}px across all 3 steps`, async ({ page }, testInfo) => {
+  test(`onboarding responsive fit, CTA visibility and a11y at ${width}x${height}px across all 3 steps`, async ({ page, baseURL }, testInfo) => {
     await page.setViewportSize({ width, height });
 
     // Ensure onboarding state is active (not completed)
@@ -25,8 +26,7 @@ for (const { width, height } of VIEWPORTS) {
       );
     });
 
-    // Help mounts the same global overlay without depending on provider feeds.
-    await page.goto("/help", { waitUntil: "domcontentloaded" });
+    await openHomeWithFeed(page, baseURL);
 
     // Wait for OnboardingOverlay dialog to mount
     const dialog = page.getByRole("dialog");
@@ -128,7 +128,7 @@ test("installation guide stays above onboarding and Escape returns to the final 
   });
   try {
     const page = await context.newPage();
-    await page.goto("/help", { waitUntil: "domcontentloaded" });
+    await openHomeWithFeed(page, baseURL);
     await page.getByRole("button", { name: "Langkah 3" }).click({ timeout: 10000 });
     await expect(page.getByRole("button", { name: "Langkah 3" })).toHaveAttribute("aria-current", "step");
     await page.getByRole("button", { name: "Pasang", exact: true }).click();
@@ -150,7 +150,7 @@ test("desktop keyboard hint follows pointer capability and enlarged text keeps a
   const context = await browser.newContext({ baseURL, extraHTTPHeaders, viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false, reducedMotion: "reduce" });
   try {
     const page = await context.newPage();
-    await page.goto("/help", { waitUntil: "domcontentloaded" });
+    await openHomeWithFeed(page, baseURL);
     await expect(page.getByText(/Gunakan tombol panah keyboard/)).toBeVisible();
     await page.setViewportSize({ width: 320, height: 568 });
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
