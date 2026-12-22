@@ -22,7 +22,7 @@ export default function CatalogError({
   return (
     <ErrorState
       title="Katalog belum bisa dimuat"
-      description="Halaman katalog mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman katalog mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

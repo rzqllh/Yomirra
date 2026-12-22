@@ -100,7 +100,7 @@ describe('Search Page Integration', () => {
     await waitFor(() => {
       expect(apiClient.getFilters).toHaveBeenCalledWith('sourceA');
       expect(apiClient.getFilters).toHaveBeenCalledWith('sourceB');
-      expect(screen.getByText(/Hasil parsial:/)).toBeDefined();
+      expect(screen.getByText(/Hasil belum lengkap karena/)).toBeDefined();
     });
     expect(useSearchFilterStore.getState().genres).toEqual(['action', 'invalid']);
     expect(apiClient.search).not.toHaveBeenCalled();

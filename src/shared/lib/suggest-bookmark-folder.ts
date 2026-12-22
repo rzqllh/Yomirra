@@ -17,7 +17,7 @@ export function suggestBookmarkFolder(item: LibraryItem) {
   const { id, name } = best.folder;
   const sameOwner = captureFolderOwner();
   if (!sameOwner) return;
-  toast("Tambahkan “" + item.title + "” ke “" + name + "”?", {
+  toast.info("Tambahkan “" + item.title + "” ke “" + name + "”?", {
     action: { label: "Tambahkan", onClick: () => {
       const current = useCollectionStore.getState();
       const saved = useLibraryStore.getState().items[key];

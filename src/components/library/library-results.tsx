@@ -115,7 +115,7 @@ export function LibraryResults({
       <EmptyState
         icon={<HardDrives size={40} weight="duotone" />}
         title="Belum ada sumber aktif"
-        description="Pilih sumber yang mau tampil di Beranda, Jelajah, dan Populer."
+        description="Pilih sumber yang ingin kamu tampilkan di Beranda, Jelajah, dan Populer."
         action={
           <Button onClick={() => router.push("/sources")} variant="outline" className="mt-4">
             Atur sumber
@@ -130,7 +130,7 @@ export function LibraryResults({
       <EmptyState
         icon={<HardDrives size={40} weight="duotone" />}
         title="Sumber ini tidak ditampilkan"
-        description="Pilih sumber yang mau tampil di Beranda, Jelajah, dan Populer."
+        description="Pilih sumber yang ingin kamu tampilkan di Beranda, Jelajah, dan Populer."
         action={
           <Button onClick={() => router.push("/sources")} variant="outline" className="mt-4">
             Atur sumber
@@ -274,8 +274,8 @@ export function LibraryResults({
           <>
             <EmptyState
               icon={<MagnifyingGlass size={40} weight="duotone" />}
-              title="Belum ada kecocokan di halaman ini"
-              description="Belum ada hasil di halaman ini. Masih ada halaman berikutnya."
+              title="Belum ada hasil di halaman ini"
+              description="Masih ada halaman berikutnya."
               action={
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                   <Button onClick={() => setPage((p) => p + 1)} variant="primary">
@@ -297,8 +297,8 @@ export function LibraryResults({
           <>
             <EmptyState
               icon={<MagnifyingGlass size={40} weight="duotone" />}
-              title="Belum ada kecocokan di halaman ini"
-              description="Coba kembali ke halaman sebelumnya atau ubah filter aktif."
+              title="Belum ada hasil yang cocok di halaman ini"
+              description="Kembali ke halaman sebelumnya atau ubah filter aktif."
               action={
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                   <Button onClick={() => setPage((p) => Math.max(1, p - 1))} variant="primary">
@@ -365,7 +365,7 @@ export function LibraryResults({
 
   return (
     <>
-      {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>}
+      {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil belum lengkap karena sebagian sumber belum dapat menerapkan filter ini.</p>}
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
       {results.notice}
       <LayoutGroup id="library-listing-cards">

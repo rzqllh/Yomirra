@@ -22,7 +22,7 @@ export default function DownloadsError({
   return (
     <ErrorState
       title="Unduhan belum bisa dimuat"
-      description="Daftar unduhan belum bisa ditampilkan. Coba lagi beberapa saat lagi."
+      description="Daftar unduhan belum bisa ditampilkan. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

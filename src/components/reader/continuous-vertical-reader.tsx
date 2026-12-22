@@ -570,11 +570,10 @@ export function ContinuousVerticalReader({
       setActivePageIndex(restored.pageIndex);
       virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
 
-      toast(`Lanjut dari gambar ${restored.slotIndex + 1}`, {
+      toast.info(`Lanjut dari gambar ${restored.slotIndex + 1}`, {
         id: "resume-reading",
         duration: 2000,
         position: "top-center",
-        icon: <BookOpen size={15} weight="fill" className="text-accent shrink-0" />,
       });
       if (validRatio(ratio) && comicContainerRef.current) {
         useReaderStore.getState().setRestoringScroll(true);

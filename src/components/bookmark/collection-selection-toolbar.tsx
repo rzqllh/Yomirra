@@ -105,7 +105,7 @@ export function CollectionSelectionToolbar({
             onClick={apply}>Terapkan</Button>
         </div>
         {choice?.action.kind === "move" && (
-          <p className="basis-full text-xs text-text-secondary">Judul akan keluar dari semua koleksi sebelumnya.</p>
+          <p className="basis-full text-xs text-text-secondary">Judul akan dihapus dari semua koleksi sebelumnya.</p>
         )}
         <div className="flex items-center gap-2">
           <Button
@@ -136,7 +136,7 @@ export function CollectionSelectionToolbar({
         isOpen={isDeleteDialogOpen}
         onOpenChange={onOpenDeleteDialogChange}
         title="Hapus Bookmark?"
-        description={`${selectedCount} komik akan dihapus dari bookmark. Kamu bisa menambahkannya lagi kapan saja dari halaman Pencarian.`}
+        description={`${selectedCount} komik akan dihapus dari daftar tersimpan. Kamu bisa menyimpannya lagi dari halaman Cari.`}
         confirmLabel="Hapus"
         cancelLabel="Batal"
         variant="danger"

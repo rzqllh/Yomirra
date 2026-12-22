@@ -90,7 +90,7 @@ export function PrivateBetaPanel({ user }: { user: User }) {
     <section aria-label="Beta privat" className="space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-4">
       <h2 className="text-lg font-bold text-text-primary">Beta privat</h2>
       <p className="text-sm text-text-secondary">Katalog pengujian khusus akun ini. Tidak memengaruhi sumber publik, Library, atau riwayat baca.</p>
-      <p className="text-xs text-text-secondary">{candidates.length} kandidat · {candidates.filter(source=>source.implementation==="engine").length} adapter engine · {candidates.filter(source=>source.available).length} diizinkan untuk diuji. Belum ada klaim lulus uji live.</p>
+      <p className="text-xs text-text-secondary">{candidates.length} kandidat · {candidates.filter(source=>source.implementation==="engine").length} adapter engine · {candidates.filter(source=>source.available).length} boleh diuji. Belum dinyatakan lulus pengujian langsung.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         {candidates.filter(source=>source.eligible).map(source => (
           <div key={source.id} className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle p-3">

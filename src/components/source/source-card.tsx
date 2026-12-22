@@ -87,7 +87,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   const coverageLabel = coverage === "page-references" ? "Referensi halaman tersedia; gambar belum diuji" :
     coverage === "chapters" ? "Daftar chapter teruji; halaman belum diuji" :
     coverage === "catalog" ? "Katalog teruji; reader belum diuji" :
-    coverage === "transport" ? "Koneksi teruji; fungsi baca belum diuji" :
+    coverage === "transport" ? "Koneksi sudah diuji. Fungsi baca belum diuji." :
     effectiveStatus === "online" ? "Cakupan pemeriksaan belum diketahui" : undefined
   const isPreferenceEnabled = !isSourceDisabled(source.id)
   const isCustom = Boolean(source.manifestUrl)
@@ -297,7 +297,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
         isOpen={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={`Hapus sumber ${source.name}?`}
-        description="Sumber kustom ini akan dihapus dari daftar perangkatmu. Kamu tetap bisa menambahkannya kembali kapan saja lewat URL manifes."
+        description="Sumber kustom ini akan dihapus dari daftar di perangkatmu. Kamu bisa menambahkannya lagi menggunakan URL manifes."
         confirmLabel="Hapus sumber"
         cancelLabel="Batal"
         variant="danger"

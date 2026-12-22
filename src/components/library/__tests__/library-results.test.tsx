@@ -78,8 +78,8 @@ describe("LibraryResults pagination-aware empty states", () => {
       />
     );
 
-    expect(screen.getByText("Belum ada kecocokan di halaman ini")).toBeTruthy();
-    expect(screen.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.")).toBeTruthy();
+    expect(screen.getByText("Belum ada hasil di halaman ini")).toBeTruthy();
+    expect(screen.getByText("Masih ada halaman berikutnya.")).toBeTruthy();
     expect(screen.queryByText("Tidak ada yang cocok")).toBeNull();
     expect(screen.getByRole("navigation", { name: "Paginasi" })).toBeTruthy();
 
@@ -126,7 +126,7 @@ describe("LibraryResults pagination-aware empty states", () => {
       />
     );
 
-    expect(screen.getByText("Belum ada kecocokan di halaman ini")).toBeTruthy();
+    expect(screen.getByText("Belum ada hasil yang cocok di halaman ini")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Paginasi" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Halaman sebelumnya" }));

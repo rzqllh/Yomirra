@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { HomeHero, HERO_COLLAGE_CACHE_KEY } from "@/components/home/home-hero";
 import { HeaderActions } from "@/components/chrome/header-actions";
 import { PageHeader } from "@/components/chrome/header";
+import { isIncognito, setIncognito } from "@/shared/store/incognito-store";
 import { rememberNavigationParent } from "@/shared/lib/navigation-intent";
 
 const pushMock = vi.fn();
@@ -202,6 +203,24 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
   });
 
   describe("HeaderActions & Dropdown Popover", () => {
+    it.each([false, true])("keeps Mode samaran in the profile menu for guest/auth=%s", (authenticated) => {
+      mockUser = authenticated ? { displayName: "Reader", email: "reader@example.test" } : null;
+      setIncognito(false);
+      render(<HeaderActions />);
+      expect(screen.queryByRole("switch", { name: "Mode samaran" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Mode samaran" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /buka menu akun/i }));
+      const toggle = screen.getByRole("switch", { name: "Mode samaran" });
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(toggle);
+      expect(isIncognito()).toBe(true);
+      expect(toggle.getAttribute("aria-checked")).toBe("true");
+      fireEvent.click(toggle);
+      expect(isIncognito()).toBe(false);
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      setIncognito(false);
+    });
+
     it("uses uniform 44px Comic Ink geometry for bell and settings trigger", () => {
       render(<HeaderActions />);
       const bellButton = screen.getByRole("button", { name: /pembaruan/i });

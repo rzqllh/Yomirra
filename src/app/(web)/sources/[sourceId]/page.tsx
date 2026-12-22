@@ -186,7 +186,7 @@ export default function SourceBrowsePage({
               ))}
             </MangaGrid>
 
-            <nav aria-label="Paginasi" className="mt-10 flex flex-wrap items-center justify-center gap-2 py-4">
+            <nav aria-label="Halaman katalog" className="mt-10 flex flex-wrap items-center justify-center gap-2 py-4">
               <Button variant="secondary" size="sm" disabled={currentPage <= 1} asChild={currentPage > 1}>
                 {currentPage > 1 ? (
                   <Link href={`/sources/${sourceId}?sort=${sort}&page=${currentPage - 1}`}>Sebelumnya</Link>

@@ -5,6 +5,7 @@ import { BookOpen, SlidersHorizontal, Lightning, BoundingBox, ArrowsOutLineVerti
 import { useReaderStore } from "@/shared/store/reader-store"
 import { ReaderCanvasPicker } from "./reader-canvas"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
+import { IncognitoToggle } from "@/components/chrome/incognito-toggle"
 import { useMediaQuery } from "@/shared/hooks/use-media-query"
 import { ReaderPanelShell } from "./reader-panel-shell"
 
@@ -142,10 +143,14 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
       desktopMode="side-panel"
       contentClassName="reader-sheet-body space-y-5 px-4 pt-4"
     >
+      <div className="min-w-0 border-b border-border-default pb-3">
+        <IncognitoToggle className="px-0" />
+        <p className="text-xs text-text-secondary">Berlaku untuk semua bacaan di perangkat ini.</p>
+      </div>
       {isPerTitleContext && (
         <div className="space-y-2 border-b border-border-default pb-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold" id="reader-scope">Cakupan pengaturan</span>
+            <span className="text-sm font-bold" id="reader-scope">Berlaku untuk</span>
             {hasPerTitleOverride && (
               <button
                 type="button"
@@ -155,7 +160,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
                 }}
                 className="min-h-11 text-xs font-semibold text-accent hover:underline"
               >
-                Reset ke default
+                Atur ulang ke default
               </button>
             )}
           </div>

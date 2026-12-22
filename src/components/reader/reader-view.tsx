@@ -432,8 +432,8 @@ function ReaderContent({
             title={isDeviceOffline ? "Koneksi internet terputus" : "Halaman belum bisa dimuat"}
             description={isDeviceOffline
               ? supportsChapterDownloads(sourceId)
-                ? "Periksa sinyal atau Wi-Fi. Gambar yang sudah diunduh tetap tersedia offline."
-                : "Chapter MangaDex hanya bisa dibaca saat perangkat terhubung ke internet."
+                ? "Periksa sinyal atau Wi-Fi. Gambar yang sudah diunduh tetap bisa dibaca offline."
+                : "Chapter MangaDex hanya bisa dibaca saat terhubung ke internet."
               : isDownloaded
                 ? "Halaman unduhan belum tersedia. Periksa koneksi lalu coba lagi."
                 : "Daftar halaman chapter belum dapat diambil. Periksa koneksi lalu coba lagi."}

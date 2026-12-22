@@ -323,7 +323,7 @@ export function useBookmarkCollection() {
     setSelectedItems(new Set());
     setIsSelectionMode(false);
     setIsDeleteDialogOpen(false);
-    toast.success(`${count} manga dihapus dari bookmark`);
+    toast.success(`${count} komik dihapus dari Library`);
   };
 
   return {

@@ -271,7 +271,7 @@ export const useLibraryStore = create<LibraryState>()(
         ).catch(() => {
           if (rollbackMutation(checkpoint, set)) {
             toast.error("Gagal Menyimpan ke Akun", {
-              description: "Perubahan ini tidak tersinkron. Perubahan Library lainnya tetap aman.",
+              description: "Perubahan ini gagal disinkronkan. Perubahan lain di Library tetap aman.",
             });
           }
         });
@@ -492,7 +492,7 @@ export const useLibraryStore = create<LibraryState>()(
           ).catch(() => {
             if (rollbackMutation(checkpoint, set)) {
               toast.error("Gagal Memperbarui Sumber", {
-                description: "Tautan sumber bacaan belum berhasil disimpan ke akunmu.",
+                description: "Sumber bacaan belum berhasil disimpan ke akunmu.",
               });
             }
           });

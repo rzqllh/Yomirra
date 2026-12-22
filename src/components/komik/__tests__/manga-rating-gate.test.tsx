@@ -43,7 +43,7 @@ describe("MangaRating Guest Gating", () => {
     );
 
     // Open dropdown
-    const trigger = screen.getByRole("button", { name: "Beri Rating" });
+    const trigger = screen.getByRole("button", { name: "Beri nilai" });
     fireEvent.click(trigger);
 
     // Select star 9
@@ -72,7 +72,7 @@ describe("MangaRating Guest Gating", () => {
     );
 
     // Open dropdown
-    const trigger = screen.getByRole("button", { name: "Beri Rating" });
+    const trigger = screen.getByRole("button", { name: "Beri nilai" });
     fireEvent.click(trigger);
 
     // Select star 8
@@ -105,7 +105,7 @@ describe("MangaRating Guest Gating", () => {
       />
     );
 
-    const trigger = screen.getByRole("button", { name: "Beri Rating" });
+    const trigger = screen.getByRole("button", { name: "Beri nilai" });
     fireEvent.click(trigger);
 
     const star10 = screen.getByText("10");

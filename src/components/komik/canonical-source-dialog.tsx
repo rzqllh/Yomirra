@@ -97,7 +97,7 @@ export function CanonicalSourceDialog({
 
         <SourceQualitySort value={qualitySort} onChange={setQualitySort}/>
         <div className="flex flex-col gap-2">
-          {sortedBindings.length === 0 && <p role="status" className="text-sm text-text-secondary">Belum ada sumber yang dapat dibuka. Periksa pilihan sumber atau cari judul lainnya.</p>}
+          {sortedBindings.length === 0 && <p role="status" className="text-sm text-text-secondary">Belum ada sumber yang bisa dibuka. Periksa pilihan sumber atau cari judul lain.</p>}
           {ranked.map(({ref:binding,quality,scope}) => {
             const source = getSourceMetadata(binding.sourceId);
             return (

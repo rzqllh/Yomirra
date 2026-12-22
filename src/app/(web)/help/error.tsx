@@ -22,7 +22,7 @@ export default function HelpError({
   return (
     <ErrorState
       title="Pusat bantuan belum bisa dimuat"
-      description="Halaman pusat bantuan mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman pusat bantuan mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

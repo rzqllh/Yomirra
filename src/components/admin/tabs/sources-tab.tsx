@@ -226,7 +226,7 @@ export function SourcesTab({ sources, onRefresh, getToken }: SourcesTabProps) {
       <OpsSectionHeader
         eyebrow="Discovery infrastructure"
         title="Source Health"
-        description="Pantau adapter bawaan, domain aktif, latency, probe, cache, dan source kustom dari satu permukaan operasional."
+        description="Pantau adapter bawaan, domain aktif, latensi, probe, cache, dan sumber kustom."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <OpsButton type="button" variant="secondary" onClick={() => void handleProbe()} disabled={Boolean(probingId)}>
@@ -259,7 +259,7 @@ export function SourcesTab({ sources, onRefresh, getToken }: SourcesTabProps) {
           <OpsSectionHeader
             eyebrow="Built-in adapters"
             title="Core source matrix"
-            description="Source bermasalah diprioritaskan di atas agar triage lebih cepat."
+            description="Sumber bermasalah ditempatkan di atas agar lebih mudah diperiksa."
             action={
               <OpsButton type="button" variant="danger" size="sm" onClick={() => setPendingConfirm({ type: "flush-all" })} disabled={Boolean(flushingId)}>
                 {flushingId === "ALL" ? <CircleNotch className="h-3.5 w-3.5 animate-spin" /> : <Trash className="h-3.5 w-3.5" />}
@@ -359,7 +359,7 @@ export function SourcesTab({ sources, onRefresh, getToken }: SourcesTabProps) {
           <OpsSectionHeader
             eyebrow="Dynamic adapters"
             title="Custom sources"
-            description="Source yang disimpan dinamis dan dapat diperbaiki tanpa redeploy aplikasi."
+            description="Sumber kustom dapat diperbarui tanpa deploy ulang aplikasi."
             action={<OpsButton type="button" size="sm" variant="secondary" onClick={() => openCustomEditor(null)}><Plus className="h-3.5 w-3.5" />Tambah custom</OpsButton>}
           />
         </div>

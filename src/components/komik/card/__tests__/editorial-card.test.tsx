@@ -65,7 +65,7 @@ describe("EditorialCard", () => {
 
     expect(screen.getByText("Manhwa")).toBeTruthy();
     expect(screen.queryByText("MANHWA")).toBeNull();
-    expect(screen.getByText("Bab terbaru belum tersedia")).toBeTruthy();
+    expect(screen.getByText("Chapter terbaru belum tersedia")).toBeTruthy();
     expect(screen.queryByText("Chapter belum tersedia")).toBeNull();
   });
 });

@@ -123,7 +123,7 @@ export function SiteTab({ initialConfig, onRefresh, getToken }: SiteTabProps) {
       <OpsSectionHeader
         eyebrow="Public operations"
         title="Site Control"
-        description="Kendalikan announcement publik dan maintenance mode. Perubahan di sini dapat langsung memengaruhi reader production."
+        description="Kelola pengumuman publik dan mode pemeliharaan. Perubahan dapat langsung memengaruhi Reader di production."
       />
 
       {message ? <FeedbackBanner message={message.text} ok={message.ok} onDismiss={() => setMessage(null)} /> : null}
@@ -333,7 +333,7 @@ export function SiteTab({ initialConfig, onRefresh, getToken }: SiteTabProps) {
       <ConfirmDialog
         open={confirmMaintenance}
         title="Aktifkan maintenance mode?"
-        description="Reader publik akan dibatasi sesuai implementasi maintenance yang berjalan. Pastikan announcement dan pesan maintenance sudah sesuai."
+        description="Reader publik akan dibatasi sesuai mode pemeliharaan yang berlaku. Periksa pengumuman dan pesan pemeliharaan sebelum melanjutkan."
         confirmLabel="Aktifkan maintenance"
         danger
         busy={saving}

@@ -160,7 +160,7 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
     const desktopNav = page.getByRole("navigation", { name: "Navigasi desktop" });
     await expect(desktopNav).toBeHidden();
     await page.setViewportSize({ width: 375, height: 812 });
-    for (const mode of ["Tampilan Card Grid", "Tampilan Kompak"]) {
+    for (const mode of ["Tampilan grid", "Tampilan kompak"]) {
       await localPanel.getByRole("button", { name: mode }).click();
       const longTitle = cards.getByText(works[0].title, { exact: true });
       await expect(longTitle).toBeVisible();
@@ -187,7 +187,7 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
       await expectNoHorizontalOverflow(page);
       await page.screenshot({ path: test.info().outputPath(grid ? "grid.png" : "list.png"), scale: "css", animations: "disabled" });
     }
-    await localPanel.getByRole("button", { name: "Tampilan Card Grid" }).click();
+    await localPanel.getByRole("button", { name: "Tampilan grid" }).click();
     await page.setViewportSize(landscape);
     for (const viewport of [landscape, desktop]) {
       if (viewport === desktop) {

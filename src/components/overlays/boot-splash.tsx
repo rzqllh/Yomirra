@@ -124,7 +124,7 @@ export function BootSplash({ appHydrated, dataReady, onGone }: BootSplashProps) 
       <div className={styles.bar} aria-hidden="true"><i /></div>
       <p className={styles.status} role="status">Menyiapkan bacaan</p>
       <div className={styles.slow}>
-        <p>Agak lama dari biasanya.</p>
+        <p>Pemuatan lebih lama dari biasanya.</p>
         <a href="" className={buttonVariants({ variant: "secondary" })}>Muat ulang</a>
       </div>
     </div>

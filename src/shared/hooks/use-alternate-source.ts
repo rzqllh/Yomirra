@@ -116,9 +116,7 @@ export function useAlternateSource({
 
     } catch (err) {
       console.error("Failed searching alternate sources:", err);
-      toast.info("Sumber lain belum ditemukan", {
-        description: "Belum ada sumber bacaan alternatif yang cocok saat ini.",
-      });
+      toast.info("Belum ada sumber alternatif yang cocok.");
     } finally {
       setIsSearching(false);
     }

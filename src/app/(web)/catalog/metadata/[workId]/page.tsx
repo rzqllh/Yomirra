@@ -29,7 +29,7 @@ export default async function MetadataWorkPage({params}:{params:Promise<{workId:
     </section>
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Sumber bacaan</h2>
-      <p className="text-sm text-text-secondary">Belum ada sumber bacaan terverifikasi pada katalog ini. Pencarian sumber tidak mengubah riwayat atau sumber utama.</p>
+      <p className="text-sm text-text-secondary">Belum ada sumber bacaan terverifikasi di katalog ini. Mencari sumber tidak mengubah riwayat atau sumber utama.</p>
       <Link className="text-sm text-accent underline" href={`/search?q=${encodeURIComponent(work.title)}`}>Cari sumber bacaan</Link>
     </section>
   </main>;

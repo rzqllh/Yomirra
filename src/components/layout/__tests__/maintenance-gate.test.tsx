@@ -80,6 +80,6 @@ describe("MaintenanceGate Component (Phase K)", () => {
       </MaintenanceGate>
     );
 
-    expect(screen.getByText(/yomirra sedang dalam pemeliharaan sistem/i)).toBeDefined();
+    expect(screen.getByText(/yomirra sedang menjalani pemeliharaan terjadwal/i)).toBeDefined();
   });
 });

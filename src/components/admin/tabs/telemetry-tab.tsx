@@ -159,7 +159,7 @@ export function TelemetryTab({ initialTelemetry, getToken, onRefresh }: Telemetr
       <OpsSectionHeader
         eyebrow="Runtime operations"
         title="Infrastructure"
-        description="Redis telemetry, key explorer, dan kontrol ops messaging. Area ini menyentuh runtime state secara langsung."
+        description="Telemetri Redis, Key Explorer, dan pengaturan pesan operasional. Perubahan di sini dapat langsung memengaruhi runtime."
         action={
           <div className="flex flex-wrap gap-2">
             <OpsButton type="button" variant="secondary" onClick={() => void handleSendTelegramTest()} disabled={Boolean(opsActionLoading)}>

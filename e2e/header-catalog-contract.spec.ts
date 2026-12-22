@@ -74,7 +74,7 @@ test("desktop search follows the active route and the Home hero", async ({ page,
   await expect(pill).toBeEnabled();
   await pill.focus();
   await pill.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Quick Search", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
   await expect(dialog.getByRole("combobox")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

@@ -71,7 +71,6 @@ export function HeaderActions({ className }: { className?: string } = {}) {
 
   return (
     <div className={cn("relative flex items-center gap-2 shrink-0", className)} ref={menuRef}>
-      <IncognitoToggle />
       <UpdatesBell />
 
       <IconButton
@@ -178,6 +177,8 @@ export function HeaderActions({ className }: { className?: string } = {}) {
                 </span>
               </div>
             </button>
+
+            <IncognitoToggle />
 
             {/* 3. Pusat bantuan */}
             <Link

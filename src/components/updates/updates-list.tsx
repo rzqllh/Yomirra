@@ -513,7 +513,7 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
             variant="ghost"
             onClick={() => {
               markAllAsSeen(isVisible);
-              toast.success("Semua pembaruan ditandai telah dilihat");
+              toast.success("Semua pembaruan ditandai sudah dilihat.");
             }}
             className="mr-auto min-h-11 border-0 px-1 text-xs shadow-none"
           >
@@ -600,7 +600,7 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
                 <p className="text-xs text-text-muted max-w-sm mx-auto">
                   {selectedDayKey === todayKey
                     ? "Tidak ada komik di bookmark yang dijadwalkan hari ini. Kamu bisa cek hari lain atau atur hari rilis manual."
-                    : "Kamu bisa mengatur hari rilis komik favoritmu ke hari ini melalui pilihan jadwal pada kartu komik."}
+                    : "Atur jadwal rilis komik ke hari ini melalui menu jadwal pada kartu komik."}
                 </p>
               </div>
               <div className="pt-1 flex items-center justify-center gap-2">

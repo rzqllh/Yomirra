@@ -264,7 +264,7 @@ export function resolveSourceFallback(options: ResolveFallbackOptions): SourceFa
       requiresUserConfirmation: true,
       notification: {
         title: "Sumber sedang lambat",
-        description: `${failedSourceId} sedang lambat. Kamu bisa pindah ke ${selectedCandidate.sourceId}.`,
+        description: `${failedSourceId} lambat merespons. Kamu bisa beralih ke ${selectedCandidate.sourceId}.`,
         actionLabel: "Ganti Sumber",
       },
     };
@@ -285,7 +285,7 @@ export function resolveSourceFallback(options: ResolveFallbackOptions): SourceFa
       requiresUserConfirmation: !canAutoFallback,
       notification: {
         title: "Sumber sedang membatasi akses",
-        description: `Untuk sesi ini, bacaan dialihkan ke ${selectedCandidate.sourceId}. Sumber utama tetap sama.`,
+        description: `Bacaan bisa beralih sementara ke ${selectedCandidate.sourceId} untuk sesi ini. Sumber utama tetap sama.`,
       },
     };
   }

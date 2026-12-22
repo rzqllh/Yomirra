@@ -72,7 +72,7 @@ export function PopularPageView({ feeds: rawFeeds, mal }: PopularPageViewProps) 
       <div className="py-20">
         <EmptyState
           title="Belum ada sumber aktif"
-          description="Aktifkan setidaknya satu sumber bacaan di menu Sumber untuk melihat peringkat populer."
+          description="Aktifkan minimal satu sumber bacaan di menu Sumber untuk melihat peringkat."
           action={
             <Button asChild variant="outline" className="mt-4">
               <Link href="/sources">Kelola sumber</Link>

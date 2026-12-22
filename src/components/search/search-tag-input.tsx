@@ -102,7 +102,7 @@ export function SearchTagInput({
                     ? "border-danger-border bg-danger-paper text-danger-text"
                     : "bg-accent-dim text-accent"
                 }`}
-                aria-label={`Hapus tag ${isExclude ? "kecualikan " : ""}${tag.label}`}
+                aria-label={`Hapus tag ${isExclude ? "pengecualian " : ""}${tag.label}`}
               >
                 <span>{isExclude ? `-${tag.label}` : tag.label}</span>
                 <X size={11} weight="bold" />

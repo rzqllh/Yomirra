@@ -163,12 +163,12 @@ export function deriveSmartCollections(
       .sort((a, b) => timestamp(b.updatedAt) - timestamp(a.updatedAt));
 
   return [
-    { id: "continue-reading", label: "Lanjut Dibaca", items: continueReading },
+    { id: "continue-reading", label: "Lanjut baca", items: continueReading },
     { id: "unread", label: "Belum Dibaca", items: unread },
     { id: "recently-added", label: "Baru Ditambahkan", items: recentlyAdded },
     { id: "highly-rated", label: "Rating Tinggi", items: highlyRated },
     { id: "stale", label: "Lama Tidak Dibuka", items: stale },
-    { id: "completed-unfinished", label: "Tamat, Belum Selesai", items: completedUnfinished },
+    { id: "completed-unfinished", label: "Komik tamat, bacaan belum selesai", items: completedUnfinished },
     { id: "format-manga", label: "Manga", items: byFormat("manga") },
     { id: "format-manhwa", label: "Manhwa", items: byFormat("manhwa") },
     { id: "format-manhua", label: "Manhua", items: byFormat("manhua") },

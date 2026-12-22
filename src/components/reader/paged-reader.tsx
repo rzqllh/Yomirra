@@ -378,7 +378,7 @@ export function PagedReader({
           type="button"
           tabIndex={-1}
           className="col-span-4 pointer-events-auto h-full cursor-pointer opacity-0 focus:outline-none"
-          aria-label="Buka kontrol menu"
+          aria-label="Buka menu baca"
           onClick={toggleOverlay}
         />
         <button

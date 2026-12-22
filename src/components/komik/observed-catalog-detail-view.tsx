@@ -77,7 +77,7 @@ export function ObservedCatalogDetailView({refs,returnTo}:{refs:CanonicalSourceI
     {query.isFetching && !query.data ? <p role="status" className="text-sm text-text-secondary">Memeriksa detail sumber…</p> :
     !primary ? <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-5">
       <h1 className="text-xl font-bold">Katalog belum tersedia</h1>
-      <p className="text-sm text-text-secondary">Belum ada detail aman yang dapat diverifikasi. Pilihan sumber dan riwayat tetap disimpan.</p>
+      <p className="text-sm text-text-secondary">Belum ada detail yang dapat diverifikasi aman. Pilihan sumber dan riwayat tetap tersimpan.</p>
       {available.length>0 && <Button variant="outline" onClick={()=>void query.refetch()}>Coba lagi</Button>}
     </section> :
     <>

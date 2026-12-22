@@ -107,7 +107,7 @@ export function CommandMenu() {
   if (registry.isPending) message = "Memuat pilihan sumber Jelajah…";
   else if (registry.isError) message = "Daftar sumber belum bisa dimuat. Coba lagi.";
   else if (scope.reason === "empty") message = "Belum ada sumber Jelajah yang aktif. Pilih sumber di Jelajah.";
-  else if (scope.reason === "unavailable") message = "Sumber Jelajah yang dipilih sedang tidak tersedia atau disembunyikan.";
+  else if (scope.reason === "unavailable") message = "Sumber Jelajah yang dipilih sedang tidak tersedia atau tersembunyi.";
   else if (scope.reason === "unsupported") message = "Sumber Jelajah ini belum mendukung pencarian cepat.";
   else if (loading) message = "Mencari di sumber Jelajah…";
   else if (failed) message = sourceFailures[0]?.error ?? "Pencarian belum bisa dimuat. Coba lagi.";
@@ -118,7 +118,7 @@ export function CommandMenu() {
 
   return (
     <CommandDialog open={open} onOpenChange={handleOpenChange} shouldFilter={false}>
-      <CommandInput aria-label="Quick Search di sumber Jelajah" placeholder="Cari judul di Jelajah…" value={searchQuery} onValueChange={setSearchQuery} />
+      <CommandInput aria-label="Pencarian cepat di sumber Jelajah" placeholder="Cari judul di Jelajah…" value={searchQuery} onValueChange={setSearchQuery} />
       <p className="border-b border-ink-hairline px-4 py-2 text-xs text-text-secondary">
         Sumber Jelajah · <span className="font-semibold text-text-secondary">{scopeLabel}</span>
       </p>

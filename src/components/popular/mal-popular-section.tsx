@@ -200,7 +200,7 @@ export function MalPopularSection({
             Peringkat Global MyAnimeList
           </h2>
           <p className="mt-0.5 text-xs text-text-muted">
-            Database resmi MyAnimeList{formattedDate ? ` · Snapshot ${formattedDate}` : ""}.
+            Data resmi MyAnimeList{formattedDate ? ` · ${formattedDate}` : ""}.
           </p>
         </div>
         {requestStatus === "loading" && (
@@ -250,7 +250,7 @@ export function MalPopularSection({
           <EmptyState
             variant="compact"
             title="Tidak ada judul yang cocok"
-            description="Tidak ada judul yang memenuhi filter konten atau format pada snapshot ini."
+            description="Tidak ada judul di data peringkat ini yang cocok dengan filter konten atau format."
           />
         </div>
       ) : (

@@ -81,7 +81,7 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
   return (
     <Surface asChild variant="default">
       <aside
-        aria-label="Daftar Isi Navigasi Desktop"
+        aria-label="Navigasi desktop"
         className={cn(
           "desktop-rail ink-sidebar hidden md:flex fixed bottom-0 left-0 z-30 flex-col transition-all duration-200 ease-out motion-reduce:transition-none p-0",
           isCollapsed ? "w-19" : "w-19 xl:w-60"
@@ -140,8 +140,8 @@ export function DesktopRail({ pendingHref }: { pendingHref?: string | null } = {
             type="button"
             onClick={toggleCollapsed}
             aria-expanded={!isCollapsed}
-            aria-label={isCollapsed ? "Perluas bilah samping" : "Ciutkan bilah samping"}
-            title={isCollapsed ? "Perluas bilah samping" : "Ciutkan bilah samping"}
+            aria-label={isCollapsed ? "Perluas menu samping" : "Ringkas menu samping"}
+            title={isCollapsed ? "Perluas menu samping" : "Ringkas menu samping"}
             onPointerDown={(e) => {
               e.currentTarget.blur();
             }}

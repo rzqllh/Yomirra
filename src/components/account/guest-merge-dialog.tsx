@@ -37,6 +37,12 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/shared/utils/cn";
 
+function getGuestMergeErrorMessage(message: string | undefined, fallback: string): string {
+  if (message === "Koneksi Firebase tidak tersedia untuk melakukan commit.") return "Data cloud belum bisa disimpan.";
+  if (message === "Koneksi Firebase tidak tersedia untuk membaca data cloud.") return "Data cloud belum bisa dimuat.";
+  return message || fallback;
+}
+
 export function GuestMergeDialog() {
   const {
     isMergePending,
@@ -87,10 +93,10 @@ export function GuestMergeDialog() {
           cloudSnapshot: fetchedCloud,
           diff: computedDiff,
         });
-        toast.success("Snapshot Cloud Berhasil Dibaca");
+        toast.success("Data cloud berhasil dibaca");
       } catch (err: any) {
-        toast.error("Gagal Membaca Cloud", {
-          description: err?.message || "Koneksi cloud masih terganggu. Coba lagi sesaat lagi.",
+        toast.error("Data cloud gagal dibaca", {
+          description: getGuestMergeErrorMessage(err?.message, "Koneksi cloud masih terganggu. Coba lagi nanti."),
         });
       } finally {
         setIsRetryingSnapshot(false);
@@ -102,8 +108,8 @@ export function GuestMergeDialog() {
         await logout();
       } finally {
         cancelMergeReview();
-        toast.info("Masuk akun dibatalkan", {
-          description: "Data lokal tetap terlindungi dan kamu kembali ke mode tamu.",
+        toast.info("Proses masuk dibatalkan", {
+          description: "Data lokal tetap terlindungi. Kamu kembali ke mode tamu.",
         });
       }
     };
@@ -128,10 +134,10 @@ export function GuestMergeDialog() {
                   Gagal Membaca Data Cloud
                 </DialogTitle>
                 <DialogDescription className="text-xs text-text-muted mt-1 leading-relaxed">
-                  Yomirra mendeteksi akunmu memiliki sesi aktif, tetapi informasi akun belum dapat dimuat untuk verifikasi penggabungan: <strong className="text-status-error-fg">{mergeError.errorMessage}</strong>.
+                  Yomirra mendeteksi akunmu memiliki sesi aktif, tetapi informasi akun belum dapat dimuat untuk verifikasi penggabungan: <strong className="text-status-error-fg">{getGuestMergeErrorMessage(mergeError.errorMessage, "Data cloud belum bisa dimuat.")}</strong>.
                 </DialogDescription>
                 <p className="text-xs text-text-secondary mt-1.5">
-                  Data bacaan lokalmu di perangkat ini tetap aman dan tidak diubah. Sinkronisasi diblokir sampai data cloud berhasil diverifikasi.
+                  Data bacaan di perangkat ini tetap aman dan tidak berubah. Sinkronisasi baru bisa dilanjutkan setelah data cloud terverifikasi.
                 </p>
               </div>
             </div>
@@ -183,8 +189,8 @@ export function GuestMergeDialog() {
       await logout();
     } finally {
       cancelMergeReview();
-      toast.info("Masuk akun dibatalkan", {
-        description: "Data lokal tetap aman di perangkat ini tanpa perubahan apa pun.",
+      toast.info("Proses masuk dibatalkan", {
+        description: "Data lokal tetap aman dan tidak berubah di perangkat ini.",
       });
     }
   };
@@ -210,8 +216,8 @@ export function GuestMergeDialog() {
       setPreferenceDecisions({});
       setRequiresCloudRefresh(false);
     } catch (error) {
-      toast.error("Data Cloud Belum Bisa Diperiksa", {
-        description: error instanceof Error ? error.message : "Coba lagi saat koneksi tersedia.",
+      toast.error("Data cloud belum bisa diperiksa", {
+        description: getGuestMergeErrorMessage(error instanceof Error ? error.message : undefined, "Coba lagi saat koneksi tersedia."),
       });
     } finally {
       setIsRetryingSnapshot(false);
@@ -225,8 +231,8 @@ export function GuestMergeDialog() {
       return;
     }
     if (strategy === "cloud-replace" && !confirmedDestructive) {
-      toast.error("Konfirmasi Diperlukan", {
-        description: "Beri tanda centang pada kotak konfirmasi sebelum melanjutkan.",
+      toast.error("Konfirmasi diperlukan", {
+        description: "Centang kotak konfirmasi sebelum melanjutkan.",
       });
       return;
     }
@@ -250,24 +256,24 @@ export function GuestMergeDialog() {
       });
       resolveMergeReview();
       toast.success(
-        strategy === "merge" ? "Data Digabungkan di Perangkat Ini" : "Data Cloud Berhasil Diterapkan",
+        strategy === "merge" ? "Data digabungkan di perangkat ini" : "Data cloud berhasil diterapkan",
         {
           description:
             strategy === "merge"
               ? `${result.stats.libraryCount} komik dan ${result.stats.historyCount} riwayat digabungkan secara lokal. Tidak ada data yang dikirim ke cloud.`
-              : "Data akun Google telah diterapkan ke perangkat ini. Salinan cadangan sesi tamu tersimpan secara lokal.",
+              : "Data akun Google sudah diterapkan ke perangkat ini. Cadangan sesi tamu tersimpan di perangkat ini.",
         }
       );
     } catch (err: unknown) {
       console.error("Failed to execute guest merge", err);
       if (err instanceof Error && err.message.startsWith("GUEST_REVIEW_STALE_")) {
         setRequiresCloudRefresh(true);
-        toast.error("Data Berubah Saat Ditinjau", {
-          description: "Periksa ulang data sebelum mengonfirmasi. Tidak ada perubahan yang dikirim ke cloud.",
+        toast.error("Data berubah saat ditinjau", {
+          description: "Periksa ulang data, lalu konfirmasi. Tidak ada perubahan yang dikirim ke cloud.",
         });
       } else {
-        toast.error("Penyelarasan Gagal", {
-          description: err instanceof Error ? err.message : "Data lokal tetap dipertahankan. Periksa koneksi dan coba lagi.",
+        toast.error("Penyelarasan gagal", {
+          description: getGuestMergeErrorMessage(err instanceof Error ? err.message : undefined, "Data lokal tetap tersimpan. Periksa koneksi, lalu coba lagi."),
         });
       }
     } finally {
@@ -301,7 +307,7 @@ export function GuestMergeDialog() {
               </div>
               <DialogDescription className="text-xs text-text-muted mt-1 leading-relaxed">
                 Kamu telah masuk sebagai <strong className="text-text-primary">{pendingUser.displayName || pendingUser.email}</strong>.
-                Terdapat data bacaan di perangkat ini dan di akun cloud. Pilih strategi penyelarasan sebelum melanjutkan.
+                Ada data bacaan di perangkat ini dan di akun cloud. Pilih cara menyelaraskan data sebelum melanjutkan.
               </DialogDescription>
             </div>
           </div>
@@ -312,7 +318,7 @@ export function GuestMergeDialog() {
           <div className="p-3 rounded-xl bg-surface-base/80 border border-border-subtle/80 space-y-1.5">
             <div className="flex items-center gap-1.5 font-bold text-text-secondary">
               <Bookmarks size={15} weight="regular" className="text-accent" />
-              <span>Data Lokal (Tamu)</span>
+              <span>Data lokal (tamu)</span>
             </div>
             <div className="text-xs text-text-muted space-y-0.5">
               <p><strong className="text-text-primary">{guestLibCount}</strong> komik tersimpan</p>
@@ -324,7 +330,7 @@ export function GuestMergeDialog() {
           <div className="p-3 rounded-xl bg-surface-base/80 border border-border-subtle/80 space-y-1.5">
             <div className="flex items-center gap-1.5 font-bold text-text-secondary">
               <CloudCheck size={16} weight="regular" className="text-accent" />
-              <span>Data Akun Cloud</span>
+              <span>Data akun cloud</span>
             </div>
             <div className="text-xs text-text-muted space-y-0.5">
               <p><strong className="text-text-primary">{cloudLibCount}</strong> komik di cloud</p>
@@ -342,7 +348,7 @@ export function GuestMergeDialog() {
               <span>Penggabungan Riwayat Aman</span>
             </div>
             <p className="text-xs text-text-secondary leading-relaxed">
-              Ditemukan {diff.conflictingLibrary.length} komik tumpang-tindih. Jika memilih <strong>Gabungkan</strong>, Yomirra mempertahankan milestone tertinggi yang terverifikasi dan kursor chapter independen tanpa kehilangan progres bacaan.
+              Ada {diff.conflictingLibrary.length} komik yang datanya tumpang tindih. Jika memilih <strong>Gabungkan</strong>, Yomirra mempertahankan pencapaian baca tertinggi yang terverifikasi dan posisi baca masing-masing chapter tanpa kehilangan progres baca.
             </p>
             <div className="max-h-24 overflow-y-auto space-y-1 pr-1">
               {diff.conflictingLibrary.map((c) => (
@@ -364,8 +370,8 @@ export function GuestMergeDialog() {
               Pilih sumber utama ({diff.conflictingPreferredSources?.length ?? 0} judul)
             </h3>
             <p className="text-xs text-text-secondary">
-              Ada lebih dari satu pilihan untuk karya yang sama, termasuk jika ID simpanan perangkat dan akun berbeda.
-              Tentukan satu sumber untuk tiap karya sebelum sinkronisasi.
+              Ada lebih dari satu pilihan sumber untuk karya yang sama, termasuk ketika ID judul tersimpan di perangkat dan akun berbeda.
+              Pilih satu sumber untuk tiap karya sebelum sinkronisasi.
             </p>
             <div className="max-h-48 overflow-y-auto space-y-2">
               {(diff.conflictingPreferredSources ?? []).map(conflict => (
@@ -465,7 +471,7 @@ export function GuestMergeDialog() {
                 </span>
               </div>
               <p className="text-xs text-text-muted mt-1 leading-relaxed">
-                Abaikan data yang dibuat selama sesi tamu di perangkat ini, dan gunakan data akun Google sepenuhnya. Salinan cadangan sesi tamu akan disimpan secara lokal.
+                Gunakan data akun Google dan abaikan data sesi tamu di perangkat ini. Cadangan sesi tamu akan disimpan di perangkat ini.
               </p>
             </div>
           </button>
@@ -476,10 +482,10 @@ export function GuestMergeDialog() {
           <div className="p-3 rounded-xl bg-status-warning-bg/40 border border-status-warning-fg/30 space-y-2 animate-in fade-in">
             <div className="flex items-center gap-1.5 text-xs font-bold text-status-warning-fg">
               <Warning size={16} weight="regular" />
-              <span>Konfirmasi Tindakan Destruktif</span>
+              <span>Konfirmasi penggantian data</span>
             </div>
             <p className="text-xs text-text-secondary leading-relaxed">
-              Tindakan ini akan menggantikan data sesi tamu lokal dengan data akun Google. Cadangan lokal otomatis dibuat sebelum penggantian.
+              Data sesi tamu di perangkat ini akan diganti dengan data akun Google. Cadangan lokal dibuat otomatis sebelum penggantian.
             </p>
             <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
               <input
@@ -490,7 +496,7 @@ export function GuestMergeDialog() {
                 className="mt-0.5 rounded border-border-default text-accent focus:ring-accent"
               />
               <span className="text-xs font-semibold text-text-primary">
-                Saya mengerti bahwa data lokal sesi tamu akan digantikan data cloud.
+                Saya mengerti data lokal sesi tamu akan diganti dengan data cloud.
               </span>
             </label>
           </div>
@@ -500,7 +506,7 @@ export function GuestMergeDialog() {
           <div role="alert" className="rounded-xl border border-status-warning-fg/40 bg-status-warning-bg/40 p-3 space-y-2">
             <p className="text-xs font-semibold text-text-primary">Data berubah sejak terakhir diperiksa.</p>
             <p className="text-xs text-text-secondary">
-              Pembacaan ulang cloud wajib dilakukan sebelum melanjutkan. Data lokal tidak diganti selama proses ini.
+              Periksa ulang data cloud sebelum melanjutkan. Data lokal tidak diganti selama proses ini.
             </p>
             <Button type="button" variant="ghost" onClick={refreshSnapshot}
               loading={isRetryingSnapshot} disabled={isExecuting}>

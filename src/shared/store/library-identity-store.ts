@@ -94,10 +94,10 @@ async function commitOptimisticOverlay(
       setState({ overlay: previousOverlay, lastUndo: null });
     }
     const isStale = error instanceof Error && error.message === "LIBRARY_IDENTITY_STALE_REVISION";
-    toast.error(isStale ? "Identitas Library berubah di perangkat lain" : "Gagal menyimpan perubahan identitas", {
+    toast.error(isStale ? "Data judul dan sumber di Library berubah di perangkat lain" : "Perubahan judul dan sumber gagal disimpan", {
       description: isStale
         ? "Muat ulang atau sinkronkan ulang sebelum menggabungkan sumber."
-        : "Perubahan identitas judul tidak tersinkron ke akunmu.",
+        : "Perubahan judul dan sumber tidak tersinkron ke akunmu.",
     });
     return false;
   }
@@ -113,10 +113,10 @@ export const useLibraryIdentityStore = create<LibraryIdentityState>()(
         const previous = get().overlay;
         const result = mergeClustersInOverlay(previous, refsA, refsB, preferredPrimary);
         if ("blockedReason" in result) {
-          toast.error("Penggabungan diblokir", {
+          toast.error("Judul belum bisa digabungkan", {
             description:
               result.blockedReason === "negative-decision"
-                ? "Pasangan ini ditandai bukan seri yang sama."
+                ? "Kedua judul sudah ditandai bukan seri yang sama."
                 : "Referensi sumber tidak valid.",
           });
           return false;

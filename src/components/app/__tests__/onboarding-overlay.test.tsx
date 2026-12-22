@@ -41,21 +41,21 @@ describe('OnboardingOverlay', () => {
     const onComplete = vi.fn();
     render(<OnboardingOverlay onComplete={onComplete} />);
 
-    expect(screen.getByText('SEMUA SUMBER, SATU PINTU')).toBeTruthy();
-    expect(screen.getByText(/Jelajahi komik lintas sumber/)).toBeTruthy();
+    expect(screen.getByText('SUMBER BACAAN')).toBeTruthy();
+    expect(screen.getByText(/Baca dari berbagai sumber/)).toBeTruthy();
 
     const nextBtn = screen.getByRole('button', { name: 'Lanjut' });
     fireEvent.click(nextBtn);
 
     // Step 2
     await waitFor(() => {
-      expect(screen.getByText('KUSTOMISASI & KENYAMANAN')).toBeTruthy();
+      expect(screen.getByText('MODE BACA')).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }));
 
     // Final Step: Step 3
     await waitFor(() => {
-      expect(screen.getByText('SIAP MEMBACA')).toBeTruthy();
+      expect(screen.getByText('LIBRARY DAN POPULER')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Mulai Membaca' })).toBeTruthy();
     });
 
@@ -80,18 +80,18 @@ describe('OnboardingOverlay', () => {
     const onComplete = vi.fn();
     render(<OnboardingOverlay onComplete={onComplete} />);
 
-    expect(screen.getByText('SEMUA SUMBER, SATU PINTU')).toBeTruthy();
+    expect(screen.getByText('SUMBER BACAAN')).toBeTruthy();
 
     // ArrowRight advances step
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     await waitFor(() => {
-      expect(screen.getByText('KUSTOMISASI & KENYAMANAN')).toBeTruthy();
+      expect(screen.getByText('MODE BACA')).toBeTruthy();
     });
 
     // ArrowLeft goes back
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     await waitFor(() => {
-      expect(screen.getByText('SEMUA SUMBER, SATU PINTU')).toBeTruthy();
+      expect(screen.getByText('SUMBER BACAAN')).toBeTruthy();
     });
 
     // Escape exits

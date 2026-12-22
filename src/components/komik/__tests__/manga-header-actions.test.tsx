@@ -72,14 +72,14 @@ describe("MangaHeaderActions", () => {
       expect(toast.error).toHaveBeenCalledWith("Tautan gagal disalin", { description: window.location.href });
       expect(toast.success).not.toHaveBeenCalled();
     } else {
-      expect(toast.success).toHaveBeenCalledWith("Tautan Disalin", {
-        description: "Tautan komik berhasil disalin ke papan klip.",
+      expect(toast.success).toHaveBeenCalledWith("Tautan disalin", {
+        description: "Tautan komik disalin ke papan klip.",
       });
       expect(toast.error).not.toHaveBeenCalled();
     }
   });
 
-  it("offers private reading alongside Share and Bell without a separate copy link button", () => {
+  it("keeps Share and Bell without a redundant private-reading or copy link button", () => {
     render(
       <MangaHeaderActions
         sourceId="shinigami"
@@ -88,11 +88,8 @@ describe("MangaHeaderActions", () => {
       />
     );
 
-    const toggle = screen.getByRole("button", { name: "Mode samaran" });
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Mode samaran" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Mode samaran" })).toBeNull();
     const shareButton = screen.getByRole("button", { name: /Bagikan/i });
     const bellButton = screen.getByRole("button", { name: /Notifikasi pembaruan/i });
     expect(shareButton).toBeDefined();
@@ -119,7 +116,7 @@ describe("MangaHeaderActions", () => {
     fireEvent.click(bellBtn);
 
     expect(toast.info).toHaveBeenCalledWith(
-      "Simpan komik ini terlebih dahulu untuk mengaktifkan notifikasi pembaruan"
+      "Simpan komik ini terlebih dulu untuk mengaktifkan notifikasi pembaruan."
     );
     expect(useSettingsStore.getState().mutedMangaKeys).toEqual([]);
   });

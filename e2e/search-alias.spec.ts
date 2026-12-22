@@ -16,7 +16,7 @@ test("ordinary matches cost zero alias calls until the explicit keyboard action"
     await route.fulfill({ json: { data: { ok: true, resolvedTitles: ["Other"], items: [searchFixtureHit], partial: true } } });
   });
   await page.goto("/search?q=judul");
-  const action = page.getByRole("button", { name: "Cari lintas judul alternatif" });
+  const action = page.getByRole("button", { name: "Cari judul alternatif" });
   await expect(action).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText("Hasil judul biasa", { exact: true }).first()).toBeVisible();
   expect(triggers).toEqual([]);

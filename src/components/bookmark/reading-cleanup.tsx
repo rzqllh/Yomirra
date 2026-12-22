@@ -42,7 +42,7 @@ export function ReadingCleanup({ groups = [], history }: CleanupProps) {
   return (
     <section aria-label="Rapikan Lanjut Baca" className="mb-3 flex flex-wrap items-center gap-3 text-sm">
       <label className="flex items-center gap-2 text-text-secondary">
-        Batas tidak dibaca
+        Lama tidak dibaca
         <select value={days} onChange={(event) => setDays(Number(event.target.value))}
           className="min-h-11 rounded-lg border border-border-default bg-surface-raised px-2 text-text-primary focus-visible:ring-2 focus-visible:ring-accent">
           {cleanupPeriods.map((value) => <option key={value} value={value}>{value} hari</option>)}

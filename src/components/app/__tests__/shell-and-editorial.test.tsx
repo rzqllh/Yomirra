@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DesktopRail } from '@/components/chrome/desktop-rail';
 import { TopNav } from '@/components/chrome/top-nav';
+import { isIncognito, setIncognito } from '@/shared/store/incognito-store';
 import { HomeView } from '@/components/home/home-view';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
@@ -97,11 +98,30 @@ describe('App Shell & Navigation Deduplication Pass', () => {
   });
 
   describe('TopNav (Global Breadcrumb & Profile Deduplication)', () => {
+    it.each([false, true])('opens a profile menu for guest/auth=%s with only the menu incognito toggle', (authenticated) => {
+      mockUser = authenticated ? { displayName: 'Reader', email: 'reader@example.test', photoURL: null } : null;
+      setIncognito(false);
+      render(<TopNav />);
+      expect(screen.queryByRole('button', { name: 'Mode samaran' })).toBeNull();
+      expect(screen.queryByRole('menuitemcheckbox', { name: 'Mode samaran' })).toBeNull();
+      const trigger = screen.getByRole('button', { name: authenticated ? 'Profil pengguna' : 'Buka menu akun tamu' });
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+      const toggle = screen.getByRole('menuitemcheckbox', { name: 'Mode samaran' });
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      if (!authenticated) expect(screen.getByRole('menuitem', { name: 'Masuk' })).toBeTruthy();
+      fireEvent.click(toggle);
+      expect(isIncognito()).toBe(true);
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      fireEvent.click(toggle);
+      expect(isIncognito()).toBe(false);
+      setIncognito(false);
+    });
+
     it('renders global breadcrumb on Beranda and omits duplicated search trigger', () => {
       currentPathname = '/';
       render(<TopNav />);
 
-      const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+      const breadcrumb = screen.getByRole('navigation', { name: 'Lokasi halaman' });
       expect(breadcrumb).toBeTruthy();
       expect(screen.getByText('Beranda')).toBeTruthy();
       // On Beranda ('/'), header search is hidden because HomeHero owns the search pill

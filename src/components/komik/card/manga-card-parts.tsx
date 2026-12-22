@@ -109,7 +109,7 @@ export function CollapsibleBadgeRow({
       {overflowCount > 0 && (
         <span
           className="shrink-0 text-2xs font-bold px-1.5 py-0.5 rounded-xs bg-surface-muted text-text-muted border border-border-subtle"
-          title={`+${overflowCount} badge lainnya`}
+          title={`+${overflowCount} label lain`}
         >
           +{overflowCount}
         </span>

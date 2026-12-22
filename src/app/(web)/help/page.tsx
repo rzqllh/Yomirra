@@ -13,37 +13,37 @@ export const metadata: Metadata = {
 const topics = [
   {
     title: "Sumber komik gagal dimuat",
-    answer: "Akses sementara dibatasi oleh penyedia komik atau koneksi terganggu. Langkah yang disarankan: (1) Tunggu 1–2 menit sebelum mencoba lagi; (2) Hindari memuat ulang berulang kali agar jeda pembatasan tidak bertambah; (3) Periksa daftar sumber atau gunakan sumber alternatif yang tersedia di Yomirra.",
+    answer: "Penyedia komik mungkin sedang membatasi akses, atau koneksimu terganggu. Tunggu 1–2 menit sebelum mencoba lagi. Hindari memuat ulang berkali-kali agar pembatasan tidak berlangsung lebih lama. Periksa daftar sumber atau gunakan sumber alternatif yang tersedia di Yomirra.",
     link: "/sources",
     linkLabel: "Periksa daftar sumber",
   },
   {
     title: "Judul yang sama muncul di beberapa sumber",
-    answer: "Satu karya dapat tersedia melalui beberapa penyedia. Jika Yomirra sudah mengenali hubungan antarsumbernya, kartu komik dapat menampilkan pilihan sumber. Jika belum, beberapa kartu mungkin masih terlihat. Di Library, pilih Tinjau untuk membandingkan posisi baca dan menentukan sumber utama. Kelola sumber untuk mengganti pilihan atau memisahkan judul. Nomor chapter antar-sumber bisa berbeda.",
+    answer: "Satu komik bisa tersedia di beberapa sumber. Jika Yomirra mengenali hubungan antarsumber, kartu komik bisa menampilkan pilihan sumber. Jika belum, kamu mungkin melihat beberapa kartu untuk komik yang sama. Di Library, pilih Tinjau untuk membandingkan posisi baca dan menentukan sumber utama. Pilih Kelola sumber untuk mengganti pilihan atau memisahkan judul. Nomor chapter bisa berbeda di setiap sumber.",
     link: "/bookmark",
     linkLabel: "Tinjau di Library",
   },
   {
-    title: "Progres membaca atau bookmark belum tersinkron",
-    answer: "Progres dapat disimpan di perangkat lebih dahulu, sedangkan sinkronisasi akun membutuhkan koneksi dan proses yang berhasil. Jika jaringan bermasalah, jangan menghapus data situs sebelum membuat cadangan. Periksa status akun dan gunakan opsi pencadangan yang tersedia di Pengaturan.",
+    title: "Progres baca atau bookmark belum disinkronkan",
+    answer: "Progres baca bisa tersimpan di perangkat sebelum sinkronisasi akun berhasil. Sinkronisasi memerlukan koneksi internet. Jika jaringan bermasalah, buat cadangan sebelum menghapus data situs. Periksa status akun dan gunakan pilihan cadangan di Pengaturan.",
     link: "/settings",
     linkLabel: "Buka Pengaturan",
   },
   {
     title: "Chapter yang diunduh tidak terbuka offline",
-    answer: "Tidak semua halaman selalu berhasil diunduh. Periksa apakah seluruh halaman tersedia sebelum keluar dari jaringan. Penyimpanan browser juga dapat dibersihkan oleh perangkat ketika ruang terbatas; cadangan progres terpisah dari file gambar unduhan.",
+    answer: "Sebagian halaman mungkin gagal diunduh. Pastikan semua halaman tersedia sebelum memutus koneksi internet. Perangkat juga bisa menghapus penyimpanan browser saat ruang penyimpanan terbatas. Cadangan progres terpisah dari gambar unduhan.",
     link: "/downloads",
     linkLabel: "Buka Unduhan",
   },
   {
     title: "Konten dewasa dan rating belum terverifikasi",
-    answer: "Pengaturan konten dewasa menyembunyikan sumber atau judul yang sudah diklasifikasikan sebagai dewasa. Klasifikasi yang belum tersedia tidak membuktikan sebuah judul aman. Periksa informasi dan peringatan pada judul sebelum membukanya.",
+    answer: "Pengaturan konten dewasa menyembunyikan sumber atau judul yang diklasifikasikan sebagai dewasa. Judul yang belum diklasifikasikan belum tentu aman. Periksa informasi dan peringatan judul sebelum membukanya.",
     link: "/settings",
     linkLabel: "Atur preferensi konten",
   },
   {
-    title: "Kontrol Reader, zoom dan navigasi",
-    answer: "Jika posisi baca terasa berubah, pastikan mode baca dan chapter yang dibuka sesuai dengan riwayat terakhir. Pengaturan Reader dapat bergantung pada perangkat. Gunakan navigasi kembali ke Detail atau Beranda untuk berpindah tanpa kehilangan konteks.",
+    title: "Kontrol Reader, zoom, dan navigasi.",
+    answer: "Jika posisi baca terasa berubah, periksa apakah mode baca dan chapter sesuai dengan riwayat terakhir. Pengaturan Reader bisa berbeda di tiap perangkat. Kembali ke Detail atau Beranda untuk berpindah tanpa kehilangan konteks bacaan.",
     link: "/",
     linkLabel: "Kembali ke Beranda",
   },
@@ -56,7 +56,7 @@ export default function HelpPage() {
         <DestinationHeader destination="help" headingOwner="content" />
         <ContentLane variant="focused" className="space-y-6 pb-36 md:pb-14">
           <section className="space-y-2">
-            <h1 className="text-xl font-bold tracking-tight text-text-primary md:text-2xl">Ada yang tidak berjalan semestinya?</h1>
+            <h1 className="text-xl font-bold tracking-tight text-text-primary md:text-2xl">Butuh bantuan?</h1>
             <p className="max-w-2xl text-sm leading-relaxed text-text-muted">
               Buka topik di bawah untuk mengetahui langkah yang dapat dilakukan. Informasi kesehatan sumber dapat berubah, sehingga status terakhir bukan jaminan semua chapter tersedia.
             </p>

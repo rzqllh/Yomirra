@@ -22,7 +22,7 @@ export default function SavedDetailError({
   return (
     <ErrorState
       title="Detail tersimpan belum bisa dimuat"
-      description="Detail komik tersimpan belum bisa ditampilkan. Coba lagi beberapa saat lagi."
+      description="Detail komik tersimpan belum bisa ditampilkan. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

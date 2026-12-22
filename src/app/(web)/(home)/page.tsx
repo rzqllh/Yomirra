@@ -14,7 +14,7 @@ import { parseDisabledSourceIdsCookie, selectDiscoverySources } from "@/shared/s
 
 export const metadata: Metadata = {
   ...socialPreview(),
-  title: "Yomirra - Reader Komik Multi-Sumber",
+  title: "Yomirra - Baca Komik dari Berbagai Sumber",
   description: "Baca manga, manhwa, dan manhua dari berbagai sumber.",
 };
 
@@ -44,8 +44,8 @@ export default async function HomePage() {
         <div className="py-10">
           <EmptyState
             icon={<WarningCircle size={40} className="text-accent" weight="duotone" />}
-            title="Tidak ada sumber yang aktif."
-            description="Pilih sumber yang mau tampil di Beranda, Jelajah, dan Populer."
+            title="Belum ada sumber aktif"
+            description="Pilih sumber yang ingin kamu tampilkan di Beranda, Jelajah, dan Populer."
             action={
               <Button asChild variant="primary" className="mt-4">
                 <Link href="/sources">Kelola sumber</Link>

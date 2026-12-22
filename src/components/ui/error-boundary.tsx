@@ -41,7 +41,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
           </div>
           <h2 className="text-lg font-bold text-text-primary mb-2">Terjadi Kesalahan</h2>
           <p className="text-sm text-text-secondary mb-6 max-w-md">
-            Komponen ini gagal dimuat.
+            Bagian ini gagal dimuat.
           </p>
           <Button onClick={() => this.setState({ hasError: false })}>
             Coba Lagi

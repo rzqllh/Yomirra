@@ -1,8 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Books, Compass } from "@phosphor-icons/react";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { CatalogControls } from "@/components/ui/catalog-controls";
@@ -15,19 +13,10 @@ import { LibraryStatusRail } from "./library-status-rail";
 import { LibraryResults } from "./library-results";
 import { GuestSyncBanner } from "./guest-sync-banner";
 import { AppliedFilters } from "@/components/ui/applied-filters";
-import { RadarExplorer } from "./radar-explorer";
-import { EditorialShelves } from "./editorial-shelves";
 
 export function LibraryPageView() {
   const catalog = useLibraryCatalog();
-  const [view, setView] = React.useState<"catalog" | "radar" | "shelves">("catalog");
-  const catalogButton = React.useRef<HTMLButtonElement>(null);
-  const hasRenderedResults = view === "catalog" && catalog.isMounted && !catalog.isLoading && catalog.mangas.length > 0;
-  const sourceLabel = catalog.sourceOptions?.find((s) => s.value === catalog.activeSourceId)?.label;
-  function showCatalog() {
-    setView("catalog");
-    catalogButton.current?.focus();
-  }
+  const hasRenderedResults = catalog.isMounted && !catalog.isLoading && catalog.mangas.length > 0;
 
   React.useEffect(() => {
     if (!hasRenderedResults || typeof window === "undefined") return;
@@ -61,39 +50,7 @@ export function LibraryPageView() {
     <Surface variant="base" className="w-full">
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="library" />
-        <SegmentedControl
-          ariaLabel="Tampilan Jelajah"
-          value={view}
-          onChange={(next) => {
-            if (next === "catalog") showCatalog();
-            else setView(next as "radar" | "shelves");
-          }}
-          variant="quick-rail"
-          size="sm"
-          scrollable
-          className="mb-3"
-          options={[
-            { value: "catalog", label: "Katalog", buttonRef: catalogButton },
-            {
-              value: "radar",
-              label: "Radar pembaca",
-              icon: <Compass size={15} aria-hidden="true" />,
-              disabled: catalog.isDisabled && view !== "radar",
-            },
-            {
-              value: "shelves",
-              label: "Pilihan pekan ini",
-              icon: <Books size={15} aria-hidden="true" />,
-              disabled: catalog.isDisabled && view !== "shelves",
-            },
-          ]}
-        />
-        {view === "radar" ? (
-          <RadarExplorer key={catalog.activeSourceId} sourceId={catalog.activeSourceId}
-            sourceLabel={sourceLabel} onBack={showCatalog} />
-        ) : view === "shelves" ? (
-          <EditorialShelves sourceId={catalog.activeSourceId} sourceLabel={sourceLabel} onBack={showCatalog} />
-        ) : <StandardCatalog catalog={catalog} />}
+        <StandardCatalog catalog={catalog} />
       </PageContainer>
     </Surface>
   );
@@ -138,7 +95,7 @@ function StandardCatalog({ catalog }: { catalog: ReturnType<typeof useLibraryCat
         {catalog.sourceChangeNotice && <p role="status" className="mb-3 text-xs text-text-muted">{catalog.sourceChangeNotice}</p>}
         {catalog.catalogState === "partial" && (
           <p role="status" className="mb-3 text-xs text-text-muted">
-            Sebagian metadata filter atau sumber tidak tersedia; hasil ditampilkan dari sumber yang merespons.
+            Sebagian metadata filter atau sumber tidak tersedia. Hasil berasal dari sumber yang merespons.
           </p>
         )}
 

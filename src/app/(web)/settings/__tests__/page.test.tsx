@@ -126,7 +126,7 @@ describe("SettingsPage - Update Checker UI", () => {
     await renderWithMount();
 
     // Check toggle
-    const toggle = screen.getByRole("checkbox", { name: /Cek Otomatis Saat Dibuka/i });
+    const toggle = screen.getByRole("checkbox", { name: /Periksa otomatis saat dibuka/i });
     expect((toggle as HTMLInputElement).checked).toBe(true);
 
     // Check select button
@@ -137,7 +137,7 @@ describe("SettingsPage - Update Checker UI", () => {
   it("toggling checkOnAppStart calls setter", async () => {
     await renderWithMount();
     
-    const toggle = screen.getByRole("checkbox", { name: /Cek Otomatis Saat Dibuka/i });
+    const toggle = screen.getByRole("checkbox", { name: /Periksa otomatis saat dibuka/i });
     
     await act(async () => {
       fireEvent.click(toggle);

@@ -24,12 +24,12 @@ describe("DesktopRail responsive, motion and navigation contracts", () => {
     expect(rail).not.toBeNull();
     expect(rail?.className).toContain("xl:w-60");
 
-    fireEvent.click(screen.getByRole("button", { name: "Ciutkan bilah samping" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ringkas menu samping" }));
 
     expect(useSidebarStore.getState().isCollapsed).toBe(true);
     expect(rail?.className).toContain("w-19");
     expect(rail?.className).not.toContain("xl:w-60");
-    expect(screen.getByRole("button", { name: "Perluas bilah samping" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "Perluas menu samping" }).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("exposes a real labelled navigation landmark and current destination", () => {

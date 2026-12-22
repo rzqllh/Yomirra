@@ -80,7 +80,7 @@ function ReaderMirrorDialog({ current, number, mirrors, scope, returnTo, trigger
           !isCanonicalBindingAvailable({ sourceId, mangaId: sourceSlug }, useSourcePreferencesStore.getState().disabledSources)) return;
       const match = matchMirrorChapter(current, sourceSlug, chapters);
       if (!match) {
-        setError("Chapter yang sesuai belum tersedia. Pilih sumber lain atau tutup untuk tetap di sini.");
+        setError("Chapter yang sesuai belum tersedia. Pilih sumber lain atau tutup dialog untuk tetap membaca di sini.");
         return;
       }
       const href = getReaderHref(sourceId, sourceSlug, match.chapter.id, returnTo);
@@ -102,7 +102,7 @@ function ReaderMirrorDialog({ current, number, mirrors, scope, returnTo, trigger
         if (trigger.isConnected) trigger.focus({ preventScroll: true });
       }}>
         <DialogTitle className="pr-10">Pindah sumber</DialogTitle>
-        <DialogDescription>Jika chapter {number} tidak tersedia, pembaca akan membuka chapter sebelumnya yang paling dekat.</DialogDescription>
+        <DialogDescription>Jika chapter {number} tidak tersedia, Yomirra akan membuka chapter terdekat sebelumnya.</DialogDescription>
         <div className="flex flex-col gap-2" aria-busy={loading}>
           {mirrors.map(mirror => (
             <Button key={mirror.sourceId + ":" + mirror.sourceSlug} variant="outline" disabled={loading}

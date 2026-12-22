@@ -40,7 +40,7 @@ for (const { width, height } of VIEWPORTS) {
     for (let step = 0; step < 3; step++) {
       // Playwright visibility alone accepts opacity:0; wait for the actual
       // step title and its ancestor animation to settle before evidence.
-      const headings=["Jelajahi komik lintas sumber","Baca komik dengan caramu","Temukan bacaan berikutnya"];
+      const headings=["Baca dari berbagai sumber","Pilih mode baca","Simpan komik dan lihat pembaruan"];
       const heading=dialog.getByText(headings[step],{exact:true});
       await expect(heading).toBeVisible();
       await expect.poll(()=>heading.evaluate(el=>{

@@ -24,7 +24,7 @@ export function CanonicalMirrorList({ sourceId, mangaId, mirrors }: CanonicalMir
 
   return (
     <nav
-      aria-label="Mirror seri"
+      aria-label="Sumber lain untuk seri ini"
       data-testid="canonical-mirrors"
       className="mt-2 flex flex-wrap items-center gap-1.5"
     >

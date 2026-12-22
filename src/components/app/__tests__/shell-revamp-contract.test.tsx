@@ -64,10 +64,10 @@ describe("Shell Revamp Regression Coverage", () => {
       expect(aside?.className).toContain("w-19");
 
       // Toggle button should indicate expanded state
-      const toggleBtn = screen.getByRole("button", { name: "Ciutkan bilah samping" });
+      const toggleBtn = screen.getByRole("button", { name: "Ringkas menu samping" });
       expect(toggleBtn).toBeTruthy();
       expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
-      expect(toggleBtn.getAttribute("title")).toBe("Ciutkan bilah samping");
+      expect(toggleBtn.getAttribute("title")).toBe("Ringkas menu samping");
       expect(toggleBtn.className).toContain("focus-visible:ring-2");
     });
 
@@ -84,21 +84,21 @@ describe("Shell Revamp Regression Coverage", () => {
       expect(aside?.className).not.toContain("xl:w-60");
 
       // Toggle button should reflect collapsed state and offer expand
-      const toggleBtn = screen.getByRole("button", { name: "Perluas bilah samping" });
+      const toggleBtn = screen.getByRole("button", { name: "Perluas menu samping" });
       expect(toggleBtn).toBeTruthy();
       expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
-      expect(toggleBtn.getAttribute("title")).toBe("Perluas bilah samping");
+      expect(toggleBtn.getAttribute("title")).toBe("Perluas menu samping");
     });
 
     it("toggles state when the toggle button is clicked", () => {
       render(<DesktopRail />);
 
-      const toggleBtn = screen.getByRole("button", { name: "Ciutkan bilah samping" });
+      const toggleBtn = screen.getByRole("button", { name: "Ringkas menu samping" });
       fireEvent.click(toggleBtn);
 
       expect(useSidebarStore.getState().isCollapsed).toBe(true);
 
-      const expandBtn = screen.getByRole("button", { name: "Perluas bilah samping" });
+      const expandBtn = screen.getByRole("button", { name: "Perluas menu samping" });
       expect(expandBtn).toBeTruthy();
       expect(expandBtn.getAttribute("aria-expanded")).toBe("false");
     });

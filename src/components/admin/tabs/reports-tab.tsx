@@ -160,7 +160,7 @@ export function ReportsTab({ reports, onRefresh, getToken }: ReportsTabProps) {
       <OpsSectionHeader
         eyebrow="Reader operations"
         title="Reader Reports"
-        description="Inbox untuk triage laporan gambar rusak, chapter error, dan source bermasalah dari pembaca."
+        description="Tinjau laporan pembaca tentang gambar rusak, chapter bermasalah, dan sumber yang bermasalah."
       />
 
       {feedback ? <FeedbackBanner message={feedback.text} ok={feedback.ok} onDismiss={() => setFeedback(null)} /> : null}

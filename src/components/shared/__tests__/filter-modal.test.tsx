@@ -271,7 +271,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Status Membaca (Lokal)")).toBeDefined();
+      expect(screen.getByText("Status baca (lokal)")).toBeDefined();
     });
     expect(screen.queryByText("Status Rilis")).toBeNull();
   });
@@ -338,7 +338,7 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     fireEvent.click(screen.getByRole("button", { name: /Saring bacaan/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Status Membaca (Lokal)")).toBeDefined();
+      expect(screen.getByText("Status baca (lokal)")).toBeDefined();
     });
     expect(screen.queryByText("Status Rilis")).toBeNull();
 

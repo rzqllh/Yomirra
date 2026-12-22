@@ -56,7 +56,7 @@ export function LeaderboardRow({
       title={manga.title}
       rank={manga.rank}
       score={scoreToDisplay}
-      chapter={manga.latestChapter || "Bab terbaru belum tersedia"}
+      chapter={manga.latestChapter || "Chapter terbaru belum tersedia"}
       link={{ href: getMangaDetailHref(sourceId, manga.id, fullPath) }}
       cover={
         <MangaCover

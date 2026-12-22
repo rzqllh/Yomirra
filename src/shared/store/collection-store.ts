@@ -398,3 +398,9 @@ export const useCollectionStore = create<CollectionStore>()(
     }
   )
 );
+
+export function getCollectionErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message === "Collection name cannot be empty") return "Masukkan nama koleksi.";
+  if (error instanceof Error && error.message === "Collection name already exists") return "Nama koleksi sudah digunakan.";
+  return error instanceof Error ? error.message : "Periksa nama koleksi, lalu coba lagi.";
+}

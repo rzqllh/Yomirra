@@ -150,7 +150,7 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
       <section className="space-y-3" aria-label="Sumber karya">
         <h2 className="text-lg font-semibold">Sumber bacaan</h2>
         {available.map(binding=><Link key={binding.sourceId} prefetch={false} href={getMangaDetailHref(binding.sourceId,binding.mangaId,"/catalog/work/"+encodeURIComponent(rawWorkId))} className="block rounded-lg border border-border-subtle p-3 text-text-primary hover:bg-surface-hover">{binding.sourceName}<span className="block text-sm text-text-secondary">{binding.detail.title}</span></Link>)}
-        <p className="text-xs text-text-secondary">Posisi membaca tetap terpisah untuk setiap sumber.</p>
+        <p className="text-xs text-text-secondary">Posisi baca tetap terpisah untuk setiap sumber.</p>
       </section>
     </main>;
   }
@@ -221,7 +221,7 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
           <p className="text-sm text-text-secondary">Belum ada sumber bacaan terverifikasi yang dapat dimuat. Data bacaan yang tersimpan tidak berubah.</p>
           <Link className="text-sm text-accent underline" href={`/search?q=${encodeURIComponent(item.title)}`}>Cari sumber bacaan</Link>
         </div>}
-      <p className="text-xs text-text-secondary">Posisi membaca tetap terpisah untuk setiap sumber.</p>
+      <p className="text-xs text-text-secondary">Posisi baca tetap terpisah untuk setiap sumber.</p>
     </section>
     <Suspense fallback={null}>
       <CatalogRelatedWorks workId={workId} genres={item.genres} snapshotId={snapshotId} />

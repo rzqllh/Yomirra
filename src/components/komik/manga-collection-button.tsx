@@ -94,7 +94,7 @@ export function MangaCollectionButton({
     e.preventDefault();
     try {
       const newCol = createCollection(newCollectionName);
-      toast.success("Koleksi Berhasil Dibuat", {
+      toast.success("Koleksi berhasil dibuat", {
         description: `Koleksi "${newCollectionName}" siap digunakan.`,
       });
 
@@ -106,8 +106,8 @@ export function MangaCollectionButton({
       setIsCreateMode(false);
       setNewCollectionName("");
     } catch (err) {
-      toast.error("Gagal Membuat Koleksi", {
-        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
+      toast.error("Gagal membuat koleksi", {
+        description: err instanceof Error ? err.message : "Periksa nama koleksi, lalu coba lagi.",
       });
     }
   };

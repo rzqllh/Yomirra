@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { isIncognito, setIncognito } from "@/shared/store/incognito-store";
 import { useReaderStore } from "@/shared/store/reader-store";
 import { ReaderSettingsDrawer } from "../reader-settings-drawer";
 
@@ -11,6 +12,19 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("ReaderSettingsDrawer & Per-Title Scope (P0 Q8/Q86)", () => {
+  it("controls device-wide incognito from the reader settings, not per-title preferences", () => {
+    setIncognito(false);
+    render(<ReaderSettingsDrawer isOpen onClose={vi.fn()} sourceId="shinigami" mangaId="demo" />);
+    const toggle = screen.getByRole("switch", { name: "Mode samaran" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    expect(isIncognito()).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    expect(isIncognito()).toBe(false);
+    setIncognito(false);
+  });
+
   const defaultPrefs = {
     imageFit: "contained" as const,
     pageGap: "none" as const,
@@ -70,7 +84,7 @@ describe("ReaderSettingsDrawer & Per-Title Scope (P0 Q8/Q86)", () => {
     );
 
     // Verify Scope Selector is visible
-    expect(screen.getByText("Cakupan pengaturan")).toBeDefined();
+    expect(screen.getByText("Berlaku untuk")).toBeDefined();
     const titleScopeBtn = screen.getByRole("button", { name: /Khusus judul ini/i });
     const globalScopeBtn = screen.getByRole("button", { name: /Semua komik/i });
     expect(titleScopeBtn).toBeDefined();
@@ -119,7 +133,7 @@ describe("ReaderSettingsDrawer & Per-Title Scope (P0 Q8/Q86)", () => {
     expect(storeState.preferences.pageGap).toBe("comfortable");
   });
 
-  it("resets per-title preferences back to global fallback when 'Reset ke default' is clicked", () => {
+  it("resets per-title preferences back to global fallback when 'Atur ulang ke default' is clicked", () => {
     // Seed initial per-title preference
     useReaderStore.setState({
       preferences: { ...defaultPrefs, background: "black" },
@@ -138,8 +152,8 @@ describe("ReaderSettingsDrawer & Per-Title Scope (P0 Q8/Q86)", () => {
       />
     );
 
-    // 'Reset ke default' button should be displayed because an override exists
-    const resetBtn = screen.getByRole("button", { name: /Reset ke default/i });
+    // 'Atur ulang ke default' button should be displayed because an override exists
+    const resetBtn = screen.getByRole("button", { name: /Atur ulang ke default/i });
     expect(resetBtn).toBeDefined();
 
     fireEvent.click(resetBtn);

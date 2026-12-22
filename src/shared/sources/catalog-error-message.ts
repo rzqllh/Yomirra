@@ -24,7 +24,7 @@ export function getCatalogErrorMessage(error: unknown): string {
     case "ROUTE_CHANGED":
       return "Format data sumber berubah. Katalog belum bisa ditampilkan.";
     case "CONTENT_RESTRICTED":
-      return "Konten ini hanya tersedia untuk akun dengan usia terverifikasi.";
+      return "Konten ini dibatasi oleh pengaturan atau akses sumber.";
     case "SOURCE_DISABLED":
       return "Sumber sedang dinonaktifkan. Pilih sumber lain.";
     default:

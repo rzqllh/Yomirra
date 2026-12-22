@@ -22,7 +22,7 @@ export default function AdminError({
   return (
     <ErrorState
       title="Portal admin belum bisa dimuat"
-      description="Portal admin mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Portal admin mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

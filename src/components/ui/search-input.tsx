@@ -59,7 +59,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
             onClick={handleClear}
             variant="ghost"
             className="border-0 shadow-none text-text-muted hover:text-text-primary shrink-0"
-            aria-label="Clear search"
+            aria-label="Hapus pencarian"
           >
             <X size={16} weight="regular" />
           </IconButton>

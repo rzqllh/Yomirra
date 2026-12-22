@@ -63,10 +63,10 @@ const CommandDialog = ({ children, shouldFilter, filter, ...props }: CommandDial
             e.preventDefault();
           }}
         >
-          <DialogTitle className="sr-only">Quick Search</DialogTitle>
-          <DialogDescription className="sr-only">Cari judul dengan sumber Jelajah yang sedang dipilih.</DialogDescription>
+          <DialogTitle className="sr-only">Pencarian cepat</DialogTitle>
+          <DialogDescription className="sr-only">Cari judul di sumber Jelajah yang dipilih.</DialogDescription>
           <Command
-            label="Quick Search di sumber Jelajah"
+            label="Pencarian cepat di sumber Jelajah"
             shouldFilter={shouldFilter}
             filter={filter}
           >

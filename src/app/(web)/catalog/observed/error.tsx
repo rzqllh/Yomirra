@@ -22,7 +22,7 @@ export default function ObservedCatalogError({
   return (
     <ErrorState
       title="Katalog terpantau belum bisa dimuat"
-      description="Halaman katalog terpantau mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman katalog terpantau mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

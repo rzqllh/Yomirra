@@ -33,7 +33,7 @@ export function StorageWarningBanner() {
       <div className="flex-1 pr-6">
         <h4 className="text-sm font-bold text-text-primary mb-1">Penyimpanan di iPhone/iPad</h4>
         <p className="text-xs text-text-muted leading-relaxed">
-          Browser dapat membersihkan data offline saat ruang penyimpanan menipis. Simpan ulang chapter jika data offline terhapus.
+          Browser dapat menghapus data offline saat ruang penyimpanan menipis. Unduh ulang chapter jika data terhapus.
         </p>
       </div>
       <IconButton

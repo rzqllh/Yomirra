@@ -47,7 +47,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   },
   maintenanceMode: {
     enabled: false,
-    message: "Yomirra sedang dalam pemeliharaan berkala untuk peningkatan performa. Silakan kembali beberapa saat lagi.",
+    message: "Yomirra sedang menjalani pemeliharaan berkala untuk meningkatkan performa. Coba kembali nanti.",
   },
   spotlight: {
     pinnedManga: [],

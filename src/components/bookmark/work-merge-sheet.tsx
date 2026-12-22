@@ -73,7 +73,7 @@ export function WorkMergeSheet({
           </SheetTitle>
           <SheetDescription className="text-xs text-text-muted">
             {target ? "Gabungkan dengan “" + target.title + "”. Riwayat tiap sumber tetap tersimpan." :
-              "Pilih judul tujuan untuk digabungkan dalam satu kartu tanpa menghapus data sumber aslinya."}
+              "Pilih judul lain untuk digabungkan menjadi satu kartu. Data dari sumber asal tetap tersimpan."}
           </SheetDescription>
         </SheetHeader>
 
@@ -100,7 +100,7 @@ export function WorkMergeSheet({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onClear={() => setQuery("")}
-            placeholder="Cari judul target di Library..."
+            placeholder="Cari judul di Library…"
           />
         </div>
 

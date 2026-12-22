@@ -22,7 +22,7 @@ export default function LibraryError({
   return (
     <ErrorState
       title="Jelajah belum bisa dimuat"
-      description="Halaman Jelajah mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman Jelajah mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

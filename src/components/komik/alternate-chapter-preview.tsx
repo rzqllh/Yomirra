@@ -54,7 +54,7 @@ export function AlternateChapterPreview({ sourceId, mangaId, currentChapterTitle
         <p role="status" className="text-xs text-text-secondary">Memeriksa daftar chapter...</p>
       ) : result?.type === "EXACT" ? (
         <>
-          <p role="status" className="text-xs text-text-secondary">Nomor chapter cocok. Kesetaraan rilis belum terverifikasi. Riwayat lama tidak dipindahkan.</p>
+          <p role="status" className="text-xs text-text-secondary">Nomor chapter cocok, tetapi belum dipastikan rilisnya sama. Riwayat lama tidak dipindahkan.</p>
           <Button variant="outline" onClick={() => onOpenChapter(result.chapter.id)} className="min-h-11">
             Buka {result.chapter.title}
           </Button>

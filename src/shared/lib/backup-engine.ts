@@ -225,7 +225,7 @@ export function performDryRun(
 
   // File size check (10MB limit)
   if (new Blob([jsonContent]).size > 10 * 1024 * 1024) {
-    preview.errors.push({ path: "file", message: "Ukuran file backup melebihi batas 10 MB" });
+    preview.errors.push({ path: "file", message: "Ukuran berkas cadangan melebihi 10 MB." });
     return preview;
   }
 
@@ -234,12 +234,12 @@ export function performDryRun(
   try {
     rawParsed = JSON.parse(jsonContent);
   } catch {
-    preview.errors.push({ path: "file", message: "Format JSON tidak valid atau korup" });
+    preview.errors.push({ path: "file", message: "Berkas JSON tidak valid atau rusak." });
     return preview;
   }
 
   if (!rawParsed || typeof rawParsed !== "object") {
-    preview.errors.push({ path: "file", message: "Struktur root JSON tidak valid" });
+    preview.errors.push({ path: "file", message: "Struktur utama berkas JSON tidak valid." });
     return preview;
   }
 
@@ -247,7 +247,7 @@ export function performDryRun(
   const schemaVersion = "schemaVersion" in rawParsed ? rawParsed.schemaVersion : undefined;
   if (typeof schemaVersion === "number" && schemaVersion > 3) {
     preview.isVersionSupported = false;
-    preview.warnings.push(`Versi schema backup (${schemaVersion}) lebih baru dan tidak didukung`);
+    preview.warnings.push(`Versi skema cadangan (${schemaVersion}) lebih baru dan belum didukung.`);
     preview.errors.push({ path: "schemaVersion", message: "unsupported_future_schema" });
     return preview;
   }

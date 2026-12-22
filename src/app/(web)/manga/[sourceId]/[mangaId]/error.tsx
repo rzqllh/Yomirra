@@ -22,7 +22,7 @@ export default function MangaDetailError({
       <EmptyState
         icon={<WarningCircle size={48} weight="duotone" className="text-semantic-error" />}
         title="Detail komik belum bisa dimuat"
-        description="Sumber komik tidak merespons saat ini. Coba muat ulang halaman ini atau cari sumber lain untuk membacanya."
+        description="Sumber komik tidak merespons saat ini. Coba muat ulang halaman atau cari sumber lain untuk membaca komik ini."
         action={
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             <Button onClick={() => reset()} variant="primary" className="min-h-11 px-5 font-semibold">

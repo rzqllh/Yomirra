@@ -15,7 +15,7 @@ export function CatalogControls({
     <section
       aria-label={label}
       className={cn(
-        "koma-panel space-y-3 p-4 md:space-y-4 md:p-5",
+        "koma-panel w-full min-w-0 space-y-3 p-4 md:space-y-4 md:p-5",
         className
       )}
     >

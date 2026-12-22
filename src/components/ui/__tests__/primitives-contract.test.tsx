@@ -286,7 +286,7 @@ describe("YOM-02: UI Primitives Contract & Parity", () => {
 
       const input = screen.getByPlaceholderText("Cari manga...") as HTMLInputElement
       expect(input.value).toBe("One Piece")
-      const clearBtn = screen.getByRole("button", { name: /clear search/i })
+      const clearBtn = screen.getByRole("button", { name: /hapus pencarian/i })
       fireEvent.click(clearBtn)
       expect(onClear).toHaveBeenCalledTimes(1)
     })

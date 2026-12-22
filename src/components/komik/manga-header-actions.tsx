@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useMounted } from "@/shared/hooks/use-mounted";
-import { IncognitoToggle } from "@/components/chrome/incognito-toggle";
 import { cn } from "@/shared/utils/cn";
 
 interface MangaHeaderActionsProps {
@@ -34,13 +33,13 @@ export function MangaHeaderActions({
 
   const handleToggleMute = () => {
     if (!rawIsInLibrary) {
-      toast.info("Simpan komik ini terlebih dahulu untuk mengaktifkan notifikasi pembaruan");
+      toast.info("Simpan komik ini terlebih dulu untuk mengaktifkan notifikasi pembaruan.");
       return;
     }
 
     if (isMuted) {
       unmuteManga(mangaKey);
-      toast.success("Notifikasi diaktifkan untuk manga ini");
+      toast.success("Notifikasi aktif untuk komik ini.");
     } else {
       muteManga(mangaKey);
     }
@@ -71,8 +70,8 @@ export function MangaHeaderActions({
         throw new Error("Clipboard unavailable");
       }
       await navigator.clipboard.writeText(url);
-      toast.success("Tautan Disalin", {
-        description: "Tautan komik berhasil disalin ke papan klip.",
+      toast.success("Tautan disalin", {
+        description: "Tautan komik disalin ke papan klip.",
       });
     } catch {
       toast.error("Tautan gagal disalin", { description: url });
@@ -81,7 +80,6 @@ export function MangaHeaderActions({
 
   return (
     <div className="flex items-center gap-2 shrink-0 pointer-events-auto">
-      <IncognitoToggle />
       <button
         onClick={handleShare}
         aria-label="Bagikan"
@@ -94,7 +92,7 @@ export function MangaHeaderActions({
         onClick={handleToggleMute}
         aria-label={
           !isInLibrary
-            ? "Notifikasi pembaruan (simpan komik terlebih dahulu)"
+            ? "Simpan komik untuk mengaktifkan notifikasi pembaruan"
             : isMuted
             ? "Bunyikan notifikasi"
             : "Senyapkan notifikasi"

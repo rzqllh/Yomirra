@@ -22,7 +22,7 @@ export default function SourcesError({
   return (
     <ErrorState
       title="Daftar sumber belum bisa dimuat"
-      description="Halaman daftar sumber mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman daftar sumber mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

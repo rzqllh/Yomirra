@@ -75,7 +75,7 @@ describe("Quick Search scope and dialog", () => {
       },
     });
     open();
-    const input = await screen.findByRole("combobox", { name: "Quick Search di sumber Jelajah" });
+    const input = await screen.findByRole("combobox", { name: "Pencarian cepat di sumber Jelajah" });
     fireEvent.change(input, { target: { value: "solo" } });
     await screen.findByText("Semua sumber aktif");
     await screen.findAllByText("Solo Leveling");
@@ -85,7 +85,7 @@ describe("Quick Search scope and dialog", () => {
   it("opens on Cari but searches Jelajah's source without overwriting Cari selection", async () => {
     const search = vi.spyOn(apiClient, "searchGlobal").mockResolvedValue(response("a"));
     open();
-    const input = await screen.findByRole("combobox", { name: "Quick Search di sumber Jelajah" });
+    const input = await screen.findByRole("combobox", { name: "Pencarian cepat di sumber Jelajah" });
     fireEvent.change(input, { target: { value: "work" } });
     await screen.findByText("Work a");
     expect(search).toHaveBeenCalledWith("work", ["a"], 1, true, undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }));
@@ -128,7 +128,7 @@ describe("Quick Search scope and dialog", () => {
 
   it("restores the original trigger focus on Escape", async () => {
     const trigger = open();
-    await screen.findByRole("dialog", { name: "Quick Search" });
+    await screen.findByRole("dialog", { name: "Pencarian cepat" });
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
@@ -137,15 +137,15 @@ describe("Quick Search scope and dialog", () => {
     const trigger = open();
     const input = await screen.findByRole("combobox");
     fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Quick Search" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Pencarian cepat" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
   it("handles global Escape while the dialog is open regardless of the keyboard event target", async () => {
     const trigger = open();
-    await screen.findByRole("dialog", { name: "Quick Search" });
+    await screen.findByRole("dialog", { name: "Pencarian cepat" });
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Quick Search" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Pencarian cepat" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });
