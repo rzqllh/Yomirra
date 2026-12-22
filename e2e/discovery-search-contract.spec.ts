@@ -220,7 +220,12 @@ for (const path of ["/library?source=komiku&genre=action", "/search?q=%23action"
       } }) });
     });
     await page.goto(path);
-    await expect(page.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.")).toBeVisible({ timeout: 15000 });
+    if (path.startsWith("/library")) {
+      await expect(page.getByText("Belum ada hasil di halaman ini", { exact: true })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText("Masih ada halaman berikutnya.", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.", { exact: true })).toBeVisible({ timeout: 15000 });
+    }
     const pager = page.getByRole("navigation", { name: "Paginasi" });
     const previous = pager.getByRole("button", { name: "Ke halaman sebelumnya" });
     const next = pager.getByRole("button", { name: "Ke halaman berikutnya" });

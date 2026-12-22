@@ -33,7 +33,7 @@ for (const width of [320, 360, 1440]) {
           expect((await control.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y);
         }
       } else {
-        await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Lokasi halaman" })).toBeVisible();
         const search = page.getByRole("button", { name: "Cari komik…", exact: true });
         await expect(search).toBeVisible();
         await expect(search).toHaveAttribute("aria-keyshortcuts", /^(Control|Meta)\+K$/);

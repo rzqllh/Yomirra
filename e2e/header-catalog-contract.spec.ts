@@ -6,7 +6,7 @@ const desktopEdge = 768;
 
 function topNav(page: Page) {
   return page.locator("header").filter({
-    has: page.getByRole("navigation", { name: "Breadcrumb", exact: true, includeHidden: true }),
+    has: page.getByRole("navigation", { name: "Lokasi halaman", exact: true, includeHidden: true }),
   });
 }
 
@@ -30,7 +30,7 @@ for (const { path, title } of [
   { path: "/search", title: "Cari" },
   { path: "/downloads", title: "Unduhan" },
   { path: "/account", title: "Akun & Sinkronisasi" },
-  { path: "/help", title: "Ada yang tidak berjalan semestinya?" },
+  { path: "/help", title: "Butuh bantuan?" },
 ]) {
   test(`${path} has one accessible H1 and main across md`, async ({ page }) => {
     await page.setViewportSize({ width: mobileEdge, height: 640 });

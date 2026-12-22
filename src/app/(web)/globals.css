@@ -2226,14 +2226,14 @@ body.reader-active section:has(> [data-sonner-toaster]) {
     align-self: flex-start !important;
   }
   [data-sonner-toast][data-styled="true"].history-undo-toast {
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     gap: 8px !important;
     padding-block: 10px !important;
   }
   [data-sonner-toast].history-undo-toast [data-action] {
-    margin: 6px 0 0 44px !important;
-    align-self: flex-start !important;
+    margin: 0 !important;
+    align-self: center !important;
     min-height: 44px !important;
   }
 }

@@ -57,7 +57,7 @@ async function expectHeading(page: Page, name: string) {
 }
 
 async function desktopBackLink(page: Page) {
-  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb", exact: true });
+  const breadcrumb = page.getByRole("navigation", { name: "Lokasi halaman", exact: true });
   await expect(breadcrumb.getByRole("link", { name: "Sumber", exact: true }))
     .toHaveAttribute("href", "/sources");
   await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText("Katalog sumber");
@@ -131,7 +131,7 @@ test("source catalog retries and preserves sort through keyboard pagination", as
   await expect(main.getByText("Gagal memuat data dari " + source.name + ".")).toBeVisible({ timeout: 25_000 });
   available = true;
   await main.getByRole("button", { name: "Coba lagi" }).press("Enter");
-  const pager = main.getByRole("navigation", { name: "Paginasi" });
+  const pager = main.getByRole("navigation", { name: "Halaman katalog" });
   await expect(pager.getByRole("button", { name: "Sebelumnya" })).toHaveJSProperty("disabled", true);
   await expect(pager.locator('[aria-current="page"]')).toHaveText("1");
   await pager.getByRole("link", { name: "Selanjutnya" }).press("Enter");

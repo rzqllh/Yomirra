@@ -165,7 +165,7 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
       const longTitle = cards.getByText(works[0].title, { exact: true });
       await expect(longTitle).toBeVisible();
       await expect(longTitle).toHaveAttribute("title", works[0].title);
-      const grid = mode.endsWith("Grid");
+      const grid = mode === "Tampilan grid";
       const geometry = await cards.evaluateAll(items => items.map(item => {
         const heading = item.querySelector("h3")!;
         const rect = heading.getBoundingClientRect();

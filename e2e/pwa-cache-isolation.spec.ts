@@ -1,4 +1,6 @@
-import { expect, test } from "./fixtures";
+import { expect, test as base } from "./fixtures";
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -11,7 +13,50 @@ import {
 import { CONTENT_PREFERENCE_COOKIE } from "../src/shared/sources/content-policy";
 import { getDownloadChapterId, getOfflineImageUrl } from "../src/shared/utils/download-helpers";
 
-test("offline cache retains downloads and only stores safe documents", async ({ context, page, baseURL }) => {
+// A dedicated loopback origin can actually disconnect its network independently of Playwright's browser-only offline emulation.
+const test = base.extend<{ offlineOrigin: { url: string; disconnect: () => Promise<void> } }>({
+  offlineOrigin: async ({ baseURL }, provideOrigin) => {
+    if (!baseURL || !["localhost", "127.0.0.1"].includes(new URL(baseURL).hostname)) {
+      throw new Error("Offline fixture requires a local production server");
+    }
+    const upstream = new URL(baseURL);
+    const proxy = createServer((incoming, outgoing) => {
+      const target = new URL(incoming.url ?? "/", upstream);
+      if (target.origin !== upstream.origin) {
+        outgoing.writeHead(400).end();
+        return;
+      }
+      const forwarded = request(target, {
+        method: incoming.method, headers: incoming.headers,
+      }, (response) => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(outgoing);
+      });
+      forwarded.on("error", () => outgoing.destroy());
+      outgoing.on("close", () => forwarded.destroy());
+      incoming.pipe(forwarded);
+    });
+    await new Promise<void>((resolve, reject) => {
+      proxy.once("error", reject);
+      proxy.listen(0, "127.0.0.1", resolve);
+    });
+    let stopped = false;
+    const disconnect = async () => {
+      if (stopped) return;
+      stopped = true;
+      await new Promise<void>((resolve) => {
+        proxy.close(() => resolve());
+        proxy.closeAllConnections();
+      });
+    };
+    try {
+      await provideOrigin({ url: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`, disconnect });
+    } finally { await disconnect(); }
+  },
+});
+
+test("offline cache retains downloads and only stores safe documents", async ({ context, page, offlineOrigin }) => {
+  const baseURL = offlineOrigin.url;
   test.skip(process.env.E2E_PRODUCTION_BUILD !== "1", "Requires a production service worker build");
 
   await page.addInitScript(() => {
@@ -19,7 +64,7 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
       state: { hasCompletedOnboarding: true, _hasHydrated: true }, version: 0,
     }));
   });
-  await page.goto("/settings");
+  await page.goto(new URL("/settings",baseURL).href);
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   const publicPrecachePaths = await page.evaluate(async () => {
     const names = (await caches.keys()).filter((name) => name.includes("precache"));
@@ -47,12 +92,12 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
     }));
   }, { unsafeImage, downloads: EXPLICIT_DOWNLOADS_CACHE_NAME });
 
-  expect((await page.goto(unsafeImage))?.status()).toBe(404);
+  expect((await page.goto(new URL(unsafeImage,baseURL).href))?.status()).toBe(404);
   await context.addCookies([
     { name: CONTENT_PREFERENCE_COOKIE, value: "false", url: baseURL! },
     { name: "yomirra_dynamic_sources_urls", value: "[]", url: baseURL! },
   ]);
-  const optedIn = await page.goto("/settings?cache-check=opted-in");
+  const optedIn = await page.goto(new URL("/settings?cache-check=opted-in",baseURL).href);
   expect(optedIn?.headers()[SAFE_OFFLINE_PAGE_HEADER]).toBeUndefined();
   expect(await page.evaluate(async (name) => {
     const cache = await caches.open(name);
@@ -150,9 +195,11 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
   expect(await retainedImageType(), "raster fixture after worker upgrade").toBe("image/png");
   await page.close();
   await context.setOffline(true);
+  await offlineOrigin.disconnect();
+
   const offlineDownloads = await context.newPage();
   // Simulate the manifest start_url when the regular page cache has no home document.
-  await offlineDownloads.goto("/");
+  await offlineDownloads.goto(new URL("/",baseURL).href);
   await expect(offlineDownloads).toHaveURL(/\/downloads$/);
   await expect(offlineDownloads.getByRole("heading", { name: "Unduhan", exact: true })).toBeVisible();
   const image = await offlineDownloads.evaluate(async ({ url, cacheName }) => {
@@ -174,13 +221,21 @@ test("offline cache retains downloads and only stores safe documents", async ({ 
   await expect(offlineDownloads).toHaveURL(/\/downloads$/);
   await reader.getByRole("button", { name: "Tutup" }).click();
   await offlineDownloads.getByRole("button", { name: "Baca Offline Fixture - Chapter 2" }).click();
-  await expect(reader.getByText("Unduhan ini memerlukan verifikasi konten", { exact: false })).toBeVisible();
+  await expect(reader.getByText("Verifikasi konten unduhan ini memerlukan internet. Buka chapter saat terhubung ke internet.", { exact: true })).toBeVisible();
   await expect(reader.getByRole("img", { name: /^Halaman / })).toHaveCount(0);
   expect(await offlineDownloads.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), unsafeImage)).toBe(false);
   expect(await offlineDownloads.evaluate(async (url) => fetch(url).then((response) => response.ok, () => false), removedImage)).toBe(false);
-  expect(await offlineDownloads.evaluate(async () => fetch("/api/health/live").then(() => false, () => true))).toBe(true);
+  const offlineHealth = await offlineDownloads.evaluate(async () => {
+    const cached = Boolean(await caches.match("/api/health/live"));
+    try {
+      const response = await fetch("/api/health/live", { cache: "no-store" });
+      return { rejected: false, cached, online: navigator.onLine, status: response.status, responseType: response.type };
+    } catch { return { rejected: true, cached, online: navigator.onLine }; }
+  });
+  expect(offlineHealth.rejected, JSON.stringify(offlineHealth)).toBe(true);
+  expect(offlineHealth.cached).toBe(false);
   const offlineSettings = await context.newPage();
-  const cached = await offlineSettings.goto("/settings");
+  const cached = await offlineSettings.goto(new URL("/settings",baseURL).href);
   expect(cached?.status()).toBe(200);
   expect(cached?.headers()[SAFE_OFFLINE_PAGE_HEADER]).toBe(SAFE_OFFLINE_PAGE_SCOPE);
   await expect(offlineSettings.getByRole("heading", { name: "Pengaturan", exact: true })).toBeVisible();
