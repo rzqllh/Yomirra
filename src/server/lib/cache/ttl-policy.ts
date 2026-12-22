@@ -129,7 +129,7 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
   },
   micro_shelves: {
     taskType: "micro_shelves",
-    modelTier: "flash",
+    modelTier: "flash-lite",
     maxOutputTokens: 8192,
     ttlSeconds: 7 * DAY,
     keyPrefix: "v1:shelves",

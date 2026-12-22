@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getEditorialStore } from "@/server/lib/explore/editorial-store";
+import { distinctShelves, getEditorialStore } from "@/server/lib/explore/editorial-store";
 import { discoverySourceIds } from "@/server/lib/explore/reader-radar";
 import { projectCanonicalHit } from "@/server/lib/search/canonical-catalog";
 import { getCanonicalStore } from "@/server/lib/sources/canonical-store";
@@ -23,10 +23,13 @@ export async function GET(request: NextRequest) {
     const ids = [...new Set(edition.shelves.flatMap((s) => s.canonicalIds))];
     const rows = await getCanonicalStore().listEnrichedPage("", ids.length, ids);
     const hits = new Map(rows.map((row) => [row.canonicalId, projectCanonicalHit(row, sources, options)]));
-    const data: EditorialShelf[] = edition.shelves.flatMap(({ slug, title, description, canonicalIds }) => {
-      const items = canonicalIds.flatMap((id) => hits.get(id) ?? []);
-      return items.length ? [{ slug, title, subtitle: description ?? "", items }] : [];
-    });
+    // Source and access filters can leave two different shelves with the same visible books.
+    const visible = edition.shelves.map((shelf) => ({
+      ...shelf, canonicalIds: shelf.canonicalIds.filter((id) => hits.get(id)),
+    }));
+    const data: EditorialShelf[] = distinctShelves(visible).map(({ slug, title, description, canonicalIds }) => ({
+      slug, title, subtitle: description ?? "", items: canonicalIds.map((id) => hits.get(id)!),
+    }));
     return NextResponse.json({ data }, { headers });
   } catch {
     return NextResponse.json({ error: { code: "SHELVES_UNAVAILABLE" } }, { status: 503, headers });

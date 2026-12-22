@@ -37,9 +37,14 @@ it("reads the current ordered public titles only and never enters the gateway", 
   }
   vi.spyOn(getEditorialStore(), "active").mockResolvedValue({
     activeFrom: at, activeUntil: new Date(Date.now() + 60000).toISOString(),
-    shelves: ["first", "missing", "unsafe", "last"].map((slug, i) => ({
-      slug, title: slug, canonicalIds: [["b", "deleted", "a"], ["deleted"], ["blocked"], ["a"]][i],
-    })),
+    shelves: [
+      { slug: "first", title: "Kisah Romantis", canonicalIds: ["b", "deleted", "a", "b"] },
+      { slug: "missing", title: "Last", canonicalIds: ["deleted"] },
+      { slug: "unsafe", title: "Unsafe", canonicalIds: ["blocked"] },
+      { slug: "same-books", title: "Other", canonicalIds: ["a", "b", "blocked"] },
+      { slug: "same-heading", title: "KISAH   romantis", canonicalIds: ["b"] },
+      { slug: "last", title: "Last", canonicalIds: ["a"] },
+    ],
   });
   const response = await load();
   expect(response.headers.get("cache-control")).toContain("private");

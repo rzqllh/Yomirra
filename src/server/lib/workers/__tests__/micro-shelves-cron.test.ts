@@ -13,7 +13,7 @@ async function setup(count = 4) {
   const store = new LocalEditorialStore();
   const cache = new MemoryAiCacheStore({ now });
   const cacheManager = new CacheManager({ now, store: cache });
-  const gateway = new MockGeminiGateway({ cacheManager, now });
+  const gateway = new MockGeminiGateway({ cacheManager, now, models: { "flash-lite": "fast-shelf-model" } });
   for (let n = 1; n <= count; n++) {
     const id = "series-" + n;
     const entry = { title: "Komik " + n + " email@example.org", sourceId: "a", sourceSlug: id, latestChapterNum: 40 };
@@ -33,8 +33,9 @@ describe("weekly editorial generation", () => {
     expect(write).toHaveBeenCalledTimes(3);
     expect(write.mock.calls[0][0].cacheKey).toMatch(/^v1:shelves:[a-f0-9]{32}$/);
     expect(write.mock.calls[0][1]).toBe(604800);
-    for (const { prompt, taskType } of ctx.gateway.upstreamRequests) {
+    for (const { prompt, taskType, model } of ctx.gateway.upstreamRequests) {
       expect(taskType).toBe("micro_shelves");
+      expect(model).toBe("fast-shelf-model");
       expect(prompt.length).toBeLessThanOrEqual(4000);
       expect(prompt).not.toMatch(/email@|not-for-prompt|sourceSlug/);
       expect(JSON.parse(prompt)).toContainEqual(expect.objectContaining({ canonicalId: "series-1", latestChapterNum: 40 }));
@@ -46,6 +47,60 @@ describe("weekly editorial generation", () => {
     const replay = await runMicroShelvesCron({ ...ctx, store: new LocalEditorialStore() });
     expect(replay).toMatchObject({ attempts: 0, cached: 3, published: 4 });
     expect(ctx.gateway.upstreamCalls).toBe(0);
+  });
+
+  it("skips repeated headings and series sets across slugs before filling the six slots", async () => {
+    const ctx = await setup(6);
+    const generate = ctx.gateway.generate.bind(ctx.gateway);
+    vi.spyOn(ctx.gateway, "generate").mockImplementation(async (request) => {
+      const shelves = structuredClone(DEFAULT_MOCK_AI_RESPONSES.micro_shelves.shelves);
+      shelves[0] = { slug: "first", title: "Kisah Romantis", canonicalIds: ["series-2", "series-1", "series-2"] };
+      if (ctx.gateway.upstreamCalls) {
+        shelves[0] = { slug: "repeat", title: "KISAH   romantis", canonicalIds: ["series-5", "series-6"] };
+        shelves[1] = { slug: "reversed", title: "Other", canonicalIds: ["series-1", "series-2"] };
+        shelves[2] = { slug: "five", title: "Five", canonicalIds: ["series-5"] };
+        shelves[3] = { slug: "six", title: "Six", canonicalIds: ["series-6"] };
+      }
+      ctx.gateway.setResponse({ shelves });
+      return generate(request);
+    });
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ published: 6 });
+    const edition = await ctx.store.active(at);
+    expect(edition?.shelves.map((s) => s.slug)).toEqual(["first", "shelf-2", "shelf-3", "five", "shelf-4", "six"]);
+    expect(edition?.shelves[0].canonicalIds).toHaveLength(2);
+  });
+
+  it("does not publish an undersized edition when all groups contain the same books", async () => {
+    const ctx = await setup();
+    const shelves = DEFAULT_MOCK_AI_RESPONSES.micro_shelves.shelves.map((shelf) => ({
+      ...shelf, canonicalIds: ["series-1"],
+    }));
+    ctx.gateway.setResponse({ shelves });
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ published: 0, reason: "invalid_output" });
+    expect(ctx.cache.size()).toBe(0);
+    expect(await ctx.store.active(at)).toBeNull();
+  });
+
+  it("keeps a complete draft if mixing focuses would leave fewer than four distinct groups", async () => {
+    const ctx = await setup();
+    const generate = ctx.gateway.generate.bind(ctx.gateway);
+    vi.spyOn(ctx.gateway, "generate").mockImplementation(async (request) => {
+      const shelves = structuredClone(DEFAULT_MOCK_AI_RESPONSES.micro_shelves.shelves);
+      if (ctx.gateway.upstreamCalls) {
+        // The second focus pairs title two with book three, and title three with book one.
+        shelves[0].title = "Shelf Two";
+        shelves[0].canonicalIds = ["series-3"];
+        shelves[0].slug = "alternative";
+        shelves[1].title = "Shelf Three";
+        shelves[1].canonicalIds = ["series-1"];
+        shelves[2].title = "Shelf One";
+        shelves[2].canonicalIds = ["series-2"];
+      }
+      ctx.gateway.setResponse({ shelves });
+      return generate(request);
+    });
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ published: 4 });
+    expect((await ctx.store.active(at))?.shelves.map((s) => s.slug)).toEqual(["shelf-1", "shelf-2", "shelf-3", "shelf-4"]);
   });
 
   it.each(["429", "timeout", "invalid_json", "invalid_schema"] as const)("keeps %s failures out of both stores", async (failure) => {

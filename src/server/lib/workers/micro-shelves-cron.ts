@@ -1,7 +1,7 @@
 import { getGeminiGateway, type GeminiGateway } from "@/server/lib/ai/gemini-gateway";
 import { buildMicroShelvesPrompt } from "@/server/lib/ai/prompts";
 import { getAiTaskPolicy } from "@/server/lib/cache/ttl-policy";
-import { getEditorialStore, type EditorialStore, type ShelfEdition } from "@/server/lib/explore/editorial-store";
+import { distinctShelves, getEditorialStore, type EditorialStore, type ShelfEdition } from "@/server/lib/explore/editorial-store";
 import { discoverySourceIds } from "@/server/lib/explore/reader-radar";
 import { enrichedCatalog, projectCanonicalHit } from "@/server/lib/search/canonical-catalog";
 import { getCanonicalStore, type CanonicalStore } from "@/server/lib/sources/canonical-store";
@@ -48,15 +48,25 @@ export async function runMicroShelvesCron(options: Options = {}) {
     const built = buildMicroShelvesPrompt(candidates, focus, day);
     const allowed = new Map(Object.entries(built.cacheInput.ids));
     if (allowed.size < 4) return { ...result, reason: "insufficient_catalog" };
+    let tooFewDistinct = false;
     const response = await gateway.generate({
       ...built, taskType: "micro_shelves", clientId: "cron:micro-shelves",
-      beforeUpstreamAttempt: async () => { result.attempts++; },
-      acceptOutput: ({ shelves }) => new Set(shelves.map((s) => s.slug)).size === shelves.length &&
-        shelves.every((s) => s.canonicalIds.every((id) => allowed.has(id))),
+      beforeUpstreamAttempt: async () => {
+        // A rejected cache entry must not classify a subsequent model error.
+        tooFewDistinct = false;
+        result.attempts++;
+      },
+      acceptOutput: ({ shelves }) => {
+        if (new Set(shelves.map((s) => s.slug)).size !== shelves.length ||
+          !shelves.every((s) => s.canonicalIds.every((id) => allowed.has(id)))) return false;
+        tooFewDistinct = distinctShelves(shelves).length < 4;
+        return !tooFewDistinct;
+      },
     });
     if (!response.ok) {
-      // Each validated draft already contains a complete edition. A slow
-      // additional focus must not discard it or bypass the final ID check.
+      // A rejected draft never enters the cache. Try the other focuses
+      // without discarding a complete edition or bypassing the final ID check.
+      if (response.reason === "invalid_output" && tooFewDistinct) continue;
       if (response.reason === "timeout" && drafts.length) continue;
       return { ...result, reason: response.reason };
     }
@@ -71,23 +81,22 @@ export async function runMicroShelvesCron(options: Options = {}) {
     drafts.push(draft);
   }
 
+  if (!drafts.length) return { ...result, reason: "invalid_output" };
   // Re-read all returned IDs, including drafts that won't make the final rotation.
   const current = await catalog.listEnrichedPage("", returned.size, [...returned]);
   const valid = new Set(current.filter((row) => projectCanonicalHit(row, sources, { hideNsfw: true }))
     .map((row) => row.canonicalId));
   if ([...returned].some((id) => !valid.has(id))) return { ...result, reason: "catalog_changed" };
 
-  const chosen = new Map<string, ShelfEdition["shelves"][number]>();
-  for (let i = 0; i < 6 && chosen.size < 6; i++) {
+  const rotation: ShelfEdition["shelves"] = [];
+  for (let i = 0; i < 6; i++) {
     for (const draft of drafts) {
-      const item = draft[i];
-      if (item && !chosen.has(item.slug)) {
-        chosen.set(item.slug, { ...item, canonicalIds: [...new Set(item.canonicalIds)] });
-      }
-      if (chosen.size === 6) break;
+      if (draft[i]) rotation.push(draft[i]);
     }
   }
-  const shelves = [...chosen.values()];
+  const chosen = distinctShelves(rotation);
+  // Interleaving may introduce title and membership conflicts across drafts.
+  const shelves = chosen.length >= 4 ? chosen.slice(0, 6) : distinctShelves(drafts[0]);
   await store.publish({ activeFrom, activeUntil, shelves });
   return { ...result, published: shelves.length, reason: null };
 }
