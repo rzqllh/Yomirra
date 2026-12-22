@@ -90,7 +90,7 @@ describe("CacheManager", () => {
     const parse = (value: unknown) =>
       value && typeof value === "object" ? (value as { n: number }) : null;
 
-    await cache.set("v1:vibe:abc", "vibe_search", { n: 1 }, 60, "gemini-2.5-flash-lite");
+    await cache.set("v1:vibe:abc", "vibe_search", { n: 1 }, 60, "gemini-3.5-flash-lite");
     expect(await cache.get("v1:vibe:abc", parse)).toEqual({ n: 1 });
 
     cache.clearL1();

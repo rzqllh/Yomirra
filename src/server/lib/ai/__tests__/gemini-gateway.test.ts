@@ -7,7 +7,9 @@ import {
   MockGeminiGateway,
   resolveGeminiEndpoint,
   resolveGeminiEndpointMode,
+  resolveGeminiModels,
 } from "../gemini-gateway";
+import { AI_TASK_POLICIES } from "@/server/lib/cache/ttl-policy";
 import { MemoryAiCacheStore, CacheManager } from "@/server/lib/cache/cache-manager";
 
 function clock(start = 1_800_000_000_000) {
@@ -104,7 +106,7 @@ describe("GeminiGateway pipeline", () => {
     });
     expect(gateway.upstreamCalls).toBe(1);
     expect(gateway.upstreamRequests[0]?.responseMimeType).toBe("application/json");
-    expect(gateway.upstreamRequests[0]?.maxOutputTokens).toBe(256);
+    expect(gateway.upstreamRequests[0]?.maxOutputTokens).toBe(512);
     expect(store.size()).toBe(1);
   });
 
@@ -337,6 +339,28 @@ describe("GeminiGateway pipeline", () => {
 });
 
 describe("GeminiRestUpstream", () => {
+  it("uses current model defaults and respects both environment overrides", () => {
+    try {
+      vi.stubEnv("YOMIRRA_GEMINI_FLASH_MODEL", undefined);
+      vi.stubEnv("YOMIRRA_GEMINI_FLASH_LITE_MODEL", undefined);
+      expect(resolveGeminiModels()).toEqual({
+        flash: "gemini-3.8-flash",
+        "flash-lite": "gemini-3.5-flash-lite",
+      });
+      vi.stubEnv("YOMIRRA_GEMINI_FLASH_MODEL", "gemini-4-hydrogen");
+      vi.stubEnv("YOMIRRA_GEMINI_FLASH_LITE_MODEL", "gemini-helium");
+      expect(resolveGeminiModels()).toEqual({ flash: "gemini-4-hydrogen", "flash-lite": "gemini-helium" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reserves at least 512 output tokens for structured responses", () => {
+    for (const policy of Object.values(AI_TASK_POLICIES)) {
+      expect(policy.maxOutputTokens, policy.taskType).toBeGreaterThanOrEqual(512);
+    }
+  });
+
   it("sends JSON schema config, API key header, and abort signal", async () => {
     const calls: Array<{ url: string; init: RequestInit }> = [];
     const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -354,9 +378,9 @@ describe("GeminiRestUpstream", () => {
     const upstream = new GeminiRestUpstream({ apiKey: "test-key", fetchImpl });
     const result = await upstream.generate({
       taskType: "term_glossary",
-      model: "gemini-2.5-flash-lite",
+      model: "gemini-3.5-flash-lite",
       prompt: "jelaskan murim",
-      maxOutputTokens: 200,
+      maxOutputTokens: 512,
       timeoutMs: 6000,
       responseMimeType: "application/json",
       responseSchema: { type: "object", properties: { term: { type: "string" } } },
@@ -364,7 +388,7 @@ describe("GeminiRestUpstream", () => {
 
     expect(result.ok).toBe(true);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toContain("gemini-2.5-flash-lite:generateContent");
+    expect(calls[0]?.url).toContain("gemini-3.5-flash-lite:generateContent");
     const headers = calls[0]?.init.headers as Record<string, string>;
     expect(headers["x-goog-api-key"]).toBe("test-key");
     expect(calls[0]?.init.redirect).toBe("error");
@@ -377,7 +401,8 @@ describe("GeminiRestUpstream", () => {
       type: "object",
       properties: { term: { type: "string" } },
     });
-    expect(body.generationConfig.maxOutputTokens).toBe(200);
+    expect(body.generationConfig.maxOutputTokens).toBe(512);
+    expect(body.generationConfig).not.toHaveProperty("thinkingConfig");
   });
 
   it("maps 429, timeout, and unavailable responses to upstream kinds", async () => {
@@ -392,9 +417,9 @@ describe("GeminiRestUpstream", () => {
 
     const base = {
       taskType: "vibe_search" as const,
-      model: "gemini-2.5-flash-lite",
+      model: "gemini-3.5-flash-lite",
       prompt: "test",
-      maxOutputTokens: 256,
+      maxOutputTokens: 512,
       timeoutMs: 6000,
       responseMimeType: "application/json" as const,
       responseSchema: { type: "object" },
@@ -415,23 +440,27 @@ describe("GeminiRestUpstream", () => {
     expect(timeout).toEqual({ ok: false, kind: "timeout" });
   });
 
-  it("routes AIza keys to AI Studio and AQ. keys to Vertex Express in auto mode with env overrides", () => {
-    expect(resolveGeminiEndpoint("AIzaSyDummyKey123", "gemini-2.5-flash", "auto")).toEqual({
+  it.each(["AIzaSyDummyKey123", "AQ.AbCdEf12345"])("defaults to AI Studio regardless of key prefix (%s)", (key) => {
+    expect(resolveGeminiEndpoint(key, "gemini-3.8-flash")).toEqual({
       family: "ai-studio",
-      url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
     });
-    expect(resolveGeminiEndpoint("AQ.AbCdEf12345", "gemini-2.5-flash-lite", "auto")).toEqual({
-      family: "vertex-express",
-      url: "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
-    });
-    expect(resolveGeminiEndpoint("AIzaSyDummyKey123", "gemini-2.5-flash", "vertex-express").family).toBe("vertex-express");
-    expect(resolveGeminiEndpoint("AQ.AbCdEf12345", "gemini-2.5-flash", "ai-studio").family).toBe("ai-studio");
+    expect(resolveGeminiEndpoint(key, "gemini-3.8-flash", "auto").family).toBe("ai-studio");
+    expect(resolveGeminiEndpoint(key, "gemini-3.8-flash", "ai-studio").family).toBe("ai-studio");
+    expect(resolveGeminiEndpoint(key, "gemini-3.8-flash", "vertex-express").family).toBe("vertex-express");
+  });
+
+  it("accepts explicit endpoint overrides and treats invalid modes as auto", () => {
     expect(resolveGeminiEndpointMode(undefined, "vertex-express")).toBe("vertex-express");
     expect(resolveGeminiEndpointMode(undefined, "ai-studio")).toBe("ai-studio");
     expect(resolveGeminiEndpointMode(undefined, "invalid")).toBe("auto");
   });
 
-  it("sends Vertex Express requests with x-goog-api-key for AQ. keys", async () => {
+  it.each([
+    [undefined, "generativelanguage.googleapis.com/v1beta"],
+    ["auto", "generativelanguage.googleapis.com/v1beta"],
+    ["vertex-express", "aiplatform.googleapis.com/v1/publishers/google"],
+  ])("routes AQ. requests with endpoint mode %s and keeps the key in the header", async (mode, base) => {
     const calls: Array<{ url: string; headers: Record<string, string> }> = [];
     const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), headers: (init?.headers ?? {}) as Record<string, string> });
@@ -442,9 +471,12 @@ describe("GeminiRestUpstream", () => {
     }) as unknown as typeof fetch;
 
     const apiKey = "AQ.UnitTestVertexExpressKey.999";
-    const result = await new GeminiRestUpstream({ apiKey, fetchImpl }).generate({
+    vi.stubEnv("YOMIRRA_GEMINI_ENDPOINT_MODE", mode);
+    const upstream = new GeminiRestUpstream({ apiKey, fetchImpl });
+    vi.unstubAllEnvs();
+    const result = await upstream.generate({
       taskType: "legacy_text",
-      model: "gemini-2.5-flash-lite",
+      model: "gemini-3.5-flash-lite",
       prompt: "reply ok",
       maxOutputTokens: 64,
       timeoutMs: 6000,
@@ -454,7 +486,7 @@ describe("GeminiRestUpstream", () => {
 
     expect(result).toEqual({ ok: true, text: '{"text":"OK"}' });
     expect(calls[0]?.url).toBe(
-      "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+      `https://${base}/models/gemini-3.5-flash-lite:generateContent`,
     );
     expect(calls[0]?.headers["x-goog-api-key"]).toBe(apiKey);
   });
@@ -478,9 +510,9 @@ describe("GeminiRestUpstream", () => {
             { status, headers: { "Content-Type": "application/json" } },
           )) as unknown as typeof fetch;
 
-        const out = await new GeminiRestUpstream({ apiKey: secretKey, fetchImpl }).generate({
+        const out = await new GeminiRestUpstream({ apiKey: secretKey, fetchImpl, endpointMode: "auto" }).generate({
           taskType: "vibe_search",
-          model: "gemini-2.5-flash-lite",
+          model: "gemini-3.5-flash-lite",
           prompt: userPrompt,
           maxOutputTokens: 128,
           timeoutMs: 6000,
@@ -493,8 +525,8 @@ describe("GeminiRestUpstream", () => {
         expect(msg).toBe("Gemini upstream request failed");
         expect(meta).toMatchObject({
           status,
-          model: "gemini-2.5-flash-lite",
-          endpointFamily: "vertex-express",
+          model: "gemini-3.5-flash-lite",
+          endpointFamily: "ai-studio",
           taskType: "vibe_search",
           upstreamCode: status,
         });

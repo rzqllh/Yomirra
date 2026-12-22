@@ -60,8 +60,8 @@ export type GeminiEndpointMode = "auto" | "ai-studio" | "vertex-express";
 export type GeminiEndpointFamily = "ai-studio" | "vertex-express";
 
 export const DEFAULT_GEMINI_MODELS: Record<GeminiModelTier, string> = {
-  flash: "gemini-2.5-flash",
-  "flash-lite": "gemini-2.5-flash-lite",
+  flash: "gemini-3.8-flash",
+  "flash-lite": "gemini-3.5-flash-lite",
 };
 
 export function resolveGeminiEndpointMode(
@@ -76,14 +76,13 @@ export function resolveGeminiEndpointMode(
 }
 
 export function resolveGeminiEndpoint(
-  apiKey: string,
+  _apiKey: string,
   model: string,
   mode: GeminiEndpointMode = "auto",
 ): { family: GeminiEndpointFamily; url: string } {
   const encodedModel = encodeURIComponent(model);
-  const useVertexExpress =
-    mode === "vertex-express" || (mode === "auto" && apiKey.trim().startsWith("AQ."));
-  if (useVertexExpress) {
+  // AI Studio also issues AQ. keys, so the prefix cannot identify the endpoint.
+  if (mode === "vertex-express") {
     return {
       family: "vertex-express",
       url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodedModel}:generateContent`,

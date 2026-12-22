@@ -35,7 +35,7 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
   vibe_search: {
     taskType: "vibe_search",
     modelTier: "flash-lite",
-    maxOutputTokens: 256,
+    maxOutputTokens: 512,
     ttlSeconds: 7 * DAY,
     keyPrefix: "v1:vibe",
     mode: "interactive",
@@ -45,7 +45,7 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
   alias_rescue: {
     taskType: "alias_rescue",
     modelTier: "flash-lite",
-    maxOutputTokens: 384,
+    maxOutputTokens: 512,
     ttlSeconds: 90 * DAY,
     keyPrefix: "v1:alias",
     mode: "interactive",
@@ -65,7 +65,7 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
   dna_blender: {
     taskType: "dna_blender",
     modelTier: "flash-lite",
-    maxOutputTokens: 256,
+    maxOutputTokens: 512,
     ttlSeconds: 30 * DAY,
     keyPrefix: "v1:dna",
     mode: "interactive",
@@ -85,7 +85,7 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
   backlog_picker: {
     taskType: "backlog_picker",
     modelTier: "flash-lite",
-    maxOutputTokens: 384,
+    maxOutputTokens: 512,
     ttlSeconds: 6 * HOUR,
     keyPrefix: "v1:backlog",
     mode: "interactive",
@@ -105,7 +105,7 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
   term_glossary: {
     taskType: "term_glossary",
     modelTier: "flash-lite",
-    maxOutputTokens: 200,
+    maxOutputTokens: 512,
     ttlSeconds: PERMANENT_TTL_SECONDS,
     keyPrefix: "v1:glossary",
     mode: "interactive",
@@ -145,7 +145,7 @@ export const AI_TASK_POLICIES: Record<AiTaskType, AiTaskPolicy> = {
   canonical_verification: {
     taskType: "canonical_verification",
     modelTier: "flash-lite",
-    maxOutputTokens: 256,
+    maxOutputTokens: 512,
     ttlSeconds: 30 * DAY,
     keyPrefix: "v1:canonical",
     mode: "background",
