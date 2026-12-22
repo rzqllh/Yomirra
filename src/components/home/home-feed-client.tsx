@@ -63,6 +63,7 @@ export function HomeFeedClient({
   const identityOverlay = useLibraryIdentityStore(state => state.overlay);
   const storedHiddenFromHome = useSourcePreferencesStore(state => state.hiddenFromHomeSources);
   const historyItemsMap = useHistoryStore((state) => state.items);
+  const historyHydrated = useHistoryStore((state) => state._hasHydrated);
   const getContinueReadingBySource = useHistoryStore((state) => state.getContinueReadingBySource);
   const savedLibraryMap = useLibraryStore((state) => state.items);
   const perTitlePrefs = useSettingsStore(
@@ -283,7 +284,11 @@ export function HomeFeedClient({
         id={loadingFallback ? "hero-section-loading" : "hero-section"}
         aria-label="Pembuka Beranda"
       >
-        <HomeHero candidates={heroCandidates} loadingFallback={loadingFallback} />
+        <HomeHero
+          candidates={heroCandidates}
+          loadingFallback={loadingFallback}
+          feedHydrated={isMounted && historyHydrated && (nsfwStatus !== "LOADING" || !Object.keys(historyItemsMap).length)}
+        />
       </section>
 
       {/* Discovery & Peringkat (Immediate entry for Zero History, Secondary for Returning) */}

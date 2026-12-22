@@ -55,14 +55,16 @@ describe("Yomirra fluid interaction contracts", () => {
 
   it("avoids excessive reader tap motion and respects reduced motion during startup", () => {
     const reader = source("src/components/reader/reader-shell.tsx");
-    const splash = source("src/components/overlays/splash-screen.tsx");
+    const splash = source("src/components/overlays/boot-splash.tsx");
+    const css = source("src/components/overlays/boot-splash.module.css");
 
     expect(reader).not.toContain("whileTap={{ scale: 0.9 }}");
     expect(reader).toContain("reducedMotion ? undefined : { scale: 0.97 }");
-    expect(splash).toContain("useReducedMotion()");
-    expect(splash).toContain("motion-safe:animate-spin");
+    expect(css).toContain("prefers-reduced-motion: reduce");
+    expect(css).toContain('data-motion="calm"');
+    expect(css).toContain("animation: none");
+    expect(css).toContain("animation: gone");
     expect(splash).not.toContain("MINIMUM_SPLASH_DURATION");
-    expect(splash).not.toContain("repeat: Infinity");
-    expect(splash).toContain("transition={reducedMotion ? { duration: 0 }");
+    expect(splash).not.toContain("motion/react");
   });
 });

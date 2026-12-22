@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { useBootStore } from "@/shared/store/boot-store";
+import { useHistoryStore } from "@/shared/store/history-store";
 import { ArrowCounterClockwise, House, Question } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -27,6 +29,10 @@ export default function GlobalError({
   }, [error.digest, error.name, pathname]);
 
   const isHome = pathname === "/";
+  const historyHydrated = useHistoryStore(state => state._hasHydrated);
+  useEffect(() => {
+    if (isHome && historyHydrated) useBootStore.getState().markHomeSettled();
+  }, [isHome, historyHydrated]);
 
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center gap-6 px-6 text-center overflow-hidden">

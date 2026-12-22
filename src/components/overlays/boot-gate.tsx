@@ -3,7 +3,8 @@
 import * as React from "react";
 import { AnimatePresence } from "motion/react";
 import { usePathname } from "next/navigation";
-import { SplashScreen } from "./splash-screen";
+import { BootSplash } from "./boot-splash";
+import { AppInertContext, useBootStore } from "@/shared/store/boot-store";
 import { OnboardingOverlay } from "./onboarding-overlay";
 import { useOnboardingStore } from "@/shared/store/onboarding-store";
 import { Button } from "@/components/ui/button";
@@ -18,11 +19,12 @@ function subscribeToStoredReadingOwner(onChange: () => void) {
   return () => window.removeEventListener("storage", onChange);
 }
 
-function hasStoredReadingOwner() {
+function readingOwnerStatus() {
   try {
-    return localStorage.getItem(LOCAL_DATA_OWNER_KEY) !== null || localStorage.getItem(READING_SCOPE_TRANSITION_KEY) !== null;
+    return localStorage.getItem(LOCAL_DATA_OWNER_KEY) !== null || localStorage.getItem(READING_SCOPE_TRANSITION_KEY) !== null
+      ? "stored" : "guest";
   } catch {
-    return true;
+    return "unreadable";
   }
 }
 
@@ -37,19 +39,23 @@ export function BootGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith("/admin");
   const { loading, readingScopeInvalidated } = useAuth();
-  const storedReadingOwner = React.useSyncExternalStore(subscribeToStoredReadingOwner, hasStoredReadingOwner, () => false);
-  const waitingForReadingOwner = loading && storedReadingOwner;
+  const owner = React.useSyncExternalStore(subscribeToStoredReadingOwner, readingOwnerStatus, () => "guest");
+  const waitingForReadingOwner = loading && owner !== "guest";
+  const [initialPath] = React.useState(pathname);
+  const homeSettled = useBootStore(state => state.homeSettled);
+  const hydrated = useOnboardingStore(state => state._hasHydrated);
+  const completed = useOnboardingStore(state => state.hasCompletedOnboarding);
   const hasMigrated = React.useRef(false);
 
   // start in boot phase
   const [phase, setPhase] = React.useState<"boot" | "onboarding" | "app">("boot");
-  const [splashExitSettled, setSplashExitSettled] = React.useState(false);
+  const storageBlocked = phase === "boot" && owner === "unreadable";
+  const ownerBlocked = waitingForReadingOwner || storageBlocked;
+  const appHydrated = !ownerBlocked && hydrated && (completed || !loading);
   const [onboardingExitSettled, setOnboardingExitSettled] = React.useState(true);
-  const [splashResetKey, setSplashResetKey] = React.useState(0);
   const [onboardingResetKey, setOnboardingResetKey] = React.useState(0);
 
   const handleSplashComplete = React.useCallback(() => {
-    setSplashExitSettled(false);
     if (shouldOpenOnboardingOnBoot(pathname, useOnboardingStore.getState().hasCompletedOnboarding)) {
       setPhase("onboarding");
     } else {
@@ -68,22 +74,9 @@ export function BootGate({ children }: { children: React.ReactNode }) {
     void import("@/shared/lib/canonical-migration").then((module) => module.runCanonicalMigration());
   }, [isAdmin, phase, readingScopeInvalidated, waitingForReadingOwner]);
 
-  const handleSplashExitComplete = React.useCallback(() => {
-    setSplashExitSettled(true);
-  }, []);
-
   const handleOnboardingExitComplete = React.useCallback(() => {
     setOnboardingExitSettled(true);
   }, []);
-
-  React.useEffect(() => {
-    if (isAdmin || phase === "boot" || splashExitSettled) return;
-    const timeout = window.setTimeout(() => {
-      setSplashExitSettled(true);
-      setSplashResetKey((key) => key + 1);
-    }, OVERLAY_EXIT_SETTLE_MS);
-    return () => window.clearTimeout(timeout);
-  }, [isAdmin, phase, splashExitSettled]);
 
   React.useEffect(() => {
     if (isAdmin || phase !== "app" || onboardingExitSettled) return;
@@ -98,7 +91,8 @@ export function BootGate({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  if (readingScopeInvalidated) {
+  // Auth also invalidates its local scope if it cannot read storage on startup.
+  if (readingScopeInvalidated && !storageBlocked) {
     return (
       <div
         role="alertdialog"
@@ -124,14 +118,13 @@ export function BootGate({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <AnimatePresence
-        key={`splash-${splashResetKey}`}
-        onExitComplete={handleSplashExitComplete}
-      >
-        {phase === "boot" && (
-          <SplashScreen key="splash" onComplete={handleSplashComplete} />
-        )}
-      </AnimatePresence>
+      {phase === "boot" && (
+        <BootSplash
+          appHydrated={appHydrated}
+          dataReady={initialPath !== "/" || homeSettled}
+          onGone={handleSplashComplete}
+        />
+      )}
 
       <AnimatePresence
         key={`onboarding-${onboardingResetKey}`}
@@ -147,11 +140,11 @@ export function BootGate({ children }: { children: React.ReactNode }) {
         aria-hidden={phase !== "app"}
         inert={phase !== "app" ? true : undefined}
       >
-        {waitingForReadingOwner ? (
+        {ownerBlocked ? (
           phase === "app" && <div role="status" className="grid min-h-dvh place-items-center bg-surface-base text-sm text-text-secondary">
             <div className="flex items-center gap-3"><span className="size-5 rounded-full border-2 border-border-default border-t-accent motion-safe:animate-spin" />Menyiapkan aplikasi</div>
           </div>
-        ) : children}
+        ) : <AppInertContext value={phase !== "app"}>{children}</AppInertContext>}
       </div>
     </>
   );

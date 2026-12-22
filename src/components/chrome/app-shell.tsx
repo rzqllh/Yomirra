@@ -29,9 +29,11 @@ import {
   type NavigationIntentDetail,
 } from "@/shared/lib/navigation-intent"
 import { useSidebarStore } from "@/shared/store/sidebar-store"
+import { AppInertContext } from "@/shared/store/boot-store"
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const mounted = useMounted()
+  const inert = React.useContext(AppInertContext)
   const pathname = usePathname()
   const reducedMotion = useReducedMotion()
   const isReader = pathname?.includes("/read/")
@@ -168,8 +170,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* A transformed drawer wrapper must never become the dock's containing block. */}
-      {mounted && !isReader && !isLab && createPortal(<BottomDock pendingHref={pendingHref} />, document.body)}
-      <CommandMenu />
+      {mounted && !inert && !isReader && !isLab && createPortal(<BottomDock pendingHref={pendingHref} />, document.body)}
+      {!inert && <CommandMenu />}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MagnifyingGlass, Fire, Compass, BookmarkSimple } from "@phosphor-icons/react";
 import { usePlatformShortcut } from "@/shared/hooks/use-platform-shortcut";
 import { useHistoryStore } from "@/shared/store/history-store";
+import { isQuerySettled, useBootStore } from "@/shared/store/boot-store";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
@@ -30,6 +31,7 @@ export interface HomeHeroProps {
   className?: string;
   candidates?: HeroCandidate[];
   loadingFallback?: boolean;
+  feedHydrated?: boolean;
 }
 
 // v1 held raw, unclassified cover URLs. Never trust it in safe mode.
@@ -73,7 +75,7 @@ function pickSessionCovers(candidates: HeroCandidate[], count = 3): HeroCandidat
 const EMPTY_CANDIDATES: HeroCandidate[] = [];
 const EMPTY_DISABLED_SOURCES: string[] = [];
 
-export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFallback = false }: HomeHeroProps) {
+export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFallback = false, feedHydrated = false }: HomeHeroProps) {
   // Suspense can keep fallback and resolved Home trees mounted concurrently.
   const titleId = loadingFallback ? "home-hero-title-loading" : "home-hero-title";
   const searchId = loadingFallback ? "home-hero-search-loading" : "home-hero-search";
@@ -82,7 +84,13 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
   const effectiveHideNsfw = mounted ? hideNsfw : true;
   const disabledSources =
     useSourcePreferencesStore((state) => state?.disabledSources) ?? EMPTY_DISABLED_SOURCES;
-  const { data: runtimeSources } = useQuery(sourceQueryOptions);
+  const { data: runtimeSources, status, fetchStatus } = useQuery(sourceQueryOptions);
+  React.useEffect(() => {
+    // Both the skeleton and the remembered snapshot can mount a hero before the server feed.
+    if (!loadingFallback && feedHydrated && isQuerySettled({ status, fetchStatus })) {
+      useBootStore.getState().markHomeSettled();
+    }
+  }, [feedHydrated, loadingFallback, status, fetchStatus]);
   const activeSourceCount = React.useMemo(() => {
     const sourceCandidates = runtimeSources ?? dynamicSourceRegistry.getAll();
     return sourceCandidates.filter(

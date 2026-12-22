@@ -20,6 +20,7 @@ import { EditorialSpotlight } from "@/components/home/editorial-spotlight";
 import { HomeHero, HERO_COLLAGE_CACHE_KEY, isVerifiedSafeHeroCandidate } from "@/components/home/home-hero";
 import { HomeLeaderboardPanel } from "@/components/home/home-leaderboard-panel";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useBootStore } from "@/shared/store/boot-store";
 import {
   isConfidentHomeDuplicate,
   selectSpotlightItems,
@@ -48,6 +49,7 @@ function readMockHistoryBySource(): any[] {
 }
 
 let mockHistoryState = {
+  _hasHydrated: true,
   items: {} as Record<string, any>,
   getContinueReading: () => [
     {
@@ -102,11 +104,12 @@ vi.mock("@/shared/hooks/use-auth", () => ({
   useAuth: () => ({ user: null }),
 }));
 
+const sources = vi.hoisted(() => ({ status: "success", fetchStatus: "idle" }));
 vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>();
   return {
     ...actual,
-    useQuery: () => ({ data: null, isLoading: false }),
+    useQuery: () => ({ data: null, isLoading: false, ...sources }),
   };
 });
 
@@ -830,8 +833,28 @@ describe("Yomirra Editorial Home Components", () => {
   });
 
   describe("Popularity Deduplication", () => {
+    it("ignores the cached fallback, then waits for history hydration and the source query", () => {
+      useBootStore.setState({ homeSettled: false });
+      const feed = { unifiedPopular: samplePopular, unifiedLatest: sampleLatest };
+      const { rerender } = render(<HomeFeedClient {...feed} loadingFallback />);
+      expect(useBootStore.getState().homeSettled).toBe(false);
+      mockHistoryState._hasHydrated = false;
+      rerender(<HomeFeedClient {...feed} />);
+      expect(useBootStore.getState().homeSettled).toBe(false);
+      mockHistoryState._hasHydrated = true;
+      Object.assign(sources, { status: "pending", fetchStatus: "fetching" });
+      rerender(<HomeFeedClient {...feed} />);
+      expect(useBootStore.getState().homeSettled).toBe(false);
+      Object.assign(sources, { status: "error", fetchStatus: "idle" });
+      rerender(<HomeFeedClient {...feed} />);
+      expect(useBootStore.getState().homeSettled).toBe(true);
+      sources.status = "success";
+    });
+
     it("keeps Quick Search available and shows provider failure with empty feeds", () => {
+      useBootStore.setState({ homeSettled: false });
       render(<HomeFeedClient unifiedPopular={[]} unifiedLatest={[]} catalogState="unavailable" />);
+      expect(useBootStore.getState().homeSettled).toBe(true);
       expect(screen.getByRole("button", { name: "Cari komik (Tekan Ctrl+K)" })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "Sumber bacaan belum bisa dimuat" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Coba lagi" })).toBeTruthy();
