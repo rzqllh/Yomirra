@@ -48,9 +48,9 @@ jobs:
             echo "Failed to trigger enrich-batch (HTTP $STATUS)"
             exit 1
           fi
-          node -e '
-            const fs = require("node:fs");
-            const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const payload = JSON.parse(readFileSync(process.argv[1], "utf8"));
             const d = payload.data ?? payload;
             console.log(JSON.stringify({
               selected: d.selected,
@@ -78,9 +78,9 @@ jobs:
             echo "Failed to trigger micro-shelves (HTTP $STATUS)"
             exit 1
           fi
-          node -e '
-            const fs = require("node:fs");
-            const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const payload = JSON.parse(readFileSync(process.argv[1], "utf8"));
             const d = payload.data ?? payload;
             console.log(JSON.stringify({
               attempts: d.attempts,
