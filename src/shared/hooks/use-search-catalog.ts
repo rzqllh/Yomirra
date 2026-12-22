@@ -56,6 +56,7 @@ import {
 import { CATALOG_LANGUAGE_LABELS, orderCatalogLanguages } from "@/shared/catalog/languages";
 import type { FilterList, MangaItem, SourceMetadata } from "@/shared/sources/source-types";
 import { isSearchSourceSystemEligible } from "@/shared/sources/discovery-source-policy";
+import { isSourceHealthyForDiscovery } from "@/shared/sources/health-evidence";
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
 import { useCatalogBrowserReady } from "@/shared/hooks/use-catalog-browser-ready";
 
@@ -66,12 +67,7 @@ export function isSourceHealthyForDefaultSearch(
   clientHealth?: SourceHealth,
   now = Date.now(),
 ): boolean {
-  if (serverHealth?.status === "unavailable") {
-    const code = serverHealth.evidence?.diagnostic?.code;
-    if (!code || code === "UPSTREAM_BLOCKED" || code === "SOURCE_DOWN") {
-      return false;
-    }
-  }
+  if (!isSourceHealthyForDiscovery(serverHealth)) return false;
   if (clientHealth) {
     const lastAt = Math.max(clientHealth.lastSuccessAt ?? 0, clientHealth.lastErrorAt ?? 0);
     const isFresh = lastAt > 0 && now >= lastAt && now - lastAt <= CLIENT_HEALTH_FRESH_MS;
@@ -184,7 +180,7 @@ export function useSearchCatalog() {
   const hasHealthClient = typeof apiClient.getHealth === "function";
   const sourceHealthQuery = useQuery({
     queryKey: ["sources-health"],
-    queryFn: () => apiClient.getHealth(),
+    queryFn: () => apiClient.getHealth(AbortSignal.timeout?.(3_000)),
     staleTime: 60_000,
     retry: false,
     refetchOnWindowFocus: false,
@@ -864,7 +860,7 @@ export function useSearchCatalog() {
         count(payload.status) < activeFilters.statuses.length;
     })
   );
-  const sourceSearchSettled = searchQueries.every(
+  const sourceSearchSettled = !defaultHealthPending && searchQueries.every(
     (sourceQuery) => sourceQuery.data || sourceQuery.fetchStatus !== "fetching"
   );
   const candidateSignature = intelligenceCandidates
@@ -1128,6 +1124,7 @@ export function useSearchCatalog() {
     : !isMounted ||
       isSourcesLoading ||
       siteConfigPending ||
+      (hasSearchIntent && defaultHealthPending) ||
       (hasStructuredFilters && isFiltersLoading) ||
       (hasSearchIntent &&
         searchQueries.some(

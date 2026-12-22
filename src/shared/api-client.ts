@@ -65,7 +65,8 @@ export class ApiRequestError extends Error {
     message: string,
     readonly code: string,
     readonly status: number,
-    readonly retryAfterSeconds?: number
+    readonly retryAfterSeconds?: number,
+    readonly catalogReason?: string,
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -249,7 +250,10 @@ export class ApiClient {
         throw new ApiRequestError(
           data.error.message || `API Error: ${data.error.code}`,
           data.error.code || "UNKNOWN",
-          res.status
+          res.status,
+          undefined,
+          data.error.code === "CATALOG_UNAVAILABLE" && typeof data.reason === "string"
+            ? data.reason : undefined,
         );
       }
       throw new Error(`API Error: ${res.status}`);
@@ -347,8 +351,8 @@ export class ApiClient {
     );
   }
 
-  async getHealth() {
-    const data = await this.fetcher<Record<string, SourceHealthSummary>>("/api/sources/health");
+  async getHealth(signal?: AbortSignal) {
+    const data = await this.fetcher<Record<string, SourceHealthSummary>>("/api/sources/health", { signal });
     if (data && typeof data === "object") {
       await this.notifyObservers("onHealthLoaded", data);
     }

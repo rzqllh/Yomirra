@@ -1,6 +1,9 @@
 import { loadSourceCatalog } from "@/server/lib/sources/content-access";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { getManifestUrlFromCookie } from "@/server/lib/sources/server-manifest";
+import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
+import { toPublicSourceHealth } from "@/server/lib/sources/health/public-health";
+import { isSourceHealthyForDiscovery } from "@/shared/sources/health-evidence";
 import { CACHE_TTL, withCache } from "@/server/lib/cache/redis-cache";
 import { resolveHomeUnifiedFeed } from "@/server/lib/catalog/unified-discovery";
 import { sourceContentCacheScope } from "@/shared/sources/content-policy";
@@ -46,7 +49,18 @@ async function assembleUnifiedFeed(
   manifestUrls: Array<string | undefined>,
   options: SourceReadOptions
 ): Promise<AssembledUnifiedFeed> {
+  // Monitoring is advisory. Keep sole selections and try all if every probe failed.
+  const snapshots = activeSources.length > 1
+    ? await sourceHealthStore.getAllSnapshots(activeSources.map(source => source.id))
+    : {};
+  const eligible = activeSources.map((source, index) => {
+    const snapshot = snapshots[source.id.toLowerCase()];
+    return source.isDynamic || Boolean(manifestUrls[index]) || !snapshot ||
+      isSourceHealthyForDiscovery(toPublicSourceHealth(snapshot));
+  });
+  const hasCandidate = eligible.some(Boolean);
   const fetchPromises = activeSources.map(async (sourceInfo, index) => {
+    if (hasCandidate && !eligible[index]) return null;
     try {
       const source = await sourceManager.getSource(sourceInfo.id, manifestUrls[index]);
 

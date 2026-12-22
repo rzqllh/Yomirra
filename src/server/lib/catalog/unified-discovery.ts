@@ -1,4 +1,5 @@
 import type { HomeFeedManga } from "@/components/home/home-feed-selection";
+import { logger } from "@/shared/logger";
 import { queryCatalogIndex, type CatalogIndexOptions } from "@/server/lib/catalog/catalog-index";
 import {
   compareLegacyAndCatalogResults,
@@ -12,6 +13,7 @@ import type {
 } from "@/shared/catalog/catalog-query-engine";
 import {
   adaptMangaItemsToCatalogSnapshot,
+  canUseLiveCatalog,
   resolveDiscoveryWithCatalogFlag,
 } from "@/shared/catalog/discovery-adapter";
 import {
@@ -145,85 +147,69 @@ export async function resolveHomeUnifiedFeed(
     return { unifiedPopular: [], unifiedLatest: [], mode: "active", fallbackUsed: false };
   }
 
-  try {
-    const [popularRes, latestRes] = await Promise.all([
-      queryCatalogIndex({ ...baseRequest, sort: "popular" }, catalogOptions),
-      queryCatalogIndex({ ...baseRequest, sort: "latest" }, catalogOptions),
-    ]);
-
-    if (
-      popularRes.available &&
-      latestRes.available &&
-      popularRes.snapshotId === latestRes.snapshotId
-    ) {
-      const sourceNameById = new Map(
-        activeSources.map((source) => [source.id.toLowerCase(), source.name]),
-      );
-      const needsHybridLive =
-        isCatalogCoveragePartial(popularRes.coverage, sourceIds) ||
-        isCatalogCoveragePartial(latestRes.coverage, sourceIds);
-
-      if (needsHybridLive) {
-        const legacy = await legacyLoader();
-        const identityLookup = buildCatalogIdentityLookup([
-          ...popularRes.result.items,
-          ...latestRes.result.items,
-        ]);
-        const popularPresent = new Set(legacy.unifiedPopular.map((m) => m.sourceId.toLowerCase()));
-        const latestPresent = new Set(legacy.unifiedLatest.map((m) => m.sourceId.toLowerCase()));
-
-        const enrichedPopular = legacy.unifiedPopular.map((manga) =>
-          signItemCover(overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup)),
-        );
-        for (const item of popularRes.result.items) {
-          const projected = toHomeFeedManga(item, sourceNameById);
-          if (!popularPresent.has(projected.sourceId.toLowerCase())) {
-            enrichedPopular.push(projected);
-          }
-        }
-
-        const enrichedLatest = legacy.unifiedLatest.map((manga) =>
-          signItemCover(overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup)),
-        );
-        for (const item of latestRes.result.items) {
-          const projected = toHomeFeedManga(item, sourceNameById);
-          if (!latestPresent.has(projected.sourceId.toLowerCase())) {
-            enrichedLatest.push(projected);
-          }
-        }
-
-        return {
-          ...legacy,
-          unifiedPopular: enrichedPopular,
-          unifiedLatest: enrichedLatest,
-          mode: "active",
-          fallbackUsed: false,
-        };
-      }
-
-      const unifiedPopular = popularRes.result.items.map((item) =>
-        toHomeFeedManga(item, sourceNameById),
-      );
-      const unifiedLatest = latestRes.result.items.map((item) =>
-        toHomeFeedManga(item, sourceNameById),
-      );
-      const hasDegraded =
-        popularRes.result.degradedSources.length > 0 ||
-        latestRes.result.degradedSources.length > 0;
-      return {
-        unifiedPopular,
-        unifiedLatest,
-        ...(hasDegraded ? { catalogState: "partial" as const } : {}),
-        ...(unifiedPopular.length === 0 && unifiedLatest.length === 0 ? { catalogState: "empty" as const } : {}),
-        mode: "active",
-        fallbackUsed: false,
-      };
-    }
-  } catch {
-    // The index owns admissible last-known-good snapshots.
+  const unavailable: HomeUnifiedFeedData = {
+    unifiedPopular: [], unifiedLatest: [], catalogState: "unavailable",
+  };
+  const [popularRead, latestRead] = await Promise.allSettled([
+    queryCatalogIndex({ ...baseRequest, sort: "popular" }, catalogOptions),
+    queryCatalogIndex({ ...baseRequest, sort: "latest" }, catalogOptions),
+  ]);
+  const popular = popularRead.status === "fulfilled" ? popularRead.value : null;
+  const latest = latestRead.status === "fulfilled" ? latestRead.value : null;
+  if ([popular, latest].some(read => read && !read.available && !canUseLiveCatalog(read.reason))) {
+    return { ...unavailable, mode, fallbackUsed: false };
   }
 
-  return { unifiedPopular: [], unifiedLatest: [], catalogState: "unavailable", mode: "active", fallbackUsed: false };
+  // Never combine identities from different snapshots during a slot switch.
+  const mismatch = popular?.available && latest?.available && popular.snapshotId !== latest.snapshotId;
+  const popularIndex = !mismatch && popular?.available ? popular : null;
+  const latestIndex = !mismatch && latest?.available ? latest : null;
+  const sourceNameById = new Map(
+    activeSources.map(source => [source.id.toLowerCase(), source.name]),
+  );
+  if (popularIndex && latestIndex &&
+      !isCatalogCoveragePartial(popularIndex.coverage, sourceIds) &&
+      !isCatalogCoveragePartial(latestIndex.coverage, sourceIds)) {
+    const unifiedPopular = popularIndex.result.items.map(item => toHomeFeedManga(item, sourceNameById));
+    const unifiedLatest = latestIndex.result.items.map(item => toHomeFeedManga(item, sourceNameById));
+    const degraded = popularIndex.result.degradedSources.length || latestIndex.result.degradedSources.length;
+    return {
+      unifiedPopular, unifiedLatest, mode, fallbackUsed: false,
+      catalogState: unifiedPopular.length + unifiedLatest.length === 0 ? "empty" : degraded ? "partial" : undefined,
+    };
+  }
+
+  // Live listings use their own access, content and cache checks. A rejected
+  // snapshot contributes neither rows nor verified identity to this feed.
+  const live = await legacyLoader().catch(() => {
+    logger.warn("Home source listings unavailable", { sourceCount: sourceIds.length });
+    return unavailable;
+  });
+  if (!popularIndex && !latestIndex) return { ...live, mode, fallbackUsed: true };
+
+  const popularItems = popularIndex?.result.items ?? [];
+  const latestItems = latestIndex?.result.items ?? [];
+  const identityLookup = buildCatalogIdentityLookup([...popularItems, ...latestItems]);
+  function enrich(listings: HomeFeedManga[], items: CatalogQueryItem[]): HomeFeedManga[] {
+    const present = new Set(listings.map(manga => manga.sourceId.toLowerCase()));
+    const enriched = listings.map(manga =>
+      signItemCover(overlayCatalogIdentityOnManga(manga, manga.sourceId, identityLookup)),
+    );
+    for (const item of items) {
+      const projected = toHomeFeedManga(item, sourceNameById);
+      if (!present.has(projected.sourceId.toLowerCase())) enriched.push(projected);
+    }
+    return enriched;
+  }
+
+  const unifiedPopular = enrich(live.unifiedPopular, popularItems);
+  const unifiedLatest = enrich(live.unifiedLatest, latestItems);
+  const hasItems = unifiedPopular.length + unifiedLatest.length > 0;
+  return {
+    unifiedPopular, unifiedLatest, mode,
+    fallbackUsed: !popularIndex || !latestIndex,
+    catalogState: hasItems && live.catalogState ? "partial" : live.catalogState,
+  };
 }
 
 export async function resolvePopularUnifiedFeeds(

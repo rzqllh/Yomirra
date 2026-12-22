@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { apiClient } from "@/shared/api-client";
+import { apiClient, ApiRequestError } from "@/shared/api-client";
 import { useCatalogBrowserReady } from "@/shared/hooks/use-catalog-browser-ready";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
@@ -28,6 +28,7 @@ import {
 } from "@/shared/catalog/catalog-query-engine";
 import {
   adaptSearchFiltersToCatalogQuery,
+  canUseLiveCatalog,
   normalizeUnifiedCatalogMode,
 } from "@/shared/catalog/discovery-adapter";
 import {
@@ -60,6 +61,11 @@ type CatalogManga = MangaItem & {
   availability?: CatalogQueryItem["availability"];
 };
 import { useUrlPagination } from "@/shared/hooks/use-url-pagination";
+
+function isCatalogOutage(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 503 &&
+    error.code === "CATALOG_UNAVAILABLE" && canUseLiveCatalog(error.catalogReason);
+}
 
 export function useLibraryCatalog() {
   const isMounted = useCatalogBrowserReady();
@@ -289,7 +295,7 @@ export function useLibraryCatalog() {
     queryKey: ["unifiedCatalog", "jelajah", catalogQueryRequest, dataSaver],
     queryFn: ({ signal }) => apiClient.queryUnifiedCatalog(catalogQueryRequest, { signal }),
     staleTime: 60_000,
-    retry: 1,
+    retry: (attempt, error) => attempt < 1 && !isCatalogOutage(error),
     refetchOnWindowFocus: false,
     enabled:
       isMounted &&
@@ -314,12 +320,17 @@ export function useLibraryCatalog() {
     unifiedCatalogReady &&
     isCatalogCoveragePartial(activeUnifiedQuery.data?.coverage, requestedLibrarySourceIds);
   const usePureUnifiedCatalog = unifiedCatalogReady && !isHybridCatalogPartial;
-  const isPureUnifiedActive = unifiedCatalogMode === "active" && !isHybridCatalogPartial;
+  // Live listings cannot enforce the index's explicit chapter-language filter.
+  const useLiveFallback = unifiedCatalogFailed && !unifiedCatalogReady && selectedLanguages.length === 0 &&
+    (activeUnifiedQuery.isError
+      ? isCatalogOutage(activeUnifiedQuery.error)
+      : canUseLiveCatalog(activeUnifiedQuery.data?.reason));
+  const isPureUnifiedActive = unifiedCatalogMode === "active" && !isHybridCatalogPartial && !useLiveFallback;
   React.useEffect(() => {
     setIsHybridLiveActive(isHybridCatalogPartial);
   }, [isHybridCatalogPartial]);
   const shouldRunLegacyCatalog =
-    (!siteConfigPending && unifiedCatalogMode !== "active") || isHybridCatalogPartial;
+    (!siteConfigPending && unifiedCatalogMode !== "active") || isHybridCatalogPartial || useLiveFallback;
 
   const filtersQuery = useQuery({
     queryKey: ["sourceFilters", activeSourceId, isNsfwFiltered],
@@ -404,10 +415,12 @@ export function useLibraryCatalog() {
       ),
     [eligibleFilterSources, allSourceFilterQueries],
   );
+  const needsSearchPayload = Boolean(query.trim()) || hasCatalogFacets;
   const allSourceMetadataKey = React.useMemo(
     () =>
       eligibleFilterSources.map((source, index) => {
-        const query = allSourceFilterQueries[index];
+        // Unfiltered popular/latest pages don't depend on late filter responses.
+        const query = needsSearchPayload ? allSourceFilterQueries[index] : undefined;
         return [
           source.id,
           source.adapterVersion ?? source.version ?? "",
@@ -416,7 +429,7 @@ export function useLibraryCatalog() {
           query?.errorUpdatedAt,
         ];
       }),
-    [eligibleFilterSources, allSourceFilterQueries],
+    [eligibleFilterSources, allSourceFilterQueries, needsSearchPayload],
   );
   const singleSourceMetadataKey = React.useMemo(
     () => [
@@ -603,7 +616,7 @@ export function useLibraryCatalog() {
       );
       if (targetSourceIds.length === 0) return { mangas: [], hasNextPage: false, partial, unsupportedCatalog: degradedFilterSources.length === 0 };
 
-      if (query.trim() || hasCatalogFacets) {
+      if (needsSearchPayload) {
         // Browser-only manifests use the existing validated source endpoint.
         const localIds = targetSourceIds.filter(id =>
           !runtimeSources?.some(source => source.id === id) &&
@@ -648,20 +661,30 @@ export function useLibraryCatalog() {
       }
 
       const latestSort = ["latest", "latestUploadedChapter"].includes(sort);
-      const promises = targetSourceIds.slice(0, 6).map(async (sid) => {
+      const loadListing = async (sid: string) => {
         try {
           const res = latestSort ? await apiClient.getLatest(sid, currentPage) : await apiClient.getPopular(sid, currentPage);
           return { sourceId: sid, mangas: res.mangas.map((m) => ({ ...m, sourceId: sid })), hasNextPage: Boolean(res.hasNextPage), failed: false };
         } catch {
           return { sourceId: sid, mangas: [], hasNextPage: false, failed: true };
         }
-      });
-      const settled = await Promise.all(promises);
+      };
+      // Limit concurrency, not coverage. The first six sources can all be down.
+      const settled = [];
+      for (let offset = 0; offset < targetSourceIds.length; offset += 6) {
+        signal.throwIfAborted();
+        settled.push(...await Promise.all(targetSourceIds.slice(offset, offset + 6).map(loadListing)));
+      }
       const degradedCatalogSources = settled.filter((result) => result.failed).map((result) => result.sourceId);
       if (settled.length > 0 && degradedCatalogSources.length === settled.length) {
         throw new Error("Katalog dari sumber yang dipilih gagal dimuat.");
       }
-      return { mangas: settled.flatMap(result => result.mangas), hasNextPage: settled.some(result => result.hasNextPage), partial: targetSourceIds.length > 6 || settled.some(result => result.failed) };
+      return {
+        mangas: settled.flatMap(result => result.mangas),
+        hasNextPage: settled.some(result => result.hasNextPage),
+        degradedCatalogSources,
+        partial: degradedCatalogSources.length > 0,
+      };
     }
 
     const hasFilters = selectedGenres.length > 0 || excludedGenres.length > 0 || selectedFormats.length > 0 || selectedStatuses.length > 0;

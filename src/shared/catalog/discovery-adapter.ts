@@ -31,6 +31,12 @@ export { projectCatalogItemToLegacyShape };
 
 export type UnifiedCatalogMode = "off" | "shadow" | "active";
 
+/** Recover with independent source listings only. Never treat a rejected index as readable. */
+export function canUseLiveCatalog(reason?: string): boolean {
+  return reason === "unverified-snapshot" || reason === "provider-error" ||
+    reason === "not-configured" || reason === "missing-file" || reason === "sqlite-unavailable";
+}
+
 export interface DiscoveryAdapterSourceItem {
   sourceId: string;
   manga: MangaItem;

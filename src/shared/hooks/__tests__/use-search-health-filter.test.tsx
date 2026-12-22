@@ -153,6 +153,21 @@ describe("useSearchCatalog health filtering", () => {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
 
+  it("keeps default search loading until advisory health settles, then proceeds on failure", async () => {
+    let rejectHealth!: (reason: Error) => void;
+    vi.mocked(apiClient.getHealth).mockReturnValue(new Promise((_, reject) => { rejectHealth = reject; }));
+    const { result } = renderHook(() => useSearchCatalog(), { wrapper });
+    await waitFor(() => expect(result.current.activeSelectedSources).toHaveLength(2));
+    expect(result.current.catalogState).toBe("loading");
+    expect(result.current.titleSearchSettled).toBe(false);
+    expect(apiClient.search).not.toHaveBeenCalled();
+    expect(apiClient.rankSearchIntelligence).not.toHaveBeenCalled();
+
+    rejectHealth(new Error("Health unavailable"));
+    await waitFor(() => expect(apiClient.search).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.catalogState).toBe("ready"));
+  });
+
   it("skips UPSTREAM_BLOCKED sources in default search without spamming them", async () => {
     vi.mocked(apiClient.getHealth).mockResolvedValue({
       "komiku-ii": makeHealth("online"),
