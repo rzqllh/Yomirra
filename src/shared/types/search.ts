@@ -12,7 +12,7 @@ export interface SearchScope {
 }
 
 export type VibeSearchResult =
-  | { ok: true; items: SearchHit[] }
+  | { ok: true; fallback: false; items: SearchHit[] }
   | { ok: false; fallback: true };
 
 export type AliasTrigger = "empty" | "explicit";

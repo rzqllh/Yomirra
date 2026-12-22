@@ -63,8 +63,12 @@ describe("ttl-policy", () => {
     expect(resolveTtlSeconds("folder_autosuggest")).toBe(24 * 60 * 60);
     expect(resolveTtlSeconds("backlog_picker")).toBe(6 * 60 * 60);
     expect(resolveTtlSeconds("hiatus_catchup")).toBe(90 * 24 * 60 * 60);
-    expect(AI_TASK_POLICIES.vibe_search.timeoutMs).toBe(6000);
-    expect(AI_TASK_POLICIES.metadata_enrichment.timeoutMs).toBe(15000);
+    expect(AI_TASK_POLICIES.vibe_search.timeoutMs).toBe(15_000);
+    expect(AI_TASK_POLICIES.alias_rescue.timeoutMs).toBe(15_000);
+    expect(AI_TASK_POLICIES.plot_detective.timeoutMs).toBe(25_000);
+    expect(AI_TASK_POLICIES.folder_autosuggest.timeoutMs).toBe(25_000);
+    expect(AI_TASK_POLICIES.metadata_enrichment.timeoutMs).toBe(20_000);
+    expect(AI_TASK_POLICIES.micro_shelves.timeoutMs).toBe(30_000);
     expect(AI_TASK_POLICIES.metadata_enrichment.mode).toBe("background");
     expect(AI_TASK_POLICIES.micro_shelves.mode).toBe("background");
     expect(AI_TASK_POLICIES.arc_dividers.mode).toBe("background");

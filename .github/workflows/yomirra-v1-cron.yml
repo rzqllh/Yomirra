@@ -56,6 +56,7 @@ jobs:
               selected: d.selected,
               enriched: d.enriched,
               cached: d.cached,
+              deferred: d.deferred,
               failed: d.failed,
               stopped: d.stopped,
             }));

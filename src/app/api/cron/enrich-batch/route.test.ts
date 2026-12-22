@@ -11,7 +11,7 @@ const batch = vi.mocked(runEnrichmentBatch);
 const request = (authorization?: string) => new Request("http://localhost/api/cron/enrich-batch", {
   method: "POST", headers: authorization ? { authorization } : {},
 });
-const empty = { selected: 0, enriched: 0, cached: 0, failed: 0, stopped: null };
+const empty = { selected: 0, enriched: 0, cached: 0, deferred: 0, failed: 0, stopped: null };
 
 describe("enrichment cron", () => {
   beforeEach(() => {

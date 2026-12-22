@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { CANONICAL_SCHEMA_SQL } from "@/server/lib/sources/canonical-schema";

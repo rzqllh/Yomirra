@@ -3,6 +3,7 @@ import { DEFAULT_MOCK_AI_RESPONSES, MockGeminiGateway, type MockGeminiGatewayOpt
 import { CacheManager, MemoryAiCacheStore } from "@/server/lib/cache/cache-manager";
 import { attachCanonicalMirrorsToDetail, buildCanonicalSeries, buildSourceMapping } from "@/server/lib/sources/canonical-matcher";
 import { MemoryCanonicalStore } from "@/server/lib/sources/canonical-store";
+import { SourceError } from "@/server/lib/sources/error";
 import { getEnabledSourceManifests } from "@/server/lib/sources/manifest-registry";
 import { runEnrichmentBatch } from "../enrichment-batch";
 
@@ -108,7 +109,51 @@ describe("metadata enrichment", () => {
 
   it("does not fabricate a synopsis if no public mapping is available", async () => {
     const ctx = await setup();
-    expect((await runEnrichmentBatch({ ...ctx, loadMetadata: undefined })).failed).toBe(1);
+    expect(await runEnrichmentBatch({ ...ctx, loadMetadata: undefined })).toEqual({
+      selected: 1, deferred: 1, failed: 0, enriched: 0, cached: 0, stopped: null,
+    });
     expect(ctx.gateway.upstreamCalls).toBe(0);
+  });
+
+  it("defers blocked and down sources, tries a healthy mirror and fills the open slots only", async () => {
+    const ctx = await setup(6);
+    const [a, b] = getEnabledSourceManifests().map((s) => s.id).sort();
+    const at = new Date(ctx.now()).toISOString();
+    for (const [id, sourceId] of [["0", a], ["1", b], ["2", a], ["2", b], ["3", b], ["4", b], ["5", b]]) {
+      const row = { ...candidate, sourceId, sourceSlug: "hunter-" + id };
+      await ctx.store.upsertMapping(buildSourceMapping(row, id, 1, at));
+    }
+    source.getSource.mockImplementation(async (id: string) => ({ id }));
+    source.load.mockImplementation(async ({ id }: { id: string }, slug: string) => {
+      if (id === a) throw new SourceError("blocked", { sourceId: id, code: "UPSTREAM_BLOCKED" });
+      if (slug === "hunter-1") throw new SourceError("down", { sourceId: id, code: "SOURCE_DOWN" });
+      return raw;
+    });
+    const options = { ...ctx, loadMetadata: undefined };
+    expect(await runEnrichmentBatch(options)).toEqual({
+      selected: 5, deferred: 2, failed: 0, enriched: 3, cached: 0, stopped: null,
+    });
+    expect(ctx.gateway.upstreamCalls).toBe(3);
+    expect(ctx.sleep.mock.calls).toEqual([[15_000], [15_000]]);
+    for (const id of ["0", "1"]) {
+      expect(await ctx.store.getSeries(id)).toMatchObject({ updatedAt: at, enrichmentVersion: 0, cleanedSynopsis: null });
+    }
+    expect(await ctx.store.getSeries("2")).toMatchObject({ enrichmentVersion: 1 });
+    expect(await ctx.store.getSeries("5")).toMatchObject({ enrichmentVersion: 0 });
+    expect(await runEnrichmentBatch({ ...options, limit: 1 })).toMatchObject({ enriched: 1, deferred: 0 });
+    expect(await ctx.store.getSeries("5")).toMatchObject({ enrichmentVersion: 1 });
+  });
+
+  it("bounds empty-synopsis scans and never retries a deferred title inside a small batch", async () => {
+    for (const [count, selected] of [[8, 5], [3, 3], [1, 1]]) {
+      const ctx = await setup(count);
+      const load = vi.fn(async () => ({ genres: [], description: "   " }));
+      expect(await runEnrichmentBatch({ ...ctx, loadMetadata: load })).toEqual({
+        selected, deferred: selected, enriched: 0, cached: 0, failed: 0, stopped: null,
+      });
+      expect(load).toHaveBeenCalledTimes(selected);
+      expect(ctx.gateway.upstreamCalls).toBe(0);
+      expect(ctx.sleep).not.toHaveBeenCalled();
+    }
   });
 });

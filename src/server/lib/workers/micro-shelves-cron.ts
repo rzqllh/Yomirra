@@ -46,7 +46,7 @@ export async function runMicroShelvesCron(options: Options = {}) {
     // Leave room for the gateway's one permitted retry within five actual attempts.
     if (result.attempts >= 4) break;
     const built = buildMicroShelvesPrompt(candidates, focus, day);
-    const allowed = new Set(built.cacheInput.catalog.map((row) => row.canonicalId));
+    const allowed = new Map(Object.entries(built.cacheInput.ids));
     if (allowed.size < 4) return { ...result, reason: "insufficient_catalog" };
     const response = await gateway.generate({
       ...built, taskType: "micro_shelves", clientId: "cron:micro-shelves",
@@ -54,12 +54,21 @@ export async function runMicroShelvesCron(options: Options = {}) {
       acceptOutput: ({ shelves }) => new Set(shelves.map((s) => s.slug)).size === shelves.length &&
         shelves.every((s) => s.canonicalIds.every((id) => allowed.has(id))),
     });
-    if (!response.ok) return { ...result, reason: response.reason };
+    if (!response.ok) {
+      // Each validated draft already contains a complete edition. A slow
+      // additional focus must not discard it or bypass the final ID check.
+      if (response.reason === "timeout" && drafts.length) continue;
+      return { ...result, reason: response.reason };
+    }
     if (response.source === "cache") result.cached++;
-    for (const shelf of response.data.shelves) {
+    // Both cache hits and fresh drafts passed acceptOutput for this mapping.
+    const draft = response.data.shelves.map((shelf) => ({
+      ...shelf, canonicalIds: shelf.canonicalIds.map((ref) => allowed.get(ref)!),
+    }));
+    for (const shelf of draft) {
       for (const id of shelf.canonicalIds) returned.add(id);
     }
-    drafts.push(response.data.shelves);
+    drafts.push(draft);
   }
 
   // Re-read all returned IDs, including drafts that won't make the final rotation.

@@ -5,6 +5,7 @@ import { CacheManager, MemoryAiCacheStore } from "@/server/lib/cache/cache-manag
 import { MemoryCanonicalStore } from "@/server/lib/sources/canonical-store";
 import { buildCanonicalSeries, buildSourceMapping } from "@/server/lib/sources/canonical-matcher";
 import { sourceRegistry } from "@/shared/sources/source-registry";
+import { logger } from "@/shared/logger";
 import { POST } from "./route";
 
 const mocks = vi.hoisted(() => ({
@@ -67,19 +68,27 @@ describe("POST search/vibe", () => {
     expect(mocks.check).toHaveBeenCalledWith(expect.any(Request), 10, 3600, false, "search-vibe");
     expect(res.headers.get("cache-control")).toContain("no-store");
     expect((await res.json()).data).toMatchObject({
-      ok: true, items: [{ manga: { id: "b" } }, { manga: { id: "a" } }],
+      ok: true, fallback: false, items: [{ manga: { id: "b" } }, { manga: { id: "a" } }],
     });
     expect(gateway.upstreamCalls).toBe(1);
     expect(cache.size()).toBe(1);
   });
 
   it("uses a normalized cache hit with 0 calls and recomputes results from newly enriched rows", async () => {
-    await post();
-    gateway.resetUpstream();
-    await seed("new", ["action"]);
-    const res = await post({ query: query.toUpperCase() + "!!!" });
-    expect((await res.json()).data.items).toHaveLength(1);
-    expect(gateway.upstreamCalls).toBe(0);
+    const log = vi.spyOn(logger, "info");
+    try {
+      await post();
+      gateway.resetUpstream();
+      await seed("new", ["action"]);
+      const res = await post({ query: query.toUpperCase() + "!!!" });
+      expect((await res.json()).data.items).toHaveLength(1);
+      expect(gateway.upstreamCalls).toBe(0);
+      expect(log).toHaveBeenCalledWith("Vibe filters resolved", { source: "live", latencyMs: expect.any(Number) });
+      expect(log).toHaveBeenCalledWith("Vibe filters resolved", { source: "cache", latencyMs: expect.any(Number) });
+      expect(JSON.stringify(log.mock.calls)).not.toContain(query);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it.each(["429", "timeout", "invalid_json", "invalid_schema"] as const)("returns keyword fallback on %s without cache pollution", async (failure) => {

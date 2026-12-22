@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { aliasQueryHash, createTitleAliasStore, TITLE_ALIAS_SCHEMA_STATEMENTS, TursoTitleAliasStore } from "../title-alias-store";

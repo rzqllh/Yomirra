@@ -106,7 +106,7 @@ describe("GeminiGateway pipeline", () => {
     });
     expect(gateway.upstreamCalls).toBe(1);
     expect(gateway.upstreamRequests[0]?.responseMimeType).toBe("application/json");
-    expect(gateway.upstreamRequests[0]?.maxOutputTokens).toBe(512);
+    expect(gateway.upstreamRequests[0]?.maxOutputTokens).toBe(2048);
     expect(store.size()).toBe(1);
   });
 
@@ -294,8 +294,8 @@ describe("GeminiGateway pipeline", () => {
 
     const request = gateway.upstreamRequests[0];
     expect(request).toBeDefined();
-    expect(request?.timeoutMs).toBe(15000);
-    expect(request?.maxOutputTokens).toBe(1536);
+    expect(request?.timeoutMs).toBe(30_000);
+    expect(request?.maxOutputTokens).toBe(8192);
     expect(request?.responseMimeType).toBe("application/json");
     expect(request?.responseSchema).toMatchObject({ type: "object" });
     expect(request?.responseSchema.additionalProperties).toBeUndefined();
@@ -355,9 +355,45 @@ describe("GeminiRestUpstream", () => {
     }
   });
 
-  it("reserves at least 512 output tokens for structured responses", () => {
+  it("reserves space for reasoning in addition to the final JSON", () => {
     for (const policy of Object.values(AI_TASK_POLICIES)) {
-      expect(policy.maxOutputTokens, policy.taskType).toBeGreaterThanOrEqual(512);
+      expect(policy.maxOutputTokens, policy.taskType).toBeGreaterThanOrEqual(2048);
+    }
+    expect(AI_TASK_POLICIES.metadata_enrichment.maxOutputTokens).toBe(4096);
+    expect(AI_TASK_POLICIES.folder_autosuggest.maxOutputTokens).toBe(8192);
+    expect(AI_TASK_POLICIES.plot_detective.maxOutputTokens).toBe(4096);
+    expect(AI_TASK_POLICIES.micro_shelves.maxOutputTokens).toBe(8192);
+  });
+
+  it("parses only the final answer across text parts and rejects exhausted output before caching", async () => {
+    const store = new MemoryAiCacheStore();
+    const responses = ["MAX_TOKENS", "STOP"];
+    const fetchImpl = async () => Response.json({
+      candidates: [{ finishReason: responses.shift(), content: { parts: [
+        { thought: true, text: "private reasoning" },
+        { text: '{"resolvedTitles":' }, { text: '["Hunter"]}' },
+      ] } }],
+      usageMetadata: { thoughtsTokenCount: 900, candidatesTokenCount: 12 },
+    });
+    const gateway = new GeminiGateway({
+      upstream: new GeminiRestUpstream({ apiKey: "test-key", fetchImpl }),
+      cacheManager: new CacheManager({ store }),
+    });
+    const input = { taskType: "alias_rescue", clientId: "reader", prompt: "hunter", cacheInput: "hunter" } as const;
+    const warn = vi.spyOn(logger, "warn");
+    try {
+      expect(await gateway.generate(input)).toEqual({ ok: false, fallback: true, reason: "invalid_output" });
+      expect(store.size()).toBe(0);
+      expect(warn).toHaveBeenCalledWith("AI output limit reached", {
+        taskType: "alias_rescue", limit: 2048, thoughts: 900, answer: 12,
+      });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("private reasoning");
+      expect(await gateway.generate(input)).toMatchObject({
+        ok: true, source: "live", data: { resolvedTitles: ["Hunter"] },
+      });
+      expect(store.size()).toBe(1);
+    } finally {
+      warn.mockRestore();
     }
   });
 

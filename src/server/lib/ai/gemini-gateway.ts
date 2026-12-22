@@ -50,7 +50,7 @@ export interface GeminiUpstreamRequest {
 
 export type GeminiUpstreamResponse =
   | { ok: true; text: string }
-  | { ok: false; kind: "rate_limited" | "timeout" | "unavailable" };
+  | { ok: false; kind: "rate_limited" | "timeout" | "unavailable" | "invalid_output" };
 
 export interface GeminiUpstream {
   generate(request: GeminiUpstreamRequest): Promise<GeminiUpstreamResponse>;
@@ -213,6 +213,7 @@ export class GeminiRestUpstream implements GeminiUpstream {
 
   async generate(request: GeminiUpstreamRequest): Promise<GeminiUpstreamResponse> {
     const endpoint = resolveGeminiEndpoint(this.apiKey, request.model, this.endpointMode);
+    const startedAt = Date.now();
     const body = {
       contents: [{ role: "user", parts: [{ text: request.prompt }] }],
       ...(request.systemInstruction
@@ -263,10 +264,27 @@ export class GeminiRestUpstream implements GeminiUpstream {
       }
 
       const json = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }>;
+        candidates?: Array<{
+          finishReason?: string;
+          content?: { parts?: Array<{ text?: unknown; thought?: boolean }> };
+        }>;
+        usageMetadata?: { thoughtsTokenCount?: unknown; candidatesTokenCount?: unknown };
       };
-      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-      return { ok: true, text: typeof text === "string" ? text : "" };
+      const candidate = json?.candidates?.[0];
+      if (candidate?.finishReason === "MAX_TOKENS") {
+        const { thoughtsTokenCount, candidatesTokenCount } = json.usageMetadata ?? {};
+        logger.warn("AI output limit reached", {
+          taskType: request.taskType, limit: request.maxOutputTokens,
+          thoughts: typeof thoughtsTokenCount === "number" ? thoughtsTokenCount : undefined,
+          answer: typeof candidatesTokenCount === "number" ? candidatesTokenCount : undefined,
+        });
+        return { ok: false, kind: "invalid_output" };
+      }
+      const parts = candidate?.content?.parts;
+      const text = Array.isArray(parts)
+        ? parts.map((part) => !part?.thought && typeof part?.text === "string" ? part.text : "").join("")
+        : "";
+      return { ok: true, text };
     } catch (error) {
       const name = error instanceof Error ? error.name : "";
       logger.warn("Gemini upstream transport error", {
@@ -274,6 +292,8 @@ export class GeminiRestUpstream implements GeminiUpstream {
         endpointFamily: endpoint.family,
         taskType: request.taskType,
         errorType: name || "Unknown",
+        elapsedMs: Date.now() - startedAt,
+        timeoutMs: request.timeoutMs,
       });
       if (name === "TimeoutError" || name === "AbortError") {
         return { ok: false, kind: "timeout" };
@@ -486,6 +506,7 @@ export class GeminiGateway {
       if (upstreamResult.kind === "budget_exhausted") return fallback("budget_exhausted");
       if (upstreamResult.kind === "rate_limited") return fallback("rate_limited");
       if (upstreamResult.kind === "timeout") return fallback("timeout");
+      if (upstreamResult.kind === "invalid_output") return fallback("invalid_output");
       return fallback("disabled");
     }
 

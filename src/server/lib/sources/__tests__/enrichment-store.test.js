@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { DEFAULT_MOCK_AI_RESPONSES } from "@/server/lib/ai/gemini-gateway";

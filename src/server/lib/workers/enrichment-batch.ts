@@ -2,10 +2,12 @@ import { getGeminiGateway, type AiGatewayFailureReason, type GeminiGateway } fro
 import { buildMetadataEnrichmentPrompt } from "@/server/lib/ai/prompts";
 import { normalizeQuery } from "@/server/lib/cache/normalizer";
 import { getCanonicalStore, type CanonicalStore } from "@/server/lib/sources/canonical-store";
+import { SourceError } from "@/server/lib/sources/error";
 import { sourceManifestRegistry } from "@/server/lib/sources/manifest-registry";
 import { logger } from "@/shared/logger";
 
 export const CURRENT_ENRICHMENT_VERSION = 1;
+const MAX_CANDIDATES = 5;
 
 type RawMetadata = { genres: string[]; description: string };
 
@@ -21,6 +23,7 @@ interface EnrichmentBatchOptions {
 
 async function readMappedMetadata(id: string, store: CanonicalStore): Promise<RawMetadata | null> {
   const mappings = await store.listMappings(id);
+  let unexpected: SourceError | undefined;
   for (const { sourceId, sourceSlug } of mappings) {
     if (!sourceManifestRegistry.has(sourceId) || !sourceManifestRegistry.isSourceEnabled(sourceId)) continue;
     try {
@@ -29,10 +32,13 @@ async function readMappedMetadata(id: string, store: CanonicalStore): Promise<Ra
       const source = await sourceManager.getSource(sourceId);
       const detail = await loadSourceMetadata(source, sourceSlug, { hideNsfw: true });
       if (detail.description?.trim()) return detail;
-    } catch {
-      logger.warn("Enrichment source unavailable", { sourceId, canonicalId: id });
+    } catch (error) {
+      const classified = SourceError.classify(error, sourceId, "detail");
+      logger.warn("Enrichment source unavailable", { sourceId, canonicalId: id, code: classified.code });
+      if (classified.code === "UNKNOWN") unexpected = classified;
     }
   }
+  if (unexpected) throw unexpected;
   return null;
 }
 
@@ -49,14 +55,32 @@ export async function runEnrichmentBatch(options: EnrichmentBatchOptions = {}) {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const rpm = boundedInt(options.rpm ?? Number(process.env.YOMIRRA_ENRICHMENT_RPM), 3, 5, 4);
-  const limit = boundedInt(options.limit ?? 3, 1, 5, 3);
+  const limit = boundedInt(options.limit ?? 3, 1, MAX_CANDIDATES, 3);
   const load = options.loadMetadata ?? readMappedMetadata;
   const timestamp = () => new Date(now()).toISOString();
-  const rows = await store.takePendingEnrichment(CURRENT_ENRICHMENT_VERSION, limit, timestamp());
   const result = {
-    selected: rows.length, enriched: 0, cached: 0, failed: 0,
+    selected: 0, enriched: 0, cached: 0, deferred: 0, failed: 0,
     stopped: null as AiGatewayFailureReason | null,
   };
+
+  // Each claim already moves the row to the back by updating its timestamp.
+  // Only source deferrals open replacement slots. A small queue can wrap.
+  async function* candidates() {
+    const seen = new Set<string>();
+    let count = limit;
+    while (count > 0) {
+      const rows = await store.takePendingEnrichment(CURRENT_ENRICHMENT_VERSION, count, timestamp());
+      const fresh = rows.filter(({ canonicalId }) => !seen.has(canonicalId));
+      result.selected += fresh.length;
+      for (const row of fresh) {
+        seen.add(row.canonicalId);
+        yield row;
+      }
+      if (fresh.length < count) break;
+      const consumed = result.selected - result.deferred;
+      count = Math.min(MAX_CANDIDATES - result.selected, limit - consumed);
+    }
+  }
 
   async function beforeUpstreamAttempt() {
     const time = now();
@@ -65,12 +89,12 @@ export async function runEnrichmentBatch(options: EnrichmentBatchOptions = {}) {
     if (slot > time) await sleep(slot - time);
   }
 
-  for (const { canonicalId, primaryTitle } of rows) {
+  for await (const { canonicalId, primaryTitle } of candidates()) {
     try {
       const raw = await load(canonicalId, store);
       if (!raw?.description.trim()) {
-        result.failed++;
-        logger.warn("Enrichment missing public synopsis", { canonicalId });
+        result.deferred++;
+        logger.info("Enrichment deferred without public synopsis", { canonicalId });
         continue;
       }
       const prompt = buildMetadataEnrichmentPrompt({
@@ -100,6 +124,11 @@ export async function runEnrichmentBatch(options: EnrichmentBatchOptions = {}) {
       });
       if (updated) result.enriched++;
     } catch (error) {
+      if (SourceError.isSourceError(error) && (error.code === "UPSTREAM_BLOCKED" || error.code === "SOURCE_DOWN")) {
+        result.deferred++;
+        logger.warn("Enrichment source unavailable", { canonicalId, code: error.code });
+        continue;
+      }
       result.failed++;
       logger.warn("Enrichment item failed", { canonicalId, errorType: error instanceof Error ? error.name : "Unknown" });
     }

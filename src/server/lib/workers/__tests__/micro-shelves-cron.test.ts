@@ -57,6 +57,18 @@ describe("weekly editorial generation", () => {
     expect(await ctx.store.active(at)).toBeNull();
   });
 
+  it("publishes only validated complete drafts if a later focus times out", async () => {
+    const ctx = await setup();
+    const generate = ctx.gateway.generate.bind(ctx.gateway);
+    vi.spyOn(ctx.gateway, "generate").mockImplementation(async (request) => {
+      if (ctx.gateway.upstreamCalls === 1) ctx.gateway.setFailure("timeout", 1);
+      return generate(request);
+    });
+    expect(await runMicroShelvesCron(ctx)).toEqual({ attempts: 3, cached: 0, published: 4, reason: null });
+    expect(ctx.cache.size()).toBe(2);
+    expect((await ctx.store.active(at))?.shelves).toHaveLength(4);
+  });
+
   it("rejects a real ID outside the submitted slice before cache or publication", async () => {
     const ctx = await setup();
     const other = { title: "Other", sourceId: "disabled", sourceSlug: "other" };
@@ -69,6 +81,28 @@ describe("weekly editorial generation", () => {
     expect(ctx.gateway.upstreamRequests[0].prompt).not.toContain("other");
     expect(ctx.cache.size()).toBe(0);
     expect(await ctx.store.active(at)).toBeNull();
+  });
+
+  it("binds short prompt references to real IDs on live and cached publication", async () => {
+    const ctx = await setup(0);
+    const ids = Array.from({ length: 4 }, (_, n) => "canon:a-long-public-title-" + n + ":abcde12345ff");
+    for (const [index, id] of ids.entries()) {
+      const entry = { title: "Title " + index, sourceId: "a", sourceSlug: id };
+      await ctx.catalog.upsertSeries({ ...buildCanonicalSeries(entry, at, id), enrichmentVersion: 1 });
+      await ctx.catalog.upsertMapping(buildSourceMapping(entry, id, 1, at));
+    }
+    expect(await runMicroShelvesCron(ctx)).toMatchObject({ published: 4, attempts: 3 });
+    for (const request of ctx.gateway.upstreamRequests) {
+      expect(request.prompt).not.toContain("canon:");
+      expect(request.timeoutMs * 5).toBeLessThanOrEqual(150_000);
+      expect(request.maxOutputTokens).toBe(8192);
+    }
+    const live = await ctx.store.active(at);
+    expect(live?.shelves.flatMap((shelf) => shelf.canonicalIds).sort()).toEqual(ids);
+    const replay = new LocalEditorialStore();
+    ctx.cacheManager.clearL1();
+    expect(await runMicroShelvesCron({ ...ctx, store: replay })).toMatchObject({ published: 4, cached: 3, attempts: 0 });
+    expect(await replay.active(at)).toEqual(live);
   });
 
   it("finds mapped titles beyond a full page of unavailable series", async () => {

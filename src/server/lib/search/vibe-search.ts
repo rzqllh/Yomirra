@@ -3,6 +3,7 @@ import { buildVibeSearchPrompt } from "@/server/lib/ai/prompts";
 import type { AiTaskData } from "@/server/lib/ai/schemas";
 import { normalizeQuery, sanitizePrompt } from "@/server/lib/cache/normalizer";
 import { getCanonicalStore, type CanonicalStore } from "@/server/lib/sources/canonical-store";
+import { logger } from "@/shared/logger";
 import type { SourceReadOptions } from "@/shared/sources/source-types";
 import type { SearchHit, SearchScope, VibeSearchResult } from "@/shared/types/search";
 import { eligibleSearchSources, enrichedCatalog, projectCanonicalHit } from "./canonical-catalog";
@@ -34,10 +35,11 @@ export async function searchVibe(
   store: CanonicalStore = getCanonicalStore(), gateway: GeminiGateway = getGeminiGateway(),
 ): Promise<VibeSearchResult> {
   const sources = new Set((await eligibleSearchSources(scope, options)).map((source) => source.id));
-  if (!sources.size) return { ok: true, items: [] };
+  if (!sources.size) return { ok: true, fallback: false, items: [] };
   const prompt = buildVibeSearchPrompt(sanitizePrompt(query, 300));
   const response = await gateway.generate({ ...prompt, taskType: "vibe_search", clientId });
   if (!response.ok) return { ok: false, fallback: true };
+  logger.info("Vibe filters resolved", { source: response.source, latencyMs: response.latencyMs });
 
   const best: { hit: SearchHit; score: number }[] = [];
   for await (const row of enrichedCatalog(store)) {
@@ -50,5 +52,5 @@ export async function searchVibe(
     else best.push({ hit, score });
     if (best.length > 24) best.pop();
   }
-  return { ok: true, items: best.map(({ hit }) => hit) };
+  return { ok: true, fallback: false, items: best.map(({ hit }) => hit) };
 }
