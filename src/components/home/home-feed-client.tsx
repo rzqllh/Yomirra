@@ -46,6 +46,8 @@ export interface HomeFeedClientProps {
 
 export const SPOTLIGHT_AUTOPLAY_MS = 8_000;
 const SWIPE_THRESHOLD_PX = 40;
+/** Home only teases the newest releases; the full feed lives behind "Lihat semua". */
+export const HOME_RECENT_LIMIT = 6;
 const EMPTY_PER_TITLE_PREFS: Record<string, string> = {};
 
 const EMPTY_DISABLED_SOURCES: string[] = [];
@@ -264,7 +266,7 @@ export function HomeFeedClient({
     spotlightItems[spotlightIndex] ?? spotlightItems[0];
 
   const updateHariIni = React.useMemo(
-    () => selectRecentlyUpdatedItems(filteredLatest, personalizedKeys, 50, verifiedDiscoveryIndex),
+    () => selectRecentlyUpdatedItems(filteredLatest, personalizedKeys, HOME_RECENT_LIMIT, verifiedDiscoveryIndex),
     [filteredLatest, personalizedKeys, verifiedDiscoveryIndex]
   );
 
@@ -290,6 +292,16 @@ export function HomeFeedClient({
           feedHydrated={isMounted && historyHydrated && (nsfwStatus !== "LOADING" || !Object.keys(historyItemsMap).length)}
         />
       </section>
+
+      {/* Catalog problems surface right under the hero, never below the feed. */}
+      {catalogState && <section role="status" className="koma-inset p-3">
+        <h2 className="text-sm font-semibold text-text-primary">{catalogState === "unavailable" ? "Sumber bacaan belum bisa dimuat" : catalogState === "partial" ? "Sebagian sumber belum bisa dimuat" : "Belum ada hasil dari sumber aktif"}</h2>
+        <p className="mt-0.5 text-xs text-text-secondary">{catalogState === "empty" ? "Sumber sudah merespons, tetapi belum ada komik yang sesuai. Kamu tetap bisa mencari judul atau memeriksa pilihan sumber." : "Ada permintaan katalog yang gagal. Quick Search, Library, dan riwayat di perangkat tetap tersedia."}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <Button type="button" variant="secondary" onClick={() => window.location.reload()}>Coba lagi</Button>
+          <Link href="/sources" className="ink-btn ink-btn-ghost min-h-11 text-xs">Kelola sumber</Link>
+        </div>
+      </section>}
 
       {/* Discovery & Peringkat (Immediate entry for Zero History, Secondary for Returning) */}
       {(currentSpotlight || filteredPopular.length > 0) && <section
@@ -406,6 +418,7 @@ export function HomeFeedClient({
                 variant={listingViewMode === "compact" ? "list" : "grid"}
                 manga={manga}
                 sourceId={manga.sourceId}
+                hideSynopsis
                 priority={index < 4}
               />
             ))}
@@ -422,14 +435,6 @@ export function HomeFeedClient({
           </MangaGrid>
         </section>
       )}
-      {catalogState && <section role="status" className="koma-inset p-4">
-        <h2 className="font-semibold text-text-primary">{catalogState === "unavailable" ? "Sumber bacaan belum bisa dimuat" : catalogState === "partial" ? "Sebagian sumber belum bisa dimuat" : "Belum ada hasil dari sumber aktif"}</h2>
-        <p className="mt-1 text-sm text-text-secondary">{catalogState === "empty" ? "Sumber sudah merespons, tetapi belum ada komik yang sesuai. Kamu tetap bisa mencari judul atau memeriksa pilihan sumber." : "Ada permintaan katalog yang gagal. Quick Search, Library, dan riwayat di perangkat tetap tersedia."}</p>
-        <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
-          <Button type="button" variant="secondary" onClick={() => window.location.reload()}>Coba lagi</Button>
-          <Link href="/sources" className="ink-btn ink-btn-ghost min-h-11 text-xs">Kelola sumber</Link>
-        </div>
-      </section>}
 
       {historyItems.length === 0 && (
         <aside

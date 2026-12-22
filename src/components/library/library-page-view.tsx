@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Books, Compass } from "@phosphor-icons/react";
-import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { CatalogControls } from "@/components/ui/catalog-controls";
@@ -61,19 +61,33 @@ export function LibraryPageView() {
     <Surface variant="base" className="w-full">
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="library" />
-        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Tampilan Jelajah">
-          <Button ref={catalogButton} size="sm" variant="outline" selected={view === "catalog"} onClick={showCatalog}>
-            Katalog
-          </Button>
-          <Button size="sm" variant="outline" selected={view === "radar"} onClick={() => setView("radar")}
-            disabled={catalog.isDisabled && view !== "radar"}>
-            <Compass aria-hidden /> Radar pembaca
-          </Button>
-          <Button size="sm" variant="outline" selected={view === "shelves"} onClick={() => setView("shelves")}
-            disabled={catalog.isDisabled && view !== "shelves"}>
-            <Books aria-hidden /> Pilihan pekan ini
-          </Button>
-        </div>
+        <SegmentedControl
+          ariaLabel="Tampilan Jelajah"
+          value={view}
+          onChange={(next) => {
+            if (next === "catalog") showCatalog();
+            else setView(next as "radar" | "shelves");
+          }}
+          variant="quick-rail"
+          size="sm"
+          scrollable
+          className="mb-3"
+          options={[
+            { value: "catalog", label: "Katalog", buttonRef: catalogButton },
+            {
+              value: "radar",
+              label: "Radar pembaca",
+              icon: <Compass size={15} aria-hidden="true" />,
+              disabled: catalog.isDisabled && view !== "radar",
+            },
+            {
+              value: "shelves",
+              label: "Pilihan pekan ini",
+              icon: <Books size={15} aria-hidden="true" />,
+              disabled: catalog.isDisabled && view !== "shelves",
+            },
+          ]}
+        />
         {view === "radar" ? (
           <RadarExplorer key={catalog.activeSourceId} sourceId={catalog.activeSourceId}
             sourceLabel={sourceLabel} onBack={showCatalog} />

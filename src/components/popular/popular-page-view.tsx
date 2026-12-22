@@ -97,9 +97,16 @@ export function PopularPageView({ feeds: rawFeeds, mal }: PopularPageViewProps) 
   return (
     <Tabs value={mode} onValueChange={(value) => setMode(value as "local" | "mal")} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <TabsList aria-label="Peringkat populer" className="grid h-auto w-full grid-cols-2 sm:inline-grid sm:w-auto">
-          <TabsTrigger value="local" ref={localTabRef} className="min-h-11 whitespace-normal">Populer di Yomirra</TabsTrigger>
-          <TabsTrigger value="mal" className="min-h-11 whitespace-normal">Tren MyAnimeList</TabsTrigger>
+        <TabsList
+          aria-label="Peringkat populer"
+          className="inline-flex h-auto w-full max-w-full flex-nowrap justify-start overflow-x-auto overscroll-x-contain touch-pan-x sm:w-auto"
+        >
+          <TabsTrigger value="local" ref={localTabRef} className="min-h-11 flex-1 shrink-0 min-w-max">
+            Populer di Yomirra
+          </TabsTrigger>
+          <TabsTrigger value="mal" className="min-h-11 flex-1 shrink-0 min-w-max">
+            Tren MyAnimeList
+          </TabsTrigger>
         </TabsList>
       </div>
 

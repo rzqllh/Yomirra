@@ -15,6 +15,12 @@ describe("external MAL metadata", () => {
     expect(screen.queryByText("Restricted Work")).toBeNull();
     expect(document.querySelector('img[src*="hidden.jpg"]')).toBeNull();
     expect(screen.getByText("Safe Work")).toBeDefined();
-    expect(new URL(screen.getByRole("link", { name: "Cari di Sumber" }).getAttribute("href")!, "https://example.test").searchParams.get("q")).toBe("Safe Work");
+    expect(screen.queryByRole("link", { name: "Cari di Sumber" })).toBeNull();
+    const cardLink = screen.getByRole("link", { name: "Cari Safe Work di sumber bacaan" });
+    expect(new URL(cardLink.getAttribute("href")!, "https://example.test").searchParams.get("q")).toBe("Safe Work");
+    const externalLink = screen.getByRole("link", { name: "Buka Safe Work di MyAnimeList" });
+    expect(externalLink.getAttribute("href")).toBe("https://myanimelist.net/manga/1");
+    expect(cardLink.contains(externalLink)).toBe(false);
+    expect(externalLink.contains(cardLink)).toBe(false);
   });
 });

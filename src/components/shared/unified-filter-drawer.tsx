@@ -4,6 +4,7 @@ import * as React from "react";
 import { Funnel } from "@phosphor-icons/react";
 import { FilterDrawerShell, FilterSection } from "@/components/ui/filter-drawer-shell";
 import { FilterChip } from "@/components/ui/filter-chip";
+import { cn } from "@/shared/utils/cn";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
 import { useLibraryFilterStore } from "@/shared/store/library-filter-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -694,26 +695,35 @@ export function UnifiedFilterDrawer({
           )}
 
           {/* Genre — Standardized compact auto-width wrap-chip layout across both contexts */}
-          {visibleGenres.length > 0 && (
+          {visibleGenres.length > 0 && (() => {
+            const showIncludeMode = selectedGenres.length >= 2;
+            const showExcludeMode = excludedGenres.length >= 2;
+            return (
             <FilterSection title="Genre" layout="wrap" className="col-span-full">
-              <div className="koma-inset grid min-w-0 basis-full gap-4 p-3.5 sm:grid-cols-2 sm:p-4">
-                <GenreMode
-                  label="Cocokkan genre"
-                  value={genreIncludeMode}
-                  onChange={setGenreIncludeMode}
-                  description={genreIncludeMode === "AND"
-                    ? "Tampilkan komik yang memuat semua genre pilihanmu."
-                    : "Tampilkan komik yang memuat setidaknya satu genre pilihanmu."}
-                />
-                <GenreMode
-                  label="Kecualikan genre"
-                  value={genreExcludeMode}
-                  onChange={setGenreExcludeMode}
-                  description={genreExcludeMode === "AND"
-                    ? "Sembunyikan komik hanya jika semua genre yang kamu kecualikan muncul bersamaan."
-                    : "Sembunyikan komik yang memuat salah satu genre yang kamu kecualikan."}
-                />
-              </div>
+              {(showIncludeMode || showExcludeMode) && (
+                <div className={cn("koma-inset grid min-w-0 basis-full gap-4 p-3.5 sm:p-4", showIncludeMode && showExcludeMode && "sm:grid-cols-2")}>
+                  {showIncludeMode && (
+                    <GenreMode
+                      label="Cocokkan genre"
+                      value={genreIncludeMode}
+                      onChange={setGenreIncludeMode}
+                      description={genreIncludeMode === "AND"
+                        ? "Tampilkan komik yang memuat semua genre pilihanmu."
+                        : "Tampilkan komik yang memuat setidaknya satu genre pilihanmu."}
+                    />
+                  )}
+                  {showExcludeMode && (
+                    <GenreMode
+                      label="Kecualikan genre"
+                      value={genreExcludeMode}
+                      onChange={setGenreExcludeMode}
+                      description={genreExcludeMode === "AND"
+                        ? "Sembunyikan komik hanya jika semua genre yang kamu kecualikan muncul bersamaan."
+                        : "Sembunyikan komik yang memuat salah satu genre yang kamu kecualikan."}
+                    />
+                  )}
+                </div>
+              )}
               <div role="region" aria-label="Pilihan genre" tabIndex={0} className="genre-options flex min-w-0 basis-full flex-wrap gap-2 overflow-y-auto p-1.5">
                 {visibleGenres.map((genre) => {
                   if (context === "search") {
@@ -754,7 +764,8 @@ export function UnifiedFilterDrawer({
                 })}
               </div>
             </FilterSection>
-          )}
+            );
+          })()}
 
           {/* Koleksi (Lokal) — Library context only */}
           {context === "library" && collections.length > 0 && (

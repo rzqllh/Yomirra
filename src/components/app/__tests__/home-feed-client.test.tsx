@@ -861,14 +861,36 @@ describe("Yomirra Editorial Home Components", () => {
       expect(screen.queryByRole("region", { name: "Sorotan & peringkat" })).toBeNull();
     });
 
-    it("keeps the successful catalog sections ahead of the partial failure notice", () => {
+    it("surfaces the partial failure notice ahead of the catalog feed sections", () => {
       render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} catalogState="partial" />);
 
       const notice = screen.getByRole("heading", { name: "Sebagian sumber belum bisa dimuat" });
       const spotlight = screen.getByRole("heading", { name: "Sorotan & peringkat" });
       const latest = screen.getByRole("heading", { name: "Baru diperbarui" });
-      expect(spotlight.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(latest.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(notice.compareDocumentPosition(spotlight) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(notice.compareDocumentPosition(latest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Coba lagi" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Kelola sumber" })).toBeTruthy();
+    });
+
+    it("caps Baru diperbarui to 6 items, preserves Lihat semua, and hides synopses in compact mode", () => {
+      mockSettingsState.listingViewMode = "compact";
+      const eightLatest: HomeFeedManga[] = Array.from({ length: 8 }, (_, idx) => ({
+        id: `latest-${idx + 1}`,
+        title: `Update Judul ${idx + 1}`,
+        coverUrl: `/u-${idx + 1}.jpg`,
+        sourceId: "shinigami",
+        sourceName: "Shinigami",
+        description: `Sinopsis panjang untuk judul ${idx + 1}`,
+      }));
+
+      render(<HomeFeedClient unifiedPopular={[]} unifiedLatest={eightLatest} />);
+
+      const recentSection = document.getElementById("recently-updated-section")!;
+      expect(within(recentSection).getAllByRole("article")).toHaveLength(6);
+      expect(within(recentSection).queryByText("Update Judul 7")).toBeNull();
+      expect(within(recentSection).queryByText(/Sinopsis panjang/)).toBeNull();
+      expect(within(recentSection).getByRole("link", { name: /Lihat semua/i }).getAttribute("href")).toBe("/library");
     });
 
     it("labels healthy empty feeds without calling them unreachable", () => {

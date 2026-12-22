@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Detective, MagnifyingGlass, Sparkle } from "@phosphor-icons/react";
-import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DestinationHeader } from "@/components/chrome/header";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
@@ -28,20 +28,23 @@ export function SearchPageView() {
     <Surface variant="base" className="w-full">
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="search" />
-        <div role="group" aria-label="Mode pencarian" className="mb-3 flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" selected={mode === "title"} onClick={() => setMode("title")}>
-            <MagnifyingGlass aria-hidden /> Judul
-          </Button>
-          <Button size="sm" variant="outline" selected={mode === "vibe"} onClick={() => {
-            setMode("vibe");
-            setFallback("");
-          }}>
-            <Sparkle aria-hidden /> Vibe
-          </Button>
-          <Button size="sm" variant="outline" selected={mode === "plot"} onClick={() => setMode("plot")}>
-            <Detective aria-hidden /> Lupa Judul
-          </Button>
-        </div>
+        <SegmentedControl
+          ariaLabel="Mode pencarian"
+          value={mode}
+          onChange={(next) => {
+            setMode(next as "title" | "vibe" | "plot");
+            if (next === "vibe") setFallback("");
+          }}
+          variant="quick-rail"
+          size="sm"
+          scrollable
+          className="mb-3"
+          options={[
+            { value: "title", label: "Judul", icon: <MagnifyingGlass size={15} aria-hidden="true" /> },
+            { value: "vibe", label: "Vibe", icon: <Sparkle size={15} aria-hidden="true" /> },
+            { value: "plot", label: "Lupa Judul", icon: <Detective size={15} aria-hidden="true" /> },
+          ]}
+        />
         {mode === "plot" ? (
           <PlotDetective onTitle={() => setMode("title")} />
         ) : mode === "vibe" ? (

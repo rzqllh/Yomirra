@@ -104,5 +104,33 @@ describe("SegmentedControl - Concentric Radius Architecture & Quick Rail", () =>
     expect(screen.getByText("5")).toBeDefined();
     expect(screen.getByText("New")).toBeDefined();
   });
+
+  it("stays on a single horizontally scrollable row with non-wrapping buttons when scrollable", () => {
+    const { container } = render(
+      <SegmentedControl
+        options={[
+          { value: "catalog", label: "Katalog" },
+          { value: "radar", label: "Radar pembaca", disabled: true },
+          { value: "shelves", label: "Pilihan pekan ini" },
+        ]}
+        value="catalog"
+        onChange={vi.fn()}
+        scrollable
+        ariaLabel="Tampilan Jelajah"
+      />
+    );
+
+    const rail = container.firstElementChild as HTMLElement;
+    expect(rail.className).toContain("flex-nowrap");
+    expect(rail.className).toContain("overflow-x-auto");
+    expect(rail.className).not.toContain("flex-wrap");
+
+    const buttons = screen.getAllByRole("button");
+    buttons.forEach((button) => {
+      expect(button.className).toContain("whitespace-nowrap");
+      expect(button.className).toContain("shrink-0");
+    });
+    expect(screen.getByRole("button", { name: "Radar pembaca" }).hasAttribute("disabled")).toBe(true);
+  });
 });
 

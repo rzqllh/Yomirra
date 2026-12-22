@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import { useSettingsStore } from "@/shared/store/settings-store";
-import Link from "next/link";
 import Image from "next/image";
 import type { MalPopularFeed, MalRankingType } from "@/shared/types/mal";
 import { getSearchHref } from "@/shared/lib/routes";
 import { ArrowRight, Sparkle, ArrowSquareOut, SpinnerGap } from "@phosphor-icons/react";
 import { MangaCardLayout } from "@/components/komik/card/manga-card-layout";
+import { cn } from "@/shared/utils/cn";
 import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
 import { MANGA_COMPACT_GRID_CLASS, MANGA_GRID_CLASS } from "@/components/komik/manga-grid";
 import { Button } from "@/components/ui/button";
@@ -259,9 +259,14 @@ export function MalPopularSection({
             <li key={work.malId} className="min-w-0">
               <MangaCardLayout
                 variant={viewMode === "compact" ? "list" : "grid"}
+                hasMenu={viewMode === "compact"}
                 title={work.title}
                 rank={work.rank}
                 score={work.score}
+                link={{
+                  href: getSearchHref(work.title),
+                  "aria-label": `Cari ${work.title} di sumber bacaan`,
+                }}
                 cover={work.coverUrl ? (
                   <Image unoptimized src={work.coverUrl} alt="" fill loading="lazy" className="object-cover" />
                 ) : (
@@ -272,20 +277,21 @@ export function MalPopularSection({
                 metadata={<span className="text-xs font-bold text-accent">MyAnimeList</span>}
                 chapter={work.members !== null && `${work.members.toLocaleString("id-ID")} anggota`}
               >
-                <div className="mx-3 flex flex-wrap items-center justify-between gap-1 border-t border-ink-hairline py-2">
-                  <Link href={getSearchHref(work.title)} className="ink-btn ink-btn-secondary min-h-11 flex-1 px-2 text-xs">
-                    Cari di Sumber
-                  </Link>
-                  <a
-                    href={`https://myanimelist.net/manga/${work.malId}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Buka ${work.title} di MyAnimeList`}
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-xs text-text-secondary hover:bg-surface-hover"
-                  >
-                    <ArrowSquareOut size={18} />
-                  </a>
-                </div>
+                <a
+                  href={`https://myanimelist.net/manga/${work.malId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Buka ${work.title} di MyAnimeList`}
+                  title="Buka di MyAnimeList"
+                  className={cn(
+                    "absolute z-10 inline-flex size-11 items-center justify-center rounded-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent",
+                    viewMode === "compact"
+                      ? "top-0 right-0"
+                      : "top-1.5 right-1.5 border border-ink-hairline bg-surface-raised"
+                  )}
+                >
+                  <ArrowSquareOut size={16} aria-hidden="true" />
+                </a>
               </MangaCardLayout>
             </li>
           ))}

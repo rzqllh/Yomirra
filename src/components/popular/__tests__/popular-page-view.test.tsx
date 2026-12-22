@@ -194,7 +194,10 @@ describe("PopularPageView (Unified Popular Architecture - D-03)", () => {
   it("exposes source filters as a group of pressed buttons", () => {
     render(<PopularPageView feeds={mockFeeds} />);
     expect(screen.getByRole("group", { name: "Filter sumber komik" })).toBeTruthy();
-    expect(screen.getByRole("tablist", { name: "Peringkat populer" })).toBeTruthy();
+    const tablist = screen.getByRole("tablist", { name: "Peringkat populer" });
+    expect(tablist.className).toContain("ink-tray");
+    expect(tablist.className).toContain("flex-nowrap");
+    expect(tablist.className).toContain("overflow-x-auto");
     const source = screen.getByRole("button", { name: /Komiku II/i });
     fireEvent.click(source);
     expect(source.getAttribute("aria-pressed")).toBe("true");

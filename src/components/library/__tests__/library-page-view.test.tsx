@@ -100,4 +100,17 @@ describe("LibraryPageView hierarchy", () => {
     expect(pageContainer?.className).toContain("md:px-8");
     expect(pageContainer?.className).toContain("xl:px-10");
   });
+
+  it("renders view switcher as a single-row horizontally scrollable segmented tray", () => {
+    render(<LibraryPageView />);
+
+    const group = screen.getByRole("group", { name: "Tampilan Jelajah" });
+    expect(group.className).toContain("ink-tray");
+    expect(group.className).toContain("flex-nowrap");
+    expect(group.className).toContain("overflow-x-auto");
+    expect(group.className).not.toContain("flex-wrap");
+    expect(screen.getByRole("button", { name: "Katalog" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Radar pembaca" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Pilihan pekan ini" }).getAttribute("aria-pressed")).toBe("false");
+  });
 });

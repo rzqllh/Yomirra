@@ -100,18 +100,38 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
     expect(isNsfwGenre({ id: "comedy", label: "Comedy" })).toBe(false);
   });
 
-  it("cycles Cari genres and persists independent operator choices on Apply", async () => {
+  it("cycles Cari genres, reveals mode toggles only at >=2 selections, and persists independent operator choices on Apply", async () => {
     render(<UnifiedFilterDrawer context="search" />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: /Saring Bacaan/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Action" }));
+    const actionBtn = await screen.findByRole("button", { name: "Action" });
+    // Hidden with 0 genres selected
+    expect(screen.queryByRole("group", { name: "Cocokkan genre yang dipilih" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Kecualikan genre yang dipilih" })).toBeNull();
+
+    // 1 included genre: still hidden
+    fireEvent.click(actionBtn);
+    expect(screen.queryByRole("group", { name: "Cocokkan genre yang dipilih" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Kecualikan genre yang dipilih" })).toBeNull();
+
+    // 2 included genres: Cocokkan genre appears, Kecualikan stays hidden
+    fireEvent.click(screen.getByRole("button", { name: "Comedy" }));
+    const includeGroup = screen.getByRole("group", { name: "Cocokkan genre yang dipilih" });
+    expect(screen.queryByRole("group", { name: "Kecualikan genre yang dipilih" })).toBeNull();
+    fireEvent.click(within(includeGroup).getByRole("button", { name: "Salah satunya" }));
+
+    // Cycle both to excluded: 1 excluded hides both; 2 excluded reveals Kecualikan genre
     fireEvent.click(screen.getByRole("button", { name: "Action, disertakan" }));
-    const excluded = screen.getByRole("button", { name: "Action, dikecualikan" });
-    fireEvent.click(excluded);
-    expect(screen.getByRole("button", { name: "Action" }).getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "Action" }));
-    fireEvent.click(screen.getByRole("button", { name: "Action, disertakan" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Cocokkan genre yang dipilih" })).getByRole("button", { name: "Salah satunya" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Kecualikan genre yang dipilih" })).getByRole("button", { name: "Harus semua" }));
+    expect(screen.queryByRole("group", { name: "Cocokkan genre yang dipilih" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Kecualikan genre yang dipilih" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Comedy, disertakan" }));
+    const excludeGroup = screen.getByRole("group", { name: "Kecualikan genre yang dipilih" });
+    fireEvent.click(within(excludeGroup).getByRole("button", { name: "Harus semua" }));
+
+    // Clicking excluded cycles back to unselected
+    fireEvent.click(screen.getByRole("button", { name: "Comedy, dikecualikan" }));
+    expect(screen.getByRole("button", { name: "Comedy" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("group", { name: "Kecualikan genre yang dipilih" })).toBeNull();
+
     fireEvent.click(screen.getByRole("button", { name: "Tampilkan Komik" }));
     expect(useSearchFilterStore.getState()).toMatchObject({ excludedGenres: ["action"], genreIncludeMode: "OR", genreExcludeMode: "AND" });
   });

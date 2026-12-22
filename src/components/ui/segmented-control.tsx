@@ -12,6 +12,8 @@ export interface SegmentedControlOption {
   icon?: React.ReactNode;
   badge?: string | number;
   badgeVariant?: "accent" | "muted" | "error";
+  disabled?: boolean;
+  buttonRef?: React.Ref<HTMLButtonElement>;
 }
 
 export interface SegmentedControlProps {
@@ -74,11 +76,11 @@ export function SegmentedControl({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "ink-tray relative p-1 select-none",
+        "ink-tray relative flex-nowrap p-1 select-none",
         isPill && "rounded-full",
         variant === "soft-inset" && "bg-surface-muted",
         fullWidth ? "flex w-full" : "inline-flex",
-        scrollable && "min-w-0 max-w-full overflow-x-auto scrollbar-thin",
+        scrollable && "min-w-0 max-w-full overflow-x-auto overscroll-x-contain touch-pan-x",
         className
       )}
     >
@@ -89,18 +91,20 @@ export function SegmentedControl({
         return (
           <motion.button
             key={option.value}
+            ref={option.buttonRef}
             type="button"
+            disabled={option.disabled}
             onClick={() => onChange(option.value)}
-            whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+            whileTap={reducedMotion || option.disabled ? undefined : { scale: 0.97 }}
             className={cn(
-              "relative z-10 flex min-h-11 items-center justify-center gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 whitespace-nowrap font-bold",
+              "relative z-10 flex min-h-11 items-center justify-center gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 whitespace-nowrap font-bold disabled:pointer-events-none disabled:opacity-50",
               scopedLayoutId && "motion-safe:transition-colors motion-safe:duration-200",
               itemRadiusClass,
               size === "sm" && "py-1.5 px-3 text-xs",
               size === "md" && "py-2 px-3.5 text-xs sm:text-sm",
               size === "lg" && "py-2.5 px-5 text-sm sm:text-base",
               fullWidth ? "flex-1" : "flex-1 sm:flex-none sm:min-w-22.5",
-              scrollable && "min-w-max",
+              scrollable && "shrink-0 min-w-max",
               isActive
                 ? isQuickRail
                   ? "text-accent-on"

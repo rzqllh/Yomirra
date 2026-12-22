@@ -83,6 +83,8 @@ export function BookmarkPageView() {
             value={activeTab}
             onChange={(val) => handleTabChange(val as BookmarkTab)}
             variant="quick-rail"
+            scrollable
+            ariaLabel="Tampilan Library"
             className="min-w-0 flex-1 sm:flex-none"
             layoutId="bookmark-tab-pill"
           />

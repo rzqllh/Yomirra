@@ -71,6 +71,8 @@ export interface MangaCardProps extends BaseCardProps {
   variant?: MangaCardVariant;
   viewMode?: "grid" | "compact";
   showSourceBadge?: boolean;
+  /** Keep list cards scannable: skip the synopsis line and its lazy fetch. */
+  hideSynopsis?: boolean;
   savedLibraryCard?: boolean;
   savedChapterUpdates?: MangaUpdateItem[];
   savedReadingStatus?: ReadingStatus;
@@ -103,6 +105,7 @@ export function MangaCard({
   priority = false,
   displayScore,
   showSourceBadge = true,
+  hideSynopsis = false,
   savedLibraryCard = false,
   savedChapterUpdates,
   savedReadingStatus,
@@ -495,7 +498,7 @@ export function MangaCard({
     excerpt?: string;
     views?: string | number;
   };
-  const description = isList && (manga.description || extras.synopsis || extras.summary || extras.excerpt);
+  const description = isList && !hideSynopsis && (manga.description || extras.synopsis || extras.summary || extras.excerpt);
   const synopsis = description ? normalizeSynopsis(description) : "";
   const format = formatDisplayFormat(manga.format || extras.type);
   const time = isList && getRelativeTime(effectiveTime);
@@ -578,7 +581,7 @@ export function MangaCard({
             )}
             {synopsis ? (
               <MangaCardMeta as="p" className="line-clamp-2 wrap-anywhere">{synopsis}</MangaCardMeta>
-            ) : allowDetailFetch && !noEligibleSource && variant !== "rank" && rank === undefined ? (
+            ) : !hideSynopsis && allowDetailFetch && !noEligibleSource && variant !== "rank" && rank === undefined ? (
               <LazySynopsisPreview sourceId={cardSourceId} mangaId={cardMangaId} author={manga.author} />
             ) : null}
           </>
