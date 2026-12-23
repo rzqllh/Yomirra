@@ -34,7 +34,7 @@ import {
   WarningCircle,
   ArrowClockwise,
 } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { cn } from "@/shared/utils/cn";
 
 function getGuestMergeErrorMessage(message: string | undefined, fallback: string): string {
@@ -93,7 +93,7 @@ export function GuestMergeDialog() {
           cloudSnapshot: fetchedCloud,
           diff: computedDiff,
         });
-        toast.success("Data cloud berhasil dibaca");
+        toast.success("Data akun siap ditinjau", { description: "Periksa perbedaan dengan data perangkat ini." });
       } catch (err: any) {
         toast.error("Data cloud gagal dibaca", {
           description: getGuestMergeErrorMessage(err?.message, "Koneksi cloud masih terganggu. Coba lagi nanti."),
@@ -227,7 +227,7 @@ export function GuestMergeDialog() {
   const handleApply = async () => {
     if (requiresCloudRefresh) return;
     if (strategy === "merge" && !preferencePlan.canCommit) {
-      toast.error("Pilih sumber untuk setiap konflik sebelum melanjutkan.");
+      toast.warning("Pilihan sumber belum lengkap", { description: "Pilih sumber untuk setiap konflik." });
       return;
     }
     if (strategy === "cloud-replace" && !confirmedDestructive) {

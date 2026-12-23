@@ -1,7 +1,7 @@
 "use client";
 
 import { Detective } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu";
 import { cn } from "@/shared/utils/cn";
 import { useMounted } from "@/shared/hooks/use-mounted";

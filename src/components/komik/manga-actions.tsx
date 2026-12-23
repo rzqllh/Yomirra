@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { BookmarkSimple } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { MangaRating } from "./manga-rating";
 import { Button } from "@/components/ui/button";
 
@@ -64,9 +64,9 @@ export function MangaActions({
     const toastId = `bookmark-toggle-${sourceId}-${mangaId}`;
 
     if (wasInLibrary) {
-      toast.info("Dihapus dari Library", { id: toastId });
+      toast.info("Dihapus dari Library", { id: toastId, description: title });
     } else {
-      toast.success("Tersimpan di Library", { id: toastId });
+      toast.success("Tersimpan di Library", { id: toastId, description: title });
     }
   };
 

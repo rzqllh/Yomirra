@@ -26,7 +26,7 @@ vi.mock("@/shared/hooks/use-sync", () => ({
   useSync: () => ({ runFullSync: mocks.runFullSync, isSyncing: false }),
 }));
 
-vi.mock("sonner", () => ({
+vi.mock("@/shared/lib/notify", () => ({
   toast: { success: mocks.success, error: mocks.error, info: vi.fn() },
 }));
 

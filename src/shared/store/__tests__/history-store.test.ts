@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useHistoryStore, flushPendingProgressWrites } from '../history-store';
 import { useLibraryStore } from '../library-store';
 import { deleteHistoryItem, deleteMangaHistory, PartialHistoryDeletionError, pushHistoryItem } from '@/shared/lib/sync-utils';
-import { toast } from 'sonner';
+import { toast } from '@/shared/lib/notify';
 import { pendingHistoryWrites } from '@/shared/lib/reading-sync-provenance';
 
 vi.mock('@/shared/lib/sync-utils', async (importOriginal) => {
@@ -14,7 +14,7 @@ vi.mock('@/shared/lib/sync-utils', async (importOriginal) => {
     deleteMangaHistory: vi.fn().mockResolvedValue(undefined),
   };
 });
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), warning: vi.fn() } }));
+vi.mock('@/shared/lib/notify', () => ({ toast: { error: vi.fn(), warning: vi.fn() } }));
 
 describe('history-store', () => {
   beforeEach(() => {

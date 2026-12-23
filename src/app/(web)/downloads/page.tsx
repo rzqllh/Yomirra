@@ -16,7 +16,7 @@ import { getSourceMetadata } from "@/shared/sources/source-registry";
 import { getOfflineImageUrl, MANGADEX_DOWNLOAD_UNAVAILABLE, supportsChapterDownloads } from "@/shared/utils/download-helpers";
 import { PageContainer, ContentLane } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { EmptyState } from "@/components/states/empty-state";
 import { StorageWarningBanner } from "@/components/download/storage-warning-banner";
 import {
@@ -388,7 +388,7 @@ export default function DownloadsPage() {
                       size="sm"
                       onClick={() => {
                         removeDownload(item.id);
-                        toast.info("Unduhan dihapus", {
+                        toast.info("Unduhan dihapus", { className: "yomirra-toast-destructive",
                           description: `${item.chapterTitle} berhasil dihapus dari perangkat.`,
                         });
                       }}
@@ -417,7 +417,7 @@ export default function DownloadsPage() {
         onConfirm={async () => {
           await clearDownloads();
           setIsClearAllOpen(false);
-          toast.info("Semua unduhan dihapus", {
+          toast.info("Semua unduhan dihapus", { className: "yomirra-toast-destructive",
             description: "Semua chapter offline di perangkat ini sudah dihapus.",
           });
         }}

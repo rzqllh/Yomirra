@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import type { CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import {
   commitLibraryIdentityOverlayCAS,

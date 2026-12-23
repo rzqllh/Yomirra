@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ShareNetwork, Bell, BellSlash } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useMounted } from "@/shared/hooks/use-mounted";
@@ -33,13 +33,13 @@ export function MangaHeaderActions({
 
   const handleToggleMute = () => {
     if (!rawIsInLibrary) {
-      toast.info("Simpan komik ini terlebih dulu untuk mengaktifkan notifikasi pembaruan.");
+      toast.info("Komik belum tersimpan", { description: "Simpan ke Library untuk mengaktifkan notifikasi pembaruan." });
       return;
     }
 
     if (isMuted) {
       unmuteManga(mangaKey);
-      toast.success("Notifikasi aktif untuk komik ini.");
+      toast.success("Notifikasi aktif", { description: "Pembaruan chapter komik ini akan diberitahukan." });
     } else {
       muteManga(mangaKey);
     }

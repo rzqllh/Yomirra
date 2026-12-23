@@ -5,12 +5,12 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { apiClient } from "@/shared/api-client";
 import * as registry from "@/shared/sources/source-registry";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { useAlternateSource } from "../use-alternate-source";
 
 const mockRouter = { replace: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
+vi.mock("@/shared/lib/notify", () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
 
 describe("useAlternateSource", () => {
   beforeEach(() => {
@@ -49,7 +49,7 @@ describe("useAlternateSource", () => {
     act(() => result.current.setIsOpen(true));
     act(() => result.current.handleConfirm(candidate));
     expect(result.current.isOpen).toBe(true);
-    expect(toast.error).toHaveBeenCalledWith("Sumber tidak dapat ditambahkan ke komik ini");
+    expect(toast.error).toHaveBeenCalledWith("Sumber gagal ditambahkan", { description: "Coba lagi." });
 
     act(() => result.current.handleConfirm(candidate));
     expect(result.current.isOpen).toBe(false);

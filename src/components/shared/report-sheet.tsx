@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Drawer } from "vaul";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { Spinner, Flag, PaperPlaneRight, X } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 import type { ReportType, UserReportPayload } from "@/shared/types/report";
@@ -123,7 +123,7 @@ export function ReportSheet({
       });
 
       if (res.ok) {
-        toast.success("Laporan Terkirim", {
+        toast.success("Laporan terkirim", {
           description: "Terima kasih sudah melapor.",
         });
         onOpenChange(false);
@@ -139,12 +139,12 @@ export function ReportSheet({
           description: "Terlalu banyak laporan dikirim. Tunggu beberapa saat.",
         });
       } else {
-        toast.error("Gagal Mengirim Laporan", {
+        toast.error("Laporan gagal dikirim", {
           description: "Laporan gagal dikirim. Coba lagi nanti.",
         });
       }
     } catch {
-      toast.error("Koneksi Terputus", {
+      toast.error("Koneksi terputus", {
         description: "Tidak ada koneksi internet. Periksa koneksimu.",
       });
     } finally {

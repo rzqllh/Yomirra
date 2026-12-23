@@ -4,9 +4,9 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MangaHeaderActions } from "../manga-header-actions";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useLibraryStore } from "@/shared/store/library-store";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
-vi.mock("sonner", () => ({
+vi.mock("@/shared/lib/notify", () => ({
   toast: {
     info: vi.fn(),
     success: vi.fn(),
@@ -116,7 +116,7 @@ describe("MangaHeaderActions", () => {
     fireEvent.click(bellBtn);
 
     expect(toast.info).toHaveBeenCalledWith(
-      "Simpan komik ini terlebih dulu untuk mengaktifkan notifikasi pembaruan."
+      "Komik belum tersimpan", { description: "Simpan ke Library untuk mengaktifkan notifikasi pembaruan." }
     );
     expect(useSettingsStore.getState().mutedMangaKeys).toEqual([]);
   });

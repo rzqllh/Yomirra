@@ -24,7 +24,7 @@ import { getCollectionErrorMessage, useCollectionStore } from "@/shared/store/co
 import { libraryMembershipKeys } from "@/shared/lib/library-identity";
 import { FolderOrderControls, moveFolder } from "./folder-order-controls";
 import type { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-actions";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import {
   Pagination,
   PaginationContent,
@@ -175,7 +175,7 @@ export function CollectionTab({
     if (selectedCollectionId === activeCollectionId) {
       onSelectCollectionId?.(null);
     }
-    toast.info("Koleksi dihapus", {
+    toast.info("Koleksi dihapus", { className: "yomirra-toast-destructive",
       description: "Komik di dalamnya tetap tersimpan di Library.",
     });
     setIsDeleteOpen(false);

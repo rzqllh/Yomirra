@@ -7,7 +7,7 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { getReadingOwnerRevision, getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
 import { cn } from "@/shared/utils/cn";
 import { BookmarkSimple } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { spawnHankoPress } from "@/shared/lib/ink-fx";
 
 import { useReducedMotion } from "motion/react";
@@ -102,11 +102,12 @@ export function BookmarkButton({
 
     (wasSaved ? toast.info : toast.success)(
       wasSaved
-        ? `"${manga.title}" dihapus dari Library`
-        : `"${manga.title}" disimpan ke Library`,
+        ? "Dihapus dari Library"
+        : "Disimpan ke Library",
       {
+        description: manga.title,
         action: {
-          label: "Batalkan",
+          label: "Urungkan",
           onClick: () => {
             if (owner !== getLocalDataOwnerUid() || revision !== getReadingOwnerRevision()) return;
             const current = useLibraryStore.getState();

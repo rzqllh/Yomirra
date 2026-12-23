@@ -12,7 +12,7 @@ import { ReaderImage } from "./reader-image"
 import { Chapter } from "@/shared/types/source"
 import { useDownloadStore } from "@/shared/store/download-store"
 import { getOfflineImageUrl } from "@/shared/utils/download-helpers"
-import { toast } from "sonner"
+import { toast } from "@/shared/lib/notify"
 import { useQueryClient } from "@tanstack/react-query"
 import { useWindowVirtualizer } from "@tanstack/react-virtual"
 import { useReaderScroll } from "@/shared/hooks/use-reader-scroll"
@@ -570,9 +570,10 @@ export function ContinuousVerticalReader({
       setActivePageIndex(restored.pageIndex);
       virtualizer.scrollToIndex(restored.slotIndex, { align: "start" });
 
-      toast.info(`Lanjut dari gambar ${restored.slotIndex + 1}`, {
+      toast.info("Lanjut membaca", {
+        description: `Dari gambar ${restored.slotIndex + 1}.`,
         id: "resume-reading",
-        duration: 2000,
+        duration: 3000,
         position: "top-center",
       });
       if (validRatio(ratio) && comicContainerRef.current) {

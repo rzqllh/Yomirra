@@ -65,7 +65,7 @@ test("a single long image resumes inside the first row after decode", async ({ p
     await page.reload();
     await expect.poll(async () => (await stored(page))?.offsetRatio).toBeCloseTo(0.46, 2);
     await checkPosition(page, 1, 0.46);
-    await expect(page.getByText("Lanjut dari gambar 1")).toHaveCount(0, { timeout: 6000 });
+    await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Dari gambar 1." })).toHaveCount(0, { timeout: 6000 });
     await checkPosition(page, 1, 0.46);
   });
 });

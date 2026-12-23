@@ -70,12 +70,21 @@ test("history removal offers a compact Undo at 320px", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Hapus riwayat sumber ini", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Hapus riwayat semua sumber (2)", exact: true }).click();
 
-  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Dihapus dari riwayat" });
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Riwayat akan dihapus" });
   const undo = toast.getByRole("button", { name: "Urungkan", exact: true });
   await expect(undo).toBeInViewport({ ratio: 1 });
   await expect(toast).toBeInViewport({ ratio: 1 });
-  await expect(toast.locator("[data-description]")).toHaveCount(0);
-  expect((await toast.boundingBox())?.height).toBeLessThanOrEqual(72);
+  await expect(toast).toHaveAttribute("data-y-position", "bottom");
+  await expect(toast).toHaveCSS("opacity", "1");
+  await expect(toast.getByRole("button", { name: "Tutup notifikasi" })).toHaveCount(0);
+  const dock = page.getByRole("navigation", { name: "Navigasi utama" });
+  await expect.poll(async () => {
+    const [toastBox, dockBox] = await Promise.all([toast.boundingBox(), dock.boundingBox()]);
+    return Boolean(toastBox && dockBox && toastBox.y + toastBox.height <= dockBox.y - 4);
+  }).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("undo-320.png"), scale: "css" });
+  await expect(toast.locator("[data-description]")).toHaveText("Progres ikut dihapus.");
+  expect((await toast.boundingBox())?.height).toBeLessThanOrEqual(104);
   await expect(options).toHaveCount(0);
   await undo.click();
   await expect(options).toBeVisible();

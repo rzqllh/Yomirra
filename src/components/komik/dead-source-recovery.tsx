@@ -22,7 +22,7 @@ import {
   AlternateSourceModal,
   type AlternateSourceCandidate,
 } from "./alternate-source-modal";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 import type { SourceErrorCode } from "@/shared/sources/source-types";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
@@ -157,7 +157,7 @@ export function DeadSourceRecovery({ sourceId, mangaId, health = { status: "BROK
 
   const handleConfirmRelink = (candidate: AlternateSourceCandidate, chapterId?: string) => {
     if (eligibleCanonicalBindings([candidate], disabledSources, hideNsfw).length !== 1) {
-      toast.error("Sumber tidak dapat dibuka");
+      toast.error("Sumber tidak dapat dibuka", { description: "Pilih sumber lain atau coba lagi." });
       return;
     }
     setIsModalOpen(false);

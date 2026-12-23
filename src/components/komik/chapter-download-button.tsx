@@ -7,7 +7,7 @@ import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { IconButton } from "@/components/ui/icon-button";
 import { downloadChapterAsZip } from "@/shared/utils/zip-downloader";
 import { useState, useEffect } from "react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { cn } from "@/shared/utils/cn";
 
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
@@ -61,7 +61,7 @@ export function ChapterDownloadButton({
       try {
         setIsZipDownloading(true);
         setZipProgress(0);
-        toast.loading(`Menyiapkan unduhan ${chapterTitle}…`, { id: toastId });
+        toast.loading("Menyiapkan unduhan", { id: toastId, description: chapterTitle });
         
         await downloadChapterAsZip({
           sourceId,
@@ -72,10 +72,10 @@ export function ChapterDownloadButton({
           onProgress: (current, total) => {
             const pct = Math.round((current / total) * 100);
             setZipProgress(pct);
-            toast.loading(`Mengunduh ${chapterTitle} (${pct}%)`, { id: toastId });
+            toast.loading(`Mengunduh (${pct}%)`, { id: toastId, description: chapterTitle });
           }
         });
-        toast.success(`${chapterTitle} berhasil diunduh.`, { id: toastId, duration: 4000 });
+        toast.success("Unduhan selesai", { id: toastId, description: chapterTitle });
       } catch (err: unknown) {
         console.error("Chapter ZIP download failed", err);
         toast.error("Unduhan belum berhasil", {
@@ -112,7 +112,7 @@ export function ChapterDownloadButton({
     } else if (download.status === "paused") {
       const resumeDownload = useDownloadStore.getState().resumeDownload;
       resumeDownload(id);
-      toast.info("Melanjutkan Unduhan", {
+      toast.info("Unduhan dilanjutkan", {
         description: `Mengunduh kembali ${chapterTitle}...`,
       });
     }
@@ -220,7 +220,7 @@ export function ChapterDownloadButton({
         variant="danger"
         onConfirm={() => {
           removeDownload(id);
-          toast.info("Unduhan Dihapus", {
+          toast.info("Unduhan dihapus", { className: "yomirra-toast-destructive",
             description: `${chapterTitle} berhasil dihapus dari perangkat.`,
           });
           setIsDeleteDialogOpen(false);

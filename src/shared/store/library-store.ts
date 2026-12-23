@@ -4,7 +4,7 @@ import { pushLibraryItem, deleteLibraryItem } from "@/shared/lib/sync-utils";
 import { getLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceRegistry } from "@/shared/sources/source-registry";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { libraryItemKey, librarySourceProgress, reconcileLibraryItem, reconcileStoredLibrary, updateLibrarySourceProgress } from "@/shared/lib/library-identity";
 import { canonicalSourceKey, provenReferences, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import { areSameSourceMangaIds } from "@/shared/lib/source-identity";
@@ -270,7 +270,7 @@ export const useLibraryStore = create<LibraryState>()(
           pushLibraryItem(itemToPush, checkpoint.ownerUid), itemToPush.savedTitleAliases
         ).catch(() => {
           if (rollbackMutation(checkpoint, set)) {
-            toast.error("Gagal Menyimpan ke Akun", {
+            toast.error("Gagal menyimpan ke akun", {
               description: "Perubahan ini gagal disinkronkan. Perubahan lain di Library tetap aman.",
             });
           }
@@ -324,7 +324,7 @@ export const useLibraryStore = create<LibraryState>()(
             deleteLibraryItem(removedItem.sourceId, removedItem.mangaId, removedItem.id ?? key, checkpoint.ownerUid)
           ).catch(() => {
             if (rollbackMutation(checkpoint, set, [key])) {
-              toast.error("Gagal Menghapus dari Akun", {
+              toast.error("Gagal menghapus dari akun", {
                 description: "Penghapusan komik ini dibatalkan karena sinkronisasi gagal.",
               });
             }
@@ -406,7 +406,7 @@ export const useLibraryStore = create<LibraryState>()(
         void queueTitleWrite(`${checkpoint.ownerUid ?? "guest"}:${libraryItemKey(result.item)}`, () =>
           pushLibraryItem(result.item, checkpoint.ownerUid), result.item.savedTitleAliases
         ).catch(() => {
-          if (rollbackMutation(checkpoint, set)) toast.error("Gagal menyimpan sumber alternatif");
+          if (rollbackMutation(checkpoint, set)) toast.error("Sumber alternatif gagal disimpan", { description: "Coba lagi." });
         });
         return true;
       },
@@ -491,7 +491,7 @@ export const useLibraryStore = create<LibraryState>()(
             pushLibraryItem(updatedItem!, checkpoint.ownerUid), (updatedItem as LibraryItem).savedTitleAliases
           ).catch(() => {
             if (rollbackMutation(checkpoint, set)) {
-              toast.error("Gagal Memperbarui Sumber", {
+              toast.error("Sumber gagal diperbarui", {
                 description: "Sumber bacaan belum berhasil disimpan ke akunmu.",
               });
             }

@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 export function NetworkStatus() {
   const [isOnline, setIsOnline] = React.useState(true);
   const [showIndicator, setShowIndicator] = React.useState(false);
+  const [compact, setCompact] = React.useState(false);
   const hideTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotion();
 
@@ -27,6 +28,7 @@ export function NetworkStatus() {
     const handleOnline = () => {
       clearHideTimer();
       setIsOnline(true);
+      setCompact(false);
       setShowIndicator(true);
       hideTimerRef.current = setTimeout(() => {
         setShowIndicator(false);
@@ -37,6 +39,7 @@ export function NetworkStatus() {
     const handleOffline = () => {
       clearHideTimer();
       setIsOnline(false);
+      setCompact(false);
       setShowIndicator(true);
     };
 
@@ -67,8 +70,17 @@ export function NetworkStatus() {
           transition={reducedMotion ? { duration: 0 } : undefined}
           className="fixed left-0 right-0 top-(--safe-top) z-(--z-banner) flex justify-center mt-2 pointer-events-none"
         >
-          <div
-            className="network-status-card"
+          <motion.div
+            className="network-status-card pointer-events-auto touch-none"
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.5, bottom: 0 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y < -35 || info.velocity.y < -400) {
+                if (isOnline) setShowIndicator(false);
+                else setCompact(true);
+              }
+            }}
             data-status={isOnline ? "success" : "warning"}
           >
             {isOnline ? (
@@ -79,10 +91,10 @@ export function NetworkStatus() {
             ) : (
               <>
                 <WifiSlash size={14} weight="regular" aria-hidden="true" />
-                <span>Tidak ada koneksi internet</span>
+                <span>{compact ? "Offline" : "Tidak ada koneksi internet"}</span>
               </>
             )}
-          </div>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

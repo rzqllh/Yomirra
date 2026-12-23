@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useMounted } from "@/shared/hooks/use-mounted";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 interface MangaRatingProps {
   sourceId: string;
@@ -96,7 +96,7 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
         description: `Kamu memberi nilai ${rating}/10 untuk komik ini.`,
       });
     } else {
-      toast.info("Penilaian Dihapus", {
+      toast.info("Penilaian dihapus", {
         description: "Penilaian untuk komik ini telah dibatalkan.",
       });
     }

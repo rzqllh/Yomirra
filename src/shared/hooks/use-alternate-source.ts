@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { getSourceMetadata, getAllSourceMetadata } from "@/shared/sources/source-registry";
@@ -116,7 +116,7 @@ export function useAlternateSource({
 
     } catch (err) {
       console.error("Failed searching alternate sources:", err);
-      toast.info("Belum ada sumber alternatif yang cocok.");
+      toast.info("Sumber alternatif belum ditemukan", { description: "Coba sumber lain jika tersedia." });
     } finally {
       setIsSearching(false);
     }
@@ -125,15 +125,15 @@ export function useAlternateSource({
   const handleConfirm = useCallback((candidate: AlternateSourceCandidate, chapterId?: string) => {
     if (blockedSourceIds?.has(candidate.sourceId) ||
         eligibleCanonicalBindings([candidate], disabledSources, hideNsfw).length !== 1) {
-      toast.error("Sumber tidak dapat dibuka");
+      toast.error("Sumber tidak dapat dibuka", { description: "Pilih sumber lain atau coba lagi." });
       return;
     }
     if (onConfirmed) {
       if (onConfirmed(candidate)) {
         setIsOpen(false);
-        toast.success("Sumber ditambahkan");
+        toast.success("Sumber ditambahkan", { description: "Komik ini memiliki sumber tambahan di Library." });
       } else {
-        toast.error("Sumber tidak dapat ditambahkan ke komik ini");
+        toast.error("Sumber gagal ditambahkan", { description: "Coba lagi." });
       }
       return;
     }

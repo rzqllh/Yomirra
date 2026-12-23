@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/shared/api-client";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
@@ -58,7 +58,7 @@ export function LibraryHygiene() {
   async function apply(proposal: HygieneAction) {
     const [fresh] = scan(Date.now());
     if (!fresh || fresh.target.sourceId !== proposal.target.sourceId || fresh.target.mangaId !== proposal.target.mangaId) {
-      toast.info("Kondisi sumber berubah. Periksa lagi.");
+      toast.warning("Kondisi sumber berubah", { description: "Periksa pilihan sumber sebelum melanjutkan." });
       void refetch();
       return;
     }
@@ -68,13 +68,13 @@ export function LibraryHygiene() {
       const result = await useLibraryStore.getState().applyHygiene(fresh);
       if (owner !== readBoundLocalOwner()) return;
       if (!result) {
-        toast.error("Perubahan belum tersimpan. Coba lagi.");
+        toast.error("Perubahan belum tersimpan", { description: "Coba lagi." });
         return;
       }
       useSettingsStore.getState().setPerTitleSourcePreference(libraryItemKey(result), fresh.target.sourceId);
-      toast.success(fresh.entries.length > 1 ? "Judul digabungkan" : "Sumber utama diganti");
+      toast.success(fresh.entries.length > 1 ? "Judul digabungkan" : "Sumber utama diganti", { description: "Perubahan diterapkan di Library." });
     } catch {
-      toast.error("Periksa akun dan coba lagi.");
+      toast.error("Perubahan gagal", { description: "Periksa akun dan coba lagi." });
     } finally {
       setBusy(false);
     }

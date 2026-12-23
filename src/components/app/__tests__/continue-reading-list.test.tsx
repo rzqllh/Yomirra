@@ -18,7 +18,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("sonner", () => ({
+vi.mock("@/shared/lib/notify", () => ({
   toast: { success: vi.fn() },
 }));
 

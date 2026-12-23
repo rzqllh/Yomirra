@@ -28,7 +28,7 @@ const ReaderChapterDrawer = dynamic(() => import("./reader-chapter-drawer").then
 })
 
 import { StatusBarBlur } from "@/components/ui/status-bar-blur"
-import { toast } from "sonner"
+import { toast } from "@/shared/lib/notify"
 import { useReaderGesture } from "@/shared/hooks/use-reader-gesture"
 import { useReaderDockGate } from "@/shared/hooks/use-reader-dock-gate"
 import { useMounted } from "@/shared/hooks/use-mounted"
@@ -182,11 +182,26 @@ export function ReaderShell({
       updatedAt: new Date().toISOString(),
     })
     if (wasInLibrary) {
-      toast.info("Dihapus dari Library", { id: bookmarkToastId, duration: 2200 })
+      toast.info("Dihapus dari Library", { id: bookmarkToastId, description: mangaTitle || "Komik ini", duration: 3000 })
     } else {
-      toast.success("Disimpan ke Library", { id: bookmarkToastId, duration: 2200 })
+      toast.success("Disimpan ke Library", { id: bookmarkToastId, description: mangaTitle || "Komik ini", duration: 3000 })
     }
   }
+
+  const measureReaderDock = React.useCallback((node: HTMLDivElement | null) => {
+    if (!node || typeof document === "undefined") return;
+    const update = () => {
+      const height = node.getBoundingClientRect().height;
+      if (height > 0) document.body.style.setProperty("--reader-toast-inset", `${Math.ceil(height + 12)}px`);
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(node);
+    return () => {
+      observer?.disconnect();
+      document.body.style.removeProperty("--reader-toast-inset");
+    };
+  }, []);
 
   const { resolvedTheme } = useTheme();
   const isLightReader =
@@ -206,7 +221,7 @@ export function ReaderShell({
         action: { label: "Simpan", onClick: () => {
           if (useLibraryStore.getState().isInLibrary(sourceId, mangaId)) return;
           toggleLibrary({ sourceId, mangaId, title: mangaTitle || "Komik", coverUrl: getResolvedCoverUrl(), isNsfw, addedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
-          toast.success("Disimpan ke Library");
+          toast.success("Disimpan ke Library", { description: mangaTitle || "Komik ini" });
         } },
       });
     };
@@ -437,6 +452,7 @@ export function ReaderShell({
         {showDock && (
           <motion.div
             key="reader-bottom-overlay"
+            ref={measureReaderDock}
             initial={reducedMotion ? false : { y: 80, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { y: 80, opacity: 0 }}

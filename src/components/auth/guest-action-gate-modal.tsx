@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Star, FolderPlus, GoogleLogo, DeviceMobile } from "@phosphor-icons/react";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 export type GuestActionType = "rating" | "collection";
 
@@ -33,7 +33,7 @@ export function GuestActionGateModal({
     setIsLoggingIn(true);
     try {
       await loginWithGoogle();
-      toast.success("Berhasil Masuk", {
+      toast.success("Berhasil masuk", {
         description: "Kamu sudah masuk ke akunmu.",
       });
       onOpenChange(false);

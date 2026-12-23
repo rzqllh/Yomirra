@@ -96,8 +96,23 @@ test("Jelajah single catalog, confined filters and profile-only mode samaran", a
       const css = getComputedStyle(el);
       return { radius: css.borderRadius, stripe: css.borderLeftWidth, title: Boolean(el.querySelector("[data-title]")), description: Boolean(el.querySelector("[data-description]")) };
     });
-    expect(anatomy).toEqual({ radius: "14px", stripe: "6px", title: true, description: true });
+    expect(anatomy).toEqual({ radius: "14px", stripe: "1px", title: true, description: true });
+    await expect(toast).toHaveCSS("animation-duration", "3s");
     await page.screenshot({ path: test.info().outputPath("incognito-" + width + ".png"), scale: "css" });
+    if (width === 390) {
+      const beforeSwipe = page.url();
+      await expect(toast).toHaveCSS("opacity", "1");
+      await expect(toast).toHaveCSS("user-select", "none");
+      const rect = await toast.boundingBox();
+      if (!rect) throw new Error("Toast not rendered");
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + rect.width / 2, Math.max(5, rect.y - 35), { steps: 8 });
+      await page.mouse.up();
+      await expect(toast).toHaveCount(0, { timeout: 2000 });
+      expect(page.url()).toBe(beforeSwipe);
+      if (!(await toggle.isVisible())) await trigger.click();
+    }
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await page.keyboard.press("Escape");

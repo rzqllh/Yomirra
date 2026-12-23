@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { Button } from "@/components/ui/button";
 import { captureFolderOwner } from "@/shared/lib/folder-suggestions";
 import { cleanupPeriods, staleReading } from "@/shared/lib/library/reading-queue";
@@ -31,7 +31,7 @@ export function ReadingCleanup({ groups = [], history }: CleanupProps) {
     }
     const sameOwner = captureFolderOwner();
     if (!sameOwner) {
-      toast.error("Penyimpanan tidak tersedia. Coba lagi.");
+      toast.error("Penyimpanan tidak tersedia", { description: "Coba lagi." });
       return;
     }
     if (!stale.length) return;

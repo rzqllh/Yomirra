@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { ReadingTab } from "../reading-tab";
 import { DuplicateReviewBanner } from "../duplicate-review-banner";
 import { WorkMergeSheet } from "../work-merge-sheet";

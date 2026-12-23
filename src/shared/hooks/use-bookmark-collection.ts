@@ -21,7 +21,7 @@ import {
   deriveSmartCollections,
   type SmartCollectionId,
 } from "@/shared/lib/smart-collections";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 const ITEMS_PER_PAGE = 24;
 
@@ -323,7 +323,7 @@ export function useBookmarkCollection() {
     setSelectedItems(new Set());
     setIsSelectionMode(false);
     setIsDeleteDialogOpen(false);
-    toast.success(`${count} komik dihapus dari Library`);
+    toast.info("Dihapus dari Library", { description: `${count} komik.` });
   };
 
   return {

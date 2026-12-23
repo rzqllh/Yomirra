@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry"
-import { toast } from "sonner"
+import { toast } from "@/shared/lib/notify"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store"
 import { useRouter } from "next/navigation"

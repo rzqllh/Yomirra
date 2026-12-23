@@ -8,7 +8,7 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { canonicalSourceKey, groupVerifiedCatalogEntries, canonicalGroupPreferenceKey, canonicalGroupPreferenceAliases } from "@/shared/lib/canonical-identity";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import Link from "next/link";
 import { cn } from "@/shared/utils/cn";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
@@ -87,11 +87,11 @@ export function MangaSourceSelector({
   const handleSetPreferred = (targetSourceId: string) => {
     if (perTitlePref === targetSourceId) {
       clearPerTitleSourcePreference(titleKey);
-      toast.success("Pilihan sumber dikembalikan ke pengaturan umum.");
+      toast.success("Pilihan sumber diatur ulang", { description: "Komik ini mengikuti pengaturan umum." });
     } else {
       setPerTitleSourcePreference(titleKey, targetSourceId);
       const targetName = getSourceMetadata(targetSourceId)?.name || "Sumber";
-      toast.success(`${targetName} jadi sumber utama untuk ${title}`);
+      toast.success("Sumber utama diperbarui", { description: `${targetName} untuk ${title}` });
     }
   };
 

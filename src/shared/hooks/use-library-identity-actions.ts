@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import {
   canonicalSourceKey,
   groupVerifiedCatalogEntries,
@@ -159,7 +159,7 @@ export function useLibraryIdentityActions() {
   const handleUndo = React.useCallback(async () => {
     const ok = await undoLastAction();
     if (ok) {
-      toast.info("Perubahan penggabungan dibatalkan");
+      toast.info("Perubahan dibatalkan", { description: "Susunan judul dikembalikan." });
     }
     return ok;
   }, [undoLastAction]);
@@ -173,7 +173,7 @@ export function useLibraryIdentityActions() {
     ) => {
       const ok = await mergeWorks(refsA, refsB, preferredPrimary, label);
       if (ok) {
-        toast.info("Judul digabungkan", {
+        toast.info("Judul digabungkan", { description: "Sumber tampil dalam satu kartu.",
           action: {
             label: "Urungkan",
             onClick: () => {
@@ -221,7 +221,7 @@ export function useLibraryIdentityActions() {
     async (suggestion: DuplicateReviewSuggestion) => {
       const ok = await markNotSame(suggestion.left.sourceBindings, suggestion.right.sourceBindings);
       if (ok) {
-        toast.info("Ditandai bukan seri yang sama", {
+        toast.info("Judul tetap terpisah", { description: "Kedua judul ditandai sebagai seri berbeda.",
           action: {
             label: "Urungkan",
             onClick: () => {
@@ -248,7 +248,7 @@ export function useLibraryIdentityActions() {
       const ok = await setPrimarySource(groupMembers, primaryRef);
       if (ok) {
         const label = getSourceDisplayName(primaryRef.sourceId) || primaryRef.sourceId;
-        toast.success(`Sumber utama diatur ke ${label}`);
+        toast.success("Sumber utama diperbarui", { description: label });
       }
       return ok;
     },
@@ -259,7 +259,7 @@ export function useLibraryIdentityActions() {
     async (groupMembers: readonly CanonicalSourceIdentity[], memberToSplit: CanonicalSourceIdentity) => {
       const ok = await splitSource(groupMembers, memberToSplit);
       if (ok) {
-        toast.info("Sumber ditampilkan sebagai kartu tersendiri", {
+        toast.info("Sumber dipisahkan", { description: "Sumber tampil sebagai kartu tersendiri.",
           action: {
             label: "Urungkan",
             onClick: () => {

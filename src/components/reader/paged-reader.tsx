@@ -20,7 +20,7 @@ import { CaretLeft, CaretRight, Warning } from "@phosphor-icons/react";
 import { ReportSheet } from "@/components/shared/report-sheet";
 import { Button } from "@/components/ui/button";
 import { motion, PanInfo } from "motion/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
 import { getReaderLookAheadWindow, preloadTarget, releaseReaderImage } from "@/shared/lib/reader-load-order";
 import { useQueryClient } from "@tanstack/react-query";
@@ -344,7 +344,7 @@ export function PagedReader({
                   const fresh = await onRefreshChapter();
                   if (fresh) {
                     clearFailedPages();
-                    toast.success("Halaman chapter disegarkan");
+                    toast.success("Halaman chapter disegarkan", { description: "Daftar gambar telah dimuat ulang." });
                   }
                 }}
               >

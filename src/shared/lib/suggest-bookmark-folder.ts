@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { useLibraryStore, type LibraryItem } from "@/shared/store/library-store";
 import { captureFolderOwner, folderOverlap } from "./folder-suggestions";
@@ -17,7 +17,7 @@ export function suggestBookmarkFolder(item: LibraryItem) {
   const { id, name } = best.folder;
   const sameOwner = captureFolderOwner();
   if (!sameOwner) return;
-  toast.info("Tambahkan “" + item.title + "” ke “" + name + "”?", {
+  toast.info("Tambahkan ke koleksi?", { description: `${item.title} ke ${name}.`,
     action: { label: "Tambahkan", onClick: () => {
       const current = useCollectionStore.getState();
       const saved = useLibraryStore.getState().items[key];
