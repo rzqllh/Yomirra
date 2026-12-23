@@ -65,11 +65,7 @@ function StandardCatalog({ catalog }: { catalog: ReturnType<typeof useLibraryCat
               searchInput={catalog.searchInput}
               onSearchInputChange={(e) => catalog.setSearchInput(e.target.value)}
               onSearchSubmit={catalog.handleSearchSubmit}
-              onSearchClear={() => {
-                catalog.setSearchInput("");
-                catalog.setQuery("");
-                catalog.setPage(1);
-              }}
+              onSearchClear={catalog.clearSearch}
               activeSourceId={catalog.activeSourceId}
               sourceOptions={catalog.sourceOptions}
               onSourceChange={catalog.changeSource}

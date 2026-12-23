@@ -6,7 +6,7 @@
 
 ## Judul atau sumber tidak muncul
 
-Coba **Cari** dengan potongan judul yang khas. Hapus tag yang membatasi pencarian dan coba judul alternatif. Jika judul muncul di Cari saja, periksa pilihan di [Sumber](https://www.yomirra.web.id/sources). Pencarian cepat mengikuti konteks Jelajah.
+Coba **Cari** dengan potongan judul yang khas. Hapus tag yang membatasi pencarian dan coba judul alternatif. Jika judul muncul di Cari saja, periksa pilihan di [Sumber](https://www.yomirra.web.id/sources). Pencarian cepat mengikuti sumber Jelajah yang sedang aktif.
 
 Sumber yang kamu pilih dapat sedang dalam pemeliharaan. Jika beberapa judul dari satu sumber gagal, tunggu satu atau dua menit sebelum mencoba lagi. Hindari memuat ulang berulang kali. Untuk judul tersimpan, [periksa sumber alternatif](USER_GUIDE.md#saat-sumber-berhenti-bekerja).
 
@@ -25,7 +25,7 @@ Jika halaman ditandai terkunci, gunakan jalur resmi pemilik konten. Jika ganggua
 
 ## Posisi baca berbeda
 
-Periksa akun, sumber, nomor chapter, dan arah baca. **% judul** dan **% chapter** memakai dasar berbeda. Saat posisi chapter mencapai 95%, **Lanjut Baca** bisa mengarah ke chapter berikutnya. Buka chapter lama secara langsung untuk membaca ulang.
+Periksa akun, sumber, nomor chapter, dan arah baca. Periksa juga apakah **Mode samaran** di menu profil sedang aktif, karena mode ini menjeda pencatatan riwayat, progres, dan statistik. **% judul** dan **% chapter** memakai dasar berbeda. Saat posisi chapter mencapai 95%, **Lanjut Baca** bisa mengarah ke chapter berikutnya. Buka chapter lama secara langsung untuk membaca ulang.
 
 Jika perangkat lain tertinggal, cadangkan perangkat dengan data terbaru, sambungkan ke internet, lalu gunakan **Akun → Sinkronkan sekarang**. Jangan menimpa data tujuan sampai kamu memeriksa salinan kedua perangkat. Jika terlihat bacaan akun lain, hentikan penggunaan dan [laporkan secara privat](../SECURITY.md).
 

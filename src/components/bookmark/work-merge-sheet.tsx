@@ -65,7 +65,7 @@ export function WorkMergeSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="mx-auto max-w-xl rounded-t-2xl px-4 pb-6 pt-5 sm:px-6">
+      <SheetContent side="bottom" overlayClassName="work-identity-sheet-overlay" className="work-identity-sheet mx-auto max-w-xl rounded-t-2xl px-4 pt-5 sm:px-6">
         <SheetHeader className="text-left pr-8">
           <SheetTitle className="flex items-center gap-2 text-base font-bold text-text-primary">
             <GitMerge size={18} weight="duotone" className="text-accent shrink-0" />

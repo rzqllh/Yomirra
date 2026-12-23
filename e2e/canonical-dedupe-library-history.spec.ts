@@ -2,9 +2,9 @@ import { test, expect } from "./fixtures";
 
 test.use({ serviceWorkers: "block" });
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   await page.route("**/api/sources/nsfw-ids", (route) => route.fulfill({ json: { data: [] } }));
-  await page.addInitScript(() => {
+  await page.addInitScript(({ mergedOnly, disabled }) => {
     if (sessionStorage.getItem("canonical-library-fixture")) return;
     sessionStorage.setItem("canonical-library-fixture", "seeded");
     const now = "2026-11-23T12:00:00.000Z";
@@ -46,10 +46,10 @@ test.beforeEach(async ({ page }) => {
       state: { hasCompletedOnboarding: true, _hasHydrated: true }, version: 0,
     }));
     localStorage.setItem("yomirra-source-preferences", JSON.stringify({
-      state: { disabledSources: [], hiddenFromHomeSources: [] }, version: 2,
+      state: { disabledSources: disabled ? ["mangadex", "komiku"] : [], hiddenFromHomeSources: [] }, version: 2,
     }));
     localStorage.setItem("yomirra-library", JSON.stringify({
-      state: { items: libraryItems }, version: 1,
+      state: { items: mergedOnly ? { "saved-a": libraryItems["saved-a"], "saved-b": libraryItems["saved-b"] } : libraryItems }, version: 1,
     }));
     localStorage.setItem("yomirra-history", JSON.stringify({
       state: { items: historyItems, _hasHydrated: true }, version: 2,
@@ -58,7 +58,7 @@ test.beforeEach(async ({ page }) => {
       state: { hideNsfw: true, checkOnAppStart: false, perTitleSourcePreferences: { "saved-a": "mangadex" } },
       version: 4,
     }));
-  });
+  }, { mergedOnly: testInfo.title.startsWith("merged group hides merge CTA"), disabled: testInfo.title.startsWith("history with no available provider") || testInfo.title.startsWith("all-disabled history") });
 });
 
 test("history removal offers a compact Undo at 320px", async ({ page }) => {
@@ -203,6 +203,9 @@ test("History cover opens canonical detail but Lanjut honors preferred provider"
   const cover = page.getByRole("link", { name: "Buka katalog Canonical Demo Work" });
   await expect(cover).toBeVisible();
   await expect(cover).toHaveAttribute("href", /\/catalog\/saved\/saved-a$/);
+  await page.getByRole("button", { name: "Opsi untuk Canonical Demo Work" }).click();
+  await expect(page.getByRole("menuitem", { name: "Buka detail komik" })).toHaveAttribute("href", /\/manga\/mangadex\/work-a\?/);
+  await page.keyboard.press("Escape");
   await cover.click();
   await expect(page).toHaveURL(/\/catalog\/saved\/saved-a/);
   await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
@@ -222,6 +225,9 @@ test("Home dedupes confirmed reading sources and resumes explicit preferred prov
   await expect(shelf.getByRole("heading", { name: "Canonical Demo Work" })).toHaveCount(1);
   const catalog = shelf.getByRole("link", { name: "Buka katalog Canonical Demo Work" });
   await expect(catalog).toHaveAttribute("href", /\/catalog\/saved\/saved-a/);
+  await shelf.getByRole("button", { name: "Opsi untuk Canonical Demo Work" }).click();
+  await expect(page.getByRole("menuitem", { name: "Buka detail komik" })).toHaveAttribute("href", /\/manga\/mangadex\/work-a\?/);
+  await page.keyboard.press("Escape");
   const resume = shelf.getByRole("link", { name: "Lanjut baca Canonical Demo Work" });
   await expect(resume).toHaveAttribute("href", /\/manga\/mangadex\/work-a\/read\/chapter-a/);
   await catalog.click();
@@ -229,4 +235,56 @@ test("Home dedupes confirmed reading sources and resumes explicit preferred prov
   await page.getByRole("button", { name: "Kembali", exact: true }).click();
   await expect(page).toHaveURL("/");
   await expect(catalog).toBeVisible();
+});
+
+test("merged group hides merge CTA without eligible duplicates and renders opaque bottom sheet over 60% scrim", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Buka detail komik", exact: true })).toHaveAttribute("href", /\/manga\/mangadex\/work-a\?/);
+  await expect(page.getByRole("menuitem", { name: "Gabungkan judul", exact: true })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Kelola sumber", exact: true }).click();
+
+  const overlay = page.locator(".work-identity-sheet-overlay");
+  const sheet = page.locator(".work-identity-sheet");
+  await expect(overlay).toBeVisible();
+  await expect(sheet).toBeVisible();
+
+  const parseAlpha = (bg: string) => {
+    const slash = bg.match(/\/\s*([0-9.]+)\s*\)/);
+    if (slash) return Number(slash[1]);
+    const rgba = bg.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)/);
+    if (rgba) return Number(rgba[1]);
+    return 1;
+  };
+  const overlayAlpha = parseAlpha(await overlay.evaluate((el) => getComputedStyle(el).backgroundColor));
+  expect(overlayAlpha).toBeCloseTo(0.6, 2);
+
+  const sheetAlpha = parseAlpha(await sheet.evaluate((el) => getComputedStyle(el).backgroundColor));
+  expect(sheetAlpha).toBe(1);
+
+  const box = (await sheet.boundingBox())!;
+  expect(Math.abs(box.y + box.height - 844)).toBeLessThanOrEqual(2);
+});
+
+test("history with no available provider does not expose a detail menu", async ({ page }) => {
+  await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15_000 });
+  // Production hides all-disabled history before rendering ReadingTab.
+  // The rendered-legacy-card fallback is separately covered by ReadingTab's
+  // disabled-provider unit test (menu label and exact canonical href).
+  await expect(page.getByRole("heading", { name: "Belum ada bacaan", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /Tersimpan/ }).click();
+  await expect(page.locator('a[href="/catalog/saved/saved-a"]')).toBeVisible();
+});
+
+test("all-disabled history is not surfaced but saved work retains its recovery route", async ({ page }) => {
+  await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Belum ada bacaan", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /Tersimpan/ }).click();
+  await expect(page.locator('a[href="/catalog/saved/saved-a"]')).toBeVisible();
 });

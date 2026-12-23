@@ -61,7 +61,7 @@ DropdownMenuSubContent.displayName =
 const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(({ className, sideOffset = 10, children, ...props }, ref) => (
+>(({ className, sideOffset = 10, children, onInteractOutside, ...props }, ref) => (
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.Content
       ref={ref}
@@ -73,6 +73,15 @@ const DropdownMenuContent = React.forwardRef<
         className
       )}
       {...props}
+      onInteractOutside={event => {
+        const target = event.detail.originalEvent.target;
+        const targetElement = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+        if (targetElement?.closest('[data-sonner-toast][data-visible="true"][data-removed="false"], .network-status-card')) {
+          event.preventDefault();
+          return;
+        }
+        onInteractOutside?.(event);
+      }}
     >
       <div className="speech-menu-scroll overflow-y-auto overscroll-contain">{children}</div>
     </DropdownMenuPrimitive.Content>

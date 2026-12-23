@@ -35,7 +35,10 @@ export function HeaderActions({ className }: { className?: string } = {}) {
   // Close dropdown on click outside or Escape
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target
+      const targetElement = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+      if (targetElement?.closest('[data-sonner-toast][data-visible="true"][data-removed="false"], .network-status-card')) return
+      if (menuRef.current && !menuRef.current.contains(target as Node)) {
         setIsMenuOpen(false)
       }
     }

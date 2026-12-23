@@ -9,6 +9,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { HistoryCard } from "@/components/komik/card/history-card";
 import { getLibraryHref, getSearchHref, getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { useLibraryStore } from "@/shared/store/library-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
@@ -37,6 +38,7 @@ export interface ReadingTabProps {
     preferredPrimary?: CanonicalSourceIdentity;
     preferenceKey?: string;
     preferenceAliases?: string[];
+    canonicalWorkId?: string;
   }>;
   pendingDeletions: Set<string>;
   onRemoveHistory: (sourceId: string, mangaId: string, mangaTitle: string) => void;
@@ -53,6 +55,7 @@ export function ReadingTab({
   const [mergingWork, setMergingWork] = React.useState<MergeSourceTarget | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
   const perTitlePrefs = useSettingsStore(state => state.perTitleSourcePreferences);
+  const libraryItems = useLibraryStore(state => state.items);
   const disabledSources = useSourcePreferencesStore(state => state.disabledSources);
   const [deviceOffline, setDeviceOffline] = React.useState(false);
   React.useEffect(() => {
@@ -264,14 +267,36 @@ export function ReadingTab({
               title: group.mangaTitle,
             }));
 
+            const bindingKeys = new Set(bindings.map((ref) => canonicalSourceKey(ref.sourceId, ref.mangaId)));
+            const canonicalWorkId =
+              group.canonicalWorkId ??
+              group.chapters.find((c) => typeof c.canonicalWorkId === "string" && c.canonicalWorkId)?.canonicalWorkId ??
+              Object.values(libraryItems ?? {}).find(
+                (entry) =>
+                  entry.canonicalWorkId &&
+                  (bindingKeys.has(canonicalSourceKey(entry.sourceId, entry.mangaId)) ||
+                    entry.linkedSources?.some((link) => bindingKeys.has(canonicalSourceKey(link.sourceId, link.mangaId))))
+              )?.canonicalWorkId;
+            const hasRemainingDuplicate = identityActions
+              ? identityActions.duplicateSuggestions.some((suggestion) =>
+                  suggestion.left.sourceBindings.some((ref) => bindingKeys.has(canonicalSourceKey(ref.sourceId, ref.mangaId))) ||
+                  suggestion.right.sourceBindings.some((ref) => bindingKeys.has(canonicalSourceKey(ref.sourceId, ref.mangaId)))
+                )
+              : false;
+            const canOpenMergePicker = identityActions
+              ? identityActions.buildMergeTargetsFor(bindings, canonicalWorkId).some(target => !target.blockedReason) &&
+                (bindings.length <= 1 || hasRemainingDuplicate)
+              : false;
+
             const workIdentityActions = identityActions
               ? {
                   sourceBindingsCount: bindings.length,
                   canUndoMerge: identityActions.canUndoMerge,
-                  onOpenManageSources: () =>
+                  onOpenManageSources: bindings.length > 1 ? () =>
                     setManagingWork({
                       title: group.mangaTitle,
                       sourceBindings: bindings,
+                      canonicalWorkId,
                       sources: bindings.map((ref) => {
                         const refIds = bindings.filter(b => b.sourceId === "komiku-ii").map(b => b.mangaId);
                         const refCh = group.chapters.find(
@@ -286,15 +311,13 @@ export function ReadingTab({
                           sourceName: getSourceDisplayName(ref.sourceId) || ref.sourceId,
                           chapterLabel: refCh?.chapterTitle,
                           progressPercent: refCh?.seriesProgressPercent ?? refCh?.progressPercent,
-                          href: refCh?.chapterId
-                            ? getReaderHref(ref.sourceId, ref.mangaId, refCh.chapterId, "/bookmark")
-                            : getMangaDetailHref(ref.sourceId, ref.mangaId, "/bookmark"),
+                          href: getMangaDetailHref(ref.sourceId, ref.mangaId, "/bookmark"),
                           isPrimary:
                             (group.preferredPrimary?.sourceId ?? item.sourceId) === ref.sourceId &&
                             (group.preferredPrimary?.mangaId ?? item.mangaId) === ref.mangaId,
                         };
                       }),
-                    }),
+                    }) : undefined,
                   onMakeCurrentPrimary:
                     bindings.length > 1
                       ? () =>
@@ -303,12 +326,13 @@ export function ReadingTab({
                             mangaId: item.mangaId,
                           })
                       : undefined,
-                  onOpenMergePicker: () =>
+                  onOpenMergePicker: canOpenMergePicker ? () =>
                     setMergingWork({
                       title: group.mangaTitle,
                       sourceBindings: bindings,
                       preferredPrimary: { sourceId: item.sourceId, mangaId: item.mangaId },
-                    }),
+                      canonicalWorkId,
+                    }) : undefined,
                   onSplitCurrentSource:
                     bindings.length > 1
                       ? () =>

@@ -8,14 +8,14 @@ Yomirra adalah agregator komik dari sumber pihak ketiga. Cari judul, simpan di *
 
 | Tujuan | Buka |
 | --- | --- |
-| Telusuri komik dari sumber pilihanmu | [Jelajah](https://www.yomirra.web.id/library) → **Saring Bacaan** |
+| Telusuri satu katalog dari sumber aktif pilihanmu | [Jelajah](https://www.yomirra.web.id/library) → **Saring Bacaan** |
 | Temukan judul tertentu di lebih banyak sumber | [Cari](https://www.yomirra.web.id/search) |
 | Lihat peringkat dan pilih tampilan kartu atau daftar | [Populer](https://www.yomirra.web.id/popular) |
 | Buka kembali komik yang disimpan | [Library](https://www.yomirra.web.id/bookmark) → **Tersimpan** |
 | Teruskan bacaan terakhir | [Beranda](https://www.yomirra.web.id/) → **Lanjut Baca** |
 | Atur tampilan, bahasa, pembaruan, atau cadangan | [Pengaturan](https://www.yomirra.web.id/settings) |
 
-Pada kartu komik, tekan pita di tepi sampul untuk menyimpan judul. Buka judul untuk memilih sumber dan chapter. Ketersediaan terjemahan, gambar, dan chapter mengikuti masing-masing sumber.
+Pada kartu komik, tekan pita di tepi sampul untuk menyimpan judul. Buka judul untuk memilih sumber dan chapter. Ketersediaan terjemahan, gambar, dan chapter mengikuti masing-masing sumber. Aktifkan **Mode samaran** di menu profil untuk menjeda pencatatan riwayat, progres, dan statistik bacaan.
 
 ## Sebelum berganti perangkat
 

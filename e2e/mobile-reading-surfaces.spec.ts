@@ -60,13 +60,13 @@ test("Library compares an identical title once and keeps both sources selectable
   await expect(dialog).toHaveCSS("opacity", "1");
   const inset = await sources.last().evaluate(el => {
     const label = el.closest("label")!.getBoundingClientRect();
-    const scroller = el.closest(".koma-clip")!.getBoundingClientRect();
+    const scroller = el.closest(".work-identity-sheet")!.getBoundingClientRect();
     return Math.min(label.left - scroller.left, scroller.right - label.right);
   });
   expect(inset).toBeGreaterThanOrEqual(2);
   expect(await dialog.getByRole("button", { name: "Gabungkan", exact: true }).evaluate(el => {
     const box = el.getBoundingClientRect();
-    const scroller = el.closest(".koma-clip")!.getBoundingClientRect();
+    const scroller = el.closest(".work-identity-sheet")!.getBoundingClientRect();
     return Math.min(scroller.right - box.right, scroller.bottom - box.bottom);
   })).toBeGreaterThanOrEqual(3);
   await page.screenshot({ path: test.info().outputPath("review.png"), scale: "css", animations: "disabled" });

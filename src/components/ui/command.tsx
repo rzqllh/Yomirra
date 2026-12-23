@@ -14,7 +14,7 @@ const Command = React.forwardRef<
   <CommandPrimitive
     ref={ref}
     className={cn(
-      "koma-clip flex min-h-0 w-full flex-col text-text-primary",
+      "koma-clip flex min-h-0 w-full flex-1 flex-col text-text-primary",
       className
     )}
     {...props}
@@ -52,7 +52,7 @@ const CommandDialog = ({ children, shouldFilter, filter, ...props }: CommandDial
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
-          className="command-dialog-content koma-panel fixed max-w-xl flex flex-col text-text-primary outline-none"
+          className="command-dialog-content koma-panel fixed max-w-xl flex min-h-0 flex-col overflow-hidden text-text-primary outline-none"
           style={viewport ? {
             "--command-x": viewport.scale === 1 && viewport.left === 0 ? "50%" : `${viewport.left + viewport.width / 2}px`,
             "--command-y": `${viewport.offset + viewport.height / 2}px`,
@@ -69,6 +69,22 @@ const CommandDialog = ({ children, shouldFilter, filter, ...props }: CommandDial
             label="Pencarian cepat di sumber Jelajah"
             shouldFilter={shouldFilter}
             filter={filter}
+            onKeyDown={event => {
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+              const root = event.currentTarget;
+              // cmdk's scrollIntoView can target the clipped dialog ancestor
+              // instead of the actual list at a keyboard-shortened viewport.
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (!root.isConnected) return;
+                const list = root.querySelector<HTMLElement>("[cmdk-list]");
+                const selected = list?.querySelector<HTMLElement>('[cmdk-item][aria-selected="true"]');
+                if (!list || !selected) return;
+                const viewport = list.getBoundingClientRect();
+                const item = selected.getBoundingClientRect();
+                if (item.bottom > viewport.bottom) list.scrollTop += item.bottom - viewport.bottom;
+                else if (item.top < viewport.top) list.scrollTop -= viewport.top - item.top;
+              }));
+            }}
           >
             {children}
           </Command>
@@ -107,7 +123,7 @@ const CommandList = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <CommandPrimitive.List
     ref={ref}
-    className={cn("max-h-75 overflow-y-auto overflow-x-hidden", className)}
+    className={cn("max-h-75 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y", className)}
     {...props}
   />
 ))
