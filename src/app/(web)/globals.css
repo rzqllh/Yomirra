@@ -2021,6 +2021,7 @@ body.reader-active {
 .ink-dialog-content[data-state="open"] { animation: ink-dialog-in 160ms cubic-bezier(.16,1,.3,1) both; }
 .ink-dialog-content[data-state="closed"] { animation: ink-dialog-out 120ms cubic-bezier(.4,0,1,1) both; }
 .command-dialog-content {
+  position: fixed;
   z-index: var(--z-overlay);
   left: var(--command-x, 50%);
   top: var(--command-y, 50%);
@@ -2028,6 +2029,10 @@ body.reader-active {
   max-height: calc(var(--command-height, 100dvh) - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   transform: translate(-50%, -50%);
 }
+.command-dialog-content [cmdk-root] { min-height: 0; flex: 1 1 auto; }
+.command-dialog-content [cmdk-list] { min-height: 0; -webkit-overflow-scrolling: touch; }
+.work-identity-sheet-overlay { background: color-mix(in srgb, var(--scrim) 60%, transparent); backdrop-filter: none; }
+.work-identity-sheet { background: var(--surface-overlay); backdrop-filter: none; max-height: calc(100dvh - var(--safe-top, 0px) - 16px); padding-bottom: calc(var(--safe-bottom, 0px) + 16px); overflow-y: auto; overscroll-behavior: contain; }
 .command-dialog-content[data-state="open"] { animation: command-dialog-in 150ms cubic-bezier(.16,1,.3,1) both; }
 .command-dialog-content[data-state="closed"] { animation: command-dialog-out 120ms cubic-bezier(.4,0,1,1) both; }
 @keyframes ink-backdrop-in { from { opacity: 0; } to { opacity: 1; } }

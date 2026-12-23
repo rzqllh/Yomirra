@@ -2,6 +2,14 @@
 
 [Panduan pembaca](docs/USER_GUIDE.md) · [Dokumentasi](docs/README.md) · [Kontribusi](CONTRIBUTING.md)
 
+## Unreleased · Penjelajahan, Mode samaran, dan Library
+
+- **Jelajah dan Pencarian cepat:** Jelajah menampilkan satu katalog aktif, dan kueri yang dikosongkan tetap kosong setelah kembali dari detail. Pencarian cepat mengikuti sumber Jelajah yang aktif dan menggulirkan hasil di dalam area layar saat keyboard muncul.
+- **Menu profil dan notifikasi:** **Mode samaran** di menu profil menjeda pencatatan riwayat, progres, dan statistik bacaan. Notifikasi memakai tampilan yang sama dan dapat ditutup tanpa menutup menu akun di bawahnya.
+- **Library dan pengelolaan sumber:** **Buka detail komik** pada menu riwayat membuka detail komik dari sumber yang tersedia. Jika tidak ada sumber yang dapat dibuka, pemilihan atau pemulihan sumber tetap tersedia melalui katalog judul tersimpan. Riwayat baca dan posisi lanjut baca tetap tersimpan.
+- **Kelola sumber dan Gabungkan judul:** Keduanya terbuka sebagai panel bawah tanpa menghapus data. Tombol **Gabungkan judul** hanya tampil saat masih ada kandidat yang memenuhi syarat, dan progres baca tetap dipertahankan.
+- **Kompatibilitas:** Pengujian otomatis mencakup browser Chromium dan WebKit dengan ukuran layar ponsel. Pengujian pada perangkat iPhone fisik belum dilakukan.
+
 ## 18 Desember 2026 · Membaca, pembaruan, dan akses offline
 
 - Kontrol pembaca mengikuti warna kanvas. Pratinjau di Pengaturan memperlihatkan latar di bawah gambar, dan daftar chapter langsung menuju chapter yang sedang dibaca.

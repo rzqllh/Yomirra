@@ -16,8 +16,8 @@ Kamu bisa membaca sebagai tamu. Data tamu tersimpan di browser yang kamu pakai. 
 
 Yomirra adalah agregator komik dari sumber pihak ketiga. Pilihan bahasa, urutan chapter, dan ketersediaan unduhan bisa berbeda untuk judul yang sama.
 
-- **[Jelajah](https://www.yomirra.web.id/library)** menampilkan katalog dari sumber pilihanmu. Ubah pilihan di [Sumber](https://www.yomirra.web.id/sources).
-- **Pencarian cepat** melalui `Ctrl+K` mengikuti konteks sumber Jelajah yang tersedia. Tekan `Esc` untuk menutupnya.
+- **[Jelajah](https://www.yomirra.web.id/library)** menampilkan satu katalog dari sumber aktif pilihanmu. Ubah pilihan di [Sumber](https://www.yomirra.web.id/sources). Jika kolom pencarian dikosongkan, pencarian tetap kosong setelah kamu membuka detail lalu kembali.
+- **Pencarian cepat** melalui `Ctrl+K` mengikuti sumber Jelajah yang sedang aktif. Daftar hasilnya dapat digulir di dalam area layar saat keyboard muncul. Tekan `Esc` untuk menutupnya.
 - **[Cari](https://www.yomirra.web.id/search)** dapat menjangkau sumber lain yang mendukung pencarian, termasuk sumber yang kamu sembunyikan dari Jelajah.
 - **[Populer](https://www.yomirra.web.id/popular)** menampilkan peringkat. Gunakan **Tampilan Card Grid** untuk melihat deretan sampul atau **Tampilan Kompak** untuk membaca rincian dalam daftar. Tab tren memerlukan layanan tambahan.
 
@@ -71,8 +71,8 @@ Di **Pengaturan pembaca**, pilih **Khusus judul ini** bila hanya satu komik yang
 
 ## Saat sumber berhenti bekerja
 
-1. Buka detail judul dari **Library → Tersimpan** agar pilihan sumber tetap terkait dengan judul yang benar.
-2. Lihat sumber alternatif atau pilih **Cari sumber lain** jika tersedia.
+1. Dari menu riwayat di **Library**, pilih **Buka detail komik**. Aplikasi membuka detail dari sumber yang tersedia, termasuk sumber alternatif saat diperlukan.
+2. Jika sumber tidak tersedia, pilih **Pilih sumber** jika muncul. Untuk judul yang tidak tampil di **Sedang dibaca**, buka **Library → Tersimpan** dan pilih sumber lain. Posisi baca tetap tersimpan.
 3. Cocokkan judul, kreator, bahasa, dan isi chapter. Nomor edisi, prolog, atau chapter khusus dapat berbeda.
 4. Pilih chapter secara manual jika ragu. Gunakan **Jadikan sumber utama** jika ingin terus membaca di sana. Simpan catatan posisi lama sampai kamu yakin.
 
@@ -80,7 +80,7 @@ Di **Pengaturan pembaca**, pilih **Khusus judul ini** bila hanya satu komik yang
 
 Jika Library menyarankan dua judul yang mirip, pilih **Tinjau** untuk membandingkan sumbernya. Pilih sumber utama, lalu tekan **Gabungkan**. Riwayat setiap sumber tetap tersimpan. Pilih **Seri berbeda** untuk menolak pasangan itu atau tanda silang untuk melewatinya sementara.
 
-Di **Tersimpan**, buka menu pada kartu. Pilih **Gabungkan judul** jika tersedia dan periksa kedua entri sebelum menyetujui. Gunakan **Kelola sumber** untuk meninjau sumber yang terhubung. Jika ternyata edisinya berbeda, gunakan **Batalkan penggabungan** saat tersedia atau **Pisahkan sumber** pada kelompok tersebut.
+Di **Tersimpan**, buka menu pada kartu. Pilihan **Gabungkan judul** dan **Kelola sumber** terbuka sebagai panel dari bawah layar. **Gabungkan judul** hanya tampil jika masih ada judul lain yang memenuhi syarat. Riwayat tiap sumber tetap tersimpan setelah penggabungan. Gunakan **Kelola sumber** untuk meninjau sumber yang terhubung. Jika edisinya berbeda, pilih **Pisahkan sumber** atau **Batalkan penggabungan** jika tersedia.
 
 ## Unduhan, pemasangan PWA, dan offline
 
@@ -104,5 +104,7 @@ Buka [Pengaturan](https://www.yomirra.web.id/settings) dan pilih kategori di kir
 3. **Pengalaman Membaca** berisi bahasa utama, pratinjau latar kanvas Reader, mode hemat data, dan pilihan agar layar tetap menyala.
 4. **Pembaruan & Konten** mengatur sumber, pemeriksaan chapter, dan preferensi kategori 18+. Klasifikasi yang belum tersedia belum menjamin bacaan sesuai untuk semua usia.
 5. **Penyimpanan & Zona Berbahaya** memisahkan pembersihan cache, cadangan, dan penghapusan data. [Baca dampak setiap tombol sebelum menghapus](READING_DATA.md#membersihkan-perangkat).
+
+Aktifkan **Mode samaran** di menu profil untuk menjeda pencatatan riwayat, progres, dan statistik bacaan. Notifikasi memakai tampilan yang sama dan dapat ditutup tanpa menutup menu akun di bawahnya.
 
 [Butuh bantuan?](TROUBLESHOOTING.md) · [Bandingkan fitur browser dan aplikasi terpasang](FEATURE_PARITY.md)

@@ -123,7 +123,7 @@ test("catalog and saved title navigation restore their original entries", async 
         } });
       }
       if (url.pathname.endsWith("/popular") || url.pathname.endsWith("/latest")) {
-        return route.fulfill({ json: { data: { mangas: [], hasNextPage: false } } });
+        return route.fulfill({ json: { data: { mangas: [manga], hasNextPage: false } } });
       }
       return route.fallback();
     });
@@ -169,6 +169,18 @@ test("catalog and saved title navigation restore their original entries", async 
     await expect(search).toHaveValue(query);
     await expect(card).toBeVisible();
     expect(filteredRequests).toBe(1);
+
+    // Exercise the actual Redis-seeded detail route after clearing Jelajah,
+    // not a fake provider slug that could hit a live upstream.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.getByRole("button", { name: "Hapus pencarian", exact: true }).click();
+    await expect(search).toHaveValue("");
+    await card.click();
+    await expect(page.getByRole("heading", { name: manga.title, exact: true })).toBeVisible();
+    await page.getByRole("main").getByRole("button", { name: "Kembali", exact: true }).click();
+    await expect(page).toHaveURL(url => url.pathname + url.search === catalogPath);
+    await expect(search).toHaveValue("");
+    await expect(card).toBeVisible();
 
     await page.goto("/bookmark?tab=collection", { waitUntil: "domcontentloaded" });
     await page.getByRole("link", { name: `Lihat katalog ${manga.title}` }).click();

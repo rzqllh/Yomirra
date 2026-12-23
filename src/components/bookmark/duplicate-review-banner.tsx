@@ -5,13 +5,13 @@ import { CaretLeft, CaretRight, GitMerge, X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import type { DuplicateReviewSuggestion } from "@/shared/lib/library-deduplication";
 import { getSourceDisplayName } from "@/shared/sources/source-registry";
@@ -225,26 +225,28 @@ export function DuplicateReviewBanner({
         </div>
       </section>
 
-      <Dialog
+      <Sheet
         open={Boolean(reviewTarget)}
         onOpenChange={(open) => {
           if (!open) setReviewTarget(null);
         }}
       >
-        <DialogContent
-          className="sm:max-w-md"
+        <SheetContent
+          side="bottom"
+          overlayClassName="work-identity-sheet-overlay"
+          className="work-identity-sheet mx-auto max-w-xl rounded-t-2xl px-4 pt-5 sm:px-6"
           onCloseAutoFocus={(event) => {
             if (!reviewButton.current) return;
             event.preventDefault();
             reviewButton.current.focus({ preventScroll: true });
           }}
         >
-          <DialogHeader>
-            <DialogTitle className="pr-10">Gabungkan judul?</DialogTitle>
-            <DialogDescription>
+          <SheetHeader className="text-left">
+            <SheetTitle className="pr-10">Gabungkan judul?</SheetTitle>
+            <SheetDescription>
               Pilih sumber utama untuk lanjut membaca. Riwayat tiap sumber tetap tersimpan.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
           {reviewTarget && (
             <div
@@ -286,7 +288,7 @@ export function DuplicateReviewBanner({
             </div>
           )}
 
-          <DialogFooter className="grid grid-cols-2 gap-2 px-1 pb-1">
+          <SheetFooter className="grid grid-cols-2 gap-2 px-1 pb-1">
             <Button
               type="button"
               variant="outline"
@@ -308,9 +310,9 @@ export function DuplicateReviewBanner({
             >
               Gabungkan
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

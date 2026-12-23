@@ -299,6 +299,18 @@ export function MangaCard({
           : null;
     const effChapterTitle = resolvedChapterTitle ?? (effChapterId ? "Chapter" : "Detail");
     const readerHref = resumeHref ?? (effChapterId ? getReaderHref(sourceId, manga.id, effChapterId, fullPath) : getMangaDetailHref(sourceId, manga.id, fullPath));
+    const displayedBindingAvailable = !noEligibleSource && (
+      !sourceBindings?.length || availableBindings.some(ref => ref.sourceId === sourceId && ref.mangaId === manga.id)
+    );
+    const safeAlternateBinding = displayedBindingAvailable ? null : availableBindings[0] ?? null;
+    const sourceDetailHref = displayedBindingAvailable
+      ? getMangaDetailHref(sourceId, manga.id, fullPath)
+      : safeAlternateBinding
+        ? getMangaDetailHref(safeAlternateBinding.sourceId, safeAlternateBinding.mangaId, fullPath)
+        : canonicalDetailHref ?? null;
+    const detailMenuLabel = displayedBindingAvailable || safeAlternateBinding
+      ? "Buka detail komik"
+      : "Pilih sumber";
     const detailHref = canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
 
     const updateItem = progressUpdateItem;
@@ -451,16 +463,18 @@ export function MangaCard({
                   <span>Lanjutkan membaca</span>
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild className="cursor-pointer text-xs">
-                <Link
-                  href={detailHref}
-                  onClick={() => beginNavigationIntent(detailHref)}
-                  className="flex items-center gap-2"
-                >
-                  <BookOpen size={14} />
-                  <span>Buka detail komik</span>
-                </Link>
-              </DropdownMenuItem>
+              {sourceDetailHref && (
+                <DropdownMenuItem asChild className="cursor-pointer text-xs">
+                  <Link
+                    href={sourceDetailHref}
+                    onClick={() => beginNavigationIntent(sourceDetailHref)}
+                    className="flex items-center gap-2"
+                  >
+                    <BookOpen size={14} />
+                    <span>{detailMenuLabel}</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
               {workIdentityActions && (
                 <>
                   <DropdownMenuSeparator />

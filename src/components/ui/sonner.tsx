@@ -68,8 +68,19 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
     top: "calc(var(--safe-top, 0px) + 74px)",
     bottom: "calc(var(--page-bottom-safe, 80px) + 16px)",
   }
+  const preventToastSelection = (event: React.PointerEvent | React.MouseEvent) => {
+    const target = event.target
+    if (!(target instanceof Element)) return
+    if (!target.closest('[data-sonner-toast][data-visible="true"][data-removed="false"]')) return
+    // Keep native focus/click for real controls. WebKit otherwise starts a
+    // selection on the page beneath a dragged toast, which also cancels
+    // Sonner's swipe because it sees highlighted document text.
+    if (target.closest("button, a, input, textarea, select, [contenteditable]")) return
+    event.preventDefault()
+  }
 
   return (
+    <div className="contents" onPointerDownCapture={preventToastSelection} onMouseDownCapture={preventToastSelection}>
     <Sonner
       theme={resolvedTheme === "dark" || resolvedTheme === "oled" ? "dark" : resolvedTheme === "light" ? "light" : "system"}
       position={resolvedPosition}
@@ -121,6 +132,7 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
       }}
       {...props}
     />
+    </div>
   )
 }
 

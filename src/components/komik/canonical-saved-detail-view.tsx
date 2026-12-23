@@ -34,6 +34,7 @@ import { useAlternateSource } from "@/shared/hooks/use-alternate-source";
 import { AlternateSourceModal, type AlternateSourceCandidate } from "./alternate-source-modal";
 import { CatalogDetailSummary } from "./catalog-detail-summary";
 import { CatalogBackButton } from "./catalog-back-button";
+import { PageContainer } from "@/components/ui/page-container";
 
 function FindAlternateSource({ sourceId, mangaId, title, author, blockedSourceIds, savedTitleId, onAttached }: {
   sourceId: string;
@@ -232,7 +233,7 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
   };
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 pb-28 md:px-8">
+    <PageContainer className="max-w-7xl pb-28">
       <CatalogBackButton fallback="/bookmark?tab=collection" />
       <CatalogDetailSummary
         title={selected.title}
@@ -319,6 +320,6 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
         </div>
       </section>
       )}
-    </div>
+    </PageContainer>
   );
 }

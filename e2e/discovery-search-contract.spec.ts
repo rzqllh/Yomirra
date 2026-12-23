@@ -107,11 +107,21 @@ test("Jelajah single catalog, confined filters and profile-only mode samaran", a
       if (!rect) throw new Error("Toast not rendered");
       await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
       await page.mouse.down();
-      await page.mouse.move(rect.x + rect.width / 2, Math.max(5, rect.y - 35), { steps: 8 });
+      // Sonner's installed SWIPE_THRESHOLD is 45px (or velocity >0.11);
+      // exercise a deterministic above-threshold real pointer gesture.
+      const startY = rect.y + rect.height / 2;
+      expect(startY).toBeGreaterThan(75);
+      await page.mouse.move(rect.x + rect.width / 2, startY - 10);
+      // Real pointer movement across paint frames lets Sonner commit its
+      // directional lock; instantaneous batched moves do not model a swipe.
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await page.mouse.move(rect.x + rect.width / 2, startY - 70, { steps: 8 });
+      await expect.poll(() => toast.evaluate(el => Math.abs(parseFloat((el as HTMLElement).style.getPropertyValue("--swipe-amount-y"))))).toBeGreaterThanOrEqual(45);
       await page.mouse.up();
       await expect(toast).toHaveCount(0, { timeout: 2000 });
+      expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
       expect(page.url()).toBe(beforeSwipe);
-      if (!(await toggle.isVisible())) await trigger.click();
+      await expect(toggle).toBeVisible();
     }
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -197,6 +207,115 @@ test("provider failure stays distinct from empty results in Quick Search", async
   await expect(dialog.getByText("Provider tidak dapat dijangkau", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Tidak ada hasil di sumber Jelajah ini.", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("Buka Cari", { exact: true })).toBeVisible();
+});
+
+test("notification dismissal leaves the profile menu open; a genuine outside tap closes it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCatalog(page);
+  const beforeTap = page.url();
+  const trigger = page.getByRole("button", { name: "Buka menu akun", exact: true });
+  await trigger.click();
+  const toggle = page.getByRole("switch", { name: "Mode samaran", exact: true });
+  await toggle.click();
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Mode samaran aktif" });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Tutup notifikasi" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(toggle).toBeVisible();
+  await page.getByRole("region", { name: "Pencarian dan filter Jelajah" }).click({ position: { x: 8, y: 8 } });
+  await expect(toggle).toHaveCount(0);
+  expect(page.url()).toBe(beforeTap);
+});
+
+test("Quick Search scroll remains reachable inside the keyboard-sized visual viewport", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCatalog(page);
+  await page.route("**/api/sources/search?**", route => route.fulfill({ json: { data: { resultsBySource: { komiku: {
+    results: Array.from({ length: 5 }, (_, index) => ({ id: "quick-" + index, title: "Quick result " + index, coverUrl: "", contentRating: "safe" })),
+  } } } } }));
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
+  await dialog.getByRole("combobox").fill("work");
+  await expect(dialog.getByText("Quick result 4", { exact: true })).toBeAttached();
+  // Resizing the real browser viewport exercises the same resize listener used
+  // for the keyboard. Physical iOS keyboard appearance remains device QA.
+  await page.setViewportSize({ width: 390, height: 300 });
+  const list = dialog.locator("[cmdk-list]");
+  await expect.poll(() => list.evaluate(el => el.scrollHeight > el.clientHeight && el.clientHeight > 0)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.body.hasAttribute("data-scroll-locked") || getComputedStyle(document.body).overflow === "hidden")).toBe(true);
+  if (browserName === "webkit") {
+    // Playwright mobile WebKit explicitly rejects mouse.wheel. Use supported
+    // real keyboard input; retain the same scroll, geometry and lock assertions.
+    for (let index = 0; index < 5; index++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    await expect(dialog.getByRole("option", { name: /Buka Cari/ })).toHaveAttribute("aria-selected", "true");
+  } else {
+    await list.hover();
+    await page.mouse.wheel(0, 500);
+  }
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await expect(dialog.getByText("Buka Cari", { exact: true })).toBeInViewport();
+  const rect = (await dialog.boundingBox())!;
+  expect(rect.y).toBeGreaterThanOrEqual(0);
+  expect(rect.y + rect.height).toBeLessThanOrEqual(300);
+  await page.screenshot({ path: test.info().outputPath("quick-search-keyboard-sized.png"), scale: "css" });
+});
+
+test("real above-threshold toast swipe preserves the active account menu", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCatalog(page);
+  await page.getByRole("button", { name: "Buka menu akun", exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "Mode samaran", exact: true });
+  await toggle.click();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Mode samaran aktif" });
+  await expect(toast).toHaveCSS("opacity", "1");
+  const rect = (await toast.boundingBox())!;
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  // Installed Sonner requires 45px displacement or velocity >0.11.
+  // A deliberate 70px gesture does not rely on machine timing.
+  expect(y).toBeGreaterThan(75);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 10);
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await page.mouse.move(x, y - 70, { steps: 8 });
+  await expect.poll(() => toast.evaluate(el => Math.abs(parseFloat((el as HTMLElement).style.getPropertyValue("--swipe-amount-y"))))).toBeGreaterThanOrEqual(45);
+  await page.mouse.up();
+  await expect(toast).toHaveCount(0, { timeout: 2000 });
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
+  await expect(toggle).toBeVisible();
+});
+
+test("keyboard navigation scrolls all Quick Search options inside a short visual viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCatalog(page);
+  await page.route("**/api/sources/search?**", route => route.fulfill({ json: { data: { resultsBySource: { komiku: {
+    results: Array.from({ length: 5 }, (_, index) => ({ id: "keyboard-" + index, title: "Keyboard result " + index, coverUrl: "", contentRating: "safe" })),
+  } } } } }));
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
+  await dialog.getByRole("combobox").fill("work");
+  await expect(dialog.getByText("Keyboard result 4", { exact: true })).toBeAttached();
+  await page.setViewportSize({ width: 390, height: 300 });
+  const list = dialog.locator("[cmdk-list]");
+  await expect.poll(() => list.evaluate(el => el.scrollHeight > el.clientHeight && el.clientHeight > 0)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.body.hasAttribute("data-scroll-locked") || getComputedStyle(document.body).overflow === "hidden")).toBe(true);
+  for (let index = 0; index < 5; index++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  const finalOption = dialog.getByRole("option", { name: /Buka Cari/ });
+  await expect(finalOption).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await expect(dialog.getByText("Buka Cari", { exact: true })).toBeInViewport();
+  await expect.poll(() => finalOption.evaluate(el => {
+    const item = el.getBoundingClientRect();
+    const scroller = el.closest("[cmdk-list]")!.getBoundingClientRect();
+    return item.top >= scroller.top - 1 && item.bottom <= scroller.bottom + 1;
+  })).toBe(true);
+  const rect = (await dialog.boundingBox())!;
+  expect(rect.y).toBeGreaterThanOrEqual(0);
+  expect(rect.y + rect.height).toBeLessThanOrEqual(300);
+  await page.screenshot({ path: test.info().outputPath("quick-search-keyboard-navigation.png"), scale: "css" });
 });
 
 test("Search filter applies the dynamically loaded Manga facet to its source request", async ({ page }) => {

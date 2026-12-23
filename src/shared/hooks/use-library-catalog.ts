@@ -840,6 +840,12 @@ export function useLibraryCatalog() {
     setFilters({ query: submittedQuery });
     setPage(1);
   };
+  const clearSearch = () => {
+    setSearchInput("");
+    setQuery("");
+    setFilters({ query: "" });
+    setPage(1);
+  };
 
   const handleTabChange = (newSort: string) => {
     setSort(newSort);
@@ -1175,6 +1181,7 @@ export function useLibraryCatalog() {
     activeSourceId,
     searchInput,
     setSearchInput,
+    clearSearch,
     query,
     setQuery,
     sort,

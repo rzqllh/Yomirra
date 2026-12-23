@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ReadingTab } from "../reading-tab";
@@ -44,6 +44,9 @@ describe("ReadingTab", () => {
     useSourcePreferencesStore.setState({ disabledSources: ["komiku"] });
     render(<ReadingTab groupedHistory={groupedHistory} pendingDeletions={new Set()} onRemoveHistory={vi.fn()} />);
     expect(screen.getByRole("link", { name: /lanjut (?:baca|membaca) nano machine/i }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
+    expect(screen.queryByRole("menuitem", { name: "Buka detail komik" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Pilih sumber" }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
   });
   it("renders the continue navigation without nested interactive elements", () => {
     const { container } = render(

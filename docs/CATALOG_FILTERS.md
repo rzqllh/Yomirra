@@ -8,8 +8,8 @@ Tujuan filter adalah mempertahankan pilihan pembaca ketika hasil berpindah dari 
 
 [Aturan pemilihan sumber](../src/shared/sources/discovery-source-policy.ts) membedakan kelayakan sistem, pilihan pengguna, dan kemampuan pencarian.
 
-- Beranda, Jelajah, dan Populer memperhitungkan sumber yang dipilih untuk penjelajahan.
-- Pencarian cepat mengikuti konteks Jelajah dan kemampuan pencarian sumber tersebut.
+- Beranda, Jelajah, dan Populer memperhitungkan sumber yang dipilih untuk penjelajahan. Jelajah menampilkan satu katalog aktif, dan kueri yang dikosongkan tetap kosong setelah kembali dari detail.
+- Pencarian cepat mengikuti sumber Jelajah yang sedang aktif dan kemampuan pencarian sumber tersebut, serta dapat digulir di dalam area layar saat keyboard muncul.
 - Cari dapat menjangkau sumber lain yang memenuhi syarat pencarian. Preferensi konten dan izin akses tetap berlaku.
 
 ## Dari kontrol ke permintaan

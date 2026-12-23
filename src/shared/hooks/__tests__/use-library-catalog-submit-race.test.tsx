@@ -83,6 +83,33 @@ describe("useLibraryCatalog deferred search submission", () => {
 
   afterEach(() => queryClient.clear());
 
+  it("clears the persisted Jelajah query even when navigation unmounts before deferred input settles", async () => {
+    useLibraryFilterStore.setState({ query: "old search" });
+    const first = mountCatalog();
+    await waitFor(() => expect(apiClient.getSources).toHaveBeenCalled());
+    expect(first.result.current.searchInput).toBe("old search");
+    deferredControl.enabled = true;
+    deferredControl.staleValue = "old search";
+    act(() => first.result.current.clearSearch());
+    expect(useLibraryFilterStore.getState().query).toBe("");
+    first.unmount();
+    deferredControl.enabled = false;
+    const next = mountCatalog();
+    expect(next.result.current.searchInput).toBe("");
+    expect(next.result.current.query).toBe("");
+  });
+
+  it("does not clobber an external store query restore when local input and query already match", async () => {
+    const { result } = mountCatalog();
+    await waitFor(() => expect(apiClient.getSources).toHaveBeenCalled());
+    act(() => {
+      useLibraryFilterStore.setState({ query: "restored query" });
+    });
+    expect(result.current.searchInput).toBe("");
+    expect(result.current.query).toBe("");
+    expect(useLibraryFilterStore.getState().query).toBe("restored query");
+  });
+
   it("submits only the current search when the deferred input has not caught up", async () => {
     const { result, rerender } = mountCatalog();
     await waitFor(() => expect(apiClient.getSources).toHaveBeenCalled());

@@ -16,7 +16,7 @@ import { getLibraryHref, getSearchHref, getCanonicalSavedDetailHref, getMangaDet
 import { DuplicateReviewBanner } from "./duplicate-review-banner";
 import { WorkIdentitySheets, type ManagedWorkTarget, type MergeSourceTarget } from "./work-identity-controls";
 import { getSourceDisplayName } from "@/shared/sources/source-registry";
-import type { VerifiedCatalogGroup, CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
+import { canonicalSourceKey, type VerifiedCatalogGroup, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import type { LibraryItem } from "@/shared/store/library-store";
 import type { LibraryFilter, LibrarySort } from "@/shared/lib/library/sorting";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
@@ -461,7 +461,7 @@ export function CollectionTab({
                 ? {
                     sourceBindingsCount: allBindings.length,
                     canUndoMerge: identityActions.canUndoMerge,
-                    onOpenManageSources: () =>
+                    onOpenManageSources: allBindings.length > 1 ? () =>
                       setManagingWork({
                         title: manga.title,
                         sourceBindings: allBindings,
@@ -475,7 +475,7 @@ export function CollectionTab({
                             ref.sourceId === (group?.preferredPrimary?.sourceId ?? manga.sourceId) &&
                             ref.mangaId === (group?.preferredPrimary?.mangaId ?? manga.mangaId),
                         })),
-                      }),
+                      }) : undefined,
                     onMakeCurrentPrimary:
                       allBindings.length > 1
                         ? () =>
@@ -484,13 +484,21 @@ export function CollectionTab({
                               mangaId: manga.mangaId,
                             })
                         : undefined,
-                    onOpenMergePicker: () =>
+                    onOpenMergePicker: (() => {
+                      if (!identityActions.buildMergeTargetsFor(allBindings, manga.canonicalWorkId).some(target => !target.blockedReason)) return false;
+                      if (allBindings.length <= 1) return true;
+                      const bindingKeys = new Set(allBindings.map((ref) => canonicalSourceKey(ref.sourceId, ref.mangaId)));
+                      return identityActions.duplicateSuggestions.some((suggestion) =>
+                        suggestion.left.sourceBindings.some((ref) => bindingKeys.has(canonicalSourceKey(ref.sourceId, ref.mangaId))) ||
+                        suggestion.right.sourceBindings.some((ref) => bindingKeys.has(canonicalSourceKey(ref.sourceId, ref.mangaId)))
+                      );
+                    })() ? () =>
                       setMergingWork({
                         title: manga.title,
                         sourceBindings: allBindings,
                         preferredPrimary: { sourceId: manga.sourceId, mangaId: manga.mangaId },
                         canonicalWorkId: manga.canonicalWorkId,
-                      }),
+                      }) : undefined,
                     onSplitCurrentSource:
                       allBindings.length > 1
                         ? () =>

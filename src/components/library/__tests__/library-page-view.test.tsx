@@ -11,6 +11,7 @@ vi.mock("@/shared/hooks/use-library-catalog", () => ({
     isMounted: true,
     searchInput: "",
     setSearchInput: vi.fn(),
+    clearSearch: vi.fn(),
     handleSearchSubmit: vi.fn(),
     setQuery: vi.fn(),
     setPage: vi.fn(),
