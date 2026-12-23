@@ -2059,9 +2059,17 @@ body.reader-active section:has(> [data-sonner-toaster]) {
   section:has(> [data-sonner-toaster]) {
     --offset-top: calc(var(--app-header-stack-height) + 12px) !important;
     --mobile-offset-top: calc(var(--app-header-stack-height) + 12px) !important;
+    --offset-bottom: calc(var(--page-bottom-safe, 80px) + 12px) !important;
+    --mobile-offset-bottom: calc(var(--page-bottom-safe, 80px) + 12px) !important;
     --mobile-offset-left: 16px !important;
     --mobile-offset-right: 16px !important;
   }
+}
+
+/* Reader dock can grow with the scrubber, warning and back-to-top control. */
+body.reader-active:has(.yomirra-reader-dock) [data-sonner-toaster][data-y-position="bottom"] {
+  --offset-bottom: max(calc(var(--safe-bottom, 0px) + 24px), var(--reader-toast-inset, 200px)) !important;
+  --mobile-offset-bottom: max(calc(var(--safe-bottom, 0px) + 24px), var(--reader-toast-inset, 200px)) !important;
 }
 
 @media (max-width: 600px) {
@@ -2079,58 +2087,53 @@ body.reader-active section:has(> [data-sonner-toaster]) {
   z-index: calc(var(--z-drawer) + 1);
 }
 
-/* Sonner owns stacking and dismissal transforms; do not pin every toast to y=0. */
-/* Base Glass Card */
-[data-sonner-toast] {
+/* Capture app tokens on the root before Sonner shadows --info-text/--info-border. */
+html {
+  --yomirra-toast-info-text: var(--info-text);
+  --yomirra-toast-info-border: var(--info-border);
+}
+
+/* Sonner owns position and motion; only visible toasts receive pointer input. */
+[data-sonner-toast][data-visible="true"][data-removed="false"] {
+  /* WebKit selects text during a drag unless selection is disabled at pointer-down. */
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
   pointer-events: auto !important;
   box-sizing: border-box !important;
-  z-index: 1000000 !important;
 }
 
 [data-sonner-toast][data-styled="true"],
 .network-status-card {
   --toast-paper: var(--info-paper);
-  --toast-text: var(--info-text);
-  --toast-border: var(--info-border);
+  --toast-text: var(--yomirra-toast-info-text);
+  --toast-border: var(--yomirra-toast-info-border);
   border-radius: 14px !important;
-  padding: 12px 44px 12px 14px !important;
+  padding: 12px 44px 13px 12px !important;
   display: flex !important;
   align-items: flex-start !important;
-  gap: 12px !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  gap: 10px !important;
   min-width: 0 !important;
   max-width: calc(100vw - 32px) !important;
-  width: auto !important;
+  width: 100% !important;
   box-sizing: border-box !important;
-  outline: none !important;
-  background: var(--toast-paper) !important;
+  background-color: var(--toast-paper) !important;
   color: var(--toast-text) !important;
-  border: 1.75px solid var(--toast-border) !important;
-  border-left-width: 6px !important;
-  box-shadow: 3px 3px 0 var(--toast-border) !important;
+  border: 1px solid color-mix(in srgb, var(--toast-border) 22%, var(--toast-paper)) !important;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--toast-border) 22%, transparent), 0 6px 16px color-mix(in srgb, var(--ink-shadow) 12%, transparent) !important;
 }
 
 .network-status-card {
   align-items: center !important;
+  width: auto !important;
   padding: 8px 12px !important;
+  border: 0 !important;
   font-size: 13px;
   line-height: 1.35;
   font-weight: 700;
 }
 
-@media (max-width: 600px) {
-  [data-sonner-toast][data-styled="true"] {
-    min-width: 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 auto !important;
-    padding: 10px 40px 10px 10px !important;
-    gap: 8px !important;
-  }
-}
-
-/* One ink-card shape, with semantic palettes for feedback severity. */
+/* Keep the original colored paper and stamped icon across all feedback types. */
 [data-sonner-toast][data-type="success"],
 .network-status-card[data-status="success"] {
   --toast-paper: var(--status-success-bg);
@@ -2143,18 +2146,26 @@ body.reader-active section:has(> [data-sonner-toaster]) {
   --toast-text: var(--warn-text);
   --toast-border: var(--warn-border);
 }
-[data-sonner-toast][data-type="error"] {
+[data-sonner-toast][data-type="error"],
+[data-sonner-toast].yomirra-toast-destructive {
   --toast-paper: var(--danger-paper);
   --toast-text: var(--danger-text);
   --toast-border: var(--danger-border);
 }
-[data-sonner-toast][data-type="loading"] {
+[data-sonner-toast]:has([data-action]) {
   --toast-paper: var(--info-paper);
-  --toast-text: var(--info-text);
-  --toast-border: var(--info-border);
+  --toast-text: var(--yomirra-toast-info-text);
+  --toast-border: var(--yomirra-toast-info-border);
 }
 
-/* Icon Slot */
+.toast-stamp {
+  border-radius: 50%;
+  color: var(--toast-text);
+  background: var(--surface-raised);
+  border: 1px solid color-mix(in srgb, var(--toast-border) 30%, var(--surface-raised));
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--ink-shadow) 20%, transparent);
+}
+
 [data-sonner-toast] [data-icon] {
   width: auto !important;
   height: auto !important;
@@ -2162,18 +2173,16 @@ body.reader-active section:has(> [data-sonner-toaster]) {
   align-items: center !important;
   justify-content: center !important;
   flex-shrink: 0 !important;
-  margin-top: 1px !important;
+  margin: 1px 0 0 !important;
 }
 
-/* Content (Title & Description) */
 [data-sonner-toast] [data-content] {
   display: flex !important;
   flex-direction: column !important;
-  gap: 3px !important;
+  gap: 2px !important;
   flex: 1 1 auto !important;
   min-width: 0 !important;
 }
-
 [data-sonner-toast] [data-title] {
   font-size: 13.5px !important;
   font-weight: 700 !important;
@@ -2183,70 +2192,45 @@ body.reader-active section:has(> [data-sonner-toaster]) {
   overflow-wrap: anywhere !important;
   word-break: break-word !important;
 }
-
 [data-sonner-toast] [data-description] {
   font-size: 12px !important;
   font-weight: 500 !important;
   line-height: 1.4 !important;
-  opacity: 0.85 !important;
   color: inherit !important;
   overflow-wrap: anywhere !important;
   word-break: break-word !important;
 }
 
-/* Action Button */
 [data-sonner-toast] [data-button] {
   align-self: center !important;
-  margin-left: 8px !important;
+  margin: 0 !important;
   border-radius: 8px !important;
-  padding: 5px 12px !important;
-  font-size: 11.5px !important;
-  font-weight: 800 !important;
+  padding: 5px 9px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
   min-height: 44px !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  border: 1.75px solid var(--ink-primary) !important;
-  background: var(--accent-fill) !important;
-  color: var(--accent-on-fill) !important;
-  box-shadow: 1.5px 2px 0 var(--ink-shadow) !important;
+  border: 1px solid color-mix(in srgb, var(--toast-border) 30%, transparent) !important;
+  background: var(--surface-raised) !important;
+  color: var(--toast-text) !important;
   cursor: pointer !important;
-  transition: transform 0.14s var(--spring-snappy), filter 0.14s ease !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
 }
 
-@media (max-width: 600px) {
-  [data-sonner-toast][data-styled="true"] {
-    flex-wrap: wrap !important;
-  }
-  [data-sonner-toast] [data-button] {
-    margin-left: 44px !important;
-    margin-top: 6px !important;
-    align-self: flex-start !important;
-  }
-  [data-sonner-toast][data-styled="true"].history-undo-toast {
-    flex-wrap: nowrap !important;
-    align-items: center !important;
-    gap: 8px !important;
-    padding-block: 10px !important;
-  }
-  [data-sonner-toast].history-undo-toast [data-action] {
-    margin: 0 !important;
-    align-self: center !important;
-    min-height: 44px !important;
-  }
+[data-sonner-toast][data-styled="true"]:has([data-action]) {
+  align-items: center !important;
+  padding-left: 10px !important;
+  padding-right: 12px !important;
+  gap: 8px !important;
 }
-
 [data-sonner-toast] [data-button]:hover {
-  filter: brightness(1.04) !important;
-  transform: translate(-0.5px, -0.5px) !important;
+  background: color-mix(in srgb, var(--toast-border) 12%, var(--surface-raised)) !important;
 }
 
-/* Close Button (X on right side) */
-[data-sonner-toast] [data-close-button],
-.yomirra-toast-close,
-[data-close-button] {
+[data-sonner-toast] [data-close-button] {
   position: absolute !important;
   top: 10px !important;
   right: 10px !important;
@@ -2254,40 +2238,65 @@ body.reader-active section:has(> [data-sonner-toaster]) {
   bottom: auto !important;
   transform: none !important;
   margin: 0 !important;
-  align-self: auto !important;
   width: 28px !important;
   height: 28px !important;
   border-radius: var(--radius-md, 8px) !important;
   border: none !important;
   background: transparent !important;
-  color: var(--text-muted, #64748b) !important;
+  color: var(--toast-text) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   cursor: pointer !important;
-  flex-shrink: 0 !important;
-  transition: all 0.15s ease !important;
   padding: 0 !important;
   z-index: 10 !important;
 }
-
-[data-sonner-toast] [data-close-button]::after,
-.yomirra-toast-close::after,
-[data-close-button]::after {
+[data-sonner-toast] [data-close-button]::after {
   content: "" !important;
   position: absolute !important;
   inset: -8px !important;
 }
-
+[data-sonner-toast][data-styled="true"]:has([data-action]) [data-close-button] {
+  right: 3px !important;
+  top: calc(50% - 14px) !important;
+}
+[data-sonner-toast] :is([data-close-button], [data-button]):focus-visible {
+  outline: 2px solid var(--toast-border) !important;
+  outline-offset: 2px;
+}
 [data-sonner-toast] [data-close-button]:hover {
-  background: rgba(0, 0, 0, 0.08) !important;
-  color: var(--text-primary) !important;
+  background: color-mix(in srgb, var(--toast-border) 12%, transparent) !important;
 }
 
-.dark [data-sonner-toast] [data-close-button]:hover {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #ffffff !important;
+/* Timer line uses Sonner's native duration; interaction pauses its visual countdown. */
+[data-sonner-toast].yomirra-toast-timed[data-mounted="true"]:not([data-type="loading"]):not([data-swipe-out="true"]),
+.network-status-card[data-status="success"] {
+  background-image: linear-gradient(var(--toast-border), var(--toast-border)) !important;
+  background-repeat: no-repeat !important;
+  background-position: left bottom !important;
+  animation: yomirra-toast-countdown var(--toast-duration, 3000ms) linear forwards;
 }
+[data-sonner-toast].yomirra-toast-timed:not(.yomirra-toast-deadline):is([data-expanded="true"],[data-swiping="true"]),
+.toast-document-hidden [data-sonner-toast].yomirra-toast-timed:not(.yomirra-toast-deadline) {
+  animation-play-state: paused;
+}
+[data-sonner-toast][data-swipe-out="true"] {
+  background-image: none !important;
+}
+@keyframes yomirra-toast-countdown {
+  from { background-size: 100% 2px; }
+  to { background-size: 0% 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-sonner-toast].yomirra-toast-timed,
+  .network-status-card[data-status="success"] { animation: none !important; background-size: 0 0 !important; }
+}
+html[data-motion="calm"] [data-sonner-toast].yomirra-toast-timed,
+html[data-motion="calm"] .network-status-card[data-status="success"] {
+  animation: none !important;
+  background-size: 0 0 !important;
+}
+
 @media (prefers-reduced-motion: reduce) { .ink-skeleton { animation: none; background: var(--surface-muted); } .ink-dialog-content,.ink-dialog-overlay,.command-dialog-content { animation: none !important; } }
 
 /* View Transition Theme Ripple Animation */

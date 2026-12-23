@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 interface MangaStatusButtonProps {
   sourceId: string;

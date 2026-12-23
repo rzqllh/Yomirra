@@ -9,7 +9,7 @@ import { useCollectionStore } from "@/shared/store/collection-store";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { cn } from "@/shared/utils/cn";
 
 export interface GuestSyncBannerProps {
@@ -75,7 +75,7 @@ export function GuestSyncBanner({ className }: GuestSyncBannerProps) {
     dismissGuestBanner(totalItemCount);
     const isEscalated = totalItemCount >= 15 && guestBannerDismissCount > 0;
     const msg = isEscalated ? "Oke, kami ingatkan lagi dalam 3 hari." : "Oke, kami ingatkan lagi minggu depan.";
-    toast.info("Pengingat Ditunda", {
+    toast.info("Pengingat ditunda", {
       description: msg,
     });
   };

@@ -9,7 +9,7 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
 import { getLocalDataOwnerUid, clearLocalDataOwnerUid } from "@/shared/lib/local-data-owner";
 import * as guestMergeEngine from "@/shared/lib/guest-merge-engine";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 const mockLogout = vi.fn();
 vi.mock("@/shared/hooks/use-auth", () => ({
@@ -21,7 +21,7 @@ vi.mock("@/shared/hooks/use-auth", () => ({
   }),
 }));
 
-vi.mock("sonner", () => ({
+vi.mock("@/shared/lib/notify", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),

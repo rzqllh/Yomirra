@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiClient } from "@/shared/api-client";
@@ -85,7 +85,7 @@ function ReaderMirrorDialog({ current, number, mirrors, scope, returnTo, trigger
       }
       const href = getReaderHref(sourceId, sourceSlug, match.chapter.id, returnTo);
       if (!beginNavigationIntent(href, "replace")) return;
-      if (match.approximate) toast.warning(`Chapter ${number} tidak tersedia. Membuka chapter ${match.number}.`);
+      if (match.approximate) toast.warning(`Chapter ${number} tidak tersedia`, { description: `Membuka chapter ${match.number}.` });
       router.replace(href);
     } catch {
       if (!controller.signal.aborted) setError("Daftar chapter gagal dimuat. Pilih sumber untuk mencoba lagi.");

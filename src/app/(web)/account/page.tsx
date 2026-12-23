@@ -26,7 +26,7 @@ import {
   WifiHigh,
   WifiSlash,
 } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { cn } from "@/shared/utils/cn";
 
 export default function AccountPage() {

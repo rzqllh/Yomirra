@@ -5,9 +5,9 @@ import { MangaSourceSelector } from "../manga-source-selector";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useLibraryStore } from "@/shared/store/library-store";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
-vi.mock("sonner", () => ({
+vi.mock("@/shared/lib/notify", () => ({
   toast: {
     info: vi.fn(),
     success: vi.fn(),
@@ -117,7 +117,7 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
 
     expect(useSettingsStore.getState().perTitleSourcePreferences["saved-frieren-123"]).toBe("komiku");
     expect(toast.success).toHaveBeenCalledWith(
-      expect.stringContaining("Komiku jadi sumber utama untuk Sousou no Frieren")
+      "Sumber utama diperbarui", { description: "Komiku untuk Sousou no Frieren" }
     );
   });
 });

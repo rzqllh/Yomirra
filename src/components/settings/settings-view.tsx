@@ -44,7 +44,7 @@ import { PageContainer, ContentLane } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { PageHeader, DestinationHeader } from "@/components/chrome/header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
 import { SettingsSection, SettingsItem, IconWrapper } from "@/app/(web)/settings/components/settings-ui";
 import { clearAutomaticCache } from "@/shared/lib/reading-buffer";
@@ -262,7 +262,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
       });
       await refreshStorage();
     } catch {
-      toast.error("Unduhan gagal dibersihkan");
+      toast.error("Unduhan belum terhapus", { description: "Coba lagi." });
     } finally {
       setIsClearingDownloads(false);
       setIsClearDownloadsDialogOpen(false);
@@ -272,7 +272,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
   const confirmClearData = () => {
     clearHistory();
     clearLibrary();
-    toast.info("Riwayat & bookmark lokal dihapus", {
+    toast.info("Riwayat & bookmark lokal dihapus", { className: "yomirra-toast-destructive",
       description: "Unduhan dan cache bacaan tetap tersimpan di perangkat ini.",
     });
     setIsClearDataDialogOpen(false);
@@ -576,16 +576,16 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
                     const result = await refresh();
                     if (!result) return;
                     if (result.deferred) {
-                      toast.warning("Server meminta jeda. Lanjutkan pemeriksaan saat tombol aktif kembali.");
+                      toast.warning("Pemeriksaan dijeda", { description: "Lanjutkan saat tombol aktif kembali." });
                     } else if (result.errors.length) {
-                      toast.warning("Sebagian komik belum bisa diperiksa. Coba lagi nanti.");
+                      toast.warning("Pemeriksaan belum lengkap", { description: "Sebagian komik belum bisa diperiksa." });
                     } else if (!result.totalScanned) {
-                      toast.info("Belum ada komik yang bisa diperiksa.");
+                      toast.info("Tidak ada komik untuk diperiksa", { description: "Simpan komik ke Library terlebih dulu." });
                     } else {
-                      toast.success("Pemeriksaan chapter selesai");
+                      toast.success("Pemeriksaan chapter selesai", { description: "Buka Library untuk melihat pembaruan." });
                     }
                   } catch {
-                    toast.error("Pemeriksaan gagal. Coba lagi nanti.");
+                    toast.error("Pemeriksaan gagal", { description: "Coba lagi nanti." });
                   }
                 }}
               >

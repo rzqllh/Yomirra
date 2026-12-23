@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { performDryRun, executeCoordinatedRestore, triggerBackupDownload } from "@/shared/lib/backup-engine";
 import type { DryRunPreview, ImportMode } from "@/shared/lib/backup-schema";
 import { useTheme } from "next-themes";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { cn } from "@/shared/utils/cn";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -29,9 +29,9 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
     try {
       const activeTheme = theme === "oled" || theme === "dark" ? "dark" : theme === "light" ? "light" : "system";
       triggerBackupDownload(activeTheme);
-      toast.success("Cadangan berhasil diekspor");
+      toast.success("Cadangan diekspor", { description: "Berkas siap disimpan." });
     } catch {
-      toast.error("Cadangan gagal diekspor");
+      toast.error("Ekspor cadangan gagal", { description: "Coba ekspor ulang." });
     }
   };
 
@@ -52,7 +52,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
       setIsProcessing(false);
     };
     reader.onerror = () => {
-      toast.error("Berkas cadangan tidak dapat digunakan");
+      toast.error("Berkas cadangan tidak valid", { description: "Pilih berkas cadangan yang sesuai." });
       setIsProcessing(false);
     };
     reader.readAsText(file);
@@ -67,7 +67,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
 
   const handleExecuteRestore = () => {
     if (!dryRun?.backupPayload) {
-      toast.error("Tidak ada data yang dapat dipulihkan dari berkas ini");
+      toast.error("Cadangan kosong", { description: "Pilih berkas yang memiliki data untuk dipulihkan." });
       return;
     }
 

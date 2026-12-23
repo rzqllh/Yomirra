@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { WifiHigh, WifiSlash } from "@phosphor-icons/react";
+import { WifiHigh } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 export function NetworkStatus() {
-  const [isOnline, setIsOnline] = React.useState(true);
   const [showIndicator, setShowIndicator] = React.useState(false);
   const hideTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotion();
@@ -20,13 +19,8 @@ export function NetworkStatus() {
       }
     };
 
-    const initTimer = setTimeout(() => {
-      setIsOnline(navigator.onLine);
-    }, 0);
-
     const handleOnline = () => {
       clearHideTimer();
-      setIsOnline(true);
       setShowIndicator(true);
       hideTimerRef.current = setTimeout(() => {
         setShowIndicator(false);
@@ -36,8 +30,7 @@ export function NetworkStatus() {
 
     const handleOffline = () => {
       clearHideTimer();
-      setIsOnline(false);
-      setShowIndicator(true);
+      setShowIndicator(false);
     };
 
     window.addEventListener("online", handleOnline);
@@ -48,7 +41,6 @@ export function NetworkStatus() {
     }
 
     return () => {
-      clearTimeout(initTimer);
       clearHideTimer();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
@@ -67,22 +59,21 @@ export function NetworkStatus() {
           transition={reducedMotion ? { duration: 0 } : undefined}
           className="fixed left-0 right-0 top-(--safe-top) z-(--z-banner) flex justify-center mt-2 pointer-events-none"
         >
-          <div
-            className="network-status-card"
-            data-status={isOnline ? "success" : "warning"}
+          <motion.div
+            className="network-status-card pointer-events-auto touch-none"
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.5, bottom: 0 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y < -35 || info.velocity.y < -400) {
+                setShowIndicator(false);
+              }
+            }}
+            data-status="success"
           >
-            {isOnline ? (
-              <>
-                <WifiHigh size={14} weight="regular" aria-hidden="true" />
-                <span>Koneksi kembali tersedia</span>
-              </>
-            ) : (
-              <>
-                <WifiSlash size={14} weight="regular" aria-hidden="true" />
-                <span>Tidak ada koneksi internet</span>
-              </>
-            )}
-          </div>
+            <WifiHigh size={14} weight="regular" aria-hidden="true" />
+            <span>Koneksi kembali tersedia</span>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

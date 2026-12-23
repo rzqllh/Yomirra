@@ -7,7 +7,7 @@ import { Folder, Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
 import { CreateCollectionModal, RenameCollectionModal } from "@/components/collection/collection-modals";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
 
@@ -26,11 +26,11 @@ export function CollectionManager() {
   const handleCreate = (name: string) => {
     try {
       void folders.suggest(createCollection(name));
-      toast.success("Koleksi Berhasil Dibuat", {
+      toast.success("Koleksi dibuat", {
         description: `Koleksi "${name}" siap digunakan.`,
       });
     } catch (err) {
-      toast.error("Gagal Membuat Koleksi", {
+      toast.error("Koleksi gagal dibuat", {
         description: getCollectionErrorMessage(err),
       });
     }
@@ -40,12 +40,12 @@ export function CollectionManager() {
     if (!selectedId) return;
     try {
       renameCollection(selectedId, name);
-      toast.success("Nama Koleksi Diperbarui", {
+      toast.success("Nama koleksi diperbarui", {
         description: `Koleksi diubah menjadi "${name}".`,
       });
       setSelectedId(null);
     } catch (err) {
-      toast.error("Gagal Mengubah Koleksi", {
+      toast.error("Koleksi gagal diubah", {
         description: getCollectionErrorMessage(err),
       });
     }
@@ -54,7 +54,7 @@ export function CollectionManager() {
   const handleDelete = () => {
     if (!selectedId) return;
     deleteCollection(selectedId);
-    toast.info("Koleksi Dihapus", {
+    toast.info("Koleksi dihapus", { className: "yomirra-toast-destructive",
       description: "Koleksi berhasil dihapus.",
     });
     setIsDeleteOpen(false);

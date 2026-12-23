@@ -4,7 +4,7 @@ import SettingsPage from "../page";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { getReadingOwnerRevision } from "@/shared/lib/local-data-owner";
 import * as checker from "@/shared/lib/update-checker";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -71,13 +71,13 @@ describe("SettingsPage - Update Checker UI", () => {
     try {
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cek sekarang" })); });
       expect(success).not.toHaveBeenCalled();
-      expect(warning).toHaveBeenCalledWith(expect.stringContaining("jeda"));
+      expect(warning).toHaveBeenCalledWith("Pemeriksaan dijeda", { description: "Lanjutkan saat tombol aktif kembali." });
       const resume = screen.getByRole("button", { name: "Lanjutkan pemeriksaan" });
       expect(resume.hasAttribute("disabled")).toBe(true);
       act(() => vi.advanceTimersByTime(3000));
       await act(async () => { fireEvent.click(resume); });
       expect(scan).toHaveBeenLastCalledWith(expect.objectContaining({ onlyKeys: keys, forceRefresh: true }));
-      expect(success).toHaveBeenCalledWith("Pemeriksaan chapter selesai");
+      expect(success).toHaveBeenCalledWith("Pemeriksaan chapter selesai", { description: "Buka Library untuk melihat pembaruan." });
     } finally {
       scan.mockRestore();
       success.mockRestore();

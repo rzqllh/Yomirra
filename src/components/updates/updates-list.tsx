@@ -11,7 +11,7 @@ import {
   Play,
   BookOpen
 } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 import { getUpdateKey, useUpdateStore } from "@/shared/store/update-store";
 import { useLibraryStore, type SourceRef } from "@/shared/store/library-store";
@@ -513,7 +513,7 @@ export function UpdatesList({ renderRefreshButton, initialDay, hideHeader = fals
             variant="ghost"
             onClick={() => {
               markAllAsSeen(isVisible);
-              toast.success("Semua pembaruan ditandai sudah dilihat.");
+              toast.success("Pembaruan ditandai sudah dilihat", { description: "Tidak ada pembaruan belum dibaca." });
             }}
             className="mr-auto min-h-11 border-0 px-1 text-xs shadow-none"
           >

@@ -15,7 +15,7 @@ import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { isOnHold } from "@/shared/lib/library/reading-queue";
 import type { MangaKey } from "@/shared/types/collection";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 
 export function useBookmarkReading() {
   const isMounted = useMounted();
@@ -219,7 +219,9 @@ export function useBookmarkReading() {
       return next;
     });
 
-    toast.info("Dihapus dari riwayat", {
+    const expiresAt = Date.now() + 4500;
+    toast.info("Riwayat akan dihapus", {
+      description: "Progres ikut dihapus.",
       className: "history-undo-toast",
       action: {
         label: "Urungkan",
@@ -233,10 +235,10 @@ export function useBookmarkReading() {
             for (const key of pendingKeys) next.delete(key);
             return next;
           });
-          toast.info("Penghapusan dibatalkan");
+          toast.info("Penghapusan dibatalkan", { description: "Riwayat baca dipertahankan." });
         },
       },
-      duration: 4500,
+      expiresAt,
     });
 
     const revision = getReadingOwnerRevision();
@@ -249,13 +251,13 @@ export function useBookmarkReading() {
         return next;
       });
       delete deleteTimeouts.current[timeoutKey];
-    }, 4500);
+    }, Math.max(0, expiresAt - Date.now()));
   };
 
   const confirmDeleteHistory = () => {
     if (!itemToDelete) return;
     removeMangaHistory(itemToDelete.sourceId, itemToDelete.mangaId);
-    toast.info("Riwayat dihapus");
+    toast.info("Riwayat dihapus", { className: "yomirra-toast-destructive", description: "Progres baca komik ini tidak lagi tersimpan." });
     setItemToDelete(null);
   };
 

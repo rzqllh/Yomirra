@@ -15,7 +15,7 @@ vi.mock("@/shared/hooks/use-auth", () => ({
   }),
 }));
 
-vi.mock("sonner", () => ({
+vi.mock("@/shared/lib/notify", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),

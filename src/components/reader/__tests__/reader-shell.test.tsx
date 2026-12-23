@@ -4,7 +4,7 @@ import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import { ReaderShell } from "../reader-shell";
 import { useReaderStore } from "@/shared/store/reader-store";
 import { useLibraryStore } from "@/shared/store/library-store";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { noteCompletedChapter } from "@/shared/lib/bookmark-suggestion";
 import { beginNavigationIntent, commitNavigationParent, endNavigationIntent } from "@/shared/lib/navigation-intent";
 import { getReaderChapterHref } from "../reader-navigation";

@@ -51,7 +51,7 @@ import { normalizeSynopsis } from "@/shared/utils/normalize";
 
 import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { MangaCardMeta, mangaCardInteraction } from "./primitives";
 import { MangaCardLayout } from "./manga-card-layout";
 import {
@@ -341,12 +341,13 @@ export function MangaCard({
     const deletionRefs = sourceBindings?.length ? sourceBindings : [{ sourceId, mangaId: manga.id }];
     const scheduleRemoval = (refs: typeof deletionRefs) => {
       const revision = getReadingOwnerRevision();
+      const expiresAt = Date.now() + 4500;
       const timer = setTimeout(() => {
         if (revision !== getReadingOwnerRevision() || isLocalReadingOwnerInvalidated()) return;
         for (const ref of refs) removeMangaHistory(ref.sourceId, ref.mangaId);
-      }, 4500);
+      }, Math.max(0, expiresAt - Date.now()));
       toast.info(refs.length > 1 ? "Riwayat semua sumber akan dihapus" : "Riwayat sumber ini akan dihapus", {
-        duration: 4400, action: { label: "Urungkan", onClick: () => clearTimeout(timer) }
+        expiresAt, description: manga.title, action: { label: "Urungkan", onClick: () => clearTimeout(timer) }
       });
     };
     const handleDeleteHistory = (event: React.MouseEvent) => {

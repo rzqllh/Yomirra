@@ -11,7 +11,7 @@ import { pushHistoryItem, deleteHistoryItem, deleteMangaHistory, PartialHistoryD
 import { historySyncId, readImportedRows, stageHistoryWrite } from "@/shared/lib/reading-sync-provenance";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { sourceRegistry } from "@/shared/sources/source-registry";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { useLibraryStore, type LibraryItem } from "@/shared/store/library-store";
 import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { parseChapterNumber } from "@/shared/lib/chapter-parser";
@@ -447,7 +447,7 @@ export const useHistoryStore = create<HistoryState>()(
             bumpHistoryRevision(id);
             return { items: retainHistory({ ...state.items, [id]: removedItem }) };
           });
-          toast.error("Gagal Menghapus Riwayat", {
+          toast.error("Riwayat gagal dihapus", {
             description: "Riwayat bacaan belum berhasil dihapus dari akunmu.",
           });
         });

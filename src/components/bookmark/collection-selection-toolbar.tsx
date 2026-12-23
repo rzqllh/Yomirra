@@ -4,7 +4,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Trash } from "@phosphor-icons/react";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { applyBulk, type BulkAction } from "@/shared/lib/library/bulk";
 import type { SavedGroup } from "@/shared/lib/library/sorting";
 import type { Collection, ReadingStatus } from "@/shared/types/collection";
@@ -59,18 +59,19 @@ export function CollectionSelectionToolbar({
       onCancelSelection();
       document.querySelector<HTMLButtonElement>("[data-folder-trigger]")?.focus();
       toast.success(`${selectedCount} judul diperbarui`, {
+        description: choice.label,
         duration: 10_000,
         action: { label: "Urungkan", onClick: async () => {
           try {
             await undo();
-            toast.success("Perubahan dibatalkan");
+            toast.success("Perubahan dibatalkan", { description: "Koleksi kembali ke kondisi sebelumnya." });
           } catch {
-            toast.error("Perubahan tidak dapat dibatalkan. Periksa koleksi.");
+            toast.error("Pembatalan gagal", { description: "Periksa kondisi koleksi." });
           }
         } },
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Perubahan gagal. Coba lagi.");
+      toast.error("Perubahan gagal", { description: error instanceof Error ? error.message : "Coba lagi." });
     } finally {
       setBusy(false);
     }

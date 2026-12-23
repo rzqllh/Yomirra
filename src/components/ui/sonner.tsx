@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { useTheme } from "next-themes"
-import { Toaster as Sonner, toast, type ExternalToast } from "sonner"
+import { Toaster as Sonner } from "sonner"
+import { toast, type YomirraToastOptions } from "@/shared/lib/notify"
 import { Check, Info, Warning, X, CircleNotch } from "@phosphor-icons/react"
 
 type ToasterProps = React.ComponentProps<typeof Sonner>
@@ -55,6 +56,13 @@ function useResponsiveToastPosition(): ToastPosition {
 const Toaster = ({ position: propPosition, offset: propOffset, ...props }: ToasterProps) => {
   const { resolvedTheme } = useTheme()
   const autoPosition = useResponsiveToastPosition()
+  const [documentHidden, setDocumentHidden] = React.useState(false)
+  React.useEffect(() => {
+    const update = () => setDocumentHidden(document.hidden)
+    update()
+    document.addEventListener("visibilitychange", update)
+    return () => document.removeEventListener("visibilitychange", update)
+  }, [])
   const resolvedPosition = propPosition ?? autoPosition
   const defaultOffset = {
     top: "calc(var(--safe-top, 0px) + 74px)",
@@ -66,7 +74,7 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
       theme={resolvedTheme === "dark" || resolvedTheme === "oled" ? "dark" : resolvedTheme === "light" ? "light" : "system"}
       position={resolvedPosition}
       offset={propOffset ?? defaultOffset}
-      className="toaster group"
+      className={documentHidden ? "toaster group toast-document-hidden" : "toaster group"}
       closeButton
       containerAriaLabel="Notifikasi"
       richColors={false}
@@ -74,33 +82,33 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
       visibleToasts={autoPosition === "top-center" ? 2 : 4}
       icons={{
         success: (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-status-success-bg text-status-success-fg border border-status-success-fg/30 shadow-xs">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center toast-stamp">
             <Check size={16} weight="regular" />
           </div>
         ),
         error: (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-status-error-bg text-status-error-fg border border-status-error-fg/30 shadow-xs">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center toast-stamp">
             <X size={16} weight="regular" />
           </div>
         ),
         warning: (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-status-warning-bg text-status-warning-fg border border-status-warning-fg/30 shadow-xs">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center toast-stamp">
             <Warning size={16} weight="regular" />
           </div>
         ),
         info: (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-raised border border-border-default text-text-primary shadow-xs">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center toast-stamp">
             <Info size={16} weight="regular" />
           </div>
         ),
         loading: (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-on shadow-xs">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center toast-stamp">
             <CircleNotch size={16} weight="regular" className="motion-safe:animate-spin" />
           </div>
         ),
       }}
       toastOptions={{
-        duration: 4000,
+        duration: 3000,
         closeButtonAriaLabel: "Tutup notifikasi",
         classNames: {
           toast: "yomirra-toast",
@@ -116,17 +124,6 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
   )
 }
 
-export type YomirraToastOptions = ExternalToast
-
-export const yToast = {
-  success: (title: React.ReactNode, options?: YomirraToastOptions) => toast.success(title, options),
-  info: (title: React.ReactNode, options?: YomirraToastOptions) => toast.info(title, options),
-  warning: (title: React.ReactNode, options?: YomirraToastOptions) => toast.warning(title, options),
-  error: (title: React.ReactNode, options?: YomirraToastOptions) => toast.error(title, options),
-  loading: (title: React.ReactNode, options?: YomirraToastOptions) => toast.loading(title, options),
-  dismiss: (id?: string | number) => toast.dismiss(id),
-  promise: toast.promise,
-  custom: toast.custom,
-}
-
+export type { YomirraToastOptions }
+export const yToast = toast
 export { Toaster, toast, useResponsiveToastPosition }

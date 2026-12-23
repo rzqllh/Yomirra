@@ -11,7 +11,7 @@ import { FolderPlus } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { cn } from "@/shared/utils/cn";
-import { toast } from "sonner";
+import { toast } from "@/shared/lib/notify";
 import { useShallow } from "zustand/react/shallow";
 import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
 
