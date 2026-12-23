@@ -72,8 +72,19 @@ test("history removal offers a compact Undo at 320px", async ({ page }) => {
 
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Riwayat akan dihapus" });
   const undo = toast.getByRole("button", { name: "Urungkan", exact: true });
-  await expect(undo).toBeInViewport({ ratio: 1 });
-  await expect(toast).toBeInViewport({ ratio: 1 });
+  await expect(undo).toBeVisible();
+  await expect(toast).toBeVisible();
+  // WebKit intersection ratios round fractional device pixels. Check actual CSS geometry and pointer access instead.
+  await expect.poll(async () => {
+    const viewport = page.viewportSize()!;
+    const boxes = await Promise.all([toast.boundingBox(), undo.boundingBox()]);
+    return boxes.every(box => box && box.x >= 4 && box.y >= 4 &&
+      box.x + box.width <= viewport.width - 4 && box.y + box.height <= viewport.height - 4);
+  }).toBe(true);
+  await expect.poll(() => undo.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })).toBe(true);
   await expect(toast).toHaveAttribute("data-y-position", "bottom");
   await expect(toast).toHaveCSS("opacity", "1");
   await expect(toast.getByRole("button", { name: "Tutup notifikasi" })).toHaveCount(0);
