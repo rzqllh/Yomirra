@@ -293,7 +293,7 @@ describe("Header Search Morphing & Sticky Interaction Contract", () => {
 
       mockPathname = "/sources/example";
       rerender(<TopNav />);
-      const breadcrumb = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+      const breadcrumb = within(screen.getByRole("navigation", { name: "Lokasi halaman" }));
       expect(breadcrumb.getByRole("link", { name: "Sumber" }).getAttribute("href")).toBe("/sources");
       expect(breadcrumb.getByText("Katalog sumber").getAttribute("aria-current")).toBe("page");
 

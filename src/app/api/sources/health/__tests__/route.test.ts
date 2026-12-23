@@ -163,7 +163,7 @@ describe("GET /api/sources/health", () => {
     const json = await res.json();
 
     expect(json.data.komikindo.status).toBe("unavailable");
-    expect(json.data.komikindo.message).toBe("Pemeriksaan gagal berulang: akses ke sumber ditolak. Reader mungkin tetap berfungsi.");
+    expect(json.data.komikindo.message).toBe("Pemeriksaan gagal beberapa kali: akses ke sumber ditolak. Reader mungkin masih bisa digunakan.");
     expect(JSON.stringify(json)).not.toContain("internal upstream details");
   });
 

@@ -75,7 +75,7 @@ function ChapterMapBanner({ result }: { result: ChapterMapResult }) {
     return (
       <div className="flex items-center gap-2.5 p-3 rounded-lg bg-semantic-success/10 border border-semantic-success/20 text-semantic-success text-xs font-medium">
         <CheckCircle size={18} weight="fill" className="shrink-0" />
-        <span>Nomor chapter {result.chapterNumber} cocok. Kesetaraan rilis belum terverifikasi.</span>
+        <span>Nomor chapter {result.chapterNumber} cocok, tetapi belum dipastikan rilisnya sama.</span>
       </div>
     );
   }
@@ -93,7 +93,7 @@ function ChapterMapBanner({ result }: { result: ChapterMapResult }) {
     return (
       <div className="flex items-center gap-2.5 p-3 rounded-lg bg-semantic-warning/10 border border-semantic-warning/20 text-semantic-warning text-xs font-medium">
         <Warning size={18} weight="fill" className="shrink-0" />
-        <span>Beberapa kandidat chapter ditemukan. Kamu perlu memilih secara manual.</span>
+        <span>Ada beberapa chapter yang mungkin cocok. Pilih salah satunya.</span>
       </div>
     );
   }
@@ -101,7 +101,7 @@ function ChapterMapBanner({ result }: { result: ChapterMapResult }) {
   return (
     <div className="flex items-center gap-2.5 p-3 rounded-lg bg-surface-raised border border-border-subtle text-text-muted text-xs font-medium">
       <Warning size={18} className="shrink-0" />
-      <span>Progres chapter tidak dapat dipetakan otomatis. Progres lama dipertahankan; kamu bisa mengaturnya manual.</span>
+      <span>Progres chapter tidak dapat dipetakan otomatis. Progres lama tetap tersimpan. Kamu bisa mengaturnya secara manual.</span>
     </div>
   );
 }
@@ -171,10 +171,10 @@ export function AlternateSourceModal({
               <div className="flex size-12 items-center justify-center rounded-lg bg-surface-raised text-text-muted border border-border-subtle">
                 <MagnifyingGlass size={24} weight="regular" />
               </div>
-              <p className="text-xs font-medium">Tidak ada sumber ditemukan untuk komik ini.</p>
+              <p className="text-xs font-medium">Tidak ditemukan sumber untuk komik ini.</p>
             </div>
           ) : (
-            <ul className="flex flex-col gap-2.5" role="listbox" aria-label="Kandidat sumber alternatif">
+            <ul className="flex flex-col gap-2.5" role="listbox" aria-label="Pilihan sumber alternatif">
               {ranked.map(({ref:c,quality:score,scope}) => {
                 const isSelected = selected?.sourceId === c.sourceId && selected?.mangaId === c.mangaId;
                 return (

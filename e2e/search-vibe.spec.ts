@@ -42,7 +42,7 @@ test("unavailable vibe falls back to keyword search with a hint", async ({ page 
   const input = page.getByRole("textbox", { name: /Suasana atau alur/ });
   await input.fill("langit senja");
   await input.press("Enter");
-  await expect(page.getByText(/Menampilkan hasil kata kunci/)).toBeVisible();
+  await expect(page.getByText("Pencarian vibe sedang tidak tersedia. Hasil ditampilkan berdasarkan kata kunci.", { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Cari komik" })).toHaveValue("langit senja");
   await expect(page.getByRole("button", { name: "Judul", exact: true })).toHaveAttribute("aria-pressed", "true");
 });

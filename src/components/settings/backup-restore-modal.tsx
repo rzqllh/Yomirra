@@ -80,7 +80,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
       );
 
       if (res.success) {
-        toast.success(`Pemulihan data berhasil (${res.restoredCount} komik dipulihkan)`, {
+        toast.success(`${res.restoredCount} komik berhasil dipulihkan`, {
           description: importMode === "merge" ? "Data baru digabungkan dengan data yang sudah ada." : "Data saat ini diganti dengan data dari cadangan.",
         });
         resetState();
@@ -88,7 +88,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
       }
     } catch {
       toast.error("Data gagal dipulihkan", {
-        description: "Koleksi bacaan dikembalikan ke kondisi sebelum pemulihan.",
+        description: "Koleksi bacaan kembali ke kondisi sebelum pemulihan.",
       });
     } finally {
       setIsProcessing(false);
@@ -193,7 +193,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
                   <ShieldWarning size={20} weight="fill" /> Berkas tidak dapat digunakan ({dryRun.errors.length})
                 </span>
                 <p className="text-xs opacity-90">
-                  Periksa kembali berkas cadangan lalu coba lagi.
+                  Periksa berkas cadangan, lalu coba lagi.
                 </p>
               </div>
             ) : (
@@ -251,7 +251,7 @@ export function BackupRestoreView({ onBack, className, showIntro = true }: Backu
                     >
                       <span className={cn("block text-xs font-bold", importMode === "replace" ? "text-semantic-error" : "text-text-primary")}>Ganti data saat ini</span>
                       <span className="block text-xs text-text-muted mt-1 leading-relaxed">
-                        Hapus semua data lokal, timpa dari berkas cadangan.
+                        Hapus semua data lokal dan ganti dengan data dari berkas cadangan.
                       </span>
                     </button>
                   </div>

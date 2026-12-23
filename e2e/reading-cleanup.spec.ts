@@ -62,7 +62,7 @@ test("cleanup requires confirmation, supports keyboard undo and keeps history in
 
 test("threshold and confirmed hold persist on reload", async ({ page }) => {
   const panel = await seed(page);
-  const days = panel.getByLabel("Batas tidak dibaca");
+  const days = panel.getByLabel("Lama tidak dibaca");
   await days.selectOption("180");
   await expect(panel.getByRole("button")).toHaveCount(0);
   await days.selectOption("90");

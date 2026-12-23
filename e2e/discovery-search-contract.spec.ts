@@ -25,6 +25,11 @@ async function prepareDiscovery(page: Page) {
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     let data: unknown;
+    if (url.pathname === "/api/site/config") return route.fulfill({ json: {
+      unifiedCatalogMode: "off", features: { semanticSearchEnabled: false },
+      announcement: { enabled: false }, maintenanceMode: { enabled: false },
+      spotlight: { pinnedManga: [] }, updatedAt: "2026-01-01T00:00:00Z",
+    } });
     if (url.pathname === "/api/sources") data = sources;
     else if (url.pathname.endsWith("/filters")) data = { genres: [{ id: "action", name: "Action" }], formats: [{ id: "manga", name: "Manga" }], statuses: [{ id: "ongoing", name: "Berjalan" }], sorts: url.pathname.includes("/mangadex/")
       ? [{ id: "followedCount", name: "Populer" }, { id: "latestUploadedChapter", name: "Terbaru" }, { id: "createdAt", name: "Terbaru Ditambahkan" }]
@@ -53,6 +58,53 @@ async function openCatalog(page: Page, extra = "") {
 
 test.beforeEach(async ({ page }) => prepareDiscovery(page));
 
+test("Jelajah single catalog, confined filters and profile-only mode samaran", async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const width of [360, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openCatalog(page);
+    await expect(page.getByRole("button", { name: "Radar pembaca", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Pilihan pekan ini", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Tampilan Jelajah" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mode samaran", exact: true })).toHaveCount(0);
+    const panel = page.getByRole("region", { name: "Pencarian dan filter Jelajah" });
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.getByRole("button", { name: /Saring bacaan/i }).click();
+    const drawer = width < 1024
+      ? page.getByRole("dialog", { name: "Saring Bacaan", exact: true })
+      : page.getByRole("region", { name: "Saring Bacaan", exact: true });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Action", exact: true })).toBeVisible();
+    const apply = drawer.getByRole("button", { name: "Tampilkan Komik", exact: true });
+    await expect(apply).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath("filter-" + width + ".png"), scale: "css" });
+    await apply.click();
+    if (width >= 1024) await page.keyboard.press("Escape");
+    const trigger = width < 768
+      ? page.getByRole("button", { name: "Buka menu akun", exact: true })
+      : page.getByRole("button", { name: "Buka menu akun tamu", exact: true });
+    await trigger.click();
+    const toggle = width < 768
+      ? page.getByRole("switch", { name: "Mode samaran", exact: true })
+      : page.getByRole("menuitemcheckbox", { name: "Mode samaran", exact: true });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    const toast = page.locator('[data-sonner-toast][data-type="info"]').filter({ hasText: "Mode samaran aktif" });
+    await expect(toast).toBeVisible();
+    const anatomy = await toast.evaluate(el => {
+      const css = getComputedStyle(el);
+      return { radius: css.borderRadius, stripe: css.borderLeftWidth, title: Boolean(el.querySelector("[data-title]")), description: Boolean(el.querySelector("[data-description]")) };
+    });
+    expect(anatomy).toEqual({ radius: "14px", stripe: "6px", title: true, description: true });
+    await page.screenshot({ path: test.info().outputPath("incognito-" + width + ".png"), scale: "css" });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
 test("Narrow search tools and the Jelajah compass fit without clipping", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 706 });
   await openCatalog(page);
@@ -77,7 +129,7 @@ test("Narrow search tools and the Jelajah compass fit without clipping", async (
   await page.goto("/search");
   await expect(page.getByTestId("splash-screen")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Source A", exact: true })).toBeVisible();
-  const toggle = page.getByRole("group", { name: "Mode Tampilan Listing" });
+  const toggle = page.getByRole("group", { name: "Tampilan daftar" });
   const filters = page.getByRole("button", { name: /Saring bacaan/i });
   await expect(filters).toBeInViewport({ ratio: 1 });
   const group = (await toggle.boundingBox())!;
@@ -109,9 +161,9 @@ test("Quick Search follows Jelajah after source switch and client navigation; Ca
   const trigger = page.getByRole("textbox", { name: "Cari komik" });
   await trigger.focus();
   await page.keyboard.press("Control+k");
-  const dialog = page.getByRole("dialog", { name: "Quick Search", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
   await expect(dialog).toBeVisible();
-  await page.getByRole("combobox", { name: "Quick Search di sumber Jelajah" }).fill("work");
+  await page.getByRole("combobox", { name: "Pencarian cepat di sumber Jelajah" }).fill("work");
   await expect(dialog.getByText("Quick mangadex", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Quick komiku", { exact: true })).toHaveCount(0);
   await page.keyboard.press("ArrowDown");
@@ -125,8 +177,8 @@ test("Quick Search follows Jelajah after source switch and client navigation; Ca
 test("provider failure stays distinct from empty results in Quick Search", async ({ page }) => {
   await openCatalog(page);
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: "Quick Search di sumber Jelajah" }).fill("failure");
-  const dialog = page.getByRole("dialog", { name: "Quick Search", exact: true });
+  await page.getByRole("combobox", { name: "Pencarian cepat di sumber Jelajah" }).fill("failure");
+  const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
   await expect(dialog.getByText("Provider tidak dapat dijangkau", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Tidak ada hasil di sumber Jelajah ini.", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("Buka Cari", { exact: true })).toBeVisible();
@@ -168,7 +220,12 @@ for (const path of ["/library?source=komiku&genre=action", "/search?q=%23action"
       } }) });
     });
     await page.goto(path);
-    await expect(page.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.")).toBeVisible({ timeout: 15000 });
+    if (path.startsWith("/library")) {
+      await expect(page.getByText("Belum ada hasil di halaman ini", { exact: true })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText("Masih ada halaman berikutnya.", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText("Belum ada hasil di halaman ini. Masih ada halaman berikutnya.", { exact: true })).toBeVisible({ timeout: 15000 });
+    }
     const pager = page.getByRole("navigation", { name: "Paginasi" });
     const previous = pager.getByRole("button", { name: "Ke halaman sebelumnya" });
     const next = pager.getByRole("button", { name: "Ke halaman berikutnya" });
@@ -281,9 +338,9 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
       await expect(page.getByRole("dialog")).toHaveCount(0);
     }
     await page.keyboard.press("Control+k");
-    const dialog = page.getByRole("dialog", { name: "Quick Search", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("combobox", { name: "Quick Search di sumber Jelajah" })).toBeFocused();
+    await expect(dialog.getByRole("combobox", { name: "Pencarian cepat di sumber Jelajah" })).toBeFocused();
     await expect.poll(async () => {
       const rect = await dialog.boundingBox();
       return rect ? Math.abs(rect.x + rect.width / 2 - viewport.width / 2) : Infinity;
@@ -292,7 +349,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.y).toBeGreaterThanOrEqual(0);
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height + 1);
-    await dialog.getByRole("combobox", { name: "Quick Search di sumber Jelajah" }).press("Escape");
+    await dialog.getByRole("combobox", { name: "Pencarian cepat di sumber Jelajah" }).press("Escape");
     await expect(dialog).toHaveCount(0);
     for (const path of ["/search", "/bookmark", "/settings"]) {
       // Isolate layout probes from document teardown/HMR. Client navigation and

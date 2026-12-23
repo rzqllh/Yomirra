@@ -60,7 +60,7 @@ export function SearchPageView() {
           <>
             {fallback && query === fallback && (
               <p role="status" className="mb-3 text-xs text-text-secondary">
-                Pencarian vibe sedang tidak tersedia. Menampilkan hasil kata kunci.
+                Pencarian vibe sedang tidak tersedia. Hasil ditampilkan berdasarkan kata kunci.
               </p>
             )}
             <TitleSearch suppressAutomatic={Boolean(fallback) && query === fallback} />
@@ -108,7 +108,7 @@ function TitleSearch({ suppressAutomatic }: { suppressAutomatic: boolean }) {
         <AppliedFilters items={search.appliedFilters} onReset={search.resetAppliedFilters} hasLanguageFilter={search.hasLanguageFilter} />
         {search.catalogState === "partial" && search.errorsToDisplay.length === 0 && (
           <p role="status" className="mb-3 text-xs text-text-muted">
-            Sebagian metadata filter sumber gagal dimuat; hasil ditampilkan dari sumber yang tersedia.
+            Sebagian metadata filter sumber gagal dimuat. Hasil berasal dari sumber yang tersedia.
           </p>
         )}
 

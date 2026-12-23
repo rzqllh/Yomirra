@@ -21,9 +21,9 @@ interface OnboardingStep {
 
 const STEPS: OnboardingStep[] = [
   {
-    eyebrow: "SEMUA SUMBER, SATU PINTU",
-    title: "Jelajahi komik lintas sumber",
-    desc: "Baca manga, manhwa, dan manhua dari penyedia favorit di satu tempat. Tanpa iklan pop-up yang mengganggu dan tanpa repot bolak-balik banyak tab.",
+    eyebrow: "SUMBER BACAAN",
+    title: "Baca dari berbagai sumber",
+    desc: "Baca manga, manhwa, dan manhua dari sumber pilihanmu di Yomirra, tanpa berpindah tab.",
     artwork: "/covers/cover-1.webp",
     series: "Solo Leveling",
     creator: "DUBU (REDICE STUDIO)",
@@ -31,9 +31,9 @@ const STEPS: OnboardingStep[] = [
     tip: "Gunakan tombol panah kiri dan kanan untuk navigasi cepat",
   },
   {
-    eyebrow: "KUSTOMISASI & KENYAMANAN",
-    title: "Baca komik dengan caramu",
-    desc: "Dukungan mode gulir vertikal panjang atau balik halaman per halaman. Riwayat dan posisi chapter terakhir selalu tersimpan otomatis.",
+    eyebrow: "MODE BACA",
+    title: "Pilih mode baca",
+    desc: "Gulir vertikal atau baca per halaman. Riwayat dan posisi baca disimpan otomatis saat mode samaran tidak aktif.",
     artwork: "/covers/cover-2.webp",
     series: "Nano Machine",
     creator: "Gugwo / Jeol-Moo Hyeon",
@@ -41,14 +41,14 @@ const STEPS: OnboardingStep[] = [
     tip: "Mode baca dapat diubah kapan saja di menu pembaca",
   },
   {
-    eyebrow: "SIAP MEMBACA",
-    title: "Temukan bacaan berikutnya",
-    desc: "Simpan serial favorit ke rak komik pribadi, pantau rilis chapter terbaru, atau langsung mulai membaca rekomendasi terpopuler hari ini.",
+    eyebrow: "LIBRARY DAN POPULER",
+    title: "Simpan komik dan lihat pembaruan",
+    desc: "Simpan komik ke Library, lihat rilis chapter baru, atau cari komik populer.",
     artwork: "/covers/cover-3.webp",
     series: "Omniscient Reader",
     creator: "Sleepy-C / sing N song",
     glowColor: "var(--color-accent)",
-    tip: "Koleksi tersimpan aman di perangkat dan siap dibaca",
+    tip: "Koleksi tersimpan di perangkat.",
   },
 ];
 
@@ -499,7 +499,7 @@ export function OnboardingOverlay({ onComplete }: { onComplete: () => void }) {
                 3
               </span>
               <p className="leading-relaxed">
-                Ketuk <strong>&quot;Tambah&quot;</strong> di sudut kanan atas untuk membuka Yomirra layaknya aplikasi native.
+                Ketuk <strong>&quot;Tambah&quot;</strong> di sudut kanan atas untuk memasang Yomirra di Layar Utama.
               </p>
             </div>
           </div>

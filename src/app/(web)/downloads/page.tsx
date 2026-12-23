@@ -63,8 +63,8 @@ function CompletedDownloadLink({ item, children }: { item: DownloadChapter; chil
   const supportsOffline = supportsChapterDownloads(item.sourceId);
   const canReadOffline = supportsOffline && item.offlineSafe === true && source && !source.isNsfw;
   const unavailableMessage = supportsOffline && item.offlineSafe === undefined && source && !source.isNsfw
-    ? "Unduhan ini memerlukan verifikasi konten. Buka chapter saat perangkat terhubung ke internet."
-    : "Judul ini hanya bisa dibaca melalui Reader saat perangkat terhubung ke internet.";
+    ? "Verifikasi konten unduhan ini memerlukan internet. Buka chapter saat terhubung ke internet."
+    : "Judul ini hanya bisa dibaca di Reader saat terhubung ke internet.";
   const pages = canReadOffline ? item.pages
     .filter((page) => page.status === "cached" && Number.isSafeInteger(page.index) && page.index >= 0)
     .sort((first, second) => first.index - second.index) : [];
@@ -198,7 +198,7 @@ export default function DownloadsPage() {
             <EmptyState
               icon={<Download size={36} weight="bold" />}
               title="Belum ada unduhan"
-              description="Komik yang kamu unduh akan muncul di sini."
+              description="Chapter yang kamu unduh akan muncul di sini."
             />
           </div>
         ) : (
@@ -288,7 +288,7 @@ export default function DownloadsPage() {
                             onClick={() => {
                               pauseDownload(item.id);
                               toast.info("Unduhan dijeda", {
-                                description: `${item.chapterTitle} dijeda sementara.`,
+                                description: `${item.chapterTitle} dijeda.`,
                               });
                             }}
                             aria-label={`Jeda unduhan ${item.mangaTitle} - ${item.chapterTitle}`}
@@ -301,7 +301,7 @@ export default function DownloadsPage() {
                             onClick={() => {
                               resumeDownload(item.id);
                               toast.info("Unduhan dilanjutkan", {
-                                description: `Mengunduh kembali ${item.chapterTitle}...`,
+                                description: `Melanjutkan unduhan ${item.chapterTitle}…`,
                               });
                             }}
                             aria-label={`Lanjutkan unduhan ${item.mangaTitle} - ${item.chapterTitle}`}
@@ -314,10 +314,10 @@ export default function DownloadsPage() {
                             onClick={() => {
                               retryDownload(item.id);
                               toast.info("Mencoba lagi…", {
-                                description: `Menghubungkan kembali untuk ${item.chapterTitle}...`,
+                                description: `Menghubungkan ulang untuk ${item.chapterTitle}…`,
                               });
                             }}
-                            aria-label={`Coba lagi unduhan ${item.mangaTitle} - ${item.chapterTitle}`}
+                            aria-label={`Ulangi unduhan ${item.mangaTitle} - ${item.chapterTitle}`}
                             className="text-accent hover:text-accent-hover rounded-lg active:scale-95 transition-all"
                           >
                             <ArrowClockwise size={17} weight="regular" />
@@ -328,7 +328,7 @@ export default function DownloadsPage() {
                           onClick={() => {
                             cancelDownload(item.id);
                             toast.info("Unduhan dibatalkan", {
-                              description: `${item.chapterTitle} dibatalkan dari antrean.`,
+                              description: `Unduhan ${item.chapterTitle} dibatalkan dari antrean.`,
                             });
                           }}
                           aria-label={`Batalkan unduhan ${item.mangaTitle} - ${item.chapterTitle}`}
@@ -410,7 +410,7 @@ export default function DownloadsPage() {
         isOpen={isClearAllOpen}
         onOpenChange={setIsClearAllOpen}
         title="Hapus semua unduhan offline?"
-        description="Seluruh chapter yang sudah diunduh di perangkat ini akan dihapus dan tidak lagi tersedia tanpa internet."
+        description="Semua chapter yang sudah diunduh akan dihapus dari perangkat ini. Chapter tersebut tidak akan tersedia tanpa internet."
         confirmLabel="Hapus semua unduhan"
         cancelLabel="Batal"
         variant="danger"
@@ -418,7 +418,7 @@ export default function DownloadsPage() {
           await clearDownloads();
           setIsClearAllOpen(false);
           toast.info("Semua unduhan dihapus", {
-            description: "Seluruh chapter offline di perangkat telah dihapus.",
+            description: "Semua chapter offline di perangkat ini sudah dihapus.",
           });
         }}
       />

@@ -50,19 +50,19 @@ export default function AccountPage() {
   const handleSyncNow = async () => {
     if (!user) return;
     if (!networkOnline) {
-      toast.warning("Koneksi offline", {
-        description: "Tidak dapat menyinkronkan data saat offline. Data tersimpan aman di perangkat lokal.",
+      toast.warning("Tidak ada koneksi", {
+        description: "Sinkronisasi tidak tersedia tanpa internet. Data tetap tersimpan aman di perangkat.",
       });
       return;
     }
     try {
       await runFullSync();
       toast.success("Sinkronisasi selesai", {
-        description: "Data bacaan lokal telah diperbarui dan diselaraskan dengan akun.",
+        description: "Data bacaan di perangkat sudah diperbarui dan disinkronkan dengan akun.",
       });
     } catch {
       toast.error("Sinkronisasi gagal", {
-        description: "Gagal menyinkronkan data ke Cloud. Periksa sambungan internetmu dan coba lagi.",
+        description: "Sinkronisasi data ke cloud gagal. Periksa koneksi internet, lalu coba lagi.",
       });
     }
   };
@@ -75,7 +75,7 @@ export default function AccountPage() {
       });
     } catch {
       toast.error("Gagal keluar", {
-        description: "Terjadi gangguan saat memproses keluar akun. Coba sesaat lagi.",
+        description: "Proses keluar dari akun terganggu. Coba lagi nanti.",
       });
     }
   };
@@ -161,7 +161,7 @@ export default function AccountPage() {
                     </span>
                   </div>
                   <p className="text-xs text-text-secondary leading-relaxed">
-                    Kamu memiliki <strong className="text-text-primary">{bookmarkCount} judul</strong> di Library dan <strong className="text-text-primary">{historyCount} riwayat</strong> baca lokal. Saat kamu masuk, kamu dapat meninjau perbedaannya dan memilih strategi penggabungan tanpa risiko data tertimpa atau hilang.
+                    Ada <strong className="text-text-primary">{bookmarkCount} judul</strong> di Library dan <strong className="text-text-primary">{historyCount} riwayat</strong> baca di perangkat ini. Setelah masuk, tinjau perbedaan data dan pilih cara menyelaraskannya agar data tidak tertimpa atau hilang.
                   </p>
                 </div>
               )}
@@ -287,9 +287,9 @@ export default function AccountPage() {
 
                 {/* Connection Channel: Network Connectivity vs Firebase Reachability */}
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-text-muted">Kanal Jaringan</span>
+                  <span className="text-text-muted">Koneksi internet</span>
                   <span className="font-semibold text-text-primary">
-                    {networkOnline ? "Koneksi Internet Aktif" : "Perangkat Offline"}
+                    {networkOnline ? "Terhubung" : "Offline"}
                   </span>
                 </div>
 
@@ -299,15 +299,15 @@ export default function AccountPage() {
                     {cloudReachable === true
                       ? "Terhubung ke server sinkronisasi"
                       : cloudReachable === false
-                      ? "Tidak Dapat Menjangkau Server"
-                      : "Menunggu Operasi Pertama"}
+                      ? "Server tidak dapat dijangkau"
+                      : "Belum ada sinkronisasi"}
                   </span>
                 </div>
 
                 {lastSyncError && (
                   <div className="p-2.5 rounded-xl bg-status-error-bg/30 border border-status-error-fg/30 text-xs text-status-error-fg flex items-start gap-1.5">
                     <WarningCircle size={14} weight="regular" className="shrink-0 mt-0.5" />
-                    <span>Error sinkronisasi terakhir: {lastSyncError}</span>
+                    <span>Kesalahan sinkronisasi terakhir: {lastSyncError}</span>
                   </div>
                 )}
               </div>

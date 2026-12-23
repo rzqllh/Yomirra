@@ -55,7 +55,7 @@ export async function getMalPopular(
   rankingType: MalRankingType = "bypopularity"
 ): Promise<MalPopularFeed> {
   const clientId = process.env.MAL_CLIENT_ID?.trim();
-  if (!clientId) return { status: "unconfigured", works: [], message: "Populer MAL belum dikonfigurasi. Peringkat sumber bacaan tetap tersedia." };
+  if (!clientId) return { status: "unconfigured", works: [], message: "Peringkat MAL belum disiapkan. Peringkat sumber bacaan tetap tersedia." };
   
   const validType: MalRankingType = MAL_RANKING_TYPES.includes(rankingType) ? rankingType : "bypopularity";
 

@@ -225,7 +225,7 @@ describe('Search Page Revamp Unit Tests', () => {
       expect(screen.getByText('Overgeared')).toBeDefined();
     }, { timeout: 3000 });
 
-    const viewButtons = screen.getAllByRole('button', { name: 'Tampilan Card Grid' });
+    const viewButtons = screen.getAllByRole('button', { name: 'Tampilan grid' });
     expect(viewButtons).toHaveLength(1);
     const viewToggleContainer = viewButtons[0].parentElement!;
     const drawerStub = screen.getByTestId('drawer-stub');

@@ -84,7 +84,7 @@ describe("GuestSyncBanner", () => {
 
     render(<GuestSyncBanner />);
 
-    expect(screen.getByText("Simpan rak bacaanmu di akun")).toBeDefined();
+    expect(screen.getByText("Simpan rak bacaanmu ke akun")).toBeDefined();
     expect(screen.getByText(/5 komik tersimpan di browser ini/i)).toBeDefined();
     expect(screen.getByRole("button", { name: /Masuk dengan Google/i })).toBeDefined();
     expect(screen.getByRole("button", { name: /Nanti saja/i })).toBeDefined();
@@ -128,7 +128,7 @@ describe("GuestSyncBanner", () => {
 
     render(<GuestSyncBanner />);
 
-    expect(screen.getByText("Bawa rak bacaanmu ke perangkat lain")).toBeDefined();
+    expect(screen.getByText("Akses rak bacaanmu di perangkat lain")).toBeDefined();
     expect(screen.getByText("16 judul tersimpan")).toBeDefined();
 
     const dismissBtn = screen.getByRole("button", { name: /Nanti saja/i });

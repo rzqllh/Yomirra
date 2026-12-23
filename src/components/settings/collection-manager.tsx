@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useCollectionStore } from "@/shared/store/collection-store";
+import { getCollectionErrorMessage, useCollectionStore } from "@/shared/store/collection-store";
 import { SettingsSection, SettingsItem, IconWrapper } from "@/app/(web)/settings/components/settings-ui";
 import { Folder, Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ export function CollectionManager() {
       });
     } catch (err) {
       toast.error("Gagal Membuat Koleksi", {
-        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
+        description: getCollectionErrorMessage(err),
       });
     }
   };
@@ -46,7 +46,7 @@ export function CollectionManager() {
       setSelectedId(null);
     } catch (err) {
       toast.error("Gagal Mengubah Koleksi", {
-        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
+        description: getCollectionErrorMessage(err),
       });
     }
   };
@@ -55,7 +55,7 @@ export function CollectionManager() {
     if (!selectedId) return;
     deleteCollection(selectedId);
     toast.info("Koleksi Dihapus", {
-      description: "Koleksi berhasil dikeluarkan dari daftar rak.",
+      description: "Koleksi berhasil dihapus.",
     });
     setIsDeleteOpen(false);
     setSelectedId(null);
@@ -172,7 +172,7 @@ export function CollectionManager() {
         isOpen={isDeleteOpen}
         onOpenChange={setIsDeleteOpen}
         title="Hapus Koleksi?"
-        description="Folder koleksi ini akan dihapus. Komik di dalamnya tidak akan terhapus dari Library."
+        description="Koleksi ini akan dihapus. Komik di dalamnya tetap tersimpan di Library."
         confirmLabel="Hapus"
         cancelLabel="Batal"
         variant="danger"

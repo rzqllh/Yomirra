@@ -559,7 +559,7 @@ export function UnifiedFilterDrawer({
     <FilterDrawerShell
       desktopPortalId={`${context}-filter-panel`}
       title="Saring Bacaan"
-      description="Atur urutan, tipe, status, dan genre yang mau ditampilkan."
+      description="Pilih urutan, tipe, status rilis, dan genre komik."
       activeCount={activeCount}
       onApply={handleApply}
       onReset={handleReset}
@@ -788,7 +788,7 @@ export function UnifiedFilterDrawer({
 
           {/* Status Membaca (Lokal) — Library context only */}
           {context === "library" && (
-            <FilterSection title="Status Membaca (Lokal)">
+            <FilterSection title="Status baca (lokal)">
               {LOCAL_READING_STATUSES.map((status) => {
                 const isSelected = selectedReadingStatuses.includes(status.id);
                 return (

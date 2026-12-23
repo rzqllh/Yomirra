@@ -87,7 +87,7 @@ export function MangaSourceSelector({
   const handleSetPreferred = (targetSourceId: string) => {
     if (perTitlePref === targetSourceId) {
       clearPerTitleSourcePreference(titleKey);
-      toast.success("Pilihan sumber direset ke pengaturan umum");
+      toast.success("Pilihan sumber dikembalikan ke pengaturan umum.");
     } else {
       setPerTitleSourcePreference(titleKey, targetSourceId);
       const targetName = getSourceMetadata(targetSourceId)?.name || "Sumber";

@@ -112,7 +112,7 @@ test("failed lookup retries and migrates without copying an opaque chapter ID to
   await page.route("**" + endpoint, (route) => failed
     ? route.fulfill({ status: 503, json: { data: [] } }) : route.fulfill({ json: { data } }));
   await page.goto(bookmark);
-  const retry = page.getByRole("button", { name: "Coba lagi pemeriksaan sumber" });
+  const retry = page.getByRole("button", { name: "Periksa sumber lagi" });
   await expect(retry).toBeVisible({ timeout: 30_000 });
   failed = false;
   await retry.press("Enter");

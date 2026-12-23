@@ -11,7 +11,7 @@ describe("standalone Pusat Bantuan", () => {
     expect(metadata.title).toBe("Pusat Bantuan | Yomirra");
     render(<HelpPage />);
     expect(screen.getByRole("heading", { name: /Masalah yang sering ditemui/i })).toBeTruthy();
-    const summaries = screen.getAllByText(/Sumber komik gagal dimuat|Progres membaca atau bookmark belum tersinkron/);
+    const summaries = screen.getAllByText(/Sumber komik gagal dimuat|Progres baca atau bookmark belum disinkronkan/);
     expect(summaries).toHaveLength(2);
     const providerTopic = screen.getByText("Sumber komik gagal dimuat").closest("details")!;
     for (const summary of document.querySelectorAll("summary")) {

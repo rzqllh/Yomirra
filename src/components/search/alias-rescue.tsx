@@ -35,7 +35,7 @@ export function AliasRescue({ query, sourceIds, automatic }: {
   if (!active) {
     return (
       <Button className="mb-4" variant="outline" size="sm" onClick={() => setRequested(true)}>
-        <MagnifyingGlassPlus aria-hidden /> Cari lintas judul alternatif
+        <MagnifyingGlassPlus aria-hidden /> Cari judul alternatif
       </Button>
     );
   }
@@ -48,7 +48,7 @@ export function AliasRescue({ query, sourceIds, automatic }: {
       <div className="mb-5 space-y-2">
         <p role="status" className="text-sm text-text-secondary">
           {!result?.ok || result.partial
-            ? "Pencarian judul alternatif belum tersedia sepenuhnya."
+            ? "Pencarian judul alternatif belum sepenuhnya tersedia."
             : "Belum ada judul alternatif yang cocok di sumber aktif."}
         </p>
         <Button variant="outline" size="sm" onClick={() => {

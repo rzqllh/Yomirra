@@ -100,7 +100,7 @@ export function BookmarkButton({
       spawnHankoPress(e);
     }
 
-    toast(
+    (wasSaved ? toast.info : toast.success)(
       wasSaved
         ? `"${manga.title}" dihapus dari Library`
         : `"${manga.title}" disimpan ke Library`,

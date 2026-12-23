@@ -7,7 +7,7 @@ export const sourceRegistry: SourceMetadata[] = [
   {
     id: "shinigami",
     name: "Shinigami",
-    description: "Indonesian translation source for manga and manhwa.",
+    description: "Manga dan manhwa terjemahan bahasa Indonesia.",
     language: "id",
     baseUrl: "https://s1.shinigami.mx",
     healthCheckUrl: "https://api.shinigami.io/v1/manga/list?offset=0&limit=1&sort=popularity",
@@ -103,7 +103,7 @@ export const sourceRegistry: SourceMetadata[] = [
   {
     id: "mangadex",
     name: "MangaDex",
-    description: "Largest international manga source with multi-language support.",
+    description: "Sumber manga multibahasa.",
     language: "multi",
     baseUrl: "https://mangadex.org",
     icon: "https://s2.googleusercontent.com/s2/favicons?domain=mangadex.org&sz=128",
@@ -146,7 +146,7 @@ export const sourceRegistry: SourceMetadata[] = [
   {
     id: "komiku",
     name: "Komiku",
-    description: "Baca Komik, Manga, Manhwa, dan Manhua Bahasa Indonesia",
+    description: "Manga, manhwa, dan manhua bahasa Indonesia",
     language: "id",
     baseUrl: "https://komiku.org",
     icon: "https://s2.googleusercontent.com/s2/favicons?domain=komiku.org&sz=128",
@@ -183,7 +183,7 @@ export const sourceRegistry: SourceMetadata[] = [
   {
     id: "komiku-ii",
     name: "Komiku II",
-    description: "REST API komik Bahasa Indonesia",
+    description: "Komik bahasa Indonesia",
     language: "id",
     baseUrl: "https://01.komiku.asia",
     upstreamDomain: "01.komiku.asia",
@@ -223,7 +223,7 @@ export const sourceRegistry: SourceMetadata[] = [
   {
     id: "asurascans",
     name: "Asura Scans",
-    description: "Official Asura Scans English manga/manhwa",
+    description: "Manga dan manhwa bahasa Inggris dari Asura Scans",
     language: "en",
     baseUrl: "https://asurascans.com",
     upstreamDomain: "api.asurascans.com",
@@ -263,7 +263,7 @@ export const sourceRegistry: SourceMetadata[] = [
   {
     id: "komiknesia",
     name: "KomikNesia",
-    description: "Baca Komik Bahasa Indonesia (Encrypted API)",
+    description: "Komik bahasa Indonesia",
     language: "id",
     baseUrl: "https://komiknesia.site",
     upstreamDomain: "api-be.komiknesia.my.id",
@@ -344,7 +344,7 @@ export const sourceRegistry: SourceMetadata[] = [
   {
     id: "westmanga",
     name: "WestManga",
-    description: "Baca manga, manhwa & manhua online terlengkap bahasa Indonesia",
+    description: "Manga, manhwa, dan manhua bahasa Indonesia",
     language: "id",
     baseUrl: WESTMANGA_ORIGIN,
     upstreamDomain: new URL(WESTMANGA_ORIGIN).hostname,
@@ -411,7 +411,7 @@ export const pendingSourceRegistry: SourceMetadata[] = KEIYOUSHI_CANDIDATES
   .map(candidate => ({
   id: candidate.id,
   name: candidate.name,
-  description: "Adapter dalam pengujian. Belum tersedia untuk publik.",
+  description: "Sumber sedang diuji. Belum tersedia untuk publik.",
   language: "id",
   baseUrl: candidate.baseUrl,
   version: "0.1.0-in-dev",

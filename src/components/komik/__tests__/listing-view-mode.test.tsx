@@ -28,8 +28,8 @@ describe("Listing View Mode & CompactCard", () => {
   it("ViewModeToggle toggles between grid and compact in settings store", () => {
     render(<ViewModeToggle />);
 
-    const gridBtn = screen.getByRole("button", { name: "Tampilan Card Grid" });
-    const compactBtn = screen.getByRole("button", { name: "Tampilan Kompak" });
+    const gridBtn = screen.getByRole("button", { name: "Tampilan grid" });
+    const compactBtn = screen.getByRole("button", { name: "Tampilan kompak" });
 
     expect(gridBtn).not.toBeNull();
     expect(compactBtn).not.toBeNull();

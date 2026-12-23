@@ -22,7 +22,7 @@ export default function AccountError({
   return (
     <ErrorState
       title="Akun belum bisa dimuat"
-      description="Halaman akun dan sinkronisasi mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman akun dan sinkronisasi mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

@@ -31,21 +31,21 @@ export function LibraryStatusRail({
   const filterStore = useLibraryFilterStore();
 
   return (
-    <div className="flex items-center gap-2 -mx-4 px-4 md:mx-0 md:px-0">
-      <div className="shrink-0 flex items-center">
+    <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 max-w-[48%] shrink-0 items-center">
         <CustomSelect
           value={sort}
           onChange={(v) => onTabChange(v)}
           options={dynamicSorts.map(s => ({ value: s.id, label: s.name }))}
           align="left"
-          className="shrink-0"
+          className="min-w-0 flex-1"
           label="Urutkan Jelajah"
           buttonClassName="min-h-11 px-3 text-sm bg-surface-overlay"
         />
         <div className="w-px h-6 bg-border-subtle shrink-0 mx-1" />
       </div>
 
-      <ChipRail bleed={false} className="flex-1 -mr-4 pr-4 md:mr-0 md:pr-0">
+      <ChipRail bleed={false} className="min-w-0 flex-1 p-1.5">
         {FORMAT_OPTIONS.map(fmt => {
           const isSelected =
             fmt.id === ""

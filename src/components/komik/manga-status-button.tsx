@@ -35,13 +35,13 @@ export function MangaStatusButton({ sourceId, mangaId }: MangaStatusButtonProps)
   const handleSelect = (status: ReadingStatus) => {
     if (readingStatus === status) {
       clearReadingStatus(mangaKey);
-      toast.info("Status Membaca Direset", {
-        description: "Status membaca untuk komik ini telah dikembalikan ke awal.",
+      toast.info("Status baca diatur ulang", {
+        description: "Status baca komik ini sudah dikembalikan ke awal.",
       });
     } else {
       setReadingStatus(mangaKey, status);
       const label = STATUS_OPTIONS.find((o) => o.value === status)?.label || status;
-      toast.success("Status Membaca Diperbarui", {
+      toast.success("Status baca diperbarui", {
         description: `Komik ini ditandai sebagai "${label}".`,
       });
     }
@@ -78,7 +78,7 @@ export function MangaStatusButton({ sourceId, mangaId }: MangaStatusButtonProps)
               <BookOpenText size={22} weight="regular" />
             </div>
             <div>
-              <DialogTitle>Status Membaca</DialogTitle>
+              <DialogTitle>Status baca</DialogTitle>
               <DialogDescription className="mt-1.5">
                 Pilih status baca untuk komik ini. Pilih kembali status aktif untuk menghapusnya.
               </DialogDescription>

@@ -529,7 +529,7 @@ function MangaDetailContent({
               <EmptyState
                 icon={<Book size={32} weight="duotone" />}
                 title="Belum ada chapter"
-                description="Belum ada chapter yang tersedia untuk pilihan bahasa pada sumber ini."
+                description="Belum ada chapter dalam bahasa yang dipilih di sumber ini."
                 className="my-6"
               />
             ) : (

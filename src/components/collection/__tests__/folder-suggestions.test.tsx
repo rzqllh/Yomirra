@@ -8,7 +8,7 @@ import { useCollectionStore } from "@/shared/store/collection-store";
 import { useFolderSuggestions } from "../folder-suggestions";
 
 const notify = vi.hoisted(() => vi.fn());
-vi.mock("sonner", () => ({ toast: notify }));
+vi.mock("sonner", () => ({ toast: Object.assign(notify, { info: notify }) }));
 vi.mock("@/shared/hooks/use-nsfw-source-ids", () => ({
   useNsfwSourceIds: () => ({ status: "KNOWN", ids: new Set(["komiku"]) }),
 }));

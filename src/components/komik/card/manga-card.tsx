@@ -564,7 +564,7 @@ export function MangaCard({
           {format && <MangaCardMeta className="wrap-anywhere text-text-muted">{format}</MangaCardMeta>}
         </>
       }
-      chapter={gridLatestChapter || (!savedLibraryCard && "Bab terbaru belum tersedia")}
+      chapter={gridLatestChapter || (!savedLibraryCard && "Chapter terbaru belum tersedia")}
       details={
         isList && (
           <>

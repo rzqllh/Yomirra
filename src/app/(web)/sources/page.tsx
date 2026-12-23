@@ -94,7 +94,7 @@ export default function SourcesPage() {
             latency: isFresh ? health.latency : "-",
             uptime: isFresh ? health.uptime : "-",
             lastChecked: Number.isFinite(observedAt) ? new Date(observedAt).toLocaleString("id-ID") : "Belum diperiksa",
-            message: isFresh ? health.message : "Belum ada pemeriksaan terbaru. Status sumber belum dapat dipastikan.",
+            message: isFresh ? health.message : "Status sumber belum dapat dipastikan karena belum ada pemeriksaan terbaru.",
             coverage: isFresh && health.status === "online" ? health.coverage : undefined,
             evidence,
           }
@@ -143,7 +143,7 @@ export default function SourcesPage() {
               <h2 id="source-notice-title" className="font-display font-extrabold">Pemberitahuan sumber</h2>
               <ul className="space-y-1 text-xs leading-relaxed">
                 <li><strong>WestManga</strong> pernah menolak permintaan Yomirra. Jika katalog gagal dimuat, pilih sumber lain.</li>
-                <li><strong>MangaDex</strong> dapat menampilkan judul meski sampul atau babnya belum tersedia. Jika bab gagal dibuka, cari judul yang sama di sumber lain.</li>
+                <li><strong>MangaDex</strong> dapat menampilkan judul meski sampul atau chapter belum tersedia. Jika chapter gagal dibuka, cari judul yang sama di sumber lain.</li>
               </ul>
             </div>
           </aside>
@@ -191,7 +191,7 @@ export default function SourcesPage() {
               variant="compact"
               icon={<HardDrives size={36} weight="duotone" />}
               title="Tidak ada sumber yang cocok"
-              description="Coba gunakan kata kunci pencarian yang lain."
+              description="Coba kata kunci lain."
             />
           ) : (
             <div className="space-y-6 pb-4">

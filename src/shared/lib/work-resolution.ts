@@ -240,7 +240,7 @@ export function getObservedHealthLabel(
   const rank = getObservedHealthRank(health, now);
   if (rank === 0) return "Respons terakhir berhasil";
   if (rank === 1) return "Respons lambat";
-  if (rank === 2) return "Sebagian request gagal";
+  if (rank === 2) return "Sebagian permintaan gagal";
   if (rank === 4) return "Sedang bermasalah";
   return "Belum diperiksa";
 }

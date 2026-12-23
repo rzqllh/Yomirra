@@ -514,7 +514,7 @@ export const useHistoryStore = create<HistoryState>()(
           });
           toast.error(error instanceof PartialHistoryDeletionError ? "Sebagian Riwayat Berhasil Dihapus" : "Gagal Menghapus Riwayat", {
             description: error instanceof PartialHistoryDeletionError
-              ? "Sebagian chapter sudah terhapus di cloud. Coba hapus kembali riwayat yang masih tersisa."
+              ? "Sebagian riwayat chapter sudah dihapus dari cloud. Coba hapus riwayat yang masih tersisa."
               : "Riwayat komik belum berhasil dihapus dari akunmu.",
           });
         });

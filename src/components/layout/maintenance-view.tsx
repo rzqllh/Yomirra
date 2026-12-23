@@ -10,7 +10,7 @@ interface MaintenanceViewProps {
 export function MaintenanceView({ message }: MaintenanceViewProps) {
   const displayMessage =
     message?.trim() ||
-    "Yomirra sedang dalam pemeliharaan sistem terjadwal untuk meningkatkan stabilitas. Silakan kembali dalam beberapa saat.";
+    "Yomirra sedang menjalani pemeliharaan terjadwal untuk meningkatkan stabilitas. Coba kembali nanti.";
 
   return (
     <main

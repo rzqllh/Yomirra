@@ -176,7 +176,7 @@ async function handleAuthStateTransition(currentUser: User | null) {
             email: currentUser?.email ?? null,
             photoURL: currentUser?.photoURL ?? null,
           },
-          errorMessage: e instanceof Error ? e.message : "Gagal membaca data dari cloud. Periksa sambungan internet.",
+          errorMessage: e instanceof Error ? e.message : "Data cloud gagal dimuat. Periksa koneksi internet.",
         });
         globalUser = currentUser;
         globalLoading = false;

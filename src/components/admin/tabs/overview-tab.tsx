@@ -275,7 +275,7 @@ export function OverviewTab({
             <OpsSectionHeader
               eyebrow="Triage"
               title="Needs attention"
-              description="Item yang berpotensi membutuhkan tindakan operator sekarang."
+              description="Item yang mungkin perlu ditangani operator sekarang."
             />
           </div>
 
@@ -344,7 +344,7 @@ export function OverviewTab({
           <OpsSectionHeader
             eyebrow="Reader signal"
             title="Laporan terbaru"
-            description="Sampel laporan terbaru untuk melihat pola issue sebelum masuk ke inbox penuh."
+            description="Contoh laporan terbaru untuk melihat pola masalah sebelum membuka semua laporan."
             action={
               <button type="button" onClick={() => onNavigateTab("reports")} className="inline-flex items-center gap-1 text-[11px] font-medium text-red-400 hover:text-red-300">
                 Buka inbox <ArrowRight className="h-3.5 w-3.5" />
@@ -417,7 +417,7 @@ export function OverviewTab({
       <ConfirmDialog
         open={flushConfirmOpen}
         title="Flush seluruh source cache?"
-        description="Semua cache source global di Redis akan dibersihkan. Request setelah ini dapat memicu fetch ulang ke upstream."
+        description="Semua cache sumber global di Redis akan dihapus. Permintaan berikutnya dapat memicu pengambilan data ulang dari upstream."
         confirmLabel="Flush cache"
         danger
         busy={runningAction === "flush-cache"}

@@ -22,7 +22,7 @@ export default function PopularError({
   return (
     <ErrorState
       title="Halaman populer belum bisa dimuat"
-      description="Halaman peringkat populer mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman peringkat populer mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

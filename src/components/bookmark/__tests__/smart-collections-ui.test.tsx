@@ -77,7 +77,7 @@ describe("CollectionTab smart collections", () => {
         smartCollections={[
           {
             id: "continue-reading",
-            label: "Lanjut Dibaca",
+            label: "Lanjut baca",
             items: [
               {
                 id: "a",
@@ -115,7 +115,7 @@ describe("CollectionTab smart collections", () => {
     // Automatic status chips live in the filter sheet; the visible row is folders only.
     expect(screen.queryByText("Otomatis")).toBeNull();
     expect(screen.queryByText("Koleksi Kamu")).toBeNull();
-    expect(screen.getByRole("button", { name: "Lanjut Dibaca, 1 judul" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lanjut baca, 1 judul" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Lama Tidak Dibuka, 0 judul" })).toBeNull();
     expect(screen.getByRole("button", { name: "Favorit, 1 judul" })).toBeTruthy();
     const chaptersByTitle = Object.fromEntries(vi.mocked(ShelfCard).mock.calls.map(([props]) => [
@@ -131,7 +131,7 @@ describe("CollectionTab smart collections", () => {
       F: [],
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Lanjut Dibaca, 1 judul" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut baca, 1 judul" }));
     expect(onSelectSmart).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
     expect(onSelectSmart).toHaveBeenCalledWith("continue-reading");

@@ -61,7 +61,7 @@ export function ChapterDownloadButton({
       try {
         setIsZipDownloading(true);
         setZipProgress(0);
-        toast.loading(`Mempersiapkan unduhan ${chapterTitle}...`, { id: toastId });
+        toast.loading(`Menyiapkan unduhan ${chapterTitle}…`, { id: toastId });
         
         await downloadChapterAsZip({
           sourceId,
@@ -75,13 +75,13 @@ export function ChapterDownloadButton({
             toast.loading(`Mengunduh ${chapterTitle} (${pct}%)`, { id: toastId });
           }
         });
-        toast.success(`Berhasil mengunduh ${chapterTitle}!`, { id: toastId, duration: 4000 });
+        toast.success(`${chapterTitle} berhasil diunduh.`, { id: toastId, duration: 4000 });
       } catch (err: unknown) {
         console.error("Chapter ZIP download failed", err);
         toast.error("Unduhan belum berhasil", {
           id: toastId,
           duration: 5000,
-          description: "Coba lagi beberapa saat.",
+          description: "Coba lagi nanti.",
         });
       } finally {
         setIsZipDownloading(false);
@@ -98,16 +98,16 @@ export function ChapterDownloadButton({
         mangaTitle,
         offlineSafe,
       });
-      toast.success("Masuk Antrean Unduhan", {
-        description: `${chapterTitle} ditambahkan ke antrean unduh.`,
+      toast.success("Masuk antrean unduhan", {
+        description: `${chapterTitle} ditambahkan ke antrean unduhan.`,
       });
     } else if (download.status === "downloaded" || download.status === "failed") {
       setIsDeleteDialogOpen(true);
     } else if (download.status === "downloading" || download.status === "queued") {
       const pauseDownload = useDownloadStore.getState().pauseDownload;
       pauseDownload(id);
-      toast.info("Unduhan Dijeda", {
-        description: `${chapterTitle} dijeda sementara.`,
+      toast.info("Unduhan dijeda", {
+        description: `${chapterTitle} dijeda.`,
       });
     } else if (download.status === "paused") {
       const resumeDownload = useDownloadStore.getState().resumeDownload;

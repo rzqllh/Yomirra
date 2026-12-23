@@ -92,8 +92,8 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
       updateLibraryItem(sourceId, mangaId, { userRating: rating === userRating ? undefined : rating });
     }
     if (rating !== userRating) {
-      toast.success("Penilaian Disimpan", {
-        description: `Kamu memberi rating ${rating}/10 untuk komik ini.`,
+      toast.success("Penilaian disimpan", {
+        description: `Kamu memberi nilai ${rating}/10 untuk komik ini.`,
       });
     } else {
       toast.info("Penilaian Dihapus", {
@@ -108,7 +108,7 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
       type="button"
       variant={userRating ? "accent" : "secondary"}
       onClick={() => setIsOpen(true)}
-      aria-label="Beri Rating"
+      aria-label="Beri nilai"
       className={cn("gap-1.5 px-3", className)}
     >
       <Star size={18} weight={userRating && mounted ? "fill" : "regular"} className="shrink-0" />
@@ -123,7 +123,7 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
         userRating ? "text-accent bg-accent/10 font-bold" : "text-text-muted hover:text-text-primary hover:bg-surface-hover font-medium",
         className
       )}
-      title="Beri rating"
+      title="Beri nilai"
     >
       <Star size={16} weight={userRating ? "fill" : "regular"} />
       <span className="text-sm">{userRating || "Rating"}</span>
@@ -138,7 +138,7 @@ export function MangaRating({ sourceId, mangaId, className, variant = "default",
       <DropdownMenuContent align="start" className="w-70 p-4">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-sm text-text-primary">Beri Rating</span>
+            <span className="font-bold text-sm text-text-primary">Beri nilai</span>
             {userRating && (
               <button
                 onClick={() => handleRating(userRating)}

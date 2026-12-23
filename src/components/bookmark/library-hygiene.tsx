@@ -52,7 +52,7 @@ export function LibraryHygiene() {
   if (isFetching && !data) return null;
   const [action] = scan(Date.now());
   if (!action) return isError ? (
-    <Button variant="ghost" disabled={isFetching} onClick={() => void refetch()}>Coba lagi pemeriksaan sumber</Button>
+    <Button variant="ghost" disabled={isFetching} onClick={() => void refetch()}>Periksa sumber lagi</Button>
   ) : null;
 
   async function apply(proposal: HygieneAction) {
@@ -89,7 +89,7 @@ export function LibraryHygiene() {
         <p className="text-xs text-text-secondary">
           {merge ? action.entries.length + " salinan. Gabungkan semua folder dan gunakan " + source + "."
             : "Sumber utama tidak merespons. Progres dan folder tetap tersimpan."}
-          {action.lastReadChapter !== undefined && " Progres terjauh di bab " + action.lastReadChapter + "."}
+          {action.lastReadChapter !== undefined && " Progres terjauh di chapter " + action.lastReadChapter + "."}
         </p>
       </div>
       <Button variant="outline" disabled={busy} onClick={() => void apply(action)}>

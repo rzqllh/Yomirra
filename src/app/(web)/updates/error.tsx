@@ -22,7 +22,7 @@ export default function UpdatesError({
   return (
     <ErrorState
       title="Pembaruan belum bisa dimuat"
-      description="Halaman pembaruan mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman pembaruan mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

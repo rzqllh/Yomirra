@@ -67,7 +67,7 @@ const syncLabels = {
   idle: "Akun terhubung. Periksa sinkronisasi di halaman akun.",
   syncing: "Menyinkronkan data baca…",
   "successful commit": "Sinkronisasi terakhir berhasil.",
-  pending: "Ada perubahan yang belum tersinkron.",
+  pending: "Ada perubahan yang belum disinkronkan.",
   failed: "Sinkronisasi gagal. Periksa halaman akun.",
   offline: "Perangkat sedang offline. Sinkronisasi tertunda.",
 };
@@ -258,7 +258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
       await clearAllDownloadsCache();
       await clearDownloadsStore();
       toast.success("Unduhan chapter dihapus", {
-        description: "Semua chapter komik yang diunduh untuk dibaca offline telah dibersihkan.",
+        description: "Semua chapter yang diunduh untuk dibaca offline sudah dihapus.",
       });
       await refreshStorage();
     } catch {
@@ -288,7 +288,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
       await clearSharedDeviceData();
       setIsSharedDeviceDialogOpen(false);
       toast.success("Data perangkat dibersihkan", {
-        description: "Akun, data baca lokal, unduhan, dan cache telah dibersihkan.",
+        description: "Kamu sudah keluar dari akun. Data baca lokal, unduhan, dan cache telah dihapus.",
       });
       window.location.replace("/");
     } catch {
@@ -446,7 +446,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
             wrapOnMobile
             icon={<IconWrapper><Globe size={19} weight="regular" /></IconWrapper>}
             title="Bahasa utama"
-            description="Prioritas bahasa saat memuat chapter komik dari sumber yang mendukung."
+            description="Utamakan bahasa ini saat memuat chapter dari sumber yang mendukungnya."
             right={
               <CustomSelect
                 label="Bahasa utama"
@@ -491,7 +491,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
           <SettingsItem
             icon={<IconWrapper><WifiHigh size={19} weight="regular" /></IconWrapper>}
             title="Mode hemat data"
-            description="Muat gambar dengan ukuran data lebih kecil jika didukung oleh sumber."
+            description="Muat gambar dengan ukuran data yang lebih kecil jika sumber mendukungnya."
             right={
               <ToggleSwitch
                 id="data-saver"
@@ -507,7 +507,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
           <SettingsItem
             icon={<IconWrapper><DeviceMobile size={19} weight="regular" /></IconWrapper>}
             title="Jaga layar tetap menyala"
-            description="Cegah layar mati otomatis saat membaca di Reader atau mengunduh chapter komik."
+            description="Cegah layar mati otomatis saat membaca atau mengunduh chapter komik."
             right={
               <ToggleSwitch
                 id="keep-awake"
@@ -522,14 +522,14 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
         <SettingsSection {...categories.updates}>
           <SettingsItem
             icon={<IconWrapper><ArrowsClockwise size={19} weight="regular" /></IconWrapper>}
-            title="Cek otomatis saat dibuka"
-            description="Periksa ketersediaan chapter baru saat aplikasi dibuka dan secara berkala di latar depan."
+            title="Periksa otomatis saat dibuka"
+            description="Periksa chapter baru saat aplikasi dibuka dan secara berkala saat aktif di latar depan."
             right={
               <ToggleSwitch
                 id="check-on-start"
                 checked={mounted ? checkOnAppStart : true}
                 onCheckedChange={setCheckOnAppStart}
-                label="Cek otomatis saat dibuka"
+                label="Periksa otomatis saat dibuka"
               />
             }
           />
@@ -539,11 +539,11 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
           <SettingsItem
             wrapOnMobile
             icon={<IconWrapper><Clock size={19} weight="regular" /></IconWrapper>}
-            title="Jeda pengecekan"
-            description="Jeda antar pemeriksaan chapter baru saat aplikasi aktif."
+            title="Jeda pemeriksaan"
+            description="Atur jeda antarpemeriksaan chapter baru saat aplikasi aktif."
             right={
               <CustomSelect
-                label="Jeda pengecekan"
+                label="Jeda pemeriksaan"
                 value={String(mounted ? minimumCheckIntervalMinutes : 360)}
                 onChange={(val) => setMinimumCheckIntervalMinutes(Number(val))}
                 options={[
@@ -615,7 +615,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
           <SettingsItem
             icon={<IconWrapper><Bell size={19} weight="regular" /></IconWrapper>}
             title="Abaikan pengumuman dan promo"
-            description="Mulai pemeriksaan berikutnya, chapter berlabel Info tetap bisa dibaca tanpa menambah notifikasi atau jumlah chapter belum dibaca."
+            description="Mulai pemeriksaan berikutnya, chapter berlabel Info tetap bisa dibaca. Chapter Info tidak menambah notifikasi atau jumlah chapter belum dibaca."
             right={
               <ToggleSwitch
                 id="suppress-notice-updates"
@@ -693,8 +693,8 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
           <SettingsItem
             wrapOnMobile
             icon={<IconWrapper><Broom size={19} weight="regular" /></IconWrapper>}
-            title="Bersihkan cache gambar sementara"
-            description="Hapus gambar chapter sementara tanpa menghapus riwayat baca maupun unduhan offline."
+            title="Bersihkan cache gambar"
+            description="Hapus gambar sementara chapter. Riwayat baca dan unduhan offline tetap tersimpan."
             right={
               <Button
                 onClick={handleClearAutomaticCache}
@@ -746,10 +746,10 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
                   disabled={isClearingDownloads || !hasOfflinePages}
                   aria-label={
                     storageData === null
-                      ? "Hapus unduhan offline (menunggu pemeriksaan penyimpanan)"
+                      ? "Hapus unduhan offline (penyimpanan sedang diperiksa)"
                       : hasOfflinePages
                         ? "Hapus unduhan offline"
-                        : "Hapus unduhan offline (dinonaktifkan karena tidak ada chapter tersimpan)"
+                        : "Hapus unduhan offline (tidak ada chapter tersimpan)"
                   }
                   title={storageData === null ? "Memeriksa unduhan offline…" : !hasOfflinePages ? "Tidak ada chapter offline yang tersimpan" : undefined}
                   className="w-full sm:w-auto shrink-0"
@@ -765,8 +765,8 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
             <SettingsItem
               wrapOnMobile
               icon={<IconWrapper variant="danger"><Trash size={19} weight="regular" /></IconWrapper>}
-              title="Hapus riwayat &amp; bookmark lokal"
-              description="Hapus riwayat baca dan bookmark lokal di perangkat ini. Berkas unduhan tetap tersimpan."
+              title="Hapus riwayat dan bookmark lokal"
+              description="Hapus riwayat baca dan bookmark lokal di perangkat ini. Unduhan tetap tersimpan."
               right={
                 <Button
                   onClick={() => setIsClearDataDialogOpen(true)}
@@ -879,7 +879,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
         isOpen={isClearDownloadsDialogOpen}
         onOpenChange={setIsClearDownloadsDialogOpen}
         title="Hapus semua unduhan chapter offline?"
-        description="Semua chapter komik yang tersimpan untuk dibaca secara offline akan dihapus dari perangkat ini. Kamu tetap dapat membacanya kembali secara online."
+        description="Semua chapter offline akan dihapus dari perangkat ini. Kamu tetap bisa membacanya secara online."
         confirmLabel={isClearingDownloads ? "Menghapus…" : "Hapus semua unduhan"}
         cancelLabel="Batal"
         variant="danger"
@@ -890,10 +890,10 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
       <ConfirmationModal
         isOpen={isClearDataDialogOpen}
         onOpenChange={setIsClearDataDialogOpen}
-        title="Hapus riwayat & bookmark lokal?"
+        title="Hapus riwayat dan bookmark lokal?"
         description={
           user
-            ? "Riwayat baca dan bookmark lokal akan dihapus dari browser ini. Unduhan tetap tersimpan, dan data cloud dapat muncul lagi setelah sinkronisasi."
+            ? "Riwayat baca dan bookmark lokal akan dihapus dari browser ini. Unduhan tetap tersimpan. Data cloud dapat muncul lagi setelah sinkronisasi."
             : "Riwayat baca dan bookmark lokal akan dihapus. Unduhan tetap tersimpan."
         }
         confirmLabel="Hapus data lokal"
@@ -907,7 +907,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
         isOpen={isSharedDeviceDialogOpen}
         onOpenChange={setIsSharedDeviceDialogOpen}
         title="Bersihkan semua data perangkat?"
-        description="Akun akan dikeluarkan dan seluruh data baca lokal, koleksi, unduhan, serta cache Yomirra pada perangkat ini akan dihapus. Data cloud tetap ada."
+        description="Kamu akan keluar dari akun. Semua data baca lokal, koleksi, unduhan, dan cache Yomirra di perangkat ini akan dihapus. Data cloud tetap ada."
         confirmLabel={isClearingDevice ? "Membersihkan…" : "Bersihkan perangkat"}
         cancelLabel="Batal"
         variant="danger"

@@ -259,7 +259,7 @@ export function useLibraryIdentityActions() {
     async (groupMembers: readonly CanonicalSourceIdentity[], memberToSplit: CanonicalSourceIdentity) => {
       const ok = await splitSource(groupMembers, memberToSplit);
       if (ok) {
-        toast.info("Sumber dipisahkan menjadi kartu terpisah", {
+        toast.info("Sumber ditampilkan sebagai kartu tersendiri", {
           action: {
             label: "Urungkan",
             onClick: () => {

@@ -113,7 +113,7 @@ export default function GlobalError({
           </div>
           <div className="flex flex-col pt-0.5">
             <span className="text-xs sm:text-sm font-bold text-text-primary">Masih bermasalah?</span>
-            <span className="text-xs sm:text-sm font-medium text-text-secondary leading-snug mt-0.5">Silakan coba beberapa saat lagi.</span>
+            <span className="text-xs sm:text-sm font-medium text-text-secondary leading-snug mt-0.5">Coba lagi nanti.</span>
           </div>
         </div>
       </motion.div>

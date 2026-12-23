@@ -133,7 +133,7 @@ export function SearchResults({
       )}
 
       {filterPartial && !isInitialLoading && !allSourcesFailed && (
-        <p role="status" className="mb-2 text-xs text-text-secondary">Hasil parsial: sebagian sumber belum dapat menerapkan filter ini.</p>
+        <p role="status" className="mb-2 text-xs text-text-secondary">Hasil belum lengkap karena sebagian sumber belum dapat menerapkan filter ini.</p>
       )}
       {/* Content Area */}
       {isInitialLoading && searchMangas.length === 0 ? (
@@ -193,7 +193,7 @@ export function SearchResults({
               showThoughtDots={false}
               icon={<WarningCircle size={40} className="text-accent" weight="duotone" />}
               title="Pilih sumber untuk mulai mencari"
-              description="Aktifkan setidaknya satu sumber pencarian."
+              description="Aktifkan minimal satu sumber pencarian."
               action={
                 <Button asChild variant="outline" className="mt-4">
                   <Link href="/sources">Kelola sumber</Link>
@@ -351,7 +351,7 @@ export function SearchResults({
                   ? filterPartial ? "Belum ada hasil terverifikasi" : "Tidak ada komik yang cocok dengan filter"
                   : query.length > 0
                   ? "Tidak ada komik yang ditemukan"
-                  : "Tidak ada komik ditemukan"
+                  : "Tidak ada komik yang ditemukan"
               }
               description={
                 hasActiveFilters

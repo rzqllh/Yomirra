@@ -16,6 +16,6 @@ export function AppliedFilters({ items = [], onReset, hasLanguageFilter }: { ite
       <span className="break-words">{item.label}</span><X size={14} weight="regular" aria-hidden="true" />
     </button>)}
     <button type="button" onClick={onReset} className="min-h-11 px-2 text-xs font-semibold text-accent focus-visible:outline-2 focus-visible:outline-accent">Reset semua filter</button>
-    {hasLanguageFilter && <p role="status" className="basis-full text-xs text-text-muted">Hasil bisa tidak lengkap: komik yang bahasanya belum diketahui tidak ditampilkan.</p>}
+    {hasLanguageFilter && <p role="status" className="basis-full text-xs text-text-muted">Hasil mungkin tidak lengkap. Komik yang bahasanya belum diketahui tidak ditampilkan.</p>}
   </div>;
 }

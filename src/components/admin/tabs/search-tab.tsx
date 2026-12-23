@@ -160,7 +160,7 @@ export function SearchTab({ getToken }: SearchTabProps) {
           <OpsSectionHeader
             eyebrow="Ranking sandbox"
             title="Query simulator"
-            description="Menjalankan ranking admin terhadap catalog saat ini tanpa mengubah state pencarian publik."
+            description="Uji peringkat pada katalog saat ini tanpa mengubah keadaan pencarian publik."
           />
         </div>
 

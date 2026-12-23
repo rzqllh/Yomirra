@@ -567,7 +567,7 @@ describe("ReaderShell Header & Progress Bar", () => {
     expect(mockRouterReplace).toHaveBeenCalledWith("/manga/srcA/m1/read/ch2");
   });
 
-  it("keeps top chrome and incognito toggle visible during programmatic resume scrolling", async () => {
+  it("keeps top chrome visible without a mode samaran header toggle during programmatic resume scrolling", async () => {
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       cb(0);
       return 1;
@@ -586,7 +586,8 @@ describe("ReaderShell Header & Progress Bar", () => {
       scrollY = 2400;
       fireEvent.scroll(window);
       expect(useReaderStore.getState().isOverlayVisible).toBe(true);
-      expect(screen.getByRole("button", { name: "Mode samaran" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Mode samaran" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Pengaturan pembaca" })).toBeTruthy();
 
       useReaderStore.getState().setRestoringScroll(false);
       // Small scroll below 60px threshold after restore must not auto-hide immediately.

@@ -122,7 +122,7 @@ describe("GuestMergeDialog Production Regression Suite (Q64 & Q127)", () => {
     startReview();
     render(<GuestMergeDialog />);
     fireEvent.click(screen.getByRole("button", { name: /Terapkan & Lanjutkan/i }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Data Digabungkan di Perangkat Ini", {
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Data digabungkan di perangkat ini", {
       description: expect.stringContaining("Tidak ada data yang dikirim ke cloud."),
     }));
     expect(guestMergeEngine.executeGuestMerge).toHaveBeenCalledWith(expect.objectContaining({ strategy: "merge", uid: sampleUser.uid }));
@@ -252,7 +252,7 @@ describe("GuestMergeDialog Production Regression Suite (Q64 & Q127)", () => {
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith(
-        "Data Cloud Berhasil Diterapkan",
+        "Data cloud berhasil diterapkan",
         expect.anything()
       );
     });

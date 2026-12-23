@@ -123,7 +123,7 @@ export function CoreSourceModal({ source, isOpen, onClose, onSaved, getToken }: 
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-xs font-medium text-zinc-300">Source availability</p>
-                  <p className="mt-1 text-[10px] leading-4 text-zinc-700">Nonaktifkan sementara jika upstream sedang down atau tidak layak digunakan.</p>
+                  <p className="mt-1 text-[10px] leading-4 text-zinc-700">Nonaktifkan sementara jika upstream tidak merespons atau tidak layak digunakan.</p>
                 </div>
                 <button type="button" role="switch" aria-checked={isEnabled} onClick={() => setIsEnabled((value) => !value)} className="flex shrink-0 items-center gap-2">
                   <span className={cx("text-[10px] font-medium", isEnabled ? "text-emerald-300" : "text-zinc-600")}>{isEnabled ? "Enabled" : "Disabled"}</span>
@@ -134,7 +134,7 @@ export function CoreSourceModal({ source, isOpen, onClose, onSaved, getToken }: 
               </div>
             </div>
 
-            {!isEnabled ? <InlineNotice tone="warning">Source yang dinonaktifkan dapat hilang dari flow reader yang menghormati source activation state.</InlineNotice> : null}
+            {!isEnabled ? <InlineNotice tone="warning">Sumber yang dinonaktifkan mungkin tidak muncul di bagian Reader yang mengikuti status aktif sumber.</InlineNotice> : null}
           </div>
 
           <div className="flex justify-end gap-2 border-t border-zinc-800/90 bg-zinc-950 px-5 py-4">

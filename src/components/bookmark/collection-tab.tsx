@@ -20,7 +20,7 @@ import type { VerifiedCatalogGroup, CanonicalSourceIdentity } from "@/shared/lib
 import type { LibraryItem } from "@/shared/store/library-store";
 import type { LibraryFilter, LibrarySort } from "@/shared/lib/library/sorting";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
-import { useCollectionStore } from "@/shared/store/collection-store";
+import { getCollectionErrorMessage, useCollectionStore } from "@/shared/store/collection-store";
 import { libraryMembershipKeys } from "@/shared/lib/library-identity";
 import { FolderOrderControls, moveFolder } from "./folder-order-controls";
 import type { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-actions";
@@ -149,7 +149,7 @@ export function CollectionTab({
       });
     } catch (err) {
       toast.error("Koleksi gagal dibuat", {
-        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
+        description: getCollectionErrorMessage(err),
       });
     }
   };
@@ -164,7 +164,7 @@ export function CollectionTab({
       setActiveCollectionId(null);
     } catch (err) {
       toast.error("Nama koleksi gagal diperbarui", {
-        description: err instanceof Error ? err.message : "Periksa kembali nama koleksi dan coba lagi.",
+        description: getCollectionErrorMessage(err),
       });
     }
   };
@@ -623,7 +623,7 @@ export function CollectionTab({
         isOpen={isDeleteOpen}
         onOpenChange={setIsDeleteOpen}
         title="Hapus koleksi?"
-        description="Folder koleksi ini akan dihapus. Komik di dalamnya tidak akan terhapus dari Library."
+        description="Koleksi ini akan dihapus. Komik di dalamnya tetap tersimpan di Library."
         confirmLabel="Hapus"
         cancelLabel="Batal"
         variant="danger"

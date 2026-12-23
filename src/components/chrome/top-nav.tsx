@@ -9,7 +9,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ThemeToggle } from "@/components/overlays/theme-toggle";
 import { UpdatesBell } from "@/components/overlays/updates-bell";
-import { IncognitoToggle } from "./incognito-toggle";
+import { IncognitoMenuItem } from "./incognito-toggle";
 import { cn } from "@/shared/utils/cn";
 import { useSidebarStore } from "@/shared/store/sidebar-store";
 import { usePlatformShortcut } from "@/shared/hooks/use-platform-shortcut";
@@ -60,7 +60,7 @@ export function TopNav() {
           )}
         >
         {/* LEFT: Global Editorial Breadcrumb (Phase 3) */}
-        <nav aria-label="Breadcrumb" className="min-w-0">
+        <nav aria-label="Lokasi halaman" className="min-w-0">
           <ol className="flex min-w-0 items-center gap-2 text-xs">
             <li className="flex items-center gap-2">
               <Link
@@ -118,17 +118,15 @@ export function TopNav() {
             </motion.div>
           )}
 
-          <IncognitoToggle />
           <UpdatesBell />
 
           {/* Theme Toggle */}
           <ThemeToggle />
 
           {/* User Profile / Login */}
-          {user ? (
-            <DropdownMenu>
+          <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <IconButton
+                {user ? <IconButton
                   type="button"
                   variant="surface"
                   aria-label="Profil pengguna"
@@ -139,12 +137,15 @@ export function TopNav() {
                   ) : (
                     <UserCircle size={22} weight="regular" className="text-text-primary" aria-hidden="true" />
                   )}
-                </IconButton>
+                </IconButton> : <Button type="button" variant="primary" aria-label="Buka menu akun tamu" className="shrink-0">
+                  <UserCircle size={18} weight="regular" aria-hidden="true" /><span>Masuk</span>
+                </Button>}
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
                 className="w-60 p-1.5 select-none"
               >
+                {user && <>
                 <div className="px-3 py-2 border-b border-ink-hairline mb-1">
                   <p className="text-sm font-extrabold text-text-primary truncate">{user.displayName || "Pengguna"}</p>
                   <p className="text-xs text-text-muted truncate mt-0.5">{user.email || ""}</p>
@@ -160,6 +161,9 @@ export function TopNav() {
                     <span>{navigationLabels.account}</span>
                   </Link>
                 </DropdownMenuItem>
+                </>}
+
+                <IncognitoMenuItem />
 
                 <DropdownMenuItem asChild>
                   <Link
@@ -173,21 +177,18 @@ export function TopNav() {
 
                 <DropdownMenuSeparator className="my-1" />
 
-                <DropdownMenuItem
+                {user ? <DropdownMenuItem
                   onClick={() => logout()}
                   className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-xs font-bold text-danger-text focus:bg-danger-paper focus:text-danger-text cursor-pointer"
                 >
                   <SignOut size={18} weight="regular" />
                   <span>Keluar</span>
-                </DropdownMenuItem>
+                </DropdownMenuItem> : <DropdownMenuItem onSelect={() => void loginWithGoogle()} className="flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-md text-xs font-bold text-text-primary cursor-pointer">
+                  <UserCircle size={18} weight="regular" aria-hidden="true" />
+                  <span>Masuk</span>
+                </DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : (
-            <Button type="button" variant="primary" onClick={loginWithGoogle} aria-label="Masuk" className="shrink-0">
-              <UserCircle size={18} weight="regular" aria-hidden="true" />
-              <span>Masuk</span>
-            </Button>
-          )}
           </div>
         </header>
       </Surface>

@@ -20,19 +20,19 @@ interface ReportTemplate {
 
 const CHAPTER_TEMPLATES: ReportTemplate[] = [
   { emoji: "🖼️", label: "Gambar tidak muncul", type: "image_broken" },
-  { emoji: "⬛", label: "Gambar hitam / corrupt", type: "image_broken" },
-  { emoji: "📄", label: "Halaman hilang / terpotong", type: "chapter_error" },
+  { emoji: "⬛", label: "Gambar hitam atau rusak", type: "image_broken" },
+  { emoji: "📄", label: "Halaman hilang atau terpotong", type: "chapter_error" },
   { emoji: "🔀", label: "Urutan halaman acak", type: "chapter_error" },
-  { emoji: "🔗", label: "Chapter salah / tidak sesuai", type: "chapter_error" },
-  { emoji: "💬", label: "Teks / dialog tidak terbaca", type: "chapter_error" },
+  { emoji: "🔗", label: "Chapter tidak sesuai", type: "chapter_error" },
+  { emoji: "💬", label: "Teks atau dialog tidak terbaca", type: "chapter_error" },
   { emoji: "✍️", label: "Lainnya...", type: "other" },
 ];
 
 const SOURCE_TEMPLATES: ReportTemplate[] = [
   { emoji: "🔴", label: "Sumber tidak bisa diakses", type: "source_broken" },
   { emoji: "📚", label: "Komik tidak ditemukan", type: "source_broken" },
-  { emoji: "🔄", label: "Update chapter terlambat", type: "source_broken" },
-  { emoji: "⚠️", label: "Konten error / parser rusak", type: "source_broken" },
+  { emoji: "🔄", label: "Pembaruan chapter terlambat", type: "source_broken" },
+  { emoji: "⚠️", label: "Konten gagal ditampilkan / parser bermasalah", type: "source_broken" },
   { emoji: "✍️", label: "Lainnya...", type: "other" },
 ];
 
@@ -124,28 +124,28 @@ export function ReportSheet({
 
       if (res.ok) {
         toast.success("Laporan Terkirim", {
-          description: "Terima kasih atas bantuanmu membuat Yomirra lebih baik!",
+          description: "Terima kasih sudah melapor.",
         });
         onOpenChange(false);
       } else if (res.status === 403 || res.status === 503) {
         const failure=await res.json().catch(()=>null);
         if(failure?.code==="CHALLENGE_INVALID"||failure?.code==="CHALLENGE_UNAVAILABLE"){
-          toast.error("Verifikasi belum berhasil",{description:"Coba verifikasi ulang sebelum mengirim laporan."});
+          toast.error("Verifikasi belum berhasil",{description:"Ulangi verifikasi, lalu kirim laporan."});
         }else{
-          toast.error("Laporan belum terkirim",{description:"Layanan laporan belum tersedia. Coba lagi beberapa saat."});
+          toast.error("Laporan belum terkirim",{description:"Layanan laporan belum tersedia. Coba lagi nanti."});
         }
       } else if (res.status === 429) {
-        toast.warning("Mohon Tunggu Sebentar", {
-          description: "Terlalu banyak laporan dikirim. Silakan tunggu beberapa saat.",
+        toast.warning("Tunggu sebentar", {
+          description: "Terlalu banyak laporan dikirim. Tunggu beberapa saat.",
         });
       } else {
         toast.error("Gagal Mengirim Laporan", {
-          description: "Terjadi gangguan saat mengirim laporan. Coba beberapa saat lagi.",
+          description: "Laporan gagal dikirim. Coba lagi nanti.",
         });
       }
     } catch {
       toast.error("Koneksi Terputus", {
-        description: "Tidak ada sambungan. Periksa kembali koneksi internetmu.",
+        description: "Tidak ada koneksi internet. Periksa koneksimu.",
       });
     } finally {
       sending.current=false;

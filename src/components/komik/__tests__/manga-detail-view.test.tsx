@@ -77,7 +77,7 @@ describe("MangaDetailView - Scroll Position Reset", () => {
       chapters={[]} chapterLoadError="Daftar chapter tidak dapat dijangkau." />);
     expect(view.getAllByText("Test Manga").length).toBeGreaterThan(0);
     expect(view.getAllByText("Daftar chapter tidak dapat dijangkau.").length).toBeGreaterThan(0);
-    expect(view.queryByText("Belum ada chapter yang tersedia untuk pilihan bahasa pada sumber ini.")).toBeNull();
+    expect(view.queryByText("Belum ada chapter dalam bahasa yang dipilih di sumber ini.")).toBeNull();
     expect(view.getAllByRole("button", { name: "Chapter belum bisa dimuat" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
     const searchLinks = view.getAllByRole("link", { name: /Cari di sumber lain/i });
     expect(searchLinks.length).toBeGreaterThan(0);

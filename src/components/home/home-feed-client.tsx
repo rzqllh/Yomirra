@@ -296,7 +296,7 @@ export function HomeFeedClient({
       {/* Catalog problems surface right under the hero, never below the feed. */}
       {catalogState && <section role="status" className="koma-inset p-3">
         <h2 className="text-sm font-semibold text-text-primary">{catalogState === "unavailable" ? "Sumber bacaan belum bisa dimuat" : catalogState === "partial" ? "Sebagian sumber belum bisa dimuat" : "Belum ada hasil dari sumber aktif"}</h2>
-        <p className="mt-0.5 text-xs text-text-secondary">{catalogState === "empty" ? "Sumber sudah merespons, tetapi belum ada komik yang sesuai. Kamu tetap bisa mencari judul atau memeriksa pilihan sumber." : "Ada permintaan katalog yang gagal. Quick Search, Library, dan riwayat di perangkat tetap tersedia."}</p>
+        <p className="mt-0.5 text-xs text-text-secondary">{catalogState === "empty" ? "Sumber sudah merespons, tetapi belum ada komik yang sesuai. Kamu tetap bisa mencari judul atau memeriksa pilihan sumber." : "Ada permintaan katalog yang gagal. Pencarian cepat, Library, dan riwayat di perangkat tetap tersedia."}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
           <Button type="button" variant="secondary" onClick={() => window.location.reload()}>Coba lagi</Button>
           <Link href="/sources" className="ink-btn ink-btn-ghost min-h-11 text-xs">Kelola sumber</Link>
@@ -425,8 +425,8 @@ export function HomeFeedClient({
             {listingViewMode === "grid" && (
               <div className="koma-inset col-span-full mt-4 flex flex-col items-center justify-center p-6 text-center">
                 <Compass size={32} className="text-accent mb-2" weight="duotone" />
-                <h3 className="font-bold text-base text-text-primary">Ingin mencari judul lainnya?</h3>
-                <p className="text-xs text-text-muted mt-1 max-w-sm">Cari komik berdasarkan genre, status, atau peringkat.</p>
+                <h3 className="font-bold text-base text-text-primary">Cari komik lain</h3>
+                <p className="text-xs text-text-muted mt-1 max-w-sm">Pilih genre, status rilis, atau peringkat.</p>
                 <Button asChild variant="primary" className="mt-4">
                   <Link href="/search">Cari komik</Link>
                 </Button>

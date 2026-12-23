@@ -61,7 +61,7 @@ export default function NotFound() {
         >
           <Link href="/popular">
             <Compass className="mr-2" size={20} weight="fill" />
-            Jelajahi komik
+            Lihat komik populer
           </Link>
         </Button>
       </motion.div>

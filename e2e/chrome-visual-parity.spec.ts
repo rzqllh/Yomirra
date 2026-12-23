@@ -20,20 +20,20 @@ for (const width of [320, 360, 1440]) {
       if (width < 768) {
         await expect(nav).toBeVisible();
         await expect(nav.getByRole("link", { name: "Beranda" })).toBeVisible();
-        for (const label of ["Bahasa utama", "Jeda pengecekan", "Cek otomatis saat dibuka"]) {
+        for (const label of ["Bahasa utama", "Jeda pemeriksaan", "Periksa otomatis saat dibuka"]) {
           const title = page.getByText(label, { exact: true }).and(page.locator("div"));
           await expect(title).toBeVisible();
           const fits = await title.evaluate((element) => element.scrollWidth <= element.clientWidth);
           expect(fits, label).toBe(true);
         }
-        for (const label of ["Bahasa utama", "Jeda pengecekan"]) {
+        for (const label of ["Bahasa utama", "Jeda pemeriksaan"]) {
           const title = page.getByText(label, { exact: true });
           const control = page.getByRole("button", { name: new RegExp(`^${label}:`) });
           await expect(control).toBeVisible();
           expect((await control.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y);
         }
       } else {
-        await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Lokasi halaman" })).toBeVisible();
         const search = page.getByRole("button", { name: "Cari komik…", exact: true });
         await expect(search).toBeVisible();
         await expect(search).toHaveAttribute("aria-keyshortcuts", /^(Control|Meta)\+K$/);

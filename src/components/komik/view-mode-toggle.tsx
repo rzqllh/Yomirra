@@ -59,7 +59,7 @@ export function ViewModeToggle({ className, value, onChange }: ViewModeTogglePro
   return (
     <div
       role="group"
-      aria-label="Mode Tampilan Listing"
+      aria-label="Tampilan daftar"
       className={cn(
         "ink-tray min-h-11 shrink-0 p-1",
         className
@@ -68,7 +68,7 @@ export function ViewModeToggle({ className, value, onChange }: ViewModeTogglePro
       <button
         type="button"
         onClick={() => handleToggle("grid")}
-        aria-label="Tampilan Card Grid"
+        aria-label="Tampilan grid"
         aria-pressed={activeMode === "grid"}
         className={cn(
           "relative z-10 flex size-11 cursor-pointer items-center justify-center ink-tray-item transition-colors duration-150",
@@ -90,7 +90,7 @@ export function ViewModeToggle({ className, value, onChange }: ViewModeTogglePro
       <button
         type="button"
         onClick={() => handleToggle("compact")}
-        aria-label="Tampilan Kompak"
+        aria-label="Tampilan kompak"
         aria-pressed={activeMode === "compact"}
         className={cn(
           "relative z-10 flex size-11 cursor-pointer items-center justify-center ink-tray-item transition-colors duration-150",

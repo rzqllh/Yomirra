@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { setCompactViewport, test, expect } from "./fixtures";
+import { test, expect } from "./fixtures";
 import { withIsolatedRedis } from "./isolated-redis";
 import { prepareTitleSearch, searchFixtureHit } from "./search-fixture";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
@@ -23,7 +23,7 @@ test("reader radar rejects invalid filters", async ({ request }) => {
   expect((await request.get("/api/explore/radar?chip=bad")).status()).toBe(400);
 });
 
-test("stored radar filters intersect across the catalog and detail renders the same badges", async ({ page, baseURL }) => {
+test("stored radar filters intersect through the retained API and detail renders the same badges", async ({ page, baseURL }) => {
   await withIsolatedRedis(baseURL, async (seed) => {
     const prefix = "yomirra:canonical:v1:";
     const at = "2026-12-19T00:00:00.000Z";
@@ -56,31 +56,18 @@ test("stored radar filters intersect across the catalog and detail renders the s
     const detailPath = "/manga/" + sourceId + "/" + ids[0];
     const detail = await page.request.get(detailPath);
     expect((await detail.text()).includes("Sinopsis Radar Moon")).toBe(true);
-    const ai: string[] = [];
-    page.on("request", (req) => {
-      if (/\/api\/(ai|search)\/|generativelanguage/.test(req.url())) ai.push(new URL(req.url()).pathname);
-    });
-    await page.goto(library);
-    const toggle = page.getByRole("button", { name: "Radar pembaca", exact: true });
-    await expect(toggle).toBeEnabled({ timeout: 20_000 });
-    await toggle.press("Enter");
-    const panel = page.getByRole("region", { name: "Hasil radar pembaca" });
-    await expect(panel).toContainText("3 komik cocok", { timeout: 20_000 });
-    await panel.getByRole("button", { name: "Dark" }).press("Enter");
-    await expect(panel).toContainText("2 komik cocok");
-    await panel.getByRole("button", { name: "Non-harem" }).press("Space");
-    await expect(panel).toContainText("1 komik cocok");
-    await expect(panel).toContainText("Radar Moon");
-    await expect(panel).not.toContainText("Radar Sun");
-    await panel.getByRole("button", { name: "Light" }).press("Enter");
-    await expect(panel.getByText("Tidak ada komik yang cocok")).toBeVisible();
-    await panel.getByRole("button", { name: "Atur ulang radar" }).press("Enter");
-    await expect(panel).toContainText("3 komik cocok");
-    expect(ai).toEqual([]);
-    const mounted = page.waitForResponse("**/api/metadata/rating-batch");
-    await panel.getByRole("link", { name: /Radar Moon/ }).press("Enter");
-    await expect(page).toHaveURL((url) => url.pathname === detailPath, { timeout: 20_000 });
-    await mounted;
+    const query = async (...chips: string[]) => {
+      const params = new URLSearchParams({ source: sourceId });
+      for (const chip of chips) params.append("chip", chip);
+      return (await (await page.request.get("/api/explore/radar?" + params)).json()).data;
+    };
+    expect((await query("tone:dark")).total).toBe(2);
+    const intersect = await query("tone:dark", "flags:non-harem");
+    expect(intersect.total).toBe(1);
+    expect(intersect.items[0].manga.title).toBe("Radar Moon");
+    expect((await query("tone:dark", "tone:light", "flags:non-harem")).total).toBe(0);
+    expect((await query()).total).toBe(3);
+    await page.goto(detailPath);
     const info = page.getByRole("tab", { name: "Sinopsis & Info" });
     if (page.viewportSize()!.width < 768) {
       await info.press("Enter");
@@ -100,60 +87,16 @@ test("stored radar filters intersect across the catalog and detail renders the s
   });
 });
 
-test("keyboard pagination disables the edges and changing a chip returns to page one", async ({ page }) => {
-  await setCompactViewport(page);
-  await page.route("**/api/explore/radar**", (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    const current = Number(params.get("page"));
-    const filtered = params.getAll("chip").includes("tone:dark");
-    const title = (filtered ? "Gelap " : "Komik ") + current;
-    return route.fulfill({ json: { data: {
-      items: [{ sourceId, manga: { ...searchFixtureHit.manga, title } }],
-      facets: { tone: ["dark"], pacing: [], mcArchetype: [], flags: [] },
-      total: filtered ? 1 : 25, hasNextPage: current === 1 && !filtered,
-    } } });
+test("Jelajah no longer shows the Radar or weekly shelf tabs and does not request retired panels", async ({ page }) => {
+  const oldRequests: string[] = [];
+  page.on("request", request => {
+    if (/\/api\/explore\/(radar|shelves)/.test(request.url())) oldRequests.push(request.url());
   });
   await page.goto(library);
-  await page.getByRole("button", { name: "Radar pembaca" }).press("Enter");
-  const panel = page.getByRole("region", { name: "Hasil radar pembaca" });
-  const previous = panel.getByRole("button", { name: "Sebelumnya" });
-  const next = panel.getByRole("button", { name: "Berikutnya" });
-  await expect(previous).toBeDisabled();
-  await next.press("Enter");
-  await expect(panel).toContainText("Komik 2");
-  await expect(next).toBeDisabled();
-  await expect(previous).toBeEnabled();
-  const chip = panel.getByRole("button", { name: "Dark" });
-  await chip.press("Space");
-  await expect(panel).toContainText("Gelap 1");
-  await expect(chip).toBeFocused();
-  await expect(chip).toHaveAttribute("aria-pressed", "true");
-  await expect(next).toHaveCount(0);
-  expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-});
-
-test("radar exposes retry and keyboard return when no metadata is published", async ({ page }) => {
-  let unavailable = true;
-  await page.route("**/api/explore/radar**", (route) => unavailable
-    ? route.fulfill({ status: 503, body: "unavailable" })
-    : route.fulfill({ json: { data: { items: [], total: 0, facets: { tone: [], pacing: [], mcArchetype: [], flags: [] } } } }));
-  await page.goto(library);
-  await page.getByRole("button", { name: "Radar pembaca" }).press("Enter");
-  await expect(page.getByRole("alert").filter({ hasText: "Radar pembaca belum bisa dimuat" })).toBeVisible();
-  unavailable = false;
-  await page.getByRole("button", { name: "Coba lagi" }).press("Enter");
-  await expect(page.getByText("Belum ada data radar")).toBeVisible();
-  await page.getByRole("button", { name: "Kembali ke katalog" }).press("Enter");
-  await expect(page.getByRole("button", { name: "Katalog", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Katalog", exact: true })).toBeFocused();
-});
-
-test("the Explore route boundary keeps recovery actions for render failures", async ({ page }) => {
-  await page.route("**/api/explore/radar**", (route) => route.fulfill({ json: { data: { facets: null } } }));
-  await page.goto(library);
-  await page.getByRole("button", { name: "Radar pembaca" }).press("Enter");
-  const boundary = page.getByRole("alert").filter({ hasText: "Jelajah belum bisa dimuat" });
-  await expect(boundary).toBeVisible();
-  await expect(boundary.getByRole("button", { name: "Coba lagi" })).toBeEnabled();
-  await expect(boundary.getByRole("link", { name: "Ke Beranda" })).toHaveAttribute("href", "/");
+  await expect(page.getByTestId("splash-screen")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /Saring bacaan/i })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Radar pembaca", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pilihan pekan ini", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Tampilan Jelajah" })).toHaveCount(0);
+  expect(oldRequests).toEqual([]);
 });

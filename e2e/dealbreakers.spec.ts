@@ -98,30 +98,15 @@ test("blur persists but keyboard reveals are temporary and block card interactio
   }
 });
 
-test("the same preference applies to Radar, weekly shelves, aliases, Vibe and plot clues", async ({ page }) => {
+test("the same preference applies to aliases, Vibe and plot clues", async ({ page }) => {
   await configure(page);
-  const radar = { mcArchetype: "hero", tone: ["dark"], pacing: "fast", flags: ["harem"] };
-  await page.route("**/api/explore/radar**", (r) => r.fulfill({ json: { data: {
-    items: [{ sourceId, manga: { ...manga, readerRadar: radar } }], total: 1, hasNextPage: false,
-    facets: { mcArchetype: ["hero"], tone: ["dark"], pacing: ["fast"], flags: ["harem"] },
-  } } }));
-  await page.route("**/api/explore/shelves**", (r) => r.fulfill({ json: { data: [
-    { slug: "week", title: "Pilihan", subtitle: "", items: [hit] },
-  ] } }));
-  await page.goto(explore);
-  for (const name of ["Radar pembaca", "Pilihan pekan ini"]) {
-    await page.getByRole("button", { name, exact: true }).press("Enter");
-    const panel = page.getByRole("region", { name: name === "Radar pembaca" ? "Hasil radar pembaca" : name, exact: true });
-    await expect(panel.getByRole("link", { name: "Atur tema" })).toBeVisible();
-    await expect(panel.getByText(manga.title, { exact: true })).toHaveCount(0);
-  }
   for (const endpoint of ["vibe", "resolve-alias", "plot-detective"]) {
     await page.route("**/api/search/" + endpoint + "**", (r) => r.fulfill({ json: { data: {
       ok: true, items: [hit], candidates: [{ title: manga.title, aliases: ["Bulan"], hit, confidence: 0.8 }],
     } } }));
   }
   await page.goto(search);
-  await page.getByRole("button", { name: "Cari lintas judul alternatif" }).press("Enter");
+  await page.getByRole("button", { name: "Cari judul alternatif" }).press("Enter");
   await expect(page.getByRole("region", { name: "Hasil judul alternatif" })).toContainText("disembunyikan");
   await openSearchMode(page, "Vibe");
   await page.getByRole("textbox", { name: /Suasana atau alur/ }).press("Enter");

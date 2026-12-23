@@ -22,7 +22,7 @@ export default function CatalogWorkError({
   return (
     <ErrorState
       title="Detail karya belum bisa dimuat"
-      description="Detail karya di katalog belum bisa ditampilkan. Coba lagi beberapa saat lagi."
+      description="Detail karya di katalog belum bisa ditampilkan. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

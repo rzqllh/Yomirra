@@ -37,7 +37,7 @@ describe("public copy contracts", () => {
     const backup = read("src/components/settings/backup-restore-modal.tsx");
 
     expect(backup).toContain("Berkas tidak dapat digunakan");
-    expect(backup).toContain("Periksa kembali berkas cadangan lalu coba lagi.");
+    expect(backup).toContain("Periksa berkas cadangan, lalu coba lagi.");
     expect(backup).not.toContain("{err.path}");
     expect(backup).not.toContain("{err.message}");
   });
@@ -69,7 +69,7 @@ describe("public copy contracts", () => {
     expect(selector).not.toContain("ID: {mangaId}");
     expect(selector).not.toContain("{linked.matchConfidence}");
     expect(download).toContain("Unduhan belum berhasil");
-    expect(download).toContain("Coba lagi beberapa saat.");
+    expect(download).toContain("Coba lagi nanti.");
     expect(download).not.toContain("Gagal mengunduh: ${msg}");
   });
 

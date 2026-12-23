@@ -57,13 +57,13 @@ export function GuestSyncBanner({ className }: GuestSyncBannerProps) {
     setIsLoggingIn(true);
     try {
       await loginWithGoogle();
-      toast.success("Akun Tersambung", {
-        description: "Rak bacaanmu sekarang otomatis tersinkron ke semua perangkat.",
+      toast.success("Akun tersambung", {
+        description: "Rak bacaanmu sekarang disinkronkan otomatis ke semua perangkat.",
       });
     } catch (err: any) {
       if (err?.code !== "auth/popup-closed-by-user") {
-        toast.error("Gagal Masuk", {
-          description: "Tidak dapat masuk dengan Google. Silakan coba sesaat lagi.",
+        toast.error("Gagal masuk", {
+          description: "Tidak dapat masuk dengan Google. Coba lagi nanti.",
         });
       }
     } finally {
@@ -112,11 +112,11 @@ export function GuestSyncBanner({ className }: GuestSyncBannerProps) {
                 </div>
 
                 <h3 className="text-sm sm:text-base font-bold text-text-primary tracking-tight">
-                  {isEscalated ? "Bawa rak bacaanmu ke perangkat lain" : "Simpan rak bacaanmu di akun"}
+                  {isEscalated ? "Akses rak bacaanmu di perangkat lain" : "Simpan rak bacaanmu ke akun"}
                 </h3>
 
                 <p className="text-sm text-text-secondary leading-relaxed max-w-2xl">
-                  {totalItemCount} komik tersimpan di browser ini. Masuk dengan Google agar rak bacaanmu tersedia saat kamu berganti perangkat.
+                  {totalItemCount} komik tersimpan di browser ini. Masuk dengan Google agar rak bacaanmu bisa diakses dari perangkat lain.
                 </p>
               </div>
             </div>

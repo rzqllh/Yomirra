@@ -34,7 +34,7 @@ export function GuestActionGateModal({
     try {
       await loginWithGoogle();
       toast.success("Berhasil Masuk", {
-        description: "Selamat datang kembali! Datamu kini tersinkronisasi.",
+        description: "Kamu sudah masuk ke akunmu.",
       });
       onOpenChange(false);
       if (onLoginSuccess) {
@@ -44,8 +44,8 @@ export function GuestActionGateModal({
       }
     } catch (err: any) {
       if (err?.code !== "auth/popup-closed-by-user") {
-        toast.error("Gagal Masuk", {
-          description: "Tidak dapat masuk dengan Google. Silakan coba sesaat lagi.",
+        toast.error("Gagal masuk", {
+          description: "Tidak dapat masuk dengan Google. Coba lagi nanti.",
         });
       }
     } finally {

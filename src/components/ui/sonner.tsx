@@ -68,6 +68,7 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
       offset={propOffset ?? defaultOffset}
       className="toaster group"
       closeButton
+      containerAriaLabel="Notifikasi"
       richColors={false}
       gap={autoPosition === "top-center" ? 8 : 12}
       visibleToasts={autoPosition === "top-center" ? 2 : 4}
@@ -100,6 +101,7 @@ const Toaster = ({ position: propPosition, offset: propOffset, ...props }: Toast
       }}
       toastOptions={{
         duration: 4000,
+        closeButtonAriaLabel: "Tutup notifikasi",
         classNames: {
           toast: "yomirra-toast",
           title: "yomirra-toast-title",

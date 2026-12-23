@@ -22,7 +22,7 @@ export default function BookmarkError({
   return (
     <ErrorState
       title="Tersimpan belum bisa dimuat"
-      description="Daftar tersimpan belum bisa ditampilkan. Coba lagi beberapa saat lagi."
+      description="Daftar tersimpan belum bisa ditampilkan. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

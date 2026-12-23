@@ -22,7 +22,7 @@ export default function SettingsError({
   return (
     <ErrorState
       title="Pengaturan belum bisa dimuat"
-      description="Halaman pengaturan mengalami kendala. Coba lagi beberapa saat lagi."
+      description="Halaman pengaturan mengalami kendala. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

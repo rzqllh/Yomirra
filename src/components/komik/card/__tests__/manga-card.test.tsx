@@ -185,7 +185,7 @@ describe("MangaCard", () => {
     expect(link.getAttribute("href")).toBe("/catalog/saved/saved-id");
     expect(link.getAttribute("aria-disabled")).toBeNull();
     expect(screen.getByText("Sumber belum tersedia")).toBeTruthy();
-    expect(screen.queryByText(/Cari alternatif|Sumber Nonaktif|Bab terbaru belum tersedia/)).toBeNull();
+    expect(screen.queryByText(/Cari alternatif|Sumber Nonaktif|Chapter terbaru belum tersedia/)).toBeNull();
   });
 
   it("does not label a saved primary's latest chapter with the active alternate's provider", () => {
@@ -257,7 +257,7 @@ describe("MangaCard", () => {
     );
     expect(screen.getAllByText(title)).toHaveLength(1);
     expect(screen.getByText("Sampul tidak tersedia")).toBeTruthy();
-    expect(screen.getByText("Bab terbaru belum tersedia")).toBeTruthy();
+    expect(screen.getByText("Chapter terbaru belum tersedia")).toBeTruthy();
     expect(screen.getByText("Sumber tidak tersedia")).toBeTruthy();
     expect(screen.getByText("Berlanjut")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cari sumber lain" }));

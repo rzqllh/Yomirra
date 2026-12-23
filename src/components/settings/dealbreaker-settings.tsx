@@ -29,7 +29,7 @@ export function DealbreakerSettings({ ready }: { ready: boolean }) {
       className="min-w-0 scroll-mt-24 space-y-3 p-3 focus-visible:outline-2 focus-visible:outline-accent">
       <legend className="pt-3 text-sm font-bold text-text-primary">Tema yang dihindari</legend>
       <p className="text-sm text-text-secondary" id="tema-description">
-        Sembunyikan atau buramkan komik dengan tag ini di Jelajah dan Pencarian. Berlaku di perangkat ini.
+        Sembunyikan atau buramkan komik dengan tag ini di Jelajah dan Cari. Pengaturan berlaku di perangkat ini.
       </p>
       <div role="group" aria-label="Tampilan tema yang dihindari" className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" selected={mode === "hide"}

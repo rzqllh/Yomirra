@@ -70,7 +70,7 @@ export function toPublicSourceHealth(
         : "-",
       uptime: rollingStats?.hasSufficientData ? rollingStats.successRate : "-",
       message: snapshot.status === "RATE_LIMITED"
-        ? "Sumber membatasi permintaan pemeriksaan. Coba kembali setelah batas permintaan pulih."
+        ? "Sumber membatasi jumlah pemeriksaan. Coba lagi setelah pembatasan berakhir."
         : snapshot.lastFailureCode
         ? `Pemeriksaan terganggu (${snapshot.consecutiveFailures}/3): ${failureMessage(snapshot)}. Reader mungkin tetap berfungsi.`
         : "Sumber merespons lebih lambat dari biasanya.",
@@ -93,7 +93,7 @@ export function toPublicSourceHealth(
         snapshot.lastFailureCode === "NOT_CONFIGURED"
           ? "Kredensial sumber belum dikonfigurasi."
           : snapshot.lastFailureCode
-          ? "Pemeriksaan belum konklusif; ketersediaan reader belum dapat dipastikan."
+          ? "Pemeriksaan belum memastikan apakah Reader tersedia."
           : "Sumber belum diperiksa.",
       checkedAt: snapshot.lastCheckedAt,
       errorCode: snapshot.lastFailureCode,
@@ -108,7 +108,7 @@ export function toPublicSourceHealth(
     evidence,
     latency: "-",
     uptime: rollingStats?.hasSufficientData ? rollingStats.successRate : "-",
-    message: `Pemeriksaan gagal berulang: ${failureMessage(snapshot)}. Reader mungkin tetap berfungsi.`,
+    message: `Pemeriksaan gagal beberapa kali: ${failureMessage(snapshot)}. Reader mungkin masih bisa digunakan.`,
     checkedAt: snapshot.lastCheckedAt,
     errorCode: snapshot.lastFailureCode,
     sampleCount: rollingStats?.totalSamples ?? 1,

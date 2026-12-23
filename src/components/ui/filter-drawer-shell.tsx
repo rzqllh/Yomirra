@@ -21,11 +21,11 @@ interface FilterSectionProps {
 
 export function FilterSection({ title, layout = "wrap", className, children }: FilterSectionProps) {
   return (
-    <div className={className}>
+    <div className={cn("min-w-0 max-w-full", className)}>
       <h3 className="text-xs font-semibold text-text-muted mb-2.5">{title}</h3>
       <div
         className={cn(
-          "gap-2",
+          "filter-section-options min-w-0 max-w-full gap-2",
           layout === "grid" ? "grid grid-cols-2 sm:grid-cols-3" : "flex flex-wrap"
         )}
       >
@@ -179,7 +179,7 @@ export function FilterDrawerShell({
                     <Button variant="outline" onClick={onReset} className="relative z-10 shrink-0">Reset filter</Button>
                   </div>
                   <div className="p-4 xl:p-5">
-                    <div role="region" tabIndex={0} aria-label="Pilihan filter" className="filter-options grid grid-cols-2 gap-x-6 gap-y-5 overflow-y-auto p-1.5 xl:grid-cols-3">{children}</div>
+                    <div role="region" tabIndex={0} aria-label="Pilihan filter" className="filter-options grid min-w-0 grid-cols-2 gap-x-6 gap-y-5 overflow-y-auto p-1.5 xl:grid-cols-3">{children}</div>
                     <div className="mt-5 flex justify-end gap-2 border-t border-ink-hairline pt-3">
                       <Button variant="ghost" onClick={closeDesktopPanel}>Batal</Button>
                       <Button variant="primary" onClick={handleApply}>{applyLabel}</Button>
@@ -255,10 +255,10 @@ export function FilterDrawerShell({
 
           {/* Smooth scrollable filter options */}
           <div
-            className="px-4 sm:px-6 py-3 min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin] touch-pan-y relative z-0"
+            className="px-4 sm:px-6 py-3 min-w-0 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] touch-pan-y relative z-0"
             style={{ WebkitOverflowScrolling: "touch" }}
           >
-            <div className="space-y-5 pb-3">
+            <div className="min-w-0 space-y-5 pb-3">
               {children}
             </div>
           </div>
@@ -279,7 +279,7 @@ export function FilterDrawerShell({
               <Button
                 variant="primary"
                 onClick={handleApply}
-                className="flex-1 h-12"
+                className="min-w-0 flex-1 min-h-12 whitespace-normal"
               >
                 {applyLabel}
               </Button>

@@ -113,7 +113,7 @@ export function CollectionToolbar({
 
       <FilterDrawerShell
         title="Filter dan urutan"
-        description="Atur urutan, status bacaan, dan sumber untuk koleksi tersimpan."
+        description="Atur urutan, status baca, dan sumber komik di koleksi."
         activeCount={activeCount}
         applyLabel="Terapkan"
         onOpen={() => setDraft(applied)}
@@ -155,7 +155,7 @@ export function CollectionToolbar({
         </FilterSection>
 
         {smartCollections.length > 0 && (
-          <FilterSection title="Dari aktivitas bacamu">
+          <FilterSection title="Aktivitas baca">
             {chip(draft.smart === null, "Semua", () => setDraft((c) => ({ ...c, smart: null })))}
             {smartCollections.map((collection) => (
               <React.Fragment key={collection.id}>

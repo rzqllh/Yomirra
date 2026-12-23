@@ -84,10 +84,10 @@ export function LibraryToolbar({
         <Button
           variant={activeFilterCount > 0 ? "primary" : "outline"}
           className="relative size-11 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-3"
-          aria-label={`Saring Bacaan ${activeFilterCount > 0 ? `(${activeFilterCount} aktif)` : ""}`}
+          aria-label={`Saring bacaan ${activeFilterCount > 0 ? `(${activeFilterCount} aktif)` : ""}`}
         >
           <Funnel size={17} weight={activeFilterCount > 0 ? "fill" : "regular"} />
-          <span className="hidden sm:inline">Saring Bacaan</span>
+          <span className="hidden sm:inline">Saring bacaan</span>
           {activeFilterCount > 0 && (
             <motion.span
               key={activeFilterCount}

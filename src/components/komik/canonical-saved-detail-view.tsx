@@ -166,7 +166,7 @@ export function CanonicalSavedDetailView({ savedTitleId }: { savedTitleId: strin
     return (
       <div className="mx-auto max-w-3xl px-4 py-10 space-y-3">
         <h1 className="text-xl font-semibold text-text-primary">Katalog tidak tersedia</h1>
-        <p className="text-sm text-text-secondary">Judul tidak ditemukan pada Library di perangkat ini atau tidak dapat ditampilkan dengan filter konten saat ini.</p>
+        <p className="text-sm text-text-secondary">Judul tidak ditemukan di Library pada perangkat ini, atau tidak bisa ditampilkan dengan filter konten saat ini.</p>
         <CatalogBackButton fallback="/bookmark?tab=collection" />
       </div>
     );

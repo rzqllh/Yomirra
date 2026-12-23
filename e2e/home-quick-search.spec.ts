@@ -17,12 +17,12 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 820, height: 1180 
       await page.evaluate(() => Object.defineProperty(window.visualViewport!, "width", { configurable: true, value: innerWidth - 16 }));
     }
     await page.getByRole("button", { name: "Cari komik (Tekan Ctrl+K)", exact: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Quick Search", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
     await expect(dialog).toBeVisible();
     if (viewport.width === 1366) {
       await page.evaluate(() => Object.defineProperty(window.visualViewport!, "width", { configurable: true, value: innerWidth }));
     }
-    const input = dialog.getByRole("combobox", { name: "Quick Search di sumber Jelajah", exact: true });
+    const input = dialog.getByRole("combobox", { name: "Pencarian cepat di sumber Jelajah", exact: true });
     await expect(input).toBeFocused();
     expect(await input.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(16);
     const centerError = async () => {

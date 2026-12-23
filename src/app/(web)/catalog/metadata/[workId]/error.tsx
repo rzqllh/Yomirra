@@ -22,7 +22,7 @@ export default function CatalogMetadataError({
   return (
     <ErrorState
       title="Metadata komik belum bisa dimuat"
-      description="Detail metadata komik belum bisa ditampilkan. Coba lagi beberapa saat lagi."
+      description="Detail metadata komik belum bisa ditampilkan. Coba lagi nanti."
       onRetry={() => reset()}
       className="min-h-screen bg-surface-base"
       action={

@@ -44,7 +44,8 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
       return { id: chapterId, mangaId: id, title: "Chapter " + number, number, date: "2026-01-01", isLocked: false, scanlationGroupIds: [] };
     });
     const detail={id,title,format:"manga",contentRating:"safe",isNsfw:false,coverUrl:"",description:"Fixture",genres:[],status:"ONGOING"};
-    const pages={chapterId:chapter,attribution:{sourceName:"MangaDex",sourceUrl:"https://mangadex.org/chapter/"+chapter,scanlationGroups:[]},pages:Array.from({length:mode==="vertical"?8:2},(_,index)=>({index:index+1,url:"https://example.test/fixture-"+index+".png",width:80,height:120}))};
+    // Ordinary chapter fixture: the app intentionally classifies 1-2 page manga releases as notices.
+    const pages={chapterId:chapter,attribution:{sourceName:"MangaDex",sourceUrl:"https://mangadex.org/chapter/"+chapter,scanlationGroups:[]},pages:Array.from({length:mode==="vertical"?8:4},(_,index)=>({index:index+1,url:"https://example.test/fixture-"+index+".png",width:80,height:120}))};
     const nextPages={...pages,chapterId:after,attribution:{...pages.attribution,sourceUrl:"https://mangadex.org/chapter/"+after}};
     const scope=sourceContentCacheScope();
     const key=(op:string,params:string)=>"source:mangadex:"+op+":"+scope+":"+params;
@@ -165,7 +166,7 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
     expect(controlsFit).toBe(true);
     await page.screenshot({path:test.info().outputPath("reader-"+background+"-"+mode+".png"),scale:"css"});
     if(mode==="paged"){
-      const tap=reader.getByRole("button",{name:"Buka kontrol menu"});
+      const tap=reader.getByRole("button",{name:"Buka menu baca"});
       await tap.click();await expect(header).toHaveCount(0);await expect(dock).toHaveCount(0);
       await tap.click();await expect(header).toBeVisible();await expect(dock).toBeVisible();
       if (width === 393 && background === "black") {
@@ -233,7 +234,7 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
         await settings.getByRole("button", { name: "Semua komik" }).click();
         await expect(picker.getByRole("button", { name: "Terang (Mist)" })).toHaveAttribute("aria-pressed", "true");
         await expect(reader).toHaveCSS("background-color", "rgb(0, 49, 53)");
-        await settings.getByRole("button", { name: "Reset ke default" }).click();
+        await settings.getByRole("button", { name: "Atur ulang ke default" }).click();
         await expect(reader).toHaveCSS("background-color", "rgb(238, 240, 245)");
       }
     }else{

@@ -8,7 +8,6 @@ import { useTheme } from "next-themes"
 import { useReaderStore, useEffectiveReaderPreferences } from "@/shared/store/reader-store"
 import { CaretDoubleLeft, Gear, CaretDoubleRight, List, CaretUp, BookmarkSimple, ArrowLeft, House, Swap } from "@phosphor-icons/react"
 import { useLibraryStore } from "@/shared/store/library-store"
-import { IncognitoToggle } from "@/components/chrome/incognito-toggle"
 import { useIncognitoStore } from "@/shared/store/incognito-store"
 import { cn } from "@/shared/utils/cn"
 import { motion, AnimatePresence, useReducedMotion } from "motion/react"
@@ -203,7 +202,7 @@ export function ReaderShell({
     const showSuggestion = () => {
       if (useLibraryStore.getState().isInLibrary(sourceId, mangaId) || !takeBookmarkSuggestion(sourceId, mangaId)) return;
       toast.info("Simpan bacaan ini ke Library?", {
-        id, description: "Sudah membaca lebih dari 3 chapter. Simpan judul ini agar mudah dilanjutkan.", duration: 8_000,
+        id, description: "Kamu sudah membaca lebih dari 3 chapter. Simpan judul ini supaya mudah dilanjutkan.", duration: 8_000,
         action: { label: "Simpan", onClick: () => {
           if (useLibraryStore.getState().isInLibrary(sourceId, mangaId)) return;
           toggleLibrary({ sourceId, mangaId, title: mangaTitle || "Komik", coverUrl: getResolvedCoverUrl(), isNsfw, addedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
@@ -429,11 +428,6 @@ export function ReaderShell({
                 </div>
               </header>
             </div>
-            <div className="mx-auto flex max-w-lg justify-end px-3 md:max-w-2xl">
-              <div className="reader-chrome-surface pointer-events-auto rounded-xl">
-                <IncognitoToggle />
-              </div>
-            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -473,7 +467,7 @@ export function ReaderShell({
                     window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
                   }}
                   className="reader-chrome-surface reader-chrome-control reader-back-to-top pointer-events-auto self-end flex size-11 items-center justify-center rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-all cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  aria-label="Kembali ke bagian atas pembaca"
+                  aria-label="Kembali ke atas"
                 >
                   <CaretUp size={18} weight="regular" />
                 </motion.button>
