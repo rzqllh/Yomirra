@@ -1,4 +1,4 @@
-import type { SourceErrorCode, SourceHealthStage } from "./source-types";
+import type { SourceErrorCode, SourceHealthStage, SourceProbeCoverage } from "./source-types";
 
 export type OperationalStatus = "Operational" | "Degraded" | "Unavailable" | "Cache-only" | "Stale" | "Unknown" | "Not configured" | "Disabled";
 
@@ -49,4 +49,13 @@ export function isSourceHealthyForDiscovery(health?: {
   if (health?.status !== "unavailable" || health.evidence?.listingFresh === false) return true;
   const code = health.evidence?.diagnostic?.code;
   return Boolean(code && code !== "UPSTREAM_BLOCKED" && code !== "SOURCE_DOWN");
+}
+
+/** Latest probe coverage and independently recorded image decoding are different facts. */
+export function sourceCoveragePresentation(coverage?: SourceProbeCoverage, readerFresh = false) {
+  const probe = coverage === "page-references" ? "Referensi halaman" : coverage === "chapters" ? "Daftar chapter" : coverage === "catalog" ? "Katalog" : coverage === "transport" ? "Koneksi" : undefined;
+  return {
+    label: readerFresh ? "Gambar sampel teruji" : coverage === "catalog" ? "Katalog teruji" : coverage === "chapters" ? "Chapter teruji" : coverage === "transport" ? "Koneksi teruji" : "Reader belum terverifikasi",
+    description: probe ? `Probe terakhir: ${probe}. ${readerFresh ? "Gambar sampel terverifikasi dalam 12 jam terakhir." : "Gambar reader belum terverifikasi."}` : "Cakupan pemeriksaan terakhir belum diketahui",
+  };
 }

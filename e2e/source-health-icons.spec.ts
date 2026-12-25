@@ -12,13 +12,15 @@ for(const [width,theme] of [[320,"dark"],[1440,"light"]] as const){
     const sources=[
       {...base,id:"mangadex",name:"MangaDex Fixture",icon:"https://example.test/fixture-icon.png"},
       {...base,id:"komiku",name:"Komiku Fixture",icon:"https://example.test/missing-icon.png"},
-      {...base,id:"asurascans",name:"Staged Fixture",status:"in-dev",icon:""}
+      {...base,id:"asurascans",name:"Staged Fixture",status:"in-dev",icon:""},
+      {...base,id:"shinigami",name:"Reader Proof Fixture",icon:""}
     ];
     await page.route("**/api/sources",route=>route.fulfill({json:{data:sources}}));
     await page.route("**/api/sources/health",route=>route.fulfill({json:{data:{
       mangadex:{status:"online",coverage:"catalog",latency:"100 ms",uptime:"100%",checkedAt:new Date().toISOString(),message:"Fixture",evidence:{status:"Unknown",checkedAt:new Date().toISOString(),listingFresh:true,readerFresh:false,origin:"upstream-probe"}},
       komiku:{status:"degraded",latency:"-",uptime:"-",checkedAt:new Date().toISOString(),message:"Fixture probe failed",evidence:{status:"Degraded",checkedAt:new Date().toISOString(),listingFresh:true,readerFresh:false,origin:"upstream-probe"}},
-      asurascans:{status:"online",coverage:"page-references",latency:"100 ms",uptime:"100%",checkedAt:new Date().toISOString(),message:"Fixture"}
+      asurascans:{status:"online",coverage:"page-references",latency:"100 ms",uptime:"100%",checkedAt:new Date().toISOString(),message:"Fixture"},
+      shinigami:{status:"online",coverage:"catalog",latency:"100 ms",uptime:"100%",checkedAt:new Date().toISOString(),message:"Fixture",evidence:{status:"Operational",checkedAt:new Date().toISOString(),readerAt:new Date().toISOString(),listingFresh:true,readerFresh:true,origin:"upstream-probe"}}
     }}}));
     await page.route("https://example.test/fixture-icon.png",route=>route.fulfill({contentType:"image/png",body:png}));
     await page.route("https://example.test/missing-icon.png",route=>route.fulfill({status:404,body:""}));
@@ -26,7 +28,13 @@ for(const [width,theme] of [[320,"dark"],[1440,"light"]] as const){
     await expect(page.getByTestId("splash-screen")).toHaveCount(0, { timeout: 10_000 });
     const good=page.locator("article").filter({has:page.getByRole("heading",{name:"MangaDex Fixture"})});
     const bad=page.locator("article").filter({has:page.getByRole("heading",{name:"Komiku Fixture"})});
-    await expect(good.getByText("Katalog teruji; reader belum diuji")).toBeVisible();
+    await expect(good.getByText("Katalog teruji", { exact: true })).toBeVisible();
+    await expect(good.getByText("Probe terakhir: Katalog. Gambar reader belum terverifikasi.", { exact: true })).toBeVisible();
+    await expect(good.getByText("Gambar sampel teruji", { exact: true })).toHaveCount(0);
+    await expect(good.getByText("Reader teruji", { exact: true })).toHaveCount(0);
+    const readerProof = page.locator("article").filter({has:page.getByRole("heading",{name:"Reader Proof Fixture",exact:true})});
+    await expect(readerProof.getByText("Gambar sampel teruji", { exact: true })).toBeVisible();
+    await expect(readerProof.getByText("Probe terakhir: Katalog. Gambar sampel terverifikasi dalam 12 jam terakhir.", { exact: true })).toBeVisible();
     await expect(good.locator("img")).toHaveCSS("opacity","1");
     await expect.poll(()=>good.locator("img").evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBeGreaterThan(0);
     await expect(bad.getByText("KF",{exact:true})).toBeVisible();

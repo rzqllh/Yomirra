@@ -108,6 +108,23 @@ describe("POST search/vibe", () => {
     expect(gateway.upstreamCalls).toBe(0);
   });
 
+  it("requires all explicit genre concepts for an exact vibe match and rejects one-tag noise", async () => {
+    gateway.setResponse({ genres: ["romance", "isekai", "harem"], vibeTags: [], excludedTags: [], format: "any", keywords: [] });
+    await seed("wrong", ["romance"]);
+    await seed("partial", ["romance", "isekai"]);
+    await seed("exact", ["romance", "isekai", "harem"]);
+    const data = (await (await post({ query: "Romansa isekai harem" })).json()).data;
+    expect(data.items).toMatchObject([{ manga: { id: "exact" }, match: { partial: false } }, { manga: { id: "partial" }, match: { partial: true } }]);
+  });
+
+  it("uses catalog evidence when Gemini is unavailable for explicit genres", async () => {
+    gateway.setFailure("429");
+    await seed("exact", ["romance", "isekai", "harem"]);
+    await seed("wrong", ["romance"]);
+    const data = (await (await post({ query: "Romansa isekai harem" })).json()).data;
+    expect(data).toMatchObject({ ok: true, items: [{ manga: { id: "exact" } }], method: "catalog" });
+  });
+
   it("reaches the next page of enriched canonical records", async () => {
     await Promise.all(Array.from({ length: 65 }, (_, i) => seed(String(i).padStart(2, "0"), i === 64 ? ["action"] : ["romance"])));
     expect((await (await post()).json()).data.items).toMatchObject([{ manga: { id: "64" } }]);

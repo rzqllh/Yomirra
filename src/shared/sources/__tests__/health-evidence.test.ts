@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSourceHealthyForDiscovery, sourceCardObservation, type SourceHealthEvidence } from "../health-evidence";
+import { isSourceHealthyForDiscovery, sourceCardObservation, sourceCoveragePresentation, type SourceHealthEvidence } from "../health-evidence";
 
 const now = Date.parse("2026-12-21T12:00:00Z");
 const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -32,5 +32,17 @@ describe("source card digest freshness", () => {
   it.each(["Cache-only", "Not configured", "Disabled"] as const)("preserves %s", status => {
     const original = { ...evidence, status };
     expect(sourceCardObservation({ status: "online", evidence: original }, now).evidence).toBe(original);
+  });
+});
+
+
+describe("source coverage presentation", () => {
+  it("never claims reader verification from catalog or transport alone", () => {
+    expect(sourceCoveragePresentation("catalog", false)).toEqual({ label: "Katalog teruji", description: "Probe terakhir: Katalog. Gambar reader belum terverifikasi." });
+    expect(sourceCoveragePresentation("transport", false).label).toBe("Koneksi teruji");
+    expect(sourceCoveragePresentation("page-references", false).label).toBe("Reader belum terverifikasi");
+  });
+  it("distinguishes independent recent decoded image evidence from the newest listing probe", () => {
+    expect(sourceCoveragePresentation("catalog", true)).toEqual({ label: "Gambar sampel teruji", description: "Probe terakhir: Katalog. Gambar sampel terverifikasi dalam 12 jam terakhir." });
   });
 });

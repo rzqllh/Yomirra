@@ -93,6 +93,25 @@ describe("plot detective", () => {
     expect(result.ok && result.candidates[0]).toMatchObject({ title: "Series 4", hit: null, partial: true });
   });
 
+  it("matches distinctive story clues against verified catalog details when Gemini is unavailable", async () => {
+    const ctx = setup("429");
+    for (const [id, synopsis] of [["exact", "The student council is transported to another world."], ["wrong", "Seorang pemburu hidup di desa."]]) {
+      const input = { sourceId: "a", sourceSlug: id, title: id };
+      const row = buildCanonicalSeries(input, at, id);
+      await ctx.store.upsertSeries({ ...row, cleanedSynopsis: synopsis, vibeTags: ["fantasy"], enrichmentVersion: 1 });
+      await ctx.store.upsertMapping(buildSourceMapping(input, row.canonicalId, 1, at));
+    }
+    expect(await searchPlot("Osis di isekai", "client", ctx)).toMatchObject({ ok: true, method: "catalog", candidates: [{ hit: { manga: { id: "exact" } } }] });
+    expect(ctx.search).not.toHaveBeenCalled();
+    expect(ctx.gateway.upstreamCalls).toBe(0);
+    expect(await searchPlot("Osis di isekai robot", "client", ctx)).toMatchObject({ ok: true, method: "catalog", candidates: [{ partial: true, hit: { manga: { id: "exact" } } }] });
+    expect(ctx.gateway.upstreamCalls).toBe(1);
+    expect(await searchPlot("Naga robot luar angkasa", "client", ctx)).toMatchObject({ ok: true, candidates: [], needsClue: true });
+    expect(await searchPlot("Isekai", "client", ctx)).toMatchObject({ ok: true, candidates: [], needsClue: true });
+    // The first 429 opens the provider circuit; a later no-match is still handled locally.
+    expect(ctx.gateway.upstreamCalls).toBe(1);
+  });
+
   it("does not spend quota on an empty selection, sanitized blank query or cancelled request", async () => {
     const ctx = setup();
     await searchPlot(query, "client", { ...ctx, sourceIds: [] });
