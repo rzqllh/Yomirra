@@ -77,7 +77,7 @@ describe("public copy contracts", () => {
     const search = read("src/features/search/components/search-results.tsx");
     const sourcePage = read("src/app/(web)/sources/[sourceId]/page.tsx");
     const recovery = read("src/components/komik/dead-source-recovery.tsx");
-    const detailError = read("src/components/komik/manga-detail-error-state.tsx");
+    const detailError = read("src/features/catalog-detail/components/manga-detail-error-state.tsx");
 
     expect(search).not.toContain("source?.name || err.sourceId");
     expect(sourcePage).toContain('const sourceName = sourceInfo?.name || "Sumber"');

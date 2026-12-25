@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { getGenreFilterModes, matchesGenreFilter } from "@/shared/utils/genre-filter";
 import { fillSourcePath } from "@/shared/sources/source-manifest";
 import type {
@@ -127,7 +128,7 @@ export class DoujinDesuSource implements MangaSource {
   private getClient(): HttpClient {
     if (this.client) return this.client;
 
-    const appSecret = process.env.RESTRICTED_SOURCE_APP_SECRET?.trim();
+    const appSecret = readRuntimeEnv("RESTRICTED_SOURCE_APP_SECRET", process.env.RESTRICTED_SOURCE_APP_SECRET)?.trim();
     if (!appSecret) {
       throw new Error("Restricted source credential is not configured");
     }

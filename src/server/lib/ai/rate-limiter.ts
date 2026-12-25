@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import type { AiTaskMode } from "@/server/lib/cache/ttl-policy";
 
 export type AiRateLimitReason = "rate_limited" | "budget_exhausted";
@@ -21,7 +22,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
 function readDailyBudgetFromEnv(): number {
-  const raw = Number(process.env.YOMIRRA_GEMINI_DAILY_BUDGET);
+  const raw = Number(readRuntimeEnv("YOMIRRA_GEMINI_DAILY_BUDGET", process.env.YOMIRRA_GEMINI_DAILY_BUDGET));
   return Number.isSafeInteger(raw) && raw > 0 ? raw : 100;
 }
 

@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { notFound } from "next/navigation"
 import type { Metadata } from "next"
 import { DockLabView } from "./dock-lab-view"
@@ -16,8 +17,8 @@ export default function DockLabPage() {
   // Route is ONLY accessible in Development and Preview environments.
   // Unconditionally returns HTTP 404 in Production (NO bypass allowed).
   const isProduction =
-    process.env.VERCEL_ENV === "production" ||
-    (process.env.NODE_ENV === "production" && !process.env.VERCEL_ENV)
+    readRuntimeEnv("VERCEL_ENV", process.env.VERCEL_ENV) === "production" ||
+    (process.env.NODE_ENV === "production" && !readRuntimeEnv("VERCEL_ENV", process.env.VERCEL_ENV))
 
   if (isProduction) {
     notFound()

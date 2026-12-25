@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import {
   createHash,
   createHmac,
@@ -32,7 +33,7 @@ let adminAuthInstance: Auth | null = null;
 let warnedFallbackSessionKey = false;
 
 export function isFirebaseAdminConfigured(): boolean {
-  const key = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+  const key = readRuntimeEnv("FIREBASE_SERVICE_ACCOUNT_KEY", process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
   return typeof key === "string" && key.trim().length > 0;
 }
 
@@ -43,7 +44,7 @@ async function getAdminAuth() {
   try {
     const { initializeApp, getApps, cert } = await import("firebase-admin/app");
     const { getAuth } = await import("firebase-admin/auth");
-    const rawKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY!.trim();
+    const rawKey = readRuntimeEnv("FIREBASE_SERVICE_ACCOUNT_KEY", process.env.FIREBASE_SERVICE_ACCOUNT_KEY)!.trim();
     const serviceAccount = JSON.parse(rawKey);
 
     if (getApps().length > 0) {
@@ -73,7 +74,7 @@ function parseAdminEmails(envVar?: string): Set<string> {
 }
 
 export function getValidAdminKeys(): string[] {
-  return [process.env.ADMIN_KEY, process.env.ADMIN_SECRET]
+  return [readRuntimeEnv("ADMIN_KEY", process.env.ADMIN_KEY), readRuntimeEnv("ADMIN_SECRET", process.env.ADMIN_SECRET)]
     .map((value) => value?.trim())
     .filter((value): value is string => Boolean(value));
 }
@@ -83,14 +84,14 @@ export function isAdminAuthConfigured(): boolean {
 }
 
 function getAdminSessionSigningKey(): string | null {
-  const sessionSecret = process.env.ADMIN_SESSION_SECRET?.trim();
+  const sessionSecret = readRuntimeEnv("ADMIN_SESSION_SECRET", process.env.ADMIN_SESSION_SECRET)?.trim();
   if (sessionSecret) {
     return sessionSecret;
   }
 
   const fallbackKey =
-    process.env.ADMIN_SECRET?.trim() ||
-    process.env.ADMIN_KEY?.trim();
+    readRuntimeEnv("ADMIN_SECRET", process.env.ADMIN_SECRET)?.trim() ||
+    readRuntimeEnv("ADMIN_KEY", process.env.ADMIN_KEY)?.trim();
 
   if (fallbackKey && process.env.NODE_ENV === "production" && !warnedFallbackSessionKey) {
     warnedFallbackSessionKey = true;
@@ -252,7 +253,7 @@ export async function verifyAdminRequest(req: Request): Promise<AdminAuthResult>
                 ? decoded.email.toLowerCase()
                 : undefined;
             const hasAdminClaim = decoded.admin === true;
-            const allowedEmails = parseAdminEmails(process.env.ADMIN_EMAILS);
+            const allowedEmails = parseAdminEmails(readRuntimeEnv("ADMIN_EMAILS", process.env.ADMIN_EMAILS));
             const isAllowedEmail = decoded.email_verified === true && !!email && allowedEmails.has(email);
 
             if (uid && (hasAdminClaim || isAllowedEmail)) {
@@ -357,7 +358,7 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthGuard> {
  * current Firebase UID and verify revocation on each request.
  */
 export async function verifyPrivateBetaOwner(req: Request): Promise<string | null> {
-  const configuredEmail = process.env.YOMIRRA_PRIVATE_BETA_EMAIL?.trim().toLowerCase();
+  const configuredEmail = readRuntimeEnv("YOMIRRA_PRIVATE_BETA_EMAIL", process.env.YOMIRRA_PRIVATE_BETA_EMAIL)?.trim().toLowerCase();
   const header = req.headers.get("authorization");
   if (!configuredEmail || !header?.startsWith("Bearer ")) return null;
   const token = header.slice(7).trim();

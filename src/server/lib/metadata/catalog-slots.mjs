@@ -1,3 +1,4 @@
+import { z } from "zod";
 /** Shared runtime/operator slot and freshness contract; credentials never enter Redis keys or payloads. */
 export const CATALOG_POINTER_KEY="yomirra:catalog:active-snapshot:v1";
 export const CATALOG_STAGING_POINTER_KEY="yomirra:staging:catalog:active-snapshot:v1";
@@ -6,13 +7,17 @@ export const CATALOG_FRESHNESS_KEY_PREFIX="yomirra:catalog:freshness:v1:";
 export const MAX_CATALOG_FRESHNESS_MS=7*24*60*60*1000;
 export const VALID_TURSO_NAMESPACE_RE=/^(?:yv3(?:pilot|read)_[a-f0-9]{12}_[ab]_|yv3stage_[ab]_|yv3_[ab]_)$/;
 const VALID_POINTER_KEY_RE=/^yomirra:(?:staging:|cf-staging:)?catalog:active-snapshot:v1$/;
+const pointerKeySchema=z.string().regex(VALID_POINTER_KEY_RE);
+const slotEnvSchema=z.object({token:z.string(),snapshot:z.string().regex(/^[a-f0-9]{64}$/),namespace:z.string().optional(),url:z.string()});
+const slotPolicySchema=z.object({YOMIRRA_TURSO_FREE_CONFIRMED:z.string().optional(),YOMIRRA_TURSO_PREVIEW_PILOT:z.string().optional(),YOMIRRA_MANGABAKA_METADATA:z.string().optional(),VERCEL_ENV:z.string().optional(),YOMIRRA_TURSO_POINTER_ENABLED:z.string().optional()});
 export const isSnapshot=value=>typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
 export const isOfficialSha1=value=>typeof value==="string"&&/^[a-f0-9]{40}$/.test(value);
 const ISO_UTC_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/;
 export function resolveCatalogPointerKey(env){
   const raw=env?.YOMIRRA_CATALOG_POINTER_KEY;
   if(raw===undefined||raw==="")return CATALOG_POINTER_KEY;
-  return VALID_POINTER_KEY_RE.test(raw)?raw:null;
+  const parsed=pointerKeySchema.safeParse(raw);
+  return parsed.success?parsed.data:null;
 }
 export function isReadOnlyTursoJwt(token){
   if(typeof token!=="string")return false;
@@ -32,36 +37,39 @@ export function catalogFreshnessKey(snapshot){
   return CATALOG_FRESHNESS_KEY_PREFIX+snapshot;
 }
 export function configuredSlot(env,prefix){
-  const token=env[prefix+"_READ_TOKEN"];
-  const snapshot=env[prefix+"_SNAPSHOT"];
-  const nsRaw=env[prefix+"_NAMESPACE"];
+  const parsed=slotEnvSchema.safeParse({token:env[prefix+"_READ_TOKEN"],snapshot:env[prefix+"_SNAPSHOT"],namespace:env[prefix+"_NAMESPACE"],url:env[prefix+"_URL"]});
+  if(!parsed.success)return null;
+  const {token,snapshot,namespace:nsRaw,url}=parsed.data;
   const namespace=typeof nsRaw==="string"&&nsRaw.trim()?nsRaw.trim():undefined;
   if(namespace&&!VALID_TURSO_NAMESPACE_RE.test(namespace))return null;
   if(!isSnapshot(snapshot)||!isReadOnlyTursoJwt(token))return null;
   try{
-    const u=new URL((env[prefix+"_URL"]??"").replace(/^(?:libsql|turso):\/\//,"https://"));
+    const u=new URL(url.replace(/^(?:libsql|turso):\/\//,"https://"));
     if(u.protocol!=="https:"||u.username||u.password||u.port||u.search||u.hash||u.pathname!=="/"||
        !/^[a-z0-9-]+(?:\.[a-z0-9-]+)?\.turso\.io$/.test(u.hostname))return null;
     return {origin:u.origin,token,snapshot,...(namespace?{namespace}:{})};
   }catch{return null;}
 }
 export function catalogSlots(env){
-  if(env.YOMIRRA_TURSO_FREE_CONFIRMED!=="yes")return null;
+  const parsed=slotPolicySchema.safeParse(env);
+  if(!parsed.success)return null;
+  const flags=parsed.data;
+  if(flags.YOMIRRA_TURSO_FREE_CONFIRMED!=="yes")return null;
   if(!resolveCatalogPointerKey(env))return null;
   const primary=configuredSlot(env,"YOMIRRA_TURSO");
   if(!primary)return null;
-  if(env.YOMIRRA_TURSO_PREVIEW_PILOT){
-    const namespace=env.YOMIRRA_TURSO_PREVIEW_PILOT;
-    if(env.YOMIRRA_MANGABAKA_METADATA!=="permitted"||env.VERCEL_ENV!=="preview"||env.YOMIRRA_TURSO_POINTER_ENABLED==="yes"||
+  if(flags.YOMIRRA_TURSO_PREVIEW_PILOT){
+    const namespace=flags.YOMIRRA_TURSO_PREVIEW_PILOT;
+    if(flags.YOMIRRA_MANGABAKA_METADATA!=="permitted"||flags.VERCEL_ENV!=="preview"||flags.YOMIRRA_TURSO_POINTER_ENABLED==="yes"||
        !/^yv3pilot_[a-f0-9]{12}_b_$/.test(namespace)||
        !/^https:\/\/yomirra-catalog-76aa8abcf1d9-557b061677e8(?:-[a-z0-9]+)?(?:\.[a-z0-9-]+)?\.turso\.io$/.test(primary.origin))return null;
     return {primary:{...primary,namespace},standby:null,pointer:false};
   }
-  if(!primary.namespace&&env.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
-  if(env.YOMIRRA_TURSO_POINTER_ENABLED!=="yes")return {primary,standby:null,pointer:false};
+  if(!primary.namespace&&flags.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
+  if(flags.YOMIRRA_TURSO_POINTER_ENABLED!=="yes")return {primary,standby:null,pointer:false};
   const standby=configuredSlot(env,"YOMIRRA_TURSO_STANDBY");
   if(!standby||standby.snapshot===primary.snapshot)return null;
-  if(!standby.namespace&&env.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
+  if(!standby.namespace&&flags.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
   const distinctOrigins=standby.origin!==primary.origin;
   const distinctNamespaces=Boolean(primary.namespace&&standby.namespace&&primary.namespace!==standby.namespace);
   if(!distinctOrigins&&!distinctNamespaces)return null;

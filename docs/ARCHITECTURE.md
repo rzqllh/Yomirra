@@ -27,7 +27,7 @@ Yomirra adalah agregator komik dari sumber pihak ketiga. Aplikasi memisahkan **p
 
 [Pengurai pencarian](../src/shared/lib/search-intelligence.ts) memisahkan kata kunci dari tag genre, format, dan status. Tanda minus di depan tag menyatakan pengecualian. Kata yang tidak dikenali sebagai tag tetap dapat dicari sebagai teks. Pertahankan pembatas eksplisit ketika menerapkan pemeringkatan tambahan.
 
-Pada detail komik, [Komik Serupa](../src/components/komik/manga-recommendations.tsx) mengumpulkan kandidat dari katalog dan dapat melengkapinya melalui pencarian genre atau daftar sumber. [Pemeringkatan lokal](../src/shared/lib/recommendations.ts) memperhitungkan antara lain genre, format, rating, serta profil bacaan. Jaga pemisahan antara metadata karya yang dicari dan riwayat pribadi yang dipakai untuk mengurutkan hasil.
+Pada detail komik, [Komik Serupa](../src/features/catalog-detail/components/manga-recommendations.tsx) mengumpulkan kandidat dari katalog dan dapat melengkapinya melalui pencarian genre atau daftar sumber. [Pemeringkatan lokal](../src/shared/lib/recommendations.ts) memperhitungkan antara lain genre, format, rating, serta profil bacaan. Jaga pemisahan antara metadata karya yang dicari dan riwayat pribadi yang dipakai untuk mengurutkan hasil.
 
 [Koleksi otomatis](../src/shared/lib/smart-collections.ts) dihitung dari data Library dan riwayat, termasuk riwayat dari sumber yang terhubung. Jangan menyimpan salinan daftar turunan sebagai koleksi buatan pengguna. [Tes koleksi](../src/shared/lib/__tests__/smart-collections.test.ts) mencakup pembacaan ulang, kelompok waktu, dan status terbit.
 

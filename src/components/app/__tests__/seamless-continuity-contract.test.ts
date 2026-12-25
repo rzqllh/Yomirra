@@ -72,7 +72,7 @@ describe("Seamless Continuity Contracts (WS5)", () => {
   describe("Navigation & History Stack Contracts (WS3 Contract)", () => {
     it("ensures ChapterRow and Mulai Baca use push navigation and trigger navigation intent", () => {
       const chapterRow = read("src/components/komik/chapter-row.tsx");
-      const detailView = read("src/components/komik/manga-detail-view.tsx");
+      const detailView = read("src/features/catalog-detail/components/manga-detail-view.tsx");
 
       // Entry points from detail must NOT use replace, they must use push and beginNavigationIntent
       expect(chapterRow).not.toMatch(/<Link[\s\S]*?replace[\s\S]*?aria-label/);

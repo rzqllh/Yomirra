@@ -1,3 +1,4 @@
+import { parseCatalogRolloutMode } from "@/shared/config/public-env.schema";
 import { extendCatalogEvidence } from "@/shared/lib/catalog-evidence";
 import { compareExternalWorkIds, normalizeExternalWorkIds } from "@/shared/lib/external-work-ids";
 import { parseSearchExpression } from "@/shared/lib/search-intelligence";
@@ -159,14 +160,12 @@ function buildExpressionFilterList(dynamicFilters?: MergedFilterList): MergedFil
  * Reads unified catalog rollout mode strictly, defaulting to `"off"` when unset or unknown.
  */
 export function normalizeUnifiedCatalogMode(raw?: string | null): UnifiedCatalogMode {
-  const value = typeof raw === "string" ? raw.trim() : "";
-  if (value === "shadow" || value === "active") return value;
-  return "off";
+  return parseCatalogRolloutMode(raw);
 }
 
 function readRuntimeCatalogModeEnv(): string | undefined {
   if (typeof process === "undefined" || !process.env) return undefined;
-  return process.env.YOMIRRA_UNIFIED_CATALOG_MODE;
+  return parseCatalogRolloutMode(process.env.YOMIRRA_UNIFIED_CATALOG_MODE);
 }
 
 function resolveContentRating(manga: MangaItem): CatalogContentRating {

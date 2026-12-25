@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import {ensureRedisReady,isRedisConfigured,isRedisCommandAllowed,redis} from "@/server/lib/cache/redis";
 export const CATALOG_DAILY_CAP=1000;
 // Optional catalogue cache misses only. This is NOT a provider billing meter.
@@ -21,7 +22,7 @@ export async function reserveCatalogRequest():Promise<boolean>{
   }catch{return false;}
 }
 export async function catalogBudgetSummary():Promise<string>{
-  if(process.env.YOMIRRA_TURSO_FREE_CONFIRMED!=="yes")return "Katalog Turso: belum diaktifkan.";
+  if(readRuntimeEnv("YOMIRRA_TURSO_FREE_CONFIRMED", process.env.YOMIRRA_TURSO_FREE_CONFIRMED)!=="yes")return "Katalog Turso: belum diaktifkan.";
   if(!isRedisConfigured||!isRedisCommandAllowed())return "Katalog Turso: ledger tidak tersedia; akses tambahan dijeda.";
   try{
     if(typeof ensureRedisReady==="function")await ensureRedisReady();

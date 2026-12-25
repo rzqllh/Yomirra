@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CanonicalChapterList } from "@/components/komik/canonical-chapter-list";
+import { CanonicalChapterList } from "@/features/catalog-detail/components/canonical-chapter-list";
 import { consumeChapterFallbackConsent, withChapterFallbackConsent } from "@/shared/lib/chapter-fallback-consent";
 import { beginNavigationIntent, endNavigationIntent } from "@/shared/lib/navigation-intent";
 import { getReaderHref } from "@/shared/lib/routes";

@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { filtersBySourceSchema, globalSearchPageSchema, globalSearchSourceIdsSchema, providerFiltersFromQuery, globalSearchQuerySchema } from "@/server/common/validation/catalog-input.schema";
 export const dynamic = "force-dynamic";
 import { createHash } from "crypto";
@@ -215,7 +216,7 @@ export async function GET(req: NextRequest) {
             mergePolicy: "verified-only",
             verifiedIndex: getReviewedCatalogIndex(),
           });
-          if (process.env.YOMIRRA_SEARCH_CATALOG_WRITE === "true" && !hasSourceErrors(results)) {
+          if (readRuntimeEnv("YOMIRRA_SEARCH_CATALOG_WRITE", process.env.YOMIRRA_SEARCH_CATALOG_WRITE) === "true" && !hasSourceErrors(results)) {
             await upsertSearchCatalogRecords(
               Object.entries(results)
                 .flatMap(([sourceId, group]) =>

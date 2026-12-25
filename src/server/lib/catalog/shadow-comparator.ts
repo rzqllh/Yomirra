@@ -26,7 +26,7 @@ export interface CompareLegacyAndCatalogInput {
  * defaulting to `"off"` when unset or unrecognized.
  */
 export function getUnifiedCatalogMode(override?: string | null): UnifiedCatalogMode {
-  return normalizeUnifiedCatalogMode(override ?? process.env.YOMIRRA_UNIFIED_CATALOG_MODE);
+  return normalizeUnifiedCatalogMode(override ?? normalizeUnifiedCatalogMode(process.env.YOMIRRA_UNIFIED_CATALOG_MODE));
 }
 
 export function isUnifiedCatalogShadowEnabled(override?: string | null): boolean {

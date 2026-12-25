@@ -1,3 +1,5 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
+import { readPublicEnv } from "@/shared/config/public-env.schema";
 import { socialPreview } from "@/shared/lib/social-preview";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
@@ -25,7 +27,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   ...socialPreview(),
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://www.yomirra.web.id"),
+  metadataBase: new URL(readPublicEnv("NEXT_PUBLIC_APP_URL", process.env.NEXT_PUBLIC_APP_URL) || "https://www.yomirra.web.id"),
   title: "Yomirra",
   description: "Baca komik dari berbagai sumber dalam satu aplikasi.",
   appleWebApp: {
@@ -85,7 +87,7 @@ export default async function RootLayout({
                     <ErrorBoundary>
                       {children}
                       {modal}
-                      {process.env.VERCEL === "1" ? <SpeedInsights /> : null}
+                      {readRuntimeEnv("VERCEL", process.env.VERCEL) === "1" ? <SpeedInsights /> : null}
                     </ErrorBoundary>
                   </AppShell>
                 </BootGate>

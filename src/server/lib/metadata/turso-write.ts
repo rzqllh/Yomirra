@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { logger } from "@/server/config/logger";
 
 /**
@@ -215,8 +216,8 @@ export function createTursoWriteClientFromEnv(
   env: Record<string, string | undefined> = process.env,
   options: { fetchImpl?: typeof fetch } = {},
 ): TursoPipelineClient | null {
-  const rawUrl = env.YOMIRRA_TURSO_URL?.trim();
-  const token = env.YOMIRRA_TURSO_WRITE_TOKEN?.trim();
+  const rawUrl = readRuntimeEnv("YOMIRRA_TURSO_URL", env.YOMIRRA_TURSO_URL)?.trim();
+  const token = readRuntimeEnv("YOMIRRA_TURSO_WRITE_TOKEN", env.YOMIRRA_TURSO_WRITE_TOKEN)?.trim();
   if (!rawUrl || !token) return null;
 
   const origin = normalizeTursoOrigin(rawUrl);

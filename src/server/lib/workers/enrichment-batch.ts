@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { getGeminiGateway, type AiGatewayFailureReason, type GeminiGateway } from "@/server/lib/ai/gemini-gateway";
 import { buildMetadataEnrichmentPrompt } from "@/server/lib/ai/prompts";
 import { normalizeQuery } from "@/server/lib/cache/normalizer";
@@ -54,7 +55,7 @@ export async function runEnrichmentBatch(options: EnrichmentBatchOptions = {}) {
   const gateway = options.gateway ?? getGeminiGateway();
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const rpm = boundedInt(options.rpm ?? Number(process.env.YOMIRRA_ENRICHMENT_RPM), 3, 5, 4);
+  const rpm = boundedInt(options.rpm ?? Number(readRuntimeEnv("YOMIRRA_ENRICHMENT_RPM", process.env.YOMIRRA_ENRICHMENT_RPM)), 3, 5, 4);
   const limit = boundedInt(options.limit ?? 3, 1, MAX_CANDIDATES, 3);
   const load = options.loadMetadata ?? readMappedMetadata;
   const timestamp = () => new Date(now()).toISOString();

@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { createHash } from "node:crypto";
 import { env } from "@/server/config/env";
 import { redis } from "@/server/lib/cache/redis";
@@ -14,8 +15,8 @@ function cacheKey(text: string): string {
 export function isSemanticEmbeddingConfigured(): boolean {
   return (
     Boolean(env.GEMINI_API_KEY) &&
-    process.env.YOMIRRA_GEMINI_FREE_CONFIRMED === "yes" &&
-    process.env.YOMIRRA_PUBLIC_GEMINI_ALLOWED === "yes"
+    readRuntimeEnv("YOMIRRA_GEMINI_FREE_CONFIRMED", process.env.YOMIRRA_GEMINI_FREE_CONFIRMED) === "yes" &&
+    readRuntimeEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", process.env.YOMIRRA_PUBLIC_GEMINI_ALLOWED) === "yes"
   );
 }
 

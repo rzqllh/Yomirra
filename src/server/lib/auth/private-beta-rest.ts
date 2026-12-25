@@ -1,3 +1,4 @@
+import { readPublicEnv } from "@/shared/config/public-env.schema";
 /**
  * Firebase Auth REST account lookup is the authentication authority here.
  * https://firebase.google.com/docs/reference/rest/auth/#section-get-account-info
@@ -6,8 +7,8 @@
  * This is a private beta identity check, not general admin authentication.
  */
 export async function verifyPrivateBetaRestIdentity(token: string, ownerEmail: string): Promise<string | null> {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const apiKey = readPublicEnv("NEXT_PUBLIC_FIREBASE_API_KEY", process.env.NEXT_PUBLIC_FIREBASE_API_KEY);
+  const projectId = readPublicEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID);
   if (!apiKey || !projectId || !token || token.length > 8192) return null;
   try {
     const parts = token.split(".");

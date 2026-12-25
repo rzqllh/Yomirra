@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import {
   canonicalizeCatalogToken,
   normalizeQueryTaxonomy,
@@ -186,10 +187,10 @@ async function readSemanticAssetPair(
     import("node:path"),
   ]);
   const metaPath =
-    process.env.YOMIRRA_SEMANTIC_META_PATH?.trim() ||
+    readRuntimeEnv("YOMIRRA_SEMANTIC_META_PATH", process.env.YOMIRRA_SEMANTIC_META_PATH)?.trim() ||
     join(process.cwd(), "data", "semantic", profile.metaFilename);
   const binPath =
-    process.env.YOMIRRA_SEMANTIC_BIN_PATH?.trim() ||
+    readRuntimeEnv("YOMIRRA_SEMANTIC_BIN_PATH", process.env.YOMIRRA_SEMANTIC_BIN_PATH)?.trim() ||
     join(process.cwd(), "data", "semantic", profile.binFilename);
 
   const [metaRaw, binRaw] = await Promise.all([readFile(metaPath, "utf8"), readFile(binPath)]);

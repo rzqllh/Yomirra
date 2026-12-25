@@ -49,7 +49,7 @@ vi.mock("@/components/komik/catalog-back-button", () => ({
   CatalogBackButton: () => <button type="button">Kembali</button>,
 }));
 
-vi.mock("@/components/komik/canonical-chapter-list", () => ({
+vi.mock("@/features/catalog-detail", () => ({
   CanonicalChapterList: ({ sources }: { sources: { sourceId: string; mangaId: string }[] }) => (
     <output data-testid="chapter-sources">{sources.map(source => source.sourceId + "/" + source.mangaId).join(",")}</output>
   ),

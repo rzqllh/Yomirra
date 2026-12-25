@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { createHash } from "node:crypto";
 
 const APP_KEY_PREFIX = "yomirra:";
@@ -31,8 +32,8 @@ export function getRedisKeyNamespace({ vercelEnv, branch }: RedisRuntimeIdentity
 }
 
 export const redisKeyNamespace = getRedisKeyNamespace({
-  vercelEnv: process.env.VERCEL_ENV,
-  branch: process.env.VERCEL_GIT_COMMIT_REF,
+  vercelEnv: readRuntimeEnv("VERCEL_ENV", process.env.VERCEL_ENV),
+  branch: readRuntimeEnv("VERCEL_GIT_COMMIT_REF", process.env.VERCEL_GIT_COMMIT_REF),
 });
 
 function hasApplicationKeyPrefix(value: string): boolean {

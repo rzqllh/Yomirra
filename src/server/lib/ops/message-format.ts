@@ -1,3 +1,4 @@
+import { readPublicEnv } from "@/shared/config/public-env.schema";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
 import type { SourceErrorCode, SourceHealthStage } from "@/shared/sources/source-types";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
@@ -234,7 +235,7 @@ export function formatUserReport(payload: UserReportPayload): string {
   }
 
   if (payload.sourceId && payload.mangaId && payload.chapterId) {
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://www.yomirra.web.id").replace(/\/+$/, "");
+    const appUrl = (readPublicEnv("NEXT_PUBLIC_APP_URL", process.env.NEXT_PUBLIC_APP_URL) || "https://www.yomirra.web.id").replace(/\/+$/, "");
     const readerUrl = `${appUrl}/manga/${encodeURIComponent(payload.sourceId)}/${encodeURIComponent(payload.mangaId)}/read/${encodeURIComponent(payload.chapterId)}`;
     text += `Tinjau di Reader: ${readerUrl}\n`;
   }

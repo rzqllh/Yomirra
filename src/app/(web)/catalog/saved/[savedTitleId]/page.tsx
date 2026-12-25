@@ -1,4 +1,4 @@
-import { CanonicalSavedDetailView } from "@/components/komik/canonical-saved-detail-view";
+import { CanonicalSavedDetailView } from "@/features/catalog-detail";
 
 export const dynamic = "force-dynamic";
 

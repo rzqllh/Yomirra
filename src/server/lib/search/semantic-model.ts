@@ -1,3 +1,4 @@
+import { readRuntimeEnv, readSemanticBinding } from "@/server/config/runtime-env.schema";
 import {
   ensureRedisReady,
   isRedisCommandAllowed,
@@ -105,15 +106,7 @@ function getUtcDayKey(tsMs: number = Date.now()): string {
 }
 
 function readSemanticEnv(name: string): string | undefined {
-  const fromProcess = process.env[name];
-  if (typeof fromProcess === "string" && fromProcess.trim().length > 0) {
-    return fromProcess.trim();
-  }
-  const fromWorker = getWorkersEnv()?.[name];
-  if (typeof fromWorker === "string" && fromWorker.trim().length > 0) {
-    return fromWorker.trim();
-  }
-  return undefined;
+  return readSemanticBinding(process.env[name]) ?? readSemanticBinding(getWorkersEnv()?.[name]);
 }
 
 export function isKnownSemanticModel(modelId: string): boolean {
@@ -582,7 +575,7 @@ export function clearSemanticModelCacheForTests(): void {
 }
 
 export function resolveSemanticCacheDir(): string | undefined {
-  return process.env.YOMIRRA_SEMANTIC_CACHE_DIR?.trim() || process.env.HF_HOME?.trim() || undefined;
+  return readRuntimeEnv("YOMIRRA_SEMANTIC_CACHE_DIR", process.env.YOMIRRA_SEMANTIC_CACHE_DIR)?.trim() || readRuntimeEnv("HF_HOME", process.env.HF_HOME)?.trim() || undefined;
 }
 
 function extractWorkersAiEmbeddingVector(raw: unknown, expectedDims: number): Float32Array {

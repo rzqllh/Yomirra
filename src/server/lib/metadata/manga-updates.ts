@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { withCache } from "@/server/lib/cache/redis-cache";
 import { reserveOptionalService } from "@/server/lib/cache/optional-service-budget";
 import { comicFormat } from "@/shared/lib/metadata-catalog";
@@ -77,7 +78,7 @@ async function fetchReference(id: string, numeric: number): Promise<MangaUpdates
  * No title search, content/rating override, automatic global binding, or
  * account data. Operator must establish permitted use before enabling. */
 export async function loadMangaUpdatesReference(sourceId: string, detail: MangaDetail): Promise<MangaUpdatesReference | null> {
-  if (process.env.YOMIRRA_MANGAUPDATES_METADATA !== "permitted" || sourceId !== "mangadex" ||
+  if (readRuntimeEnv("YOMIRRA_MANGAUPDATES_METADATA", process.env.YOMIRRA_MANGAUPDATES_METADATA) !== "permitted" || sourceId !== "mangadex" ||
       classifyContent(detail) !== "SAFE") return null;
   const id = normalizeExternalWorkIds(detail.externalWorkIds)?.manga_updates;
   const numeric = mangaUpdatesNumericId(id);

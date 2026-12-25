@@ -39,6 +39,7 @@ export function checkImport(file, spec) {
     return "external feature imports must use its public index";
   }
   if (dest && genericUI.test(from)) return "generic UI/shared code must not depend on features";
+  if (genericUI.test(from) && to.startsWith("src/server/")) return "generic UI/shared code must not import server internals or secrets";
   if (own && /^src\/(?:app|server)\//.test(to)) return "frontend features must not depend on app routes or server internals";
   if (from.startsWith("src/server/common/validation/") && /^src\/(?:app|features|server\/(?:db|modules|lib|integrations))\//.test(to)) {
     return "boundary schemas must stay pure and independent of routes, business services and persistence";
@@ -64,6 +65,39 @@ export function checkImport(file, spec) {
   return null;
 }
 
+function checkEnvAccess(file, source) {
+  if (file === "src/server/config/env.ts") return [];
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const findings = [];
+  const isProcessEnv = node => ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) && node.expression.text === "process" && node.name.text === "env";
+  function walk(node) {
+    if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && isProcessEnv(node.expression)) {
+      const key = ts.isPropertyAccessExpression(node) ? node.name.text
+        : ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : null;
+      if (key !== "NODE_ENV") {
+        const call = node.parent;
+        const name = ts.isCallExpression(call) && ts.isIdentifier(call.expression) ? call.expression.text : "";
+        const keyedReader = ["readRuntimeEnv", "readPublicEnv"].includes(name) &&
+          ts.isStringLiteralLike(call.arguments[0]) && call.arguments[0].text === key && call.arguments[1] === node;
+        const specializedReader = ts.isCallExpression(call) && call.arguments[0] === node && (
+          (name === "readSourceDomain" && key === null && file.endsWith("/domain-resolver.ts")) ||
+          (name === "readSemanticBinding" && key === null && file.endsWith("/semantic-model.ts")) ||
+          (name === "readRedisConfigured" && key === "REDIS_URL") ||
+          (["parseCatalogRolloutMode", "normalizeUnifiedCatalogMode"].includes(name) && key === "YOMIRRA_UNIFIED_CATALOG_MODE")
+        );
+        if (!keyedReader && !specializedReader) {
+          const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+          findings.push(`${file}:${line}: direct environment value must enter a validated schema reader (${key ?? "computed key"})`);
+        }
+      }
+    }
+    ts.forEachChild(node, walk);
+  }
+  walk(ast);
+  return findings;
+}
+
 export function checkSource(file, source) {
   if (!sourceFile.test(file) || excludedTest.test(file)) return [];
   const findings = [];
@@ -74,6 +108,7 @@ export function checkSource(file, source) {
     const reason = checkImport(file, dep.spec);
     if (reason) findings.push(`${file}:${dep.line}: ${reason} (${dep.spec})`);
   }
+  findings.push(...checkEnvAccess(file, source));
   return findings;
 }
 function walkFiles(dir) {

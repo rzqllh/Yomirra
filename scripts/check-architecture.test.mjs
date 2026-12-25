@@ -48,3 +48,12 @@ test("pure boundary schemas may not import a provider or application route", () 
   assert.deepEqual(checkSource("src/server/common/validation/admin-input.schema.ts",
     'import { z } from "zod";'), []);
 });
+
+test("requires schema admission of direct runtime and public env references", () => {
+  assert.equal(checkSource("src/server/lib/example.ts", "const secret = process.env.ADMIN_KEY;").length, 1);
+  assert.equal(checkSource("src/server/lib/example.ts", 'const key = readRuntimeEnv("ADMIN_SECRET", process.env.ADMIN_KEY);').length, 1);
+  assert.equal(checkSource("src/server/lib/example.ts", "const key = process.env[dynamicKey];").length, 1);
+  assert.deepEqual(checkSource("src/server/lib/example.ts", 'const key = readRuntimeEnv("ADMIN_KEY", process.env.ADMIN_KEY); const mode = process.env.NODE_ENV;'), []);
+  assert.deepEqual(checkSource("src/shared/lib/firebase.ts", 'const key = readPublicEnv("NEXT_PUBLIC_FIREBASE_API_KEY", process.env.NEXT_PUBLIC_FIREBASE_API_KEY);'), []);
+  assert.deepEqual(checkSource("src/server/lib/sources/domain-resolver.ts", 'const domain = readSourceDomain(process.env[dynamicKey]);'), []);
+});

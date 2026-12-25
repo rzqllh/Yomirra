@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { chapterBindingKey, type ReviewedChapterGroup } from "@/shared/lib/canonical-chapters";
@@ -16,8 +17,8 @@ const report = z.object({
 }).strict();
 
 export function loadReviewedChapterGroups(
-  body = process.env.YOMIRRA_REVIEWED_CHAPTER_EVIDENCE,
-  approvedDigest = process.env.YOMIRRA_REVIEWED_CHAPTER_EVIDENCE_SHA256,
+  body = readRuntimeEnv("YOMIRRA_REVIEWED_CHAPTER_EVIDENCE", process.env.YOMIRRA_REVIEWED_CHAPTER_EVIDENCE),
+  approvedDigest = readRuntimeEnv("YOMIRRA_REVIEWED_CHAPTER_EVIDENCE_SHA256", process.env.YOMIRRA_REVIEWED_CHAPTER_EVIDENCE_SHA256),
 ): readonly ReviewedChapterGroup[] {
   if (!body || !approvedDigest || !/^[a-f0-9]{64}$/.test(approvedDigest) || Buffer.byteLength(body) > 256 * 1024) return [];
   if (createHash("sha256").update(body).digest("hex") !== approvedDigest) return [];

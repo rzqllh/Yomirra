@@ -1,3 +1,5 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
+import { readPublicEnv } from "@/shared/config/public-env.schema";
 import { telegramUpdateSchema } from "@/server/common/validation/ops-input.schema";
 import { after, NextResponse } from "next/server";
 import { env } from "@/server/config/env";
@@ -412,10 +414,10 @@ export async function POST(req: Request) {
         const activeSources = runtimeSources.filter(isDiscoverySourceSystemEligible).length;
         const totalSources = runtimeSources.length;
         const commitHash =
-          process.env.VERCEL_GIT_COMMIT_SHA ||
-          process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+          readRuntimeEnv("VERCEL_GIT_COMMIT_SHA", process.env.VERCEL_GIT_COMMIT_SHA) ||
+          readPublicEnv("NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA", process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA) ||
           "local";
-        const envName = process.env.VERCEL_ENV || process.env.NODE_ENV || "development";
+        const envName = readRuntimeEnv("VERCEL_ENV", process.env.VERCEL_ENV) || process.env.NODE_ENV || "development";
 
         let message = `⚙️ *Yomirra · Ops & Sistem*\n\n`;
         message += `• Environment: \`${envName}\`\n`;
