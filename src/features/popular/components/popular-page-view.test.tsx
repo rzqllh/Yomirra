@@ -1,8 +1,8 @@
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PopularPageView } from "../popular-page-view";
-import { MalPopularSection } from "../mal-popular-section";
+import { PopularPageView } from "./popular-page-view";
+import { MalPopularSection } from "./mal-popular-section";
 import type { PopularSourceFeed } from "@/shared/lib/popular-ranking";
 import type { MalPopularFeed } from "@/shared/types/mal";
 

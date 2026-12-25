@@ -25,7 +25,7 @@ describe("public copy contracts", () => {
   });
 
   it("describes local data deletion according to the store behavior", () => {
-    const settings = read("src/components/settings/settings-view.tsx");
+    const settings = read("src/features/settings/components/settings-view.tsx");
 
     expect(settings).toContain("Riwayat baca dan bookmark lokal akan dihapus");
     expect(settings).toContain("Unduhan tetap tersimpan");
@@ -34,7 +34,7 @@ describe("public copy contracts", () => {
   });
 
   it("keeps backup validation feedback user-facing", () => {
-    const backup = read("src/components/settings/backup-restore-modal.tsx");
+    const backup = read("src/features/settings/components/backup-restore-modal.tsx");
 
     expect(backup).toContain("Berkas tidak dapat digunakan");
     expect(backup).toContain("Periksa berkas cadangan, lalu coba lagi.");
@@ -54,7 +54,7 @@ describe("public copy contracts", () => {
   });
 
   it("avoids stale storage-limit claims in the offline download warning", () => {
-    const warning = read("src/components/download/storage-warning-banner.tsx");
+    const warning = read("src/features/download/components/storage-warning-banner.tsx");
 
     expect(warning).toContain("Penyimpanan di iPhone/iPad");
     expect(warning).not.toContain("50MB");

@@ -66,7 +66,7 @@ vi.mock("@/components/library/library-results", () => ({
   LibraryResults: () => <div data-testid="library-results">Library Results</div>,
 }));
 
-vi.mock("@/components/updates/updates-list", () => ({
+vi.mock("@/features/updates", () => ({
   UpdatesList: () => <div data-testid="updates-list">Updates List</div>,
 }));
 

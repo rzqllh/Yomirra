@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { DestinationHeader } from "@/components/chrome/header";
-import { UpdatesList } from "@/components/updates/updates-list";
+import { UpdatesList } from "@/features/updates";
 import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 

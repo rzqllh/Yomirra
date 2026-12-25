@@ -1,5 +1,5 @@
 import { Metadata } from "next";
-import { AdminLayout } from "@/components/admin/admin-layout";
+import { AdminLayout } from "@/features/admin";
 
 export const metadata: Metadata = {
   title: "Admin Portal · Yomirra Ops",

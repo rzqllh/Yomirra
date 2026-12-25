@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { getCollectionErrorMessage, useCollectionStore } from "@/shared/store/collection-store";
-import { SettingsSection, SettingsItem, IconWrapper } from "@/app/(web)/settings/components/settings-ui";
+import { SettingsSection, SettingsItem, IconWrapper } from "./settings-ui";
 import { Folder, Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";

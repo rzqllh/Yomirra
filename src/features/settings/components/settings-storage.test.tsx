@@ -1,6 +1,6 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { SettingsView } from "../settings-view";
+import { SettingsView } from "./settings-view";
 import { getYomirraStorageBreakdown } from "@/shared/lib/yomirra-storage";
 
 vi.mock("@/shared/hooks/use-auth", () => ({

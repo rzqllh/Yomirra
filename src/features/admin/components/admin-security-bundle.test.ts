@@ -6,7 +6,7 @@ describe("Admin Client Bundle Security", () => {
   it("does not embed or persist privileged admin credentials in admin-layout.tsx", () => {
     const filePath = path.resolve(
       process.cwd(),
-      "src/components/admin/admin-layout.tsx",
+      "src/features/admin/components/admin-layout.tsx",
     );
     const content = fs.readFileSync(filePath, "utf-8");
 
@@ -23,7 +23,7 @@ describe("Admin Client Bundle Security", () => {
   it("uses the server session endpoint for unlock and lock", () => {
     const filePath = path.resolve(
       process.cwd(),
-      "src/components/admin/admin-layout.tsx",
+      "src/features/admin/components/admin-layout.tsx",
     );
     const content = fs.readFileSync(filePath, "utf-8");
 

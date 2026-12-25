@@ -47,7 +47,7 @@ import { AppShell } from "@/components/chrome/app-shell";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { OfflineProvider } from "@/components/providers/offline-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { DownloadManager } from "@/components/download/download-manager";
+import { DownloadManager } from "@/features/download";
 import { BootGate } from "@/components/overlays/boot-gate";
 import { SiteAnnouncementBanner } from "@/components/layout/site-announcement-banner";
 

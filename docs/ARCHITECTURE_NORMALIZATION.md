@@ -1,14 +1,14 @@
-# Architecture normalization — stages 1 and 2
+# Architecture normalization — stages 1–3
 
 Initial candidate based on `f8e9926a4330490336011c84087fc968022bb225` (25 December 2026). Keep Next.js App Router and existing single deployment: URL routes, route groups, public assets, auth, data, Firestore rules, Redis keys, PWA, deployment commands and pnpm lock are unchanged. Do not create a separate backend process or artificial monorepo just to match a folder template.
 
-## Actual ownership (stage 1)
+## Actual ownership (stages 1–3)
 
-| Layer | Stage 1 implementation | Remaining migration |
+| Layer | Implemented | Remaining migration |
 |---|---|---|
-| FE | `src/features/auth`, `src/features/library`, `src/features/collections`: existing components and library-owned hooks; named public indexes; tests beside code | Move remaining feature-like legacy components (account, admin, app, download, home, komik, lab, popular, reader, search, settings, source, updates) and dedicated hooks after validating their graph; preserve generic UI/chrome/providers. |
+| FE | `src/features/auth`, `src/features/library`, `src/features/collections`: existing components and library-owned hooks; named public indexes; tests beside code | Stage 3 also moved account, admin, download, lab, popular, settings, source and updates into named feature indexes and colocated their unit tests. Remaining implementation domains: home, komik, reader, search and dedicated hooks; preserve generic UI/chrome/providers. |
 | BE | `src/server/config/{env,logger}.ts`; `modules/metadata/rating-batch/{rating-batch.controller,rating-batch.service,rating-batch.repository,rating-batch.schema}.ts`; Next route owns HTTP entry; repository holds external/cache access | Existing `server/lib` domains, data stores, integrations, job runners, compatibility shims remain intact. Migrate by domain, not mass renaming. |
-| Tests | Existing 47 files now in `tests/e2e` with fixture and all Playwright configs updated; rating API integration test in `tests/integration`; migrated unit tests colocated | Existing legacy `__tests__` are retained, migrate when owning domain is moved. |
+| Tests | Existing 47 files now in `tests/e2e` with fixture and all Playwright configs updated; rating API integration test in `tests/integration`; migrated unit tests colocated | Stage 3 colocated migrated feature tests as well. Existing legacy `__tests__` in unmigrated domains are retained until their owning domains move. |
 | CI | `pnpm check:architecture` checks literal imports/re-exports/import types/dynamic imports; negative fixture tests run before the checker; existing CI design-token job also runs it | Guard covers public feature access, generic shared/UI inversion, feature→app/server, module route/controller/service/repository direction and kebab names in migrated trees. Computed imports and legacy server/lib layering are not proven; tighten by moving each slice. |
 
 The exercise is deliberately staged: passing the guard is not proof of full legacy normalization. Existing legacy component domains may call public feature indexes until their migration; feature internals must not leak. Keep cross-domain shared state/types in `src/shared` until ownership is unambiguous.

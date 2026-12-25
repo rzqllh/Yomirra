@@ -1,6 +1,6 @@
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { UpdatesList } from '../updates-list';
+import { UpdatesList } from './updates-list';
 import { useUpdateStore } from '@/shared/store/update-store';
 import { useLibraryStore } from '@/shared/store/library-store';
 import { useUpdateChecker } from '@/shared/hooks/use-update-checker';

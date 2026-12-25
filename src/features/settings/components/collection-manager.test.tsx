@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
-import { CollectionManager } from "../collection-manager";
+import { CollectionManager } from "./collection-manager";
 import { useCollectionStore } from "@/shared/store/collection-store";
 
 describe("CollectionManager Settings UI (Slice 2.2)", () => {

@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as React from "react";
-import { GuestMergeDialog } from "../guest-merge-dialog";
+import { GuestMergeDialog } from "./guest-merge-dialog";
 import { useGuestMergeStore } from "@/shared/store/guest-merge-store";
 import { useLibraryStore, LibraryItem } from "@/shared/store/library-store";
 import { useHistoryStore, HistoryItem } from "@/shared/store/history-store";

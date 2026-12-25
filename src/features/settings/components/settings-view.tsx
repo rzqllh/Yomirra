@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useMotionValueEvent, useScroll } from "motion/react";
-import packageInfo from "../../../package.json";
+import packageInfo from "../../../../package.json";
 import {
   UserCircle,
   Broom,
@@ -21,7 +21,7 @@ import {
   BookOpen,
   ArrowRight,
 } from "@phosphor-icons/react";
-import { BackupRestoreView } from "@/components/settings/backup-restore-modal";
+import { BackupRestoreView } from "./backup-restore-modal";
 import { DealbreakerSettings } from "./dealbreaker-settings";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ import { PageHeader, DestinationHeader } from "@/components/chrome/header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { toast } from "@/shared/lib/notify";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
-import { SettingsSection, SettingsItem, IconWrapper } from "@/app/(web)/settings/components/settings-ui";
+import { SettingsSection, SettingsItem, IconWrapper } from "./settings-ui";
 import { clearAutomaticCache } from "@/shared/lib/reading-buffer";
 import { clearSharedDeviceData } from "@/shared/lib/local-data-cleanup";
 import {

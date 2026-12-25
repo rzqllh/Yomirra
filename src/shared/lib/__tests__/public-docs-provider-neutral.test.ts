@@ -9,7 +9,7 @@ const PUBLIC_DOCS = [
   ...fs.readdirSync(".github/ISSUE_TEMPLATE")
     .filter((file) => /\.ya?ml$/i.test(file))
     .map((file) => path.join(".github/ISSUE_TEMPLATE", file)),
-  ...["docs", "deploy", ".github", "src/components/admin"].flatMap((directory) =>
+  ...["docs", "deploy", ".github", "src/features/admin/components"].flatMap((directory) =>
     fs.readdirSync(directory, { recursive: true, encoding: "utf8" })
       .filter((file) => /\.mdx?$/i.test(file))
       .map((file) => path.join(directory, file))

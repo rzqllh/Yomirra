@@ -18,7 +18,7 @@ import { PageContainer, ContentLane } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { toast } from "@/shared/lib/notify";
 import { EmptyState } from "@/components/states/empty-state";
-import { StorageWarningBanner } from "@/components/download/storage-warning-banner";
+import { StorageWarningBanner } from "@/features/download";
 import {
   MangaCardCoverFrame,
   MangaCardMeta,

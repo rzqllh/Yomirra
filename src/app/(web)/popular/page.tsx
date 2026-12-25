@@ -18,7 +18,7 @@ import type { PopularSourceFeed } from "@/shared/lib/popular-ranking";
 import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { DestinationHeader } from "@/components/chrome/header";
-import { PopularCatalogSnapshot } from "@/components/popular/popular-catalog-snapshot";
+import { PopularCatalogSnapshot } from "@/features/popular";
 import { catalogSnapshotScope } from "@/shared/lib/catalog-snapshot-scope";
 
 export const metadata: Metadata = {

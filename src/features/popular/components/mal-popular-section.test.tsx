@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MalPopularSection } from "../mal-popular-section";
+import { MalPopularSection } from "./mal-popular-section";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import type { MalPopularFeed } from "@/shared/types/mal";
 const feed: MalPopularFeed = { status: "ready", safeOnly: false, fetchedAt: "2026-10-31T00:00:00Z", works: [

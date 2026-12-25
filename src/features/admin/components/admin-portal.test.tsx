@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
-import { AdminLayout } from "../admin-layout";
+import { AdminLayout } from "./admin-layout";
 
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
