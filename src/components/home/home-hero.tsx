@@ -191,14 +191,14 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
         )}
       >
         <div className="koma-clip relative p-4 sm:p-5">
-          <div className="relative z-10 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:gap-5">
-            <div className="flex flex-col items-start gap-2.5">
-              <span className="ink-caption ink-caption-accent">
-                LANJUT LAGI DI YOMIRRA
+          <div className="relative z-10 flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+            <div className="flex flex-col items-start gap-2">
+              <span className="text-xs font-medium text-text-secondary">
+                Lanjut lagi di Yomirra
               </span>
               <h1
                 id={titleId}
-                className="font-display text-lg font-extrabold tracking-tight text-text-primary sm:text-xl"
+                className="font-display text-lg font-semibold text-text-primary sm:text-xl"
               >
                 Mau baca apa hari ini?
               </h1>
@@ -215,7 +215,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                 aria-label={searchAriaLabel}
                 disabled={!mounted}
                 onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-                className="ink-input-wrap group w-full cursor-pointer select-none px-3.5 text-left"
+                className="ink-input-wrap group w-full cursor-pointer select-none px-3 text-left"
               >
                 <MagnifyingGlass
                   size={18}
@@ -238,14 +238,14 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                 href="/popular"
                 className="ink-btn ink-btn-secondary ink-btn-sm"
               >
-                <Fire size={14} className="text-accent" aria-hidden="true" />
+                <Fire size={16} className="text-text-secondary" aria-hidden="true" />
                 Populer
               </Link>
               <Link
                 href="/bookmark"
                 className="ink-btn ink-btn-secondary ink-btn-sm"
               >
-                <BookmarkSimple size={14} aria-hidden="true" />
+                <BookmarkSimple size={16} aria-hidden="true" />
                 Library
               </Link>
             </div>
@@ -308,8 +308,8 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
 
         <div className="relative z-10 flex min-h-44 min-w-0 flex-1 flex-col justify-center p-5 sm:min-h-48 sm:p-6 lg:px-7">
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="ink-caption ink-caption-accent">
-              BACAANMU DIMULAI DI SINI
+            <span className="text-xs font-medium text-text-secondary">
+              Bacaanmu dimulai di sini
             </span>
             <span className="ink-caption hidden sm:inline-flex">
               {mounted && activeSourceCount > 0 ? `${activeSourceCount} Sumber Aktif` : "Sumber Aktif"}
@@ -318,12 +318,12 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
 
           <h1
             id={titleId}
-            className="mb-1 font-display text-xl font-black leading-tight tracking-tight text-text-primary sm:text-2xl"
+            className="mb-1 font-display text-xl font-semibold leading-tight text-text-primary sm:text-2xl"
           >
             Mau baca apa hari ini?
           </h1>
 
-          <p className="mb-3.5 max-w-md text-xs font-medium leading-relaxed text-text-secondary sm:text-sm">
+          <p className="mb-3 max-w-md text-xs font-medium leading-relaxed text-text-secondary sm:text-sm">
             Cari manga, manhwa, dan manhua dari berbagai sumber.
           </p>
 
@@ -339,7 +339,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                 aria-label={searchAriaLabel}
                 disabled={!mounted}
                 onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-                className="ink-input-wrap group w-full cursor-pointer select-none px-3.5 text-left"
+                className="ink-input-wrap group w-full cursor-pointer select-none px-3 text-left"
               >
                 <MagnifyingGlass
                   size={18}
@@ -360,7 +360,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                 href="/popular"
                 className="ink-btn ink-btn-secondary"
               >
-                <Fire size={14} className="text-accent" aria-hidden="true" />
+                <Fire size={16} className="text-text-secondary" aria-hidden="true" />
                 Populer
               </Link>
               <Link

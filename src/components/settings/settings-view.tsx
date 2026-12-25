@@ -118,7 +118,7 @@ function SettingsNavigation() {
           key={id}
           href={`#${id}`}
           aria-current={current === id ? "location" : undefined}
-          className={`ink-btn flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:justify-start ${current === id ? "ink-btn-primary" : "ink-btn-secondary"}`}
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:justify-start motion-safe:transition-colors ${current === id ? "ink-btn ink-btn-primary" : "border border-border-default bg-surface-raised text-text-secondary hover:bg-surface-hover hover:text-text-primary"}`}
         >
           <span aria-hidden="true" className="hidden font-mono text-xs lg:inline">0{index + 1}</span>
           {label}

@@ -82,7 +82,7 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
       expect(
         screen.getByRole("heading", { level: 1, name: "Mau baca apa hari ini?" })
       ).toBeTruthy();
-      expect(screen.getByText("BACAANMU DIMULAI DI SINI")).toBeTruthy();
+      expect(screen.getByText("Bacaanmu dimulai di sini")).toBeTruthy();
       expect(screen.getByText("2 Sumber Aktif")).toBeTruthy();
       expect(
         screen.getByRole("button", { name: "Cari komik (Tekan Ctrl+K)" })
@@ -94,8 +94,8 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
 
       render(<HomeHero />);
 
-      expect(screen.getByText("LANJUT LAGI DI YOMIRRA")).toBeTruthy();
-      expect(screen.queryByText("BACAANMU DIMULAI DI SINI")).toBeNull();
+      expect(screen.getByText("Lanjut lagi di Yomirra")).toBeTruthy();
+      expect(screen.queryByText("Bacaanmu dimulai di sini")).toBeNull();
     });
 
     it.each([false, true])("opens the shared search surface (returning=%s)", (returning) => {

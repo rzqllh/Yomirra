@@ -49,7 +49,7 @@ export function ErrorState({
   if (variant === "compact") {
     return (
       <div role="alert" className={cn("ink-error-panel flex flex-col items-center justify-center p-6 text-center", className)}>
-        <span className="ink-caption ink-badge-danger mb-2">GAGAL MEMUAT</span>
+        <span className="ink-caption ink-badge-danger mb-2">Gagal memuat</span>
         <p className="font-display text-sm font-extrabold text-danger-text">{title}</p>
         {description && <p className="text-xs text-danger-text mt-1 max-w-60">{description}</p>}
         {(onRetry || action) && (
@@ -74,7 +74,7 @@ export function ErrorState({
       <div role="alert" className="ink-error-panel w-full max-w-md p-6 flex flex-col items-center gap-3">
         <div className="flex items-center gap-2">
           <WarningCircle size={20} className="text-danger-text shrink-0" weight="bold" />
-          <span className="ink-caption ink-badge-danger">GAGAL MEMUAT</span>
+          <span className="ink-caption ink-badge-danger">Gagal memuat</span>
         </div>
         <h2 className="font-display text-xl font-extrabold text-danger-text">{title}</h2>
         {description && (

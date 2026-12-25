@@ -57,7 +57,7 @@ export function CreateCollectionModal({
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <DialogHeader className="gap-3">
             <div
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-accent/30 bg-gradient-to-br from-accent/20 via-accent/10 to-transparent text-accent shadow-xs shrink-0 select-none"
+              className="flex h-12 w-12 items-center justify-center rounded-lg border border-border-default bg-surface-muted text-text-secondary shrink-0 select-none"
               aria-hidden="true"
             >
               <FolderPlus size={22} weight="regular" />
@@ -80,7 +80,7 @@ export function CreateCollectionModal({
               onChange={(e) => setName(e.target.value)}
               placeholder="Nama Koleksi"
               maxLength={40}
-              className="w-full bg-surface-base border border-border-default hover:border-border-strong rounded-xl px-4 py-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 text-text-primary placeholder:text-text-muted transition-all font-medium text-base sm:text-sm"
+              className="w-full bg-surface-base border border-border-default hover:border-border-strong rounded-xl px-4 py-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 text-text-primary placeholder:text-text-muted transition-colors motion-reduce:transition-none font-medium text-base sm:text-sm"
             />
           </div>
 
@@ -98,7 +98,7 @@ export function CreateCollectionModal({
               type="submit"
               variant="accent"
               disabled={!name.trim() || isLoading}
-              className="flex-1 sm:flex-none h-11 px-5 rounded-full font-bold shadow-xs active:scale-95 transition-all"
+              className="flex-1 sm:flex-none h-11 px-5 rounded-full font-bold shadow-xs active:scale-95 transition-colors motion-reduce:transition-none"
             >
               {isLoading ? "Menyimpan..." : submitLabel}
             </Button>
@@ -152,7 +152,7 @@ export function RenameCollectionModal({
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <DialogHeader className="gap-3">
             <div
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-accent/30 bg-gradient-to-br from-accent/20 via-accent/10 to-transparent text-accent shadow-xs shrink-0 select-none"
+              className="flex h-12 w-12 items-center justify-center rounded-lg border border-border-default bg-surface-muted text-text-secondary shrink-0 select-none"
               aria-hidden="true"
             >
               <PencilSimple size={22} weight="regular" />
@@ -177,7 +177,7 @@ export function RenameCollectionModal({
               onChange={(e) => setName(e.target.value)}
               placeholder="Nama Koleksi"
               maxLength={40}
-              className="w-full bg-surface-base border border-border-default hover:border-border-strong rounded-xl px-4 py-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 text-text-primary placeholder:text-text-muted transition-all font-medium text-base sm:text-sm"
+              className="w-full bg-surface-base border border-border-default hover:border-border-strong rounded-xl px-4 py-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 text-text-primary placeholder:text-text-muted transition-colors motion-reduce:transition-none font-medium text-base sm:text-sm"
             />
           </div>
 
@@ -195,7 +195,7 @@ export function RenameCollectionModal({
               type="submit"
               variant="accent"
               disabled={!name.trim() || isLoading}
-              className="flex-1 sm:flex-none h-11 px-5 rounded-full font-bold shadow-xs active:scale-95 transition-all"
+              className="flex-1 sm:flex-none h-11 px-5 rounded-full font-bold shadow-xs active:scale-95 transition-colors motion-reduce:transition-none"
             >
               {isLoading ? "Menyimpan..." : "Simpan"}
             </Button>

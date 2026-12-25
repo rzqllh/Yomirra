@@ -16,6 +16,14 @@ for (const width of [320, 360, 1440]) {
       await expect(page.getByTestId("splash-screen")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
+      const categories = page.getByRole("navigation", { name: "Kategori pengaturan" });
+      const accountCategory = categories.getByRole("link", { name: "Akun", exact: true });
+      const appearanceCategory = categories.getByRole("link", { name: "Tampilan", exact: true });
+      await expect(accountCategory).toHaveAttribute("aria-current", "location");
+      await expect(appearanceCategory).not.toHaveAttribute("aria-current", "location");
+      expect(await appearanceCategory.evaluate((element) => getComputedStyle(element).boxShadow)).toBe("none");
+      expect((await appearanceCategory.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
       const nav = page.getByRole("navigation", { name: "Navigasi utama" });
       if (width < 768) {
         await expect(nav).toBeVisible();
