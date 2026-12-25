@@ -108,6 +108,8 @@ export class SourceError extends Error {
       code = "UPSTREAM_TIMEOUT";
     } else if (
       msg.includes("econnrefused") ||
+      /\b(?:eai_again|eai_fail|enetunreach|ehostunreach|econnreset|epipe)\b/.test(msg) ||
+      msg.includes("socket hang up") ||
       msg.includes("enotfound") ||
       msg.includes("fetch failed") ||
       msg.includes("dns error") ||

@@ -46,6 +46,26 @@ describe("SourceError and Error Normalization", () => {
     expect(getFriendlyErrorMessage(classified.code)).toBe("server sumber sedang tidak dapat dihubungi");
   });
 
+  it.each([
+    "Fetch error: getaddrinfo EAI_AGAIN api.mangadex.org",
+    "Fetch error: getaddrinfo EAI_FAIL upstream.example",
+    "Fetch error: connect ENETUNREACH",
+    "Fetch error: connect EHOSTUNREACH",
+    "Fetch error: read ECONNRESET",
+    "Fetch error: write EPIPE",
+    "Fetch error: socket hang up",
+  ])("classifies wrapped DNS/connection failures without losing the actionable transport state: %s", (message) => {
+    const classified = SourceError.classify(new Error(message), "fixture", "transport");
+    expect(classified.code).toBe("SOURCE_DOWN");
+    expect(classified.upstreamHttpStatus).toBeUndefined();
+  });
+
+  it("preserves explicit admission and timeout precedence over transport text", () => {
+    expect(SourceError.classify(Object.assign(new Error("HTTP Error 403: EAI_AGAIN"), { status: 403 }), "fixture", "transport").code).toBe("UPSTREAM_BLOCKED");
+    expect(SourceError.classify(Object.assign(new Error("HTTP Error 429: ECONNRESET"), { status: 429 }), "fixture", "transport").code).toBe("RATE_LIMITED");
+    expect(SourceError.classify(new Error("Request timeout: EAI_AGAIN"), "fixture", "transport").code).toBe("UPSTREAM_TIMEOUT");
+  });
+
   it("classifies decryption failures correctly", () => {
     const decryptErr = new Error("Decryption cipher error: invalid padding / bad key");
     const classified = SourceError.classify(decryptErr, "komiknesia", "detail");
