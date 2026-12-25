@@ -1,12 +1,14 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
+import { readPublicEnv } from "@/shared/config/public-env.schema";
 import {createHash} from "node:crypto";
 import {isRedisConfigured,isRedisCommandAllowed,redis} from "@/server/lib/cache/redis";
 import {readBoundedJson} from "./bounded-json";
 
 type Verdict="ok"|"invalid"|"unavailable";
 export async function verifyReportChallenge(token:string|undefined,appUrl:string):Promise<Verdict>{
-  const key=process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim();
-  const secret=process.env.TURNSTILE_SECRET_KEY?.trim();
-  const required=process.env.YOMIRRA_REPORT_TURNSTILE_REQUIRED==="yes"||Boolean(key||secret);
+  const key=readPublicEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)?.trim();
+  const secret=readRuntimeEnv("TURNSTILE_SECRET_KEY", process.env.TURNSTILE_SECRET_KEY)?.trim();
+  const required=readRuntimeEnv("YOMIRRA_REPORT_TURNSTILE_REQUIRED", process.env.YOMIRRA_REPORT_TURNSTILE_REQUIRED)==="yes"||Boolean(key||secret);
   if(!required)return "ok";
   if(!key||!secret||!isRedisConfigured||!isRedisCommandAllowed())return "unavailable";
   if(typeof token!=="string"||!token.trim()||token.length>2048)return "invalid";

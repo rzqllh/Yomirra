@@ -1,4 +1,5 @@
-import { logger } from "@/shared/logger";
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
+import { logger } from "@/server/config/logger";
 import { AI_TASK_SCHEMAS, getGeminiResponseSchema, parseAiTaskOutput, type AiTaskData, type AiTaskType } from "./schemas";
 import { RateLimiter, type RateLimiterOptions } from "./rate-limiter";
 import { CacheManager, MemoryAiCacheStore } from "@/server/lib/cache/cache-manager";
@@ -66,7 +67,7 @@ export const DEFAULT_GEMINI_MODELS: Record<GeminiModelTier, string> = {
 
 export function resolveGeminiEndpointMode(
   override?: GeminiEndpointMode,
-  envValue = process.env.YOMIRRA_GEMINI_ENDPOINT_MODE,
+  envValue = readRuntimeEnv("YOMIRRA_GEMINI_ENDPOINT_MODE", process.env.YOMIRRA_GEMINI_ENDPOINT_MODE),
 ): GeminiEndpointMode {
   const candidate = (override ?? envValue ?? "auto").trim().toLowerCase();
   if (candidate === "vertex-express" || candidate === "ai-studio") {
@@ -100,11 +101,11 @@ export function resolveGeminiModels(
   return {
     flash:
       overrides.flash?.trim() ||
-      process.env.YOMIRRA_GEMINI_FLASH_MODEL?.trim() ||
+      readRuntimeEnv("YOMIRRA_GEMINI_FLASH_MODEL", process.env.YOMIRRA_GEMINI_FLASH_MODEL)?.trim() ||
       DEFAULT_GEMINI_MODELS.flash,
     "flash-lite":
       overrides["flash-lite"]?.trim() ||
-      process.env.YOMIRRA_GEMINI_FLASH_LITE_MODEL?.trim() ||
+      readRuntimeEnv("YOMIRRA_GEMINI_FLASH_LITE_MODEL", process.env.YOMIRRA_GEMINI_FLASH_LITE_MODEL)?.trim() ||
       DEFAULT_GEMINI_MODELS["flash-lite"],
   };
 }
@@ -395,7 +396,7 @@ export class GeminiGateway {
       options.rateLimiter ?? new RateLimiter({ now: this.now, ...options.rateLimiterOptions });
     this.models = resolveGeminiModels(options.models);
     const apiKey =
-      options.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY?.trim() || null;
+      options.apiKey !== undefined ? options.apiKey : readRuntimeEnv("GEMINI_API_KEY", process.env.GEMINI_API_KEY)?.trim() || null;
     if (options.upstream !== undefined) {
       this.upstream = options.upstream;
     } else if (apiKey) {
@@ -541,7 +542,7 @@ const globalForGateway = globalThis as unknown as {
 export function getGeminiGateway(): GeminiGateway {
   if (!globalForGateway.__yomirraGeminiGateway) {
     const mock = process.env.NODE_ENV === "test" ||
-      (process.env.NODE_ENV === "development" && process.env.YOMIRRA_E2E_MOCK_GEMINI === "1");
+      (process.env.NODE_ENV === "development" && readRuntimeEnv("YOMIRRA_E2E_MOCK_GEMINI", process.env.YOMIRRA_E2E_MOCK_GEMINI) === "1");
     globalForGateway.__yomirraGeminiGateway = mock
       ? new MockGeminiGateway({ cacheManager: new CacheManager({ store: new MemoryAiCacheStore() }) })
       : new GeminiGateway();

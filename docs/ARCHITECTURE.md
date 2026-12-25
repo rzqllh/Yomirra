@@ -9,10 +9,10 @@ Yomirra adalah agregator komik dari sumber pihak ketiga. Aplikasi memisahkan **p
 | Langkah | Jalur kode | Tanggung jawab |
 | --- | --- | --- |
 | Buka Beranda atau Populer | [Halaman web](../src/app/%28web%29/) → [pemuat katalog server](../src/server/lib/catalog/unified-discovery.ts) | Memilih sumber yang sesuai dan menyusun umpan awal. |
-| Ganti sumber, kata kunci, atau filter | [Jelajah](../src/shared/hooks/use-library-catalog.ts) dan [Cari](../src/shared/hooks/use-search-catalog.ts) | Menentukan cakupan, parameter, halaman, dan kapan memakai hasil katalog atau sumber langsung. |
+| Ganti sumber, kata kunci, atau filter | [Jelajah](../src/features/explore/hooks/use-library-catalog.ts) dan [Cari](../src/features/search/hooks/use-search-catalog.ts) | Menentukan cakupan, parameter, halaman, dan kapan memakai hasil katalog atau sumber langsung. |
 | Buka kartu | [MangaCard](../src/components/komik/card/manga-card.tsx) → [rute katalog](../src/app/%28web%29/catalog/) atau [detail sumber](../src/app/%28web%29/manga/) | Meneruskan identitas yang tepat dan konteks untuk navigasi kembali. |
 | Muat detail dan chapter | API → pengelola sumber pihak ketiga → adapter server | Memeriksa ketersediaan, menerapkan kebijakan akses, dan mengubah respons menjadi tipe bersama. |
-| Baca halaman | [Komponen pembaca](../src/components/reader/) dan [kebijakan gambar](../src/server/lib/sign-proxy-url.ts) | Menampilkan halaman, menjaga atribusi dan batas akses, serta mencatat posisi. |
+| Baca halaman | [Komponen pembaca](../src/features/reader/components/) dan [kebijakan gambar](../src/server/lib/sign-proxy-url.ts) | Menampilkan halaman, menjaga atribusi dan batas akses, serta mencatat posisi. |
 | Kembali atau pindah perangkat | [Store lokal](../src/shared/store/) dan [sinkronisasi](../src/shared/lib/sync-utils.ts) | Memulihkan progres berdasarkan pemilik, sumber, dan chapter. |
 
 ## Batas modul
@@ -27,7 +27,7 @@ Yomirra adalah agregator komik dari sumber pihak ketiga. Aplikasi memisahkan **p
 
 [Pengurai pencarian](../src/shared/lib/search-intelligence.ts) memisahkan kata kunci dari tag genre, format, dan status. Tanda minus di depan tag menyatakan pengecualian. Kata yang tidak dikenali sebagai tag tetap dapat dicari sebagai teks. Pertahankan pembatas eksplisit ketika menerapkan pemeringkatan tambahan.
 
-Pada detail komik, [Komik Serupa](../src/components/komik/manga-recommendations.tsx) mengumpulkan kandidat dari katalog dan dapat melengkapinya melalui pencarian genre atau daftar sumber. [Pemeringkatan lokal](../src/shared/lib/recommendations.ts) memperhitungkan antara lain genre, format, rating, serta profil bacaan. Jaga pemisahan antara metadata karya yang dicari dan riwayat pribadi yang dipakai untuk mengurutkan hasil.
+Pada detail komik, [Komik Serupa](../src/features/catalog-detail/components/manga-recommendations.tsx) mengumpulkan kandidat dari katalog dan dapat melengkapinya melalui pencarian genre atau daftar sumber. [Pemeringkatan lokal](../src/shared/lib/recommendations.ts) memperhitungkan antara lain genre, format, rating, serta profil bacaan. Jaga pemisahan antara metadata karya yang dicari dan riwayat pribadi yang dipakai untuk mengurutkan hasil.
 
 [Koleksi otomatis](../src/shared/lib/smart-collections.ts) dihitung dari data Library dan riwayat, termasuk riwayat dari sumber yang terhubung. Jangan menyimpan salinan daftar turunan sebagai koleksi buatan pengguna. [Tes koleksi](../src/shared/lib/__tests__/smart-collections.test.ts) mencakup pembacaan ulang, kelompok waktu, dan status terbit.
 

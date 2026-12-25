@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UnifiedFeed } from "@/components/home/unified-feed";
+import { UnifiedFeed } from "@/app/(web)/(home)/components/unified-feed";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { loadSourceCatalog } from "@/server/lib/sources/content-access";
 import { sourceContentCacheScope } from "@/shared/sources/content-policy";

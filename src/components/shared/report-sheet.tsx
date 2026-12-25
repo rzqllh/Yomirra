@@ -1,4 +1,5 @@
 "use client";
+import { readPublicEnv } from "@/shared/config/public-env.schema";
 
 import * as React from "react";
 import { Drawer } from "vaul";
@@ -8,7 +9,7 @@ import { Spinner, Flag, PaperPlaneRight, X } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 import type { ReportType, UserReportPayload } from "@/shared/types/report";
 import { ReportTurnstile } from "@/components/shared/report-turnstile";
-const reportSiteKey=process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()??"";
+const reportSiteKey=readPublicEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)?.trim()??"";
 
 // ─── Template Definitions ──────────────────────────────────────────────────
 

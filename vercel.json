@@ -9,7 +9,8 @@
       "integrate/enterprise-safety-gates-20261030": false,
       "integrate/yomirra-complete-release-20261124": false,
       "fix/yomirra-ui-copy-20261222": false,
-      "fix/iphone-interactions-20261224": false
+      "fix/iphone-interactions-20261224": false,
+      "chore/normalize-architecture-20261225": false
     }
   }
 }

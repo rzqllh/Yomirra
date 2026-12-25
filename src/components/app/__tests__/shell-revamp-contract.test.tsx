@@ -4,7 +4,7 @@ import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DesktopRail } from "@/components/chrome/desktop-rail";
 import { TopNav } from "@/components/chrome/top-nav";
-import { HomeHero } from "@/components/home/home-hero";
+import { HomeHero } from "@/features/home/components/home-hero";
 import { SiteAnnouncementBanner } from "@/components/layout/site-announcement-banner";
 import { useSidebarStore } from "@/shared/store/sidebar-store";
 import fs from "node:fs";
@@ -205,7 +205,7 @@ describe("Shell Revamp Regression Coverage", () => {
     it("does not use overlapping max-w-[78%] mobile width contract", () => {
       const read = (file: string) =>
         fs.readFileSync(path.resolve(process.cwd(), file), "utf-8");
-      const heroCode = read("src/components/home/home-hero.tsx");
+      const heroCode = read("src/features/home/components/home-hero.tsx");
 
       // Ensure max-w-[78%] is eliminated
       expect(heroCode).not.toContain("max-w-[78%]");

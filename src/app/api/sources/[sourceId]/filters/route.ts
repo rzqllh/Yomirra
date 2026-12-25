@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { CACHE_TTL } from "@/server/lib/cache/redis-cache";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
-import { sourceParamsSchema } from "@/server/lib/validation/api";
+import { sourceParamsSchema } from "@/server/common/validation/source-route.schema";
 import { classifySensitiveGenreTag, normalizeProviderTagKey } from "@/shared/sources/content-genre-policy";
 
 const FILTERS_CACHE_POLICY = { maxAge: 300, sMaxAge: 3600, staleWhileRevalidate: 86400 };

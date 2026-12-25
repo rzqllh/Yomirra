@@ -3,7 +3,7 @@ import { probeAllSourcesHealth } from "./probe";
 import { sourceHealthStore } from "./health-store";
 import { toPublicSourceHealth, type PublicSourceHealth } from "./public-health";
 import type { SourceRollingStats } from "./types";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { isRecentEvidence, LISTING_FRESHNESS_MS } from "./health-evidence";
 
 export const SOURCE_HEALTH_CACHE_KEY = "yomirra:sources:health:v8";

@@ -23,7 +23,7 @@ vi.mock("@/server/lib/cache/redis", () => ({
 
 vi.mock("../probe", () => ({ probeAllSourcesHealth: mocks.probe }));
 vi.mock("../health-store", () => ({ sourceHealthStore: { getRollingStats: mocks.stats } }));
-vi.mock("@/shared/logger", () => ({
+vi.mock("@/server/config/logger", () => ({
   logger: { warn: vi.fn(), error: vi.fn() },
 }));
 

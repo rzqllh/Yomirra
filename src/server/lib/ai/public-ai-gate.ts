@@ -1,10 +1,11 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { NextResponse } from "next/server";
 import { verifyAdminRequest } from "@/server/lib/auth/admin-auth";
 
 export async function requireAuthorizedAiAccess(
   req: Request,
 ): Promise<{ allowed: true } | { allowed: false; response: NextResponse }> {
-  if (process.env.YOMIRRA_PUBLIC_GEMINI_ALLOWED === "yes") {
+  if (readRuntimeEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", process.env.YOMIRRA_PUBLIC_GEMINI_ALLOWED) === "yes") {
     return { allowed: true };
   }
 

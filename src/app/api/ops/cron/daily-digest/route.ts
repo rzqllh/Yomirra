@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { secretsEqual } from "@/server/lib/auth/admin-auth";
 import { sendDailyDigest } from "@/server/lib/ops/daily-digest";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const dynamic = "force-dynamic";
 

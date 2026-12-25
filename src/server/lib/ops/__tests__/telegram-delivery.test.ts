@@ -1,8 +1,8 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import type {AlertState} from "../alert-state";
 const state=vi.hoisted(()=>({value:null as AlertState|null,send:vi.fn(),config:vi.fn()}));
-vi.mock("@/env",()=>({env:{TELEGRAM_BOT_TOKEN:"test-token",TELEGRAM_CHAT_ID:"test-chat"}}));
-vi.mock("@/shared/logger",()=>({logger:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}}));
+vi.mock("@/server/config/env",()=>({env:{TELEGRAM_BOT_TOKEN:"test-token",TELEGRAM_CHAT_ID:"test-chat"}}));
+vi.mock("@/server/config/logger",()=>({logger:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}}));
 vi.mock("@/server/lib/site/site-config-service",()=>({getDurableSiteConfig:state.config}));
 vi.mock("../alert-state",()=>({
   getAlertState:async()=>state.value?{...state.value}:null,

@@ -9,8 +9,8 @@ import { HardDrives, ShieldWarning, WarningCircle } from "@phosphor-icons/react"
 import { SourceListSkeleton } from "@/components/skeletons/source-list-skeleton";
 import { EmptyState } from "@/components/states/empty-state";
 import { SearchInput } from "@/components/ui/search-input";
-import { SourceCard } from "@/components/source/source-card";
-import { PrivateBetaPanel } from "@/components/source/private-beta-panel";
+import { SourceCard } from "@/features/source";
+import { PrivateBetaPanel } from "@/features/source";
 import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { DestinationHeader } from "@/components/chrome/header";

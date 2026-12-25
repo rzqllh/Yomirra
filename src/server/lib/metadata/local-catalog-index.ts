@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { lstatSync, readFileSync, statSync } from "node:fs";
 import { decodeCatalogPayload } from "./catalog-payload.mjs";
 import { isSnapshot, MAX_CATALOG_FRESHNESS_MS, parseCatalogFreshnessAttestation } from "./catalog-slots.mjs";
@@ -37,8 +38,8 @@ function readLocalFreshness(path:string,snapshot:string|undefined,createdAt:stri
 }
 function dbForLookup():ReadOnlyIndex|null{
   if(isUnifiedCatalogActive())return null;
-  if(process.env.YOMIRRA_MANGABAKA_METADATA!=="permitted")return null;
-  const configured=process.env.YOMIRRA_MANGABAKA_INDEX_PATH;
+  if(readRuntimeEnv("YOMIRRA_MANGABAKA_METADATA", process.env.YOMIRRA_MANGABAKA_METADATA)!=="permitted")return null;
+  const configured=readRuntimeEnv("YOMIRRA_MANGABAKA_INDEX_PATH", process.env.YOMIRRA_MANGABAKA_INDEX_PATH);
   if(!configured)return null;
   const path=resolve(configured);
   const now=Date.now();

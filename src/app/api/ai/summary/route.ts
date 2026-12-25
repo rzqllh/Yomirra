@@ -1,3 +1,4 @@
+import { summaryRequestSchema } from "@/server/common/validation/ai-input.schema";
 import { AI_TEXT_BODY_LIMIT, withAiRequest } from "@/server/lib/ai/request-admission";
 import { requireAuthorizedAiAccess } from "@/server/lib/ai/public-ai-gate";
 import { NextRequest, NextResponse } from "next/server";
@@ -19,21 +20,15 @@ export async function POST(req: NextRequest) {
 
   return withAiRequest(req, AI_TEXT_BODY_LIMIT, async (body) => {
     try {
-      const { title, synopsis, genres, language } = (body ?? {}) as Parameters<typeof generateTitleSummary>[0];
-
-      if (!title || typeof title !== "string") {
+      const parsed = summaryRequestSchema.safeParse(body);
+      if (!parsed.success) {
         return NextResponse.json(
-          { error: "Parameter 'title' wajib diisi" },
+          { error: parsed.error.issues.some(issue => issue.path[0] === "title") ? "Parameter 'title' wajib diisi" : "Format request tidak valid" },
           { status: 400 }
         );
       }
 
-      const result = await generateTitleSummary({
-        title,
-        synopsis,
-        genres,
-        language,
-      }, getRateLimitIdentity(req));
+      const result = await generateTitleSummary(parsed.data, getRateLimitIdentity(req));
 
       if (!result.success) {
         return NextResponse.json(

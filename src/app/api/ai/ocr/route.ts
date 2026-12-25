@@ -1,3 +1,4 @@
+import { ocrRequestSchema } from "@/server/common/validation/ai-input.schema";
 import { AI_IMAGE_BODY_LIMIT, withAiRequest } from "@/server/lib/ai/request-admission";
 import { requireAuthorizedAiAccess } from "@/server/lib/ai/public-ai-gate";
 import { NextRequest, NextResponse } from "next/server";
@@ -19,7 +20,9 @@ export async function POST(req: NextRequest) {
 
   return withAiRequest(req, AI_IMAGE_BODY_LIMIT, async (body) => {
     try {
-      const { pageUrl, imageBase64, mimeType } = (body ?? {}) as { pageUrl?: string; imageBase64?: string; mimeType?: string };
+      const parsed = ocrRequestSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: "Format request tidak valid" }, { status: 400 });
+      const { pageUrl, imageBase64, mimeType } = parsed.data;
 
       if (!pageUrl && !imageBase64) {
         return NextResponse.json(

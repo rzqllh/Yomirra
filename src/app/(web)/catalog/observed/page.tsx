@@ -1,4 +1,4 @@
-import { ObservedCatalogDetailView } from "@/components/komik/observed-catalog-detail-view";
+import { ObservedCatalogDetailView } from "@/features/catalog-detail";
 import { observedCatalogBackHref, parseObservedCatalogRefs } from "@/shared/lib/observed-catalog";
 
 export const dynamic="force-dynamic";

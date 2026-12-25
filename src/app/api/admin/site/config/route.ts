@@ -1,10 +1,11 @@
+import { siteConfigPatchSchema } from "@/server/common/validation/site-config.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { getSiteConfig, updateSiteConfig } from "@/server/lib/site/site-config-service";
 import { recordAdminAudit } from "@/server/lib/admin/audit-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req);
@@ -46,7 +47,9 @@ export async function PATCH(req: NextRequest) {
         { status: parsedBody.ok ? 400 : parsedBody.status }
       );
     }
-    const body = parsedBody.data as Record<string, any>;
+    const parsed = siteConfigPatchSchema.safeParse(parsedBody.data);
+    if (!parsed.success) return NextResponse.json({ error: "Payload konfigurasi situs tidak valid" }, { status: 400 });
+    const body = parsed.data;
     const updated = await updateSiteConfig(body);
     logger.info("Admin berhasil memperbarui konfigurasi situs", {
       admin: auth.admin?.email,

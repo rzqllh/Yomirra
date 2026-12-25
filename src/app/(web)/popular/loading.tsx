@@ -1,4 +1,4 @@
-import { PopularCatalogFallback } from "@/components/popular/popular-catalog-snapshot";
+import { PopularCatalogFallback } from "@/features/popular";
 
 export default function Loading() {
   return <PopularCatalogFallback />;

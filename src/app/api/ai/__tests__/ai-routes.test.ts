@@ -134,6 +134,22 @@ describe("AI API Routes", () => {
       vi.stubEnv("YOMIRRA_PUBLIC_GEMINI_ALLOWED", "yes");
     });
 
+    it("rejects invalid optional fields before invoking authorized provider work", async () => {
+      for (const [handler, body] of [
+        [handleSummary, { title: "Fixture", genres: "invalid" }],
+        [handleOcr, { pageUrl: { invalid: true } }],
+        [handleTranslate, { text: "Fixture", targetLanguage: 42 }],
+      ] as const) {
+        const res = await handler(new NextRequest("https://fixture.test", {
+          method: "POST", body: JSON.stringify(body),
+        }));
+        expect(res.status).toBe(400);
+      }
+      expect(generateTitleSummary).not.toHaveBeenCalled();
+      expect(performPageOCR).not.toHaveBeenCalled();
+      expect(translateMangaText).not.toHaveBeenCalled();
+    });
+
     it("rejects an oversized streamed text payload before provider work", async () => {
     const response = await handleSummary(new NextRequest("https://yomirra.example/api/ai/summary", {
       method: "POST",

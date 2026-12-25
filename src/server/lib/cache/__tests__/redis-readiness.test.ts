@@ -68,14 +68,14 @@ vi.mock("ioredis", () => ({
   },
 }));
 
-vi.mock("@/env", () => ({
+vi.mock("@/server/config/env", () => ({
   env: {
     NODE_ENV: "production",
     REDIS_URL: "redis://example.test:6379",
   },
 }));
 
-vi.mock("@/shared/logger", () => ({
+vi.mock("@/server/config/logger", () => ({
   logger: {
     debug: vi.fn(),
     error: vi.fn(),

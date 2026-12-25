@@ -4,7 +4,7 @@ import * as React from "react";
 import { useCollectionStore } from "@/shared/store/collection-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { GuestActionGateModal } from "@/components/auth/guest-action-gate-modal";
+import { GuestActionGateModal } from "@/features/auth";
 import { MangaKey } from "@/shared/types/collection";
 import { Button } from "@/components/ui/button";
 import { FolderPlus } from "@phosphor-icons/react";
@@ -13,7 +13,7 @@ import { useMounted } from "@/shared/hooks/use-mounted";
 import { cn } from "@/shared/utils/cn";
 import { toast } from "@/shared/lib/notify";
 import { useShallow } from "zustand/react/shallow";
-import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
+import { useFolderSuggestions } from "@/features/collections";
 
 interface MangaCollectionButtonProps {
   sourceId: string;

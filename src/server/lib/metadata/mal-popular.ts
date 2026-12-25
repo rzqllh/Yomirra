@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import type { MalPopularFeed, MalPopularWork, MalRankingType } from "@/shared/types/mal";
 import { withCache } from "@/server/lib/cache/redis-cache";
 
@@ -54,7 +55,7 @@ export async function getMalPopular(
   safeOnly = true,
   rankingType: MalRankingType = "bypopularity"
 ): Promise<MalPopularFeed> {
-  const clientId = process.env.MAL_CLIENT_ID?.trim();
+  const clientId = readRuntimeEnv("MAL_CLIENT_ID", process.env.MAL_CLIENT_ID)?.trim();
   if (!clientId) return { status: "unconfigured", works: [], message: "Peringkat MAL belum disiapkan. Peringkat sumber bacaan tetap tersedia." };
   
   const validType: MalRankingType = MAL_RANKING_TYPES.includes(rankingType) ? rankingType : "bypopularity";

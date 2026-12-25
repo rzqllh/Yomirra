@@ -1,5 +1,6 @@
+import type { SiteConfigPatch } from "@/server/common/validation/site-config.schema";
 import { isRedisConfigured, isRedisReady, redis, ensureRedisReady } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { DEFAULT_SITE_CONFIG, type SiteConfig } from "@/shared/types/site-config";
 
 const SITE_CONFIG_KEY = "yomirra:site:config";
@@ -76,7 +77,7 @@ export async function getSiteConfig(): Promise<SiteConfig> {
   return inMemoryConfig;
 }
 
-export async function updateSiteConfig(partial: Partial<SiteConfig>): Promise<SiteConfig> {
+export async function updateSiteConfig(partial: SiteConfigPatch): Promise<SiteConfig> {
   const isProduction = process.env.NODE_ENV === "production";
 
   if (isProduction && !isRedisConfigured) {

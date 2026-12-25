@@ -9,7 +9,7 @@ if (audit && (process.env.YOMIRRA_E2E_MOCK_GEMINI !== "1" || process.env.E2E_ISO
 }
 
 export default defineConfig({
-  testDir: "./e2e",
+  testDir: "./tests/e2e",
   timeout: 30000,
   expect: audit ? { timeout: 15_000 } : {},
   fullyParallel: false,

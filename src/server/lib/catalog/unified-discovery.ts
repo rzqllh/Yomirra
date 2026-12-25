@@ -1,5 +1,5 @@
-import type { HomeFeedManga } from "@/components/home/home-feed-selection";
-import { logger } from "@/shared/logger";
+import type { HomeFeedManga } from "@/shared/types/home-feed";
+import { logger } from "@/server/config/logger";
 import { queryCatalogIndex, type CatalogIndexOptions } from "@/server/lib/catalog/catalog-index";
 import {
   compareLegacyAndCatalogResults,

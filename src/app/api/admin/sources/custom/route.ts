@@ -1,3 +1,4 @@
+import { customSourceIdSchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
@@ -9,7 +10,7 @@ import {
 } from "@/server/lib/sources/custom-source-service";
 import { CustomSourceSchema } from "@/shared/sources/custom-source-schema";
 import { recordAdminAudit } from "@/server/lib/admin/audit-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req);
@@ -105,15 +106,16 @@ export async function DELETE(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const id = searchParams.get("id");
+    const parsed = customSourceIdSchema.safeParse(searchParams.get("id"));
 
-    if (!id) {
+    if (!parsed.success) {
       return NextResponse.json(
         { error: "Parameter 'id' sumber wajib diisi" },
         { status: 400 }
       );
     }
 
+    const id = parsed.data;
     const success = await deleteCustomSource(id);
 
     await recordAdminAudit({

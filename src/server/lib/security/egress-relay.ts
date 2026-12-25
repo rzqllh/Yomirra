@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { isIP } from "node:net";
 import { KIRYUU_ORIGIN, KOMIKINDO_ORIGIN, WESTMANGA_ORIGIN } from "@/shared/sources/source-origins";
 import { isSafeHostname, isSafeIp, parseSafeOutboundUrl, unbracketHostname } from "./outbound-url";
@@ -57,9 +58,9 @@ function normalizeHostAllowlistEntry(rawHost: string): string | null {
 export function resolveEgressRelayConfig(
   env: Record<string, string | undefined> = process.env,
 ): EgressRelayConfig | null {
-  const rawUrl = env.SOURCE_EGRESS_RELAY_URL?.trim();
-  const rawSecret = env.SOURCE_EGRESS_RELAY_SECRET?.trim();
-  const rawSources = env.SOURCE_EGRESS_RELAY_SOURCES?.trim();
+  const rawUrl = readRuntimeEnv("SOURCE_EGRESS_RELAY_URL", env.SOURCE_EGRESS_RELAY_URL)?.trim();
+  const rawSecret = readRuntimeEnv("SOURCE_EGRESS_RELAY_SECRET", env.SOURCE_EGRESS_RELAY_SECRET)?.trim();
+  const rawSources = readRuntimeEnv("SOURCE_EGRESS_RELAY_SOURCES", env.SOURCE_EGRESS_RELAY_SOURCES)?.trim();
 
   if (!rawUrl || !rawSecret || rawSecret.length < 16 || !rawSources) {
     return null;
@@ -99,7 +100,7 @@ export function resolveEgressRelayConfig(
     }
   }
 
-  const rawHosts = env.SOURCE_EGRESS_RELAY_HOSTS?.trim();
+  const rawHosts = readRuntimeEnv("SOURCE_EGRESS_RELAY_HOSTS", env.SOURCE_EGRESS_RELAY_HOSTS)?.trim();
   if (rawHosts) {
     for (const part of rawHosts.split(",")) {
       const normalized = normalizeHostAllowlistEntry(part);

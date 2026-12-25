@@ -1,7 +1,7 @@
+import { isFalsePreference, isTruePreference, parsePreferredLanguages } from "@/server/common/validation/source-preferences.schema";
 import { cookies } from "next/headers";
-import type { NextRequest } from "next/server";
 import { CACHE_TTL, getSourceCacheKey, withCache } from "@/server/lib/cache/redis-cache";
-import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, isPreferenceContentVisible, isSourceContentVisible, shouldHideNsfw, sourceContentCacheScope } from "@/shared/sources/content-policy";
+import { CONTENT_PREFERENCE_COOKIE, DATA_SAVER_COOKIE, LANGUAGE_PREFERENCE_COOKIE, NON_EXPLICIT_PREFERENCE_COOKIE, isPreferenceContentVisible, isSourceContentVisible, sourceContentCacheScope } from "@/shared/sources/content-policy";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import { getSourceCapabilities } from "@/shared/sources/source-capabilities";
 import type { Chapter, MangaSource, SourceReadOptions } from "@/shared/sources/source-types";
@@ -14,49 +14,20 @@ import { assertMangaDexReadingAllowed, getMangaDexRemovalRegistry, isMangaDexRea
 import { attachCanonicalMirrorsToDetail } from "./canonical-matcher";
 import { signItemCover } from "@/server/lib/sign-proxy-url";
 
-/** Public request options are always safe. Do not treat a browser cookie as age proof. */
-export function getRequestReadOptions(request: NextRequest): SourceReadOptions {
-  const params = request.nextUrl.searchParams;
-  const languages = parseLanguages(params.get("languages") ?? request.cookies?.get(LANGUAGE_PREFERENCE_COOKIE)?.value);
-  return {
-    hideNsfw: true,
-    preferredLanguages: languages?.length ? languages.slice(0, 5) : undefined,
-    dataSaver: (params.get("dataSaver") ?? request.cookies?.get(DATA_SAVER_COOKIE)?.value) === "true",
-  };
-}
-
-/** The 18+ preference is an explicit, non-authenticated browser declaration. */
-export async function getVerifiedRequestReadOptions(request: NextRequest): Promise<SourceReadOptions> {
-  const safe = {
-    ...getRequestReadOptions(request),
-    ...(request.cookies?.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value === "true" &&
-      [null, "true"].includes(request.nextUrl.searchParams.get("showNonExplicit")) ? { showNonExplicit: true } : {}),
-  };
-  const requested = !shouldHideNsfw(request.cookies?.get(CONTENT_PREFERENCE_COOKIE)?.value);
-  const query = request.nextUrl.searchParams.get("hideNsfw");
-  if (!requested || (query !== null && query !== "false")) return safe;
-  return { ...safe, hideNsfw: false, allowRestrictedSources: true };
-}
+export { getRequestReadOptions, getVerifiedRequestReadOptions } from "@/server/common/http/request-read-options";
 
 export async function getServerReadOptions(): Promise<SourceReadOptions> {
   const store = await cookies();
-  const requested = !shouldHideNsfw(store.get(CONTENT_PREFERENCE_COOKIE)?.value);
+  const requested = isFalsePreference(store.get(CONTENT_PREFERENCE_COOKIE)?.value);
   return {
     hideNsfw: requested ? false : true,
     ...(requested ? { allowRestrictedSources: true } : {}),
-    ...(store.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value === "true" ? { showNonExplicit: true } : {}),
-    preferredLanguages: parseLanguages(store.get(LANGUAGE_PREFERENCE_COOKIE)?.value),
-    dataSaver: store.get(DATA_SAVER_COOKIE)?.value === "true",
+    ...(isTruePreference(store.get(NON_EXPLICIT_PREFERENCE_COOKIE)?.value) ? { showNonExplicit: true } : {}),
+    preferredLanguages: parsePreferredLanguages(store.get(LANGUAGE_PREFERENCE_COOKIE)?.value),
+    dataSaver: isTruePreference(store.get(DATA_SAVER_COOKIE)?.value),
   };
 }
 
-function parseLanguages(value?: string | null): string[] | undefined {
-  if (!value) return undefined;
-  try {
-    const languages = decodeURIComponent(value).split(",").filter((lang) => /^[a-z]{2}(?:-[a-zA-Z]{2})?$/.test(lang)).slice(0, 5);
-    return languages.length ? languages : undefined;
-  } catch { return undefined; }
-}
 
 export function assertSourceAccess(source: MangaSource, options: SourceReadOptions = {}): void {
   if (!isDiscoverySourceSystemEligible(source)) {

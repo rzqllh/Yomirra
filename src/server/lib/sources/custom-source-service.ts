@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { isRedisConfigured, isRedisReady, redis, ensureRedisReady } from "@/server/lib/cache/redis";
 import { physicalScanPattern, physicalToLogicalRedisKey } from "@/server/lib/cache/redis-key-scope";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
 import { CustomSourceSchema, type CustomSourceDefinition } from "@/shared/sources/custom-source-schema";
 import type { SourceMetadata } from "@/shared/sources/source-types";

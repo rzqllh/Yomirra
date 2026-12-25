@@ -3,7 +3,7 @@ import { isReservedKeiyoushiId } from "@/shared/sources/keiyoushi-candidates";
 import type { SourceMetadata } from "@/shared/sources/source-types";
 import { getCoreSourceOverrides } from "@/server/lib/sources/admin-source-service";
 import { getCustomSources } from "@/server/lib/sources/custom-source-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 /**
  * Mengambil seluruh source metadata dengan runtime overrides dan custom sources dari Redis.

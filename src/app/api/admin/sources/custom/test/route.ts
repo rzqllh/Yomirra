@@ -4,7 +4,7 @@ import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/sec
 import { testCustomSourceParser } from "@/server/lib/sources/custom-source-service";
 import { readBoundedJson } from "@/server/lib/security/bounded-json";
 import { CustomSourceSchema } from "@/shared/sources/custom-source-schema";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 const MAX_TEST_BODY_BYTES = 16 * 1024;
 

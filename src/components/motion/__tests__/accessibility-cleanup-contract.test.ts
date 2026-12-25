@@ -17,7 +17,7 @@ describe("accessibility cleanup contracts", () => {
   });
 
   it("keeps reader panel motion reduced and exposes modal semantics when not docked", () => {
-    const source = read("src/components/reader/reader-panel-shell.tsx");
+    const source = read("src/features/reader/components/reader-panel-shell.tsx");
 
     expect(source).toContain("useReducedMotion");
     expect(source).toContain('role="dialog"');
@@ -45,8 +45,8 @@ describe("accessibility cleanup contracts", () => {
     const dialog = read("src/components/ui/dialog.tsx");
     const sheet = read("src/components/ui/sheet.tsx");
     const filterDrawer = read("src/components/ui/filter-drawer-shell.tsx");
-    const chapterDrawer = read("src/components/reader/reader-chapter-drawer.tsx");
-    const readerError = read("src/components/reader/page-image-error.tsx");
+    const chapterDrawer = read("src/features/reader/components/reader-chapter-drawer.tsx");
+    const readerError = read("src/features/reader/components/page-image-error.tsx");
     const onboarding = read("src/components/overlays/onboarding-overlay.tsx");
 
     expect(dialog).toContain("size-11");
@@ -61,7 +61,7 @@ describe("accessibility cleanup contracts", () => {
 
   it("keeps critical error-state surfaces free of continuous decorative animation", () => {
     const errorState = read("src/components/states/error-state.tsx");
-    const readerError = read("src/components/reader/page-image-error.tsx");
+    const readerError = read("src/features/reader/components/page-image-error.tsx");
 
     expect(errorState).not.toMatch(/animate-(spin|pulse|bounce|ping)/);
     expect(readerError).not.toMatch(/animate-(spin|pulse|bounce|ping)/);

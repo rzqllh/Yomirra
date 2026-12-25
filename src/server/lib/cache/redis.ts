@@ -1,6 +1,7 @@
 import type { RedisOptions } from "ioredis";
-import { env } from "@/env";
-import { logger } from "@/shared/logger";
+import { readRedisConfigured } from "@/server/config/runtime-env.schema";
+import { env } from "@/server/config/env";
+import { logger } from "@/server/config/logger";
 import { redisKeyNamespace } from "./redis-key-scope";
 import { RedisCircuitGuard, isQuotaExceededError, waitForRedisReady } from "./redis-circuit";
 
@@ -10,7 +11,7 @@ const globalForRedis = globalThis as unknown as {
 
 let hasLoggedConnError = false;
 
-export const isRedisConfigured = Boolean(process.env.REDIS_URL);
+export const isRedisConfigured = readRedisConfigured(process.env.REDIS_URL);
 
 const createRedisClient = (): RedisCircuitGuard => {
   const baseOptions: RedisOptions = {

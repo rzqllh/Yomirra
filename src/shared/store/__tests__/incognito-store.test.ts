@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useReaderSession } from "@/shared/hooks/use-reader-session";
-import { useReadingTimer } from "@/shared/hooks/use-reading-timer";
+import { useReaderSession } from "@/features/reader/hooks/use-reader-session";
+import { useReadingTimer } from "@/features/reader/hooks/use-reading-timer";
 import { bookmarkSuggestionKey, dismissBookmarkSuggestion, noteCompletedChapter, takeBookmarkSuggestion } from "@/shared/lib/bookmark-suggestion";
 import { useHistoryStore } from "../history-store";
 import { useReaderStore } from "../reader-store";

@@ -14,7 +14,7 @@ import {isDiscoverySourceSystemEligible} from "@/shared/sources/discovery-source
 import {classifyContent, isSourceContentVisible} from "@/shared/sources/content-policy";
 import {getCatalogWorkHref, getMangaDetailHref} from "@/shared/lib/routes";
 import {ReviewedWorkBookmark} from "@/components/komik/reviewed-work-bookmark";
-import { CanonicalChapterList } from "@/components/komik/canonical-chapter-list";
+import { CanonicalChapterList } from "@/features/catalog-detail";
 import { BookmarkButton } from "@/components/komik/bookmark-button";
 import { CatalogBackButton } from "@/components/komik/catalog-back-button";
 import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";

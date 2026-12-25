@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { loadSourceChapters, loadSourceDetail } from "@/server/lib/sources/content-access";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
-import { mangaParamsSchema } from "@/server/lib/validation/api";
+import { mangaParamsSchema } from "@/server/common/validation/source-route.schema";
 
 const CHAPTERS_CACHE_POLICY = { maxAge: 180, sMaxAge: 1800, staleWhileRevalidate: 3600 };
 

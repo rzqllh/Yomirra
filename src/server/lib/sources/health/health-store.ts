@@ -1,5 +1,5 @@
 import { ensureRedisReady, isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { hasReaderImageEvidence } from "./probe-coverage";
 import type {
   SourceHealthSnapshot,

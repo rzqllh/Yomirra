@@ -1,7 +1,8 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
 import { rasterImageContentType } from "@/shared/lib/raster-image";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { KEIYOUSHI_CANDIDATES, candidatePortKind } from "@/shared/sources/keiyoushi-candidates";
 import { classifyContent } from "@/shared/sources/content-policy";
 import type { MangaItem } from "@/shared/sources/source-types";
@@ -17,7 +18,7 @@ import { isTursoCatalogEnabled, lookupTursoCatalogBatch } from "@/server/lib/met
  */
 const supported = new Set(["manhwa-list", "izanamiscans", "ainzscansid", "soul-scans"]);
 
-export function privateBetaSources(approved = process.env.YOMIRRA_PRIVATE_BETA_SOURCE_IDS ?? "") {
+export function privateBetaSources(approved = readRuntimeEnv("YOMIRRA_PRIVATE_BETA_SOURCE_IDS", process.env.YOMIRRA_PRIVATE_BETA_SOURCE_IDS) ?? "") {
   const allowed = new Set(approved.split(",").map(id => id.trim()).filter(Boolean));
   return KEIYOUSHI_CANDIDATES.map(c => {
     const implementation=candidatePortKind(c.id);

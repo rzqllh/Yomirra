@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { reserveCatalogRequest } from "@/server/lib/metadata/catalog-budget";
@@ -1940,7 +1941,7 @@ export class CatalogIndex {
       });
     }
 
-    const configuredPath = this.options.dbPath ?? process.env.YOMIRRA_CATALOG_V3_PATH;
+    const configuredPath = this.options.dbPath ?? readRuntimeEnv("YOMIRRA_CATALOG_V3_PATH", process.env.YOMIRRA_CATALOG_V3_PATH);
     const hasLocalDb = Boolean(configuredPath && configuredPath.trim());
     const shouldUseConfiguredTurso =
       this.options.useConfiguredTurso === true ||
@@ -2002,7 +2003,7 @@ export class CatalogIndex {
         : { available: false, reason: status.reason };
     }
 
-    const configuredPath = this.options.dbPath ?? process.env.YOMIRRA_CATALOG_V3_PATH;
+    const configuredPath = this.options.dbPath ?? readRuntimeEnv("YOMIRRA_CATALOG_V3_PATH", process.env.YOMIRRA_CATALOG_V3_PATH);
     const hasLocalDb = Boolean(configuredPath && configuredPath.trim());
     const shouldUseConfiguredTurso =
       this.options.useConfiguredTurso === true ||
@@ -2048,7 +2049,7 @@ export class CatalogIndex {
       return queryTursoV3Indexed(this.options.tursoSlot, request, { reserveBudget: false, requireReadableManifest: isUnifiedCatalogActive() });
     }
 
-    const configuredPath = this.options.dbPath ?? process.env.YOMIRRA_CATALOG_V3_PATH;
+    const configuredPath = this.options.dbPath ?? readRuntimeEnv("YOMIRRA_CATALOG_V3_PATH", process.env.YOMIRRA_CATALOG_V3_PATH);
     const hasLocalDb = Boolean(configuredPath && configuredPath.trim());
     const shouldUseConfiguredTurso =
       this.options.useConfiguredTurso === true ||

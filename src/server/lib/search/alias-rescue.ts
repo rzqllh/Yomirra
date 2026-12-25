@@ -3,7 +3,7 @@ import { buildAliasRescuePrompt } from "@/server/lib/ai/prompts";
 import { normalizeQuery, sanitizePrompt } from "@/server/lib/cache/normalizer";
 import { getCanonicalStore } from "@/server/lib/sources/canonical-store";
 import type { AliasSearchResult } from "@/shared/types/search";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { aliasQueryHash, getTitleAliasStore, type TitleAliasStore } from "./title-alias-store";
 import { distinctTitles, searchAcrossTitles, type FanoutOptions } from "./title-fanout";
 

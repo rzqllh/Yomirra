@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import {
   ensureRedisReady,
   isRedisCommandAllowed,
@@ -136,10 +137,10 @@ function isStandaloneLegacyServiceEnabled(
   service: OptionalService,
   hasTursoSlots: boolean,
 ): boolean {
-  if (service === "gemini") return process.env.YOMIRRA_GEMINI_FREE_CONFIRMED === "yes";
-  if (service === "mangaupdates") return process.env.YOMIRRA_MANGAUPDATES_METADATA === "permitted";
+  if (service === "gemini") return readRuntimeEnv("YOMIRRA_GEMINI_FREE_CONFIRMED", process.env.YOMIRRA_GEMINI_FREE_CONFIRMED) === "yes";
+  if (service === "mangaupdates") return readRuntimeEnv("YOMIRRA_MANGAUPDATES_METADATA", process.env.YOMIRRA_MANGAUPDATES_METADATA) === "permitted";
   if (service === "mangabaka") {
-    return !hasTursoSlots && process.env.YOMIRRA_MANGABAKA_METADATA === "permitted";
+    return !hasTursoSlots && readRuntimeEnv("YOMIRRA_MANGABAKA_METADATA", process.env.YOMIRRA_MANGABAKA_METADATA) === "permitted";
   }
   return false;
 }

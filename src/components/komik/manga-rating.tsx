@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Star } from "@phosphor-icons/react";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { GuestActionGateModal } from "@/components/auth/guest-action-gate-modal";
+import { GuestActionGateModal } from "@/features/auth";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui/button";
 import {

@@ -35,7 +35,7 @@ vi.mock("@/server/lib/admin/audit-service", () => ({
   recordAdminAudit: state.recordAdminAudit,
 }));
 
-vi.mock("@/shared/logger", () => ({
+vi.mock("@/server/config/logger", () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),

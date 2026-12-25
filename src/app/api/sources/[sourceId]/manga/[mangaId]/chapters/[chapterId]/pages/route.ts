@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { signChapterImages } from "@/server/lib/sign-proxy-url";
 import { loadReadableSourcePages } from "@/server/lib/sources/content-access";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
-import { chapterParamsSchema } from "@/server/lib/validation/api";
+import { chapterParamsSchema } from "@/server/common/validation/source-route.schema";
 
 const PAGES_CACHE_POLICY = { maxAge: 300, sMaxAge: 3600, staleWhileRevalidate: 86400 };
 

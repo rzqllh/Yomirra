@@ -1,3 +1,4 @@
+import { externalManifestUrlSchema } from "@/server/common/validation/source-route.schema";
 import type { MangaSource } from "@/shared/sources/source-types";
 import { sourceMap, sources } from "./adapters";
 import { HttpClient } from "./adapters/base/http-client";
@@ -92,6 +93,9 @@ export class SourceManager {
         const { getCustomSourceById } = await import("./custom-source-service");
         if (await getCustomSourceById(normalizedId)) {
           throw new Error("SECURITY_REJECTED: Cannot use an external manifest with a registered source identity.");
+        }
+        if (!externalManifestUrlSchema.safeParse(manifestUrl).success) {
+          throw new Error("SECURITY_REJECTED: Invalid external manifest URL.");
         }
         const manifest = await loadExternalManifest(normalizedId, manifestUrl, async () => {
           const data = await fetchDynamicSourceJson(manifestUrl, normalizedId, "external", 256 * 1024);

@@ -4,7 +4,7 @@ import { secretsEqual } from "@/server/lib/auth/admin-auth";
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 
 export const dynamic = "force-dynamic";
 

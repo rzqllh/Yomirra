@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { secretsEqual } from "@/server/lib/auth/admin-auth";
 import { sendHealthDigest } from "@/server/lib/ops/health-digest";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { readerCoverage } from "@/server/lib/sources/health/health-evidence";
 import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";

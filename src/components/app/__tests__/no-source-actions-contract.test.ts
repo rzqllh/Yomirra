@@ -8,8 +8,8 @@ const read = (relativePath: string) =>
 describe("no-source empty state actions", () => {
   it("points every no-source empty state to source management", () => {
     const home = read("src/app/(web)/(home)/page.tsx");
-    const popular = read("src/components/popular/popular-page-view.tsx");
-    const search = read("src/components/search/search-results.tsx");
+    const popular = read("src/features/popular/components/popular-page-view.tsx");
+    const search = read("src/features/search/components/search-results.tsx");
 
     for (const surface of [home, popular, search]) {
       expect(surface).toContain("Kelola sumber");
@@ -18,7 +18,7 @@ describe("no-source empty state actions", () => {
   });
 
   it("gives the initial search empty state a clean next action", () => {
-    const search = read("src/components/search/search-results.tsx");
+    const search = read("src/features/search/components/search-results.tsx");
 
     expect(search).toContain("Jelajahi komik");
     expect(search).toContain('href="/library"');

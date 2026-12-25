@@ -1,3 +1,4 @@
+import { adminSessionSchema } from "@/server/common/validation/admin-input.schema";
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -92,10 +93,9 @@ export async function POST(request: NextRequest) {
       { status: body.ok ? 400 : body.status },
     );
   }
-  const input = (body.data as { passkey?: unknown }).passkey;
-  const passkey = typeof input === "string" ? input.trim() : "";
+  const parsed = adminSessionSchema.safeParse(body.data);
 
-  if (!passkey) {
+  if (!parsed.success) {
     return NextResponse.json(
       { error: "Passkey is required", code: "missing_token" },
       { status: 400 },
@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
 
   const authRequest = new Request(request.url, {
     method: "GET",
-    headers: { "x-admin-key": passkey },
+    headers: { "x-admin-key": parsed.data.passkey },
   });
   const auth = await verifyAdminRequest(authRequest);
 

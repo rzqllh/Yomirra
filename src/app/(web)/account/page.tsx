@@ -9,7 +9,7 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
-import { GuestMergeDialog } from "@/components/account/guest-merge-dialog";
+import { GuestMergeDialog } from "@/features/account";
 import { Button } from "@/components/ui/button";
 import {
   UserCircle,

@@ -14,18 +14,18 @@ import {
   it,
   vi,
 } from "vitest";
-import { HomeFeedClient, SPOTLIGHT_AUTOPLAY_MS } from "@/components/home/home-feed-client";
-import { HomeView } from "@/components/home/home-view";
-import { EditorialSpotlight } from "@/components/home/editorial-spotlight";
-import { HomeHero, HERO_COLLAGE_CACHE_KEY, isVerifiedSafeHeroCandidate } from "@/components/home/home-hero";
-import { HomeLeaderboardPanel } from "@/components/home/home-leaderboard-panel";
+import { HomeFeedClient, SPOTLIGHT_AUTOPLAY_MS } from "@/features/home/components/home-feed-client";
+import { HomeView } from "@/features/home/components/home-view";
+import { EditorialSpotlight } from "@/features/home/components/editorial-spotlight";
+import { HomeHero, HERO_COLLAGE_CACHE_KEY, isVerifiedSafeHeroCandidate } from "@/features/home/components/home-hero";
+import { HomeLeaderboardPanel } from "@/features/home/components/home-leaderboard-panel";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useBootStore } from "@/shared/store/boot-store";
 import {
   isConfidentHomeDuplicate,
   selectSpotlightItems,
   type HomeFeedManga,
-} from "@/components/home/home-feed-selection";
+} from "@/features/home/components/home-feed-selection";
 
 const motionState = vi.hoisted(() => ({ reduced: false }));
 

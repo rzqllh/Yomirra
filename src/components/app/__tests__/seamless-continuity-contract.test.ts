@@ -72,7 +72,7 @@ describe("Seamless Continuity Contracts (WS5)", () => {
   describe("Navigation & History Stack Contracts (WS3 Contract)", () => {
     it("ensures ChapterRow and Mulai Baca use push navigation and trigger navigation intent", () => {
       const chapterRow = read("src/components/komik/chapter-row.tsx");
-      const detailView = read("src/components/komik/manga-detail-view.tsx");
+      const detailView = read("src/features/catalog-detail/components/manga-detail-view.tsx");
 
       // Entry points from detail must NOT use replace, they must use push and beginNavigationIntent
       expect(chapterRow).not.toMatch(/<Link[\s\S]*?replace[\s\S]*?aria-label/);
@@ -83,9 +83,9 @@ describe("Seamless Continuity Contracts (WS5)", () => {
     });
 
     it("ensures intra-reader chapter-to-chapter navigation uses replace to avoid history pollution", () => {
-      const readerShell = read("src/components/reader/reader-shell.tsx");
-      const pagedReader = read("src/components/reader/paged-reader.tsx");
-      const verticalReader = read("src/components/reader/continuous-vertical-reader.tsx");
+      const readerShell = read("src/features/reader/components/reader-shell.tsx");
+      const pagedReader = read("src/features/reader/components/paged-reader.tsx");
+      const verticalReader = read("src/features/reader/components/continuous-vertical-reader.tsx");
 
       expect(readerShell).toContain("router.replace(href)");
       expect(pagedReader).toContain("router.replace(href)");
@@ -98,13 +98,13 @@ describe("Seamless Continuity Contracts (WS5)", () => {
 
   describe("Reader Unified Loading & Single Skeleton Contract (WS3 Contract)", () => {
     it("ensures ReaderImage contains zero spinning loader circles (animate-spin removed)", () => {
-      const readerImage = read("src/components/reader/reader-image.tsx");
+      const readerImage = read("src/features/reader/components/reader-image.tsx");
       expect(readerImage).not.toContain("animate-spin");
       expect(readerImage).toContain("aspectRatio");
     });
 
     it("ensures ReaderShell renders real chapterTitle rather than hardcoded 'Loading...'", () => {
-      const readerView = read("src/components/reader/reader-view.tsx");
+      const readerView = read("src/features/reader/components/reader-view.tsx");
       expect(readerView).not.toContain('chapterTitle="Loading..."');
       expect(readerView).toContain("chapterTitle={chapterTitle}");
     });
@@ -126,7 +126,7 @@ describe("Seamless Continuity Contracts (WS5)", () => {
 
   describe("Editorial Spotlight responsive layout and empty state", () => {
     it("can stretch to the adjacent leaderboard and avoids placeholder copy", () => {
-      const spotlight = read("src/components/home/editorial-spotlight.tsx");
+      const spotlight = read("src/features/home/components/editorial-spotlight.tsx");
       expect(spotlight).toContain("min-h-67 min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85");
       expect(spotlight).toContain("koma-clip");
       expect(spotlight).not.toContain("Sinopsis belum tersedia");
@@ -139,7 +139,7 @@ describe("Seamless Continuity Contracts (WS5)", () => {
     it("connects the native Home hero search anchor to the shared hook", () => {
       const topNav = read("src/components/chrome/top-nav.tsx");
       const header = read("src/components/chrome/header.tsx");
-      const homeHero = read("src/components/home/home-hero.tsx");
+      const homeHero = read("src/features/home/components/home-hero.tsx");
       expect(topNav).toContain('useSearchAnchorPastHeader(isHome ? "home-hero-search"');
       expect(header).toContain("useSearchAnchorPastHeader(heroSearchAnchorId");
       expect(homeHero).toContain('loadingFallback ? "home-hero-search-loading" : "home-hero-search"');

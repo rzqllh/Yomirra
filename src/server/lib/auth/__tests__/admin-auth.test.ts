@@ -287,7 +287,7 @@ describe("Admin Auth Verification Helper", () => {
   it("logs a production warning once when falling back without ADMIN_SESSION_SECRET", async () => {
     vi.stubEnv("NODE_ENV", "production");
     process.env.ADMIN_KEY = "shared-admin-key";
-    const { logger } = await import("@/shared/logger");
+    const { logger } = await import("@/server/config/logger");
     const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
 
     const { createAdminSessionToken, verifyAdminSessionToken } = await import("../admin-auth");

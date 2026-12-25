@@ -1,3 +1,4 @@
+import { redisKeySchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import {
@@ -7,7 +8,7 @@ import {
 } from "@/server/lib/security/rate-limit";
 import { getRedisKeyDetail } from "@/server/lib/cache/admin-redis-service";
 import { isApplicationRedisKey } from "@/server/lib/cache/redis-key-scope";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 function noStore(response: NextResponse) {
   response.headers.set("Cache-Control", "private, no-store");
@@ -25,9 +26,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const key = searchParams.get("key");
+    const parsed = redisKeySchema.safeParse(searchParams.get("key"));
 
-    if (!key) {
+    if (!parsed.success) {
       const response = NextResponse.json(
         { error: "Parameter 'key' wajib diisi" },
         { status: 400 }
@@ -35,6 +36,7 @@ export async function GET(req: NextRequest) {
       return noStore(applyRateLimitHeaders(response, rateLimit));
     }
 
+    const key = parsed.data;
     if (!isApplicationRedisKey(key)) {
       const response = NextResponse.json(
         { error: "Key harus berada dalam namespace aplikasi" },

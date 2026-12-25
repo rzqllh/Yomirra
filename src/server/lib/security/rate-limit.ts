@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import {
@@ -5,7 +6,7 @@ import {
   isRedisConfigured,
   redis,
 } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { NextResponse } from "next/server";
 
 export interface RateLimitResult {
@@ -141,7 +142,7 @@ function normalizeValidIp(raw: string | undefined): string | undefined {
 }
 
 function hasValidTrustedProxySecret(request: Request): boolean {
-  const configured = process.env.TRUSTED_PROXY_SECRET?.trim();
+  const configured = readRuntimeEnv("TRUSTED_PROXY_SECRET", process.env.TRUSTED_PROXY_SECRET)?.trim();
   if (!configured) return true;
   const provided = request.headers.get("x-yomirra-proxy-secret")?.trim() ?? "";
   if (!provided) return false;
@@ -152,8 +153,8 @@ function hasValidTrustedProxySecret(request: Request): boolean {
 
 export function getRateLimitIdentity(request: Request): string {
   const provider =
-    process.env.TRUSTED_PROXY_PROVIDER?.toLowerCase().trim() ||
-    (process.env.VERCEL === "1" ? "vercel" : "");
+    readRuntimeEnv("TRUSTED_PROXY_PROVIDER", process.env.TRUSTED_PROXY_PROVIDER)?.toLowerCase().trim() ||
+    (readRuntimeEnv("VERCEL", process.env.VERCEL) === "1" ? "vercel" : "");
 
   if ((provider === "caddy" || provider === "nginx") && !hasValidTrustedProxySecret(request)) {
     return "untrusted-proxy";

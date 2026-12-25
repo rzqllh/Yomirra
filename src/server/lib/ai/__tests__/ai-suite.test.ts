@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
 import { callGeminiGenerateContent, generateAiVision, isAIConfigured } from "../ai-provider";
 import { getGeminiGateway, MockGeminiGateway, resetGeminiGatewayForTesting } from "../gemini-gateway";
@@ -9,7 +9,7 @@ import { translateMangaText } from "../translation-service";
 import { analyzeMangaPageVision } from "../vision-service";
 import { summarizeMangaMetadata } from "../text-summary-service";
 
-vi.mock("@/env", () => ({ env: { GEMINI_API_KEY: "fixture-key" } }));
+vi.mock("@/server/config/env", () => ({ env: { GEMINI_API_KEY: "fixture-key" } }));
 vi.mock("@/server/lib/security/outbound-policy", () => ({ safeFetch: vi.fn() }));
 
 describe("legacy server AI admission", () => {

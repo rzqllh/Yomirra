@@ -59,7 +59,7 @@ describe("navigation continuity contracts", () => {
     expect(searchPage).toContain("<SearchPageView />");
     expect(searchPage).toContain("fallback={<SearchLoading />}");
     expect(read("src/app/(web)/search/loading.tsx")).toContain('<DestinationHeader destination="search" />');
-    expect(read("src/components/search/search-page-view.tsx")).toContain('<DestinationHeader destination="search" />');
+    expect(read("src/features/search/components/search-page-view.tsx")).toContain('<DestinationHeader destination="search" />');
     expect(libraryPage).toContain("<PageContainer hasMobileHeader>");
     expect(librarySkeleton).toContain("useSettingsStore");
     expect(librarySkeleton).toContain("viewMode={skeletonViewMode}");

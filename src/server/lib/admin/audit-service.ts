@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isRedisConfigured, redis } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export interface AdminAuditActor {
   uid: string;

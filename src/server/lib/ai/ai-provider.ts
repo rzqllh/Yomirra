@@ -1,4 +1,4 @@
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { hashCacheKey, sanitizePrompt } from "@/server/lib/cache/normalizer";
 import { getGeminiGateway } from "./gemini-gateway";
 

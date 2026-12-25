@@ -1,3 +1,4 @@
+import { readRuntimeEnv } from "@/server/config/runtime-env.schema";
 export interface CloudflareAiBinding {
   run(model: string, input: unknown): Promise<unknown>;
 }
@@ -45,5 +46,5 @@ export function isCloudflareWorkersRuntime(): boolean {
   ) {
     return true;
   }
-  return process.env.YOMIRRA_CF_WORKERS?.trim() === "1";
+  return readRuntimeEnv("YOMIRRA_CF_WORKERS", process.env.YOMIRRA_CF_WORKERS)?.trim() === "1";
 }

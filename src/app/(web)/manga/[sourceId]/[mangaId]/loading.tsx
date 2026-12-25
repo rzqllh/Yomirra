@@ -1,4 +1,4 @@
-import { MangaDetailSkeleton } from "@/components/komik/manga-detail-skeleton";
+import { MangaDetailSkeleton } from "@/features/catalog-detail";
 
 export default function Loading() {
   return <MangaDetailSkeleton />;

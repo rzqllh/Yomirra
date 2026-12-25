@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states/empty-state";
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
-import { UnifiedFeed } from "@/components/home/unified-feed";
+import { UnifiedFeed } from "@/app/(web)/(home)/components/unified-feed";
 import { catalogSnapshotScope } from "@/shared/lib/catalog-snapshot-scope";
 import { parseDisabledSourceIdsCookie, selectDiscoverySources } from "@/shared/sources/discovery-source-policy";
 

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { matchTitles, normalizeTitle } from "@/shared/lib/title-matcher";
 import type { CanonicalMirror, MangaDetail } from "@/shared/sources/source-types";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import {
   getGeminiGateway,
   type AiGatewayFailureReason,

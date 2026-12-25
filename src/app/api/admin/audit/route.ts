@@ -1,8 +1,9 @@
+import { auditQuerySchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { getAdminAuditLog } from "@/server/lib/admin/audit-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const searchParams = req.nextUrl.searchParams;
-    const limit = parseInt(searchParams.get("limit") || "50", 10);
+    const parsed = auditQuerySchema.safeParse({ limit: searchParams.get("limit") || "50" });
+    if (!parsed.success) return NextResponse.json({ error: "Parameter limit tidak valid" }, { status: 400 });
+    const { limit } = parsed.data;
     const auditLog = await getAdminAuditLog(limit);
 
     return NextResponse.json({

@@ -31,7 +31,7 @@ import {
   Variant8DualTone,
   Variant9EdgeToEdge,
   Variant10AsymmetricThumb,
-} from "@/components/lab/dock-variants"
+} from "@/features/lab"
 
 interface VariantMeta {
   id: number

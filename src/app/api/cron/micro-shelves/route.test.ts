@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { runMicroShelvesCron } from "@/server/lib/workers/micro-shelves-cron";
 import { POST } from "./route";
 
-vi.mock("@/env", () => ({ env: {} }));
+vi.mock("@/server/config/env", () => ({ env: {} }));
 vi.mock("@/server/lib/workers/micro-shelves-cron", () => ({ runMicroShelvesCron: vi.fn() }));
 const run = vi.mocked(runMicroShelvesCron);
 const post = (authorization?: string) => POST(new Request("http://localhost/api/cron/micro-shelves", {

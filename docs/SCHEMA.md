@@ -41,7 +41,7 @@ Saat mengubah [dokumen identitas](../src/shared/lib/library-identity-overlay.ts)
 
 1. `performDryRun` membaca dan memvalidasi berkas serta menghitung dampaknya tanpa mengubah store.
 2. `executeCoordinatedRestore` menghitung keadaan tujuan untuk mode `merge` atau `replace`. Konflik judul menggunakan waktu pembaruan. Jika nilainya sama, versi lokal dipertahankan saat penggabungan.
-3. Pemulihan menerapkan pengaturan yang tercantum dalam skema. Dialog [ekspor dan pemulihan](../src/components/settings/backup-restore-modal.tsx) memetakan OLED ke `dark`. Berkas tidak memuat gambar unduhan.
+3. Pemulihan menerapkan pengaturan yang tercantum dalam skema. Dialog [ekspor dan pemulihan](../src/features/settings/components/backup-restore-modal.tsx) memetakan OLED ke `dark`. Berkas tidak memuat gambar unduhan.
 4. Kegagalan saat penerapan memicu pemulihan keadaan dalam memori. Impor lokal dan sinkronisasi akun adalah operasi terpisah.
 
 Sebelum mengubah format, uji contoh lama, data rusak, versi mendatang, duplikat, kolom opsional, penghapusan, dan kegagalan di tengah pemulihan. [Tes mesin cadangan](../src/shared/lib/__tests__/backup-engine.test.ts).

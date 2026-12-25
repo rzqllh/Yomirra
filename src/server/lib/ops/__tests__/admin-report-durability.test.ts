@@ -2,7 +2,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 const state=vi.hoisted(()=>({eval:vi.fn(),lrange:vi.fn(),ready:vi.fn()}));
 vi.mock("@/server/lib/cache/redis",()=>({isRedisConfigured:true,ensureRedisReady:state.ready,redis:{eval:state.eval,lrange:state.lrange}}));
-vi.mock("@/shared/logger",()=>({logger:{warn:vi.fn()}}));
+vi.mock("@/server/config/logger",()=>({logger:{warn:vi.fn()}}));
 import {enqueueUserReport,getStoredUserReports,updateReportStatus} from "../admin-report-service";
 beforeEach(()=>{vi.resetAllMocks();state.ready.mockResolvedValue(undefined);});
 describe("durable report list",()=>{

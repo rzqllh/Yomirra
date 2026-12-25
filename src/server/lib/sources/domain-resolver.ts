@@ -1,5 +1,6 @@
+import { readSourceDomain } from "@/server/config/runtime-env.schema";
 import { isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { KIRYUU_ORIGIN, KOMIKINDO_ORIGIN, WESTMANGA_ORIGIN } from "@/shared/sources/source-origins";
 
 export type DomainRole = "frontend" | "api" | "cdn";
@@ -177,10 +178,8 @@ export class DomainResolver {
       ? `SOURCE_${normalizedId.replace(/-/g, "_").toUpperCase()}_API_DOMAIN`
       : `SOURCE_${normalizedId.replace(/-/g, "_").toUpperCase()}_DOMAIN`;
 
-    const envDomain = process.env[envKey];
-    if (envDomain && envDomain.trim()) {
-      return envDomain.trim().replace(/\/+$/, "");
-    }
+    const envDomain = readSourceDomain(process.env[envKey]);
+    if (envDomain) return envDomain;
 
     // Default if not in known config
     if (!config) {

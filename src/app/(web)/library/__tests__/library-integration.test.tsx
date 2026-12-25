@@ -2,7 +2,7 @@ import React from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import UpdatesPage from "@/app/(web)/updates/page";
-import { LibraryPageView } from "@/components/library/library-page-view";
+import { LibraryPageView } from "@/features/explore";
 
 // Mock next/navigation
 const mockRedirect = vi.fn();
@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Mock hooks
-vi.mock("@/shared/hooks/use-library-catalog", () => ({
+vi.mock("@/features/explore/hooks/use-library-catalog", () => ({
   useLibraryCatalog: () => ({
     isMounted: true,
     totalLibraryCount: 10,
@@ -50,23 +50,23 @@ vi.mock("@/shared/hooks/use-library-catalog", () => ({
   }),
 }));
 
-vi.mock("@/components/library/library-toolbar", () => ({
+vi.mock("@/features/explore/components/library-toolbar", () => ({
   LibraryToolbar: () => <div data-testid="library-toolbar">Library Toolbar</div>,
 }));
 
-vi.mock("@/components/library/library-status-rail", () => ({
+vi.mock("@/features/explore/components/library-status-rail", () => ({
   LibraryStatusRail: () => <div data-testid="library-status-rail">Library Status Rail</div>,
 }));
 
-vi.mock("@/components/library/library-collection-rail", () => ({
+vi.mock("@/features/explore/components/library-collection-rail", () => ({
   LibraryCollectionRail: () => <div data-testid="library-collection-rail">Library Collection Rail</div>,
 }));
 
-vi.mock("@/components/library/library-results", () => ({
+vi.mock("@/features/explore/components/library-results", () => ({
   LibraryResults: () => <div data-testid="library-results">Library Results</div>,
 }));
 
-vi.mock("@/components/updates/updates-list", () => ({
+vi.mock("@/features/updates", () => ({
   UpdatesList: () => <div data-testid="updates-list">Updates List</div>,
 }));
 

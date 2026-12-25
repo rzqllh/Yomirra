@@ -10,7 +10,7 @@ import type {
 import { getAllSourceMetadata, getSourceMetadata } from "@/shared/sources/source-registry";
 import { getRuntimeSource, getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import { isContentVisible } from "@/shared/sources/content-policy";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { decodeProbeImage } from "./probe-image";
 
 // The first popular title may be restricted or exceed the chapter response limit.
