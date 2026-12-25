@@ -1,4 +1,4 @@
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { AI_TASK_SCHEMAS, getGeminiResponseSchema, parseAiTaskOutput, type AiTaskData, type AiTaskType } from "./schemas";
 import { RateLimiter, type RateLimiterOptions } from "./rate-limiter";
 import { CacheManager, MemoryAiCacheStore } from "@/server/lib/cache/cache-manager";

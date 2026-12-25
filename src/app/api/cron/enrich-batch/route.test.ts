@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { runEnrichmentBatch } from "@/server/lib/workers/enrichment-batch";
 import { POST } from "./route";
 
-vi.mock("@/env", () => ({ env: {} }));
+vi.mock("@/server/config/env", () => ({ env: {} }));
 vi.mock("@/server/lib/workers/enrichment-batch", () => ({ runEnrichmentBatch: vi.fn() }));
 
 const batch = vi.mocked(runEnrichmentBatch);

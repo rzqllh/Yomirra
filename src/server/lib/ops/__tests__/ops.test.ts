@@ -36,7 +36,7 @@ vi.mock("@/server/lib/cache/redis", () => ({
   },
 }));
 
-vi.mock("@/shared/logger", () => ({
+vi.mock("@/server/config/logger", () => ({
   logger: {
     warn: vi.fn(),
     error: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock("@/server/lib/sources/health/probe", () => ({
 }));
 
 // Mock env
-vi.mock("@/env", () => ({
+vi.mock("@/server/config/env", () => ({
   env: {
     TELEGRAM_BOT_TOKEN: "mock-bot-token",
     TELEGRAM_CHAT_ID: "123456",
@@ -230,7 +230,7 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
     });
 
     it("missing Telegram config returns false safely without throwing (no-op)", async () => {
-      const { env } = await import("@/env");
+      const { env } = await import("@/server/config/env");
       const origToken = env.TELEGRAM_BOT_TOKEN;
       (env as any).TELEGRAM_BOT_TOKEN = undefined;
 

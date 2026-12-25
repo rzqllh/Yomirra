@@ -16,7 +16,7 @@ import {
 } from "@/server/lib/sources/health/background-probe";
 import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import { getAllSourceMetadata } from "@/shared/sources/source-registry";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { isRecentEvidence, LISTING_FRESHNESS_MS } from "@/server/lib/sources/health/health-evidence";
 
 export const dynamic = "force-dynamic";

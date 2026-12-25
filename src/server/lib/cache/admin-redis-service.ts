@@ -5,7 +5,7 @@ import {
   physicalScanPattern,
   physicalToLogicalRedisKey,
 } from "./redis-key-scope";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import type { RedisKeyDetail, RedisKeyItem, RedisTelemetry } from "@/shared/types/admin";
 
 const MAX_SCAN_ITERATIONS = 200;

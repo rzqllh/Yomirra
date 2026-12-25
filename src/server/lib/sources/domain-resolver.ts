@@ -1,5 +1,5 @@
 import { isRedisConfigured, isRedisCommandAllowed, redis } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { KIRYUU_ORIGIN, KOMIKINDO_ORIGIN, WESTMANGA_ORIGIN } from "@/shared/sources/source-origins";
 
 export type DomainRole = "frontend" | "api" | "cdn";

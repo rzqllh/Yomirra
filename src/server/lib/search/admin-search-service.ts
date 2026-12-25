@@ -4,7 +4,7 @@ import { rankSearchIntelligence } from "./search-intelligence-service";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 import { sourceRegistry } from "@/shared/sources/source-registry";
 import { parseSearchExpression, type SearchCatalogCandidate } from "@/shared/lib/search-intelligence";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import type {
   SearchIntelligenceStats,
   SearchSimulationResult,

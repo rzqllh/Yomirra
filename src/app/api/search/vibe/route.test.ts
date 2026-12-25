@@ -5,7 +5,7 @@ import { CacheManager, MemoryAiCacheStore } from "@/server/lib/cache/cache-manag
 import { MemoryCanonicalStore } from "@/server/lib/sources/canonical-store";
 import { buildCanonicalSeries, buildSourceMapping } from "@/server/lib/sources/canonical-matcher";
 import { sourceRegistry } from "@/shared/sources/source-registry";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { POST } from "./route";
 
 const mocks = vi.hoisted(() => ({

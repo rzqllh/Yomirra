@@ -5,7 +5,7 @@ import { sendHealthDigest } from "@/server/lib/ops/health-digest";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 
-vi.mock("@/env", () => ({ env: { OPS_CRON_SECRET: "local-test" } }));
+vi.mock("@/server/config/env", () => ({ env: { OPS_CRON_SECRET: "local-test" } }));
 vi.mock("@/server/lib/ops/health-digest", () => ({ sendHealthDigest: vi.fn() }));
 vi.mock("@/server/lib/sources/health/health-store", () => ({ sourceHealthStore: { getAllSnapshots: vi.fn() } }));
 vi.mock("@/server/lib/sources/runtime-sources", () => ({

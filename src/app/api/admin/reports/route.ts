@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { getStoredUserReports, updateReportStatus } from "@/server/lib/ops/admin-report-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import {readBoundedJson} from "@/server/lib/security/bounded-json";
 import {z} from "zod";
 const statusSchema=z.object({reportId:z.string().min(1).max(128),status:z.enum(["pending","investigating","resolved"])});

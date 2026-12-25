@@ -4,7 +4,7 @@ import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/sec
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { flushSourceCache } from "@/server/lib/sources/admin-source-service";
 import { recordAdminAudit } from "@/server/lib/admin/audit-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const dynamic = "force-dynamic";
 

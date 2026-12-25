@@ -1,7 +1,7 @@
 import {beforeEach,describe,it,expect,vi} from "vitest";
 const state=vi.hoisted(()=>({verify:vi.fn(),enqueue:vi.fn(),send:vi.fn(),format:vi.fn()}));
-vi.mock("@/env",()=>({env:{NEXT_PUBLIC_APP_URL:"https://example.test"}}));
-vi.mock("@/shared/logger",()=>({logger:{warn:vi.fn()}}));
+vi.mock("@/server/config/env",()=>({env:{NEXT_PUBLIC_APP_URL:"https://example.test"}}));
+vi.mock("@/server/config/logger",()=>({logger:{warn:vi.fn()}}));
 vi.mock("@/server/lib/security/turnstile",()=>({verifyReportChallenge:state.verify}));
 vi.mock("@/server/lib/security/rate-limit",()=>({checkRateLimitPolicy:async()=>({success:true,headers:{}}),applyRateLimitHeaders:(r:Response)=>r,createRateLimitRejection:()=>new Response(null,{status:429})}));
 vi.mock("@/server/lib/ops/admin-report-service",()=>({enqueueUserReport:state.enqueue}));

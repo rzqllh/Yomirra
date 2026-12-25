@@ -1,6 +1,6 @@
 import { isCronAuthorized } from "@/server/lib/auth/cron";
 import { runMicroShelvesCron } from "@/server/lib/workers/micro-shelves-cron";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const maxDuration = 180;
 let running = false;

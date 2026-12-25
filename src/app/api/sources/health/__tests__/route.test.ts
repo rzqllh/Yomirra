@@ -32,7 +32,7 @@ vi.mock("@/server/lib/cache/redis", () => ({
   },
 }));
 
-vi.mock("@/shared/logger", () => ({
+vi.mock("@/server/config/logger", () => ({
   logger: {
     warn: vi.fn(),
     error: vi.fn(),

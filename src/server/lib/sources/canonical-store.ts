@@ -1,4 +1,4 @@
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import type { AiTaskData } from "@/server/lib/ai/schemas";
 import { z } from "zod";
 import { isRedisConfigured, redis } from "@/server/lib/cache/redis";

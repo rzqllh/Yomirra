@@ -51,4 +51,4 @@ Saat menggabungkan hasil, pertahankan sumber yang bisa dibaca, metadata langsung
 2. Uji sumber dengan ID genre berbeda untuk label serupa. Pemetaan jangan menghilangkan pilihan yang tidak didukung. Saat metadata genre hilang, kecocokan belum dapat dibuktikan.
 3. Bila suatu halaman menjadi kosong setelah penyaringan tetapi `hasNextPage` masih benar, pertahankan navigasi berikutnya. Bedakan cakupan parsial dari hasil kosong yang benar-benar diketahui.
 4. Uji permintaan tidak valid, pembatasan frekuensi, serta kegagalan layanan. [Tes API](../src/app/api/catalog/query/__tests__/route.test.ts) memeriksa respons `400`, `429`, `503` serta pemisahan cache publik dan privat.
-5. Ulangi dari [pencarian dan Jelajah di browser](../e2e/discovery-search-contract.spec.ts), termasuk reset tag dan sumber.
+5. Ulangi dari [pencarian dan Jelajah di browser](../tests/e2e/discovery-search-contract.spec.ts), termasuk reset tag dan sumber.

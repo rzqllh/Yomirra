@@ -4,7 +4,7 @@ const redis = vi.hoisted(() => ({
   get: vi.fn().mockResolvedValue(null),
   set: vi.fn().mockResolvedValue("OK"),
 }));
-vi.mock("@/env", () => ({ env: { GEMINI_API_KEY: "fixture-key" } }));
+vi.mock("@/server/config/env", () => ({ env: { GEMINI_API_KEY: "fixture-key" } }));
 vi.mock("@/server/lib/cache/redis", () => ({ redis }));
 const admission=vi.hoisted(()=>vi.fn().mockResolvedValue(true));
 vi.mock("@/server/lib/cache/optional-service-budget",()=>({reserveOptionalService:admission}));

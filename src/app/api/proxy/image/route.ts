@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
 import { MAX_IMAGE_SIZE, readerImageHeaders } from "@/server/lib/reader-image-request";
 import { applyRateLimitHeaders, checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { getSearchIntelligenceStats } from "@/server/lib/search/admin-search-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const dynamic = "force-dynamic";
 

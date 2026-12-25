@@ -10,7 +10,7 @@ import {
 import { formatWibTime, type SourceMetadataMap } from "./message-format";
 import { collectOpsStackState, formatCompactStackLine } from "./ops-stack-state";
 import { AlertSeverity } from "./severity";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 
 // Only fresh results from this run count as completed probes. A missing result

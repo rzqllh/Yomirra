@@ -1,5 +1,5 @@
 import type { AiTaskType } from "@/server/lib/ai/schemas";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { isRedisCommandAllowed, isRedisConfigured, redis } from "./redis";
 import { AI_CACHE_TABLE_NAME } from "./ai-cache-schema.mjs";
 

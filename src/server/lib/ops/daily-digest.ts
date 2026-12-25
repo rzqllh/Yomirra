@@ -4,7 +4,7 @@ import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 import { hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
 import { AlertSeverity } from "./severity";
 import { sendTelegramMessage } from "./telegram-notifier";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { collectOpsStackState, formatStackQuotaSection } from "./ops-stack-state";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 import {

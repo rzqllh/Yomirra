@@ -37,7 +37,7 @@ vi.mock("@/server/lib/sources/health/probe", () => ({
   probeAllSourcesHealth: (...args: unknown[]) => mockProbeAllSourcesHealth(...args),
 }));
 
-vi.mock("@/shared/logger", () => ({
+vi.mock("@/server/config/logger", () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 

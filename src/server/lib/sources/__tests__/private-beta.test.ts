@@ -6,7 +6,7 @@ import { matchMangaBakaWorks } from "@/server/lib/metadata/mangabaka";
 import {isTursoCatalogEnabled,lookupTursoCatalogBatch} from "@/server/lib/metadata/turso-catalog";
 vi.mock("@/server/lib/metadata/turso-catalog",()=>({isTursoCatalogEnabled:vi.fn(()=>false),lookupTursoCatalogBatch:vi.fn()}));
 vi.mock("@/server/lib/metadata/mangabaka",()=>({matchMangaBakaWorks:vi.fn().mockResolvedValue([])}));
-vi.mock("@/env", () => ({env:{IMAGE_PROXY_SECRET:"fixture-secret-32-characters-only-for-tests"}}));
+vi.mock("@/server/config/env", () => ({env:{IMAGE_PROXY_SECRET:"fixture-secret-32-characters-only-for-tests"}}));
 vi.mock("@/server/lib/security/outbound-policy", () => ({safeFetch:vi.fn()}));
 
 vi.mock("../adapters/keiyoushi", () => ({getStagedKeiyoushiSource:vi.fn()}));

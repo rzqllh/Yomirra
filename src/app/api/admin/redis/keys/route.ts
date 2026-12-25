@@ -8,7 +8,7 @@ import {
 } from "@/server/lib/security/rate-limit";
 import { scanRedisKeys, deleteRedisKey } from "@/server/lib/cache/admin-redis-service";
 import { isApplicationRedisKey, isApplicationRedisPattern } from "@/server/lib/cache/redis-key-scope";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 function noStore(response: NextResponse) {
   response.headers.set("Cache-Control", "private, no-store");

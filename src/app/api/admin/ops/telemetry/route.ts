@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { getRedisTelemetry } from "@/server/lib/cache/admin-redis-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req);

@@ -33,7 +33,7 @@ vi.mock("@/server/lib/cache/admin-redis-service", () => ({
   deleteRedisKey: state.deleteRedisKey,
 }));
 
-vi.mock("@/shared/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/config/logger", () => ({ logger: { error: vi.fn() } }));
 
 import { GET as getKeys } from "../keys/route";
 import { GET as getKeyDetail } from "../key-detail/route";

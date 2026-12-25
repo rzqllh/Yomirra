@@ -1,4 +1,4 @@
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { secretsEqual } from "./admin-auth";
 
 export function isCronAuthorized(request: Request): boolean {

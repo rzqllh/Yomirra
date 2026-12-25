@@ -3,7 +3,7 @@ import { vi, describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import BookmarkPage from '../page';
 
-vi.mock('@/components/bookmark/bookmark-page-view', () => ({
+vi.mock('@/features/library', () => ({
   BookmarkPageView: () => <div data-testid="bookmark-page-view">Bookmark Page View</div>,
 }));
 

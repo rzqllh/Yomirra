@@ -1,5 +1,5 @@
 import { isRedisConfigured, isRedisReady, redis, ensureRedisReady } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { DEFAULT_SITE_CONFIG, type SiteConfig } from "@/shared/types/site-config";
 
 const SITE_CONFIG_KEY = "yomirra:site:config";

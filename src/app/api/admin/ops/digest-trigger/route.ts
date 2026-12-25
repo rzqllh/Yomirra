@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { sendDailyDigest } from "@/server/lib/ops/daily-digest";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdminAuth(req);

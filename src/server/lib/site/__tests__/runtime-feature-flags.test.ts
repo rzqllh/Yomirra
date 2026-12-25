@@ -27,7 +27,7 @@ import { resolveSourceRoute } from "@/shared/lib/source-routing";
 import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
 import { resolveEffectiveDataSaver } from "@/shared/store/settings-store";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 
 describe("Runtime Feature Flags (Phase J)", () => {
   beforeEach(() => {

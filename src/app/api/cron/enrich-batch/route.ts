@@ -1,6 +1,6 @@
 import { isCronAuthorized } from "@/server/lib/auth/cron";
 import { runEnrichmentBatch } from "@/server/lib/workers/enrichment-batch";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const maxDuration = 180;
 

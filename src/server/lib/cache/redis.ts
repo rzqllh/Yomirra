@@ -1,6 +1,6 @@
 import type { RedisOptions } from "ioredis";
-import { env } from "@/env";
-import { logger } from "@/shared/logger";
+import { env } from "@/server/config/env";
+import { logger } from "@/server/config/logger";
 import { redisKeyNamespace } from "./redis-key-scope";
 import { RedisCircuitGuard, isQuotaExceededError, waitForRedisReady } from "./redis-circuit";
 

@@ -5,7 +5,7 @@ import {
   isRedisConfigured,
   redis,
 } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import { NextResponse } from "next/server";
 
 export interface RateLimitResult {

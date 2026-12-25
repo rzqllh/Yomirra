@@ -16,7 +16,7 @@ const mockProbeResult = vi.hoisted(() => ({
   current: null as SourceHealthSnapshot | null,
 }));
 
-vi.mock("@/env", () => ({
+vi.mock("@/server/config/env", () => ({
   env: mockWebhookEnv,
 }));
 

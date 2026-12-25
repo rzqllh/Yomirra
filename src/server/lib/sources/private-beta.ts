@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
 import { rasterImageContentType } from "@/shared/lib/raster-image";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { KEIYOUSHI_CANDIDATES, candidatePortKind } from "@/shared/sources/keiyoushi-candidates";
 import { classifyContent } from "@/shared/sources/content-policy";
 import type { MangaItem } from "@/shared/sources/source-types";

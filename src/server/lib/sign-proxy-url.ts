@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { IMAGE_PROXY_VERSION } from "@/shared/lib/image-proxy-version";
 import { encodeMangaDexReadingScope, mangaDexReadingScope } from "./sources/adapters/mangadex/reading-policy";
 import type { ChapterPages, SourceReadOptions } from "@/shared/sources/source-types";

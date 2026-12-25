@@ -3,7 +3,7 @@ import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
 import { probeSource, getSourceHealthMatrix } from "@/server/lib/sources/admin-source-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const dynamic = "force-dynamic";
 

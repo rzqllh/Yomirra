@@ -13,7 +13,7 @@ describe("Utils: image signing", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
-    vi.doUnmock("@/env");
+    vi.doUnmock("@/server/config/env");
   });
   it.each([
     "http://cdn.example.test/page.jpg",
@@ -72,7 +72,7 @@ describe("Utils: image signing", () => {
   it("fails closed in production when IMAGE_PROXY_SECRET is missing", async () => {
     vi.resetModules();
     vi.stubEnv("NODE_ENV", "production");
-    vi.doMock("@/env", () => ({ env: { IMAGE_PROXY_SECRET: undefined } }));
+    vi.doMock("@/server/config/env", () => ({ env: { IMAGE_PROXY_SECRET: undefined } }));
 
     const mod = await import("../sign-proxy-url");
     expect(() => mod.signImageUrl("https://example.com/image.jpg")).toThrowError(
@@ -84,7 +84,7 @@ describe("Utils: image signing", () => {
   it("returns unsigned URL only in non-production when IMAGE_PROXY_SECRET is missing", async () => {
     vi.resetModules();
     vi.stubEnv("NODE_ENV", "test");
-    vi.doMock("@/env", () => ({ env: { IMAGE_PROXY_SECRET: undefined } }));
+    vi.doMock("@/server/config/env", () => ({ env: { IMAGE_PROXY_SECRET: undefined } }));
 
     const mod = await import("../sign-proxy-url");
     expect(mod.signImageUrl("https://example.com/image.jpg")).toBe("https://example.com/image.jpg");

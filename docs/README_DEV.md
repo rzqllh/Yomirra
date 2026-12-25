@@ -28,7 +28,7 @@ Lihat [.env.example](../.env.example) untuk nama variabel. Jika belum punya `.en
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Nilai `NEXT_PUBLIC_*` dapat terlihat di browser. Simpan seluruh kunci privat di sisi server. Periksa [validasi lingkungan](../src/env.ts) dan [penandatanganan gambar](../src/server/lib/sign-proxy-url.ts) bila halaman chapter gagal. Pada produksi, permintaan yang membutuhkan tanda tangan harus memiliki rahasia yang valid.
+Nilai `NEXT_PUBLIC_*` dapat terlihat di browser. Simpan seluruh kunci privat di sisi server. Periksa [validasi lingkungan](../src/server/config/env.ts) dan [penandatanganan gambar](../src/server/lib/sign-proxy-url.ts) bila halaman chapter gagal. Pada produksi, permintaan yang membutuhkan tanda tangan harus memiliki rahasia yang valid.
 
 ## Mulai dan periksa
 

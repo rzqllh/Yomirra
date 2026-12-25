@@ -5,7 +5,7 @@ import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
 import { getSourceHealthMatrix } from "@/server/lib/sources/admin-source-service";
 import { formatLatency, formatWibDate, statusIcon } from "@/server/lib/ops/message-format";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdminAuth(req);

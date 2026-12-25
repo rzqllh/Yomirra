@@ -21,7 +21,7 @@ Mulai dari tugas pengguna. Jika beberapa halaman membutuhkan perubahan yang sama
 
 Pertahankan rasio sampul 3:4 pada kartu katalog. Batasi judul hingga dua baris di grid dan tiga baris di daftar horizontal. Tampilkan judul lengkap di halaman detail dan pertahankan nama lengkap pada tautan. Letakkan informasi sumber dan chapter langsung di bawah judul. Uji rating, tanggal, atau sinopsis yang kosong. Cocokkan juga [kerangka pemuatan](../src/components/komik/manga-card-skeleton.tsx).
 
-Pisahkan tautan utama dan [tombol pita](../src/components/komik/bookmark-button.tsx). Menyimpan judul tidak boleh membuka halaman detail. Saat memilih banyak judul di [Koleksi](../src/components/bookmark/collection-tab.tsx), pertahankan perilaku pemilihan. Uji pembatalan setelah pergantian akun dan setelah penyimpanan baru.
+Pisahkan tautan utama dan [tombol pita](../src/components/komik/bookmark-button.tsx). Menyimpan judul tidak boleh membuka halaman detail. Saat memilih banyak judul di [Koleksi](../src/features/library/components/collection-tab.tsx), pertahankan perilaku pemilihan. Uji pembatalan setelah pergantian akun dan setelah penyimpanan baru.
 
 ## Kontrol, panel, dan dialog
 

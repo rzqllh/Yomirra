@@ -6,7 +6,7 @@ import { readBoundedJson } from "@/server/lib/security/bounded-json";
 import { flushSourceCache, probeSource } from "@/server/lib/sources/admin-source-service";
 import { updateReportStatus } from "@/server/lib/ops/admin-report-service";
 import { recordAdminAudit } from "@/server/lib/admin/audit-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const dynamic = "force-dynamic";
 

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { sendTelegramMessage } from "@/server/lib/ops/telegram-notifier";
 import { AlertSeverity } from "@/server/lib/ops/severity";
-import { logger } from "@/shared/logger";
-import { env } from "@/env";
+import { logger } from "@/server/config/logger";
+import { env } from "@/server/config/env";
 import { formatUserReport } from "@/server/lib/ops/message-format";
 import { enqueueUserReport } from "@/server/lib/ops/admin-report-service";
 import { applyRateLimitHeaders, checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";

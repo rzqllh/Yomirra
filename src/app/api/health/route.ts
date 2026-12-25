@@ -3,7 +3,7 @@ import { Command } from "ioredis";
 import { ensureRedisReady, isRedisConfigured, isRedisCircuitOpen, isRedisCommandAllowed, isRedisReady, redis } from "@/server/lib/cache/redis";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { toLivenessSourceHealth, type LivenessSourceHealth } from "@/server/lib/sources/health/public-health";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;

@@ -6,10 +6,10 @@ import { SettingsSection, SettingsItem, IconWrapper } from "@/app/(web)/settings
 import { Folder, Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
-import { CreateCollectionModal, RenameCollectionModal } from "@/components/collection/collection-modals";
+import { CreateCollectionModal, RenameCollectionModal } from "@/features/collections";
 import { toast } from "@/shared/lib/notify";
 import { useMounted } from "@/shared/hooks/use-mounted";
-import { useFolderSuggestions } from "@/components/collection/folder-suggestions";
+import { useFolderSuggestions } from "@/features/collections";
 
 export function CollectionManager() {
   const { collections, membershipsByManga, createCollection, renameCollection, deleteCollection } = useCollectionStore();

@@ -9,7 +9,7 @@ import {
 } from "@/server/lib/sources/custom-source-service";
 import { CustomSourceSchema } from "@/shared/sources/custom-source-schema";
 import { recordAdminAudit } from "@/server/lib/admin/audit-service";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req);

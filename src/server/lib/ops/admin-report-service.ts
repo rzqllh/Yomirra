@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {APPEND_REPORT,UPDATE_REPORT} from "./report-redis-scripts.mjs";
 import { redis,isRedisConfigured,ensureRedisReady } from "@/server/lib/cache/redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import type { UserReport, UserReportPayload } from "@/shared/types/report";
 
 const REPORTS_LIST_KEY = "yomirra:reports:list";

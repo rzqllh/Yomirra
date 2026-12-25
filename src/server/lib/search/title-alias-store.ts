@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { isRedisConfigured, redis } from "@/server/lib/cache/redis";
 import { createTursoWriteClientFromEnv, type TursoPipelineClient } from "@/server/lib/metadata/turso-write";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const TITLE_ALIAS_SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS title_alias_cache (

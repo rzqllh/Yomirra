@@ -4,7 +4,7 @@ import { normalizeQuery } from "@/server/lib/cache/normalizer";
 import { getCanonicalStore, type CanonicalStore } from "@/server/lib/sources/canonical-store";
 import { SourceError } from "@/server/lib/sources/error";
 import { sourceManifestRegistry } from "@/server/lib/sources/manifest-registry";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const CURRENT_ENRICHMENT_VERSION = 1;
 const MAX_CANDIDATES = 5;

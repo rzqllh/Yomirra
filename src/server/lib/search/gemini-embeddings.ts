@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { env } from "@/env";
+import { env } from "@/server/config/env";
 import { redis } from "@/server/lib/cache/redis";
 
 const DIMENSIONS = 768;

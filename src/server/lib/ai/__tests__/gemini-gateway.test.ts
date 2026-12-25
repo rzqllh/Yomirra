@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import {
   DEFAULT_MOCK_AI_RESPONSES,
   GeminiGateway,

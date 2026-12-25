@@ -1,5 +1,5 @@
 import { isRedisConfigured, isRedisCommandAllowed, redis } from "./redis";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const CACHE_TTL = {
   SEARCH: 60 * 60, // 1 hour

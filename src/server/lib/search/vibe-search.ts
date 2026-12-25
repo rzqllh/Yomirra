@@ -3,7 +3,7 @@ import { buildVibeSearchPrompt } from "@/server/lib/ai/prompts";
 import type { AiTaskData } from "@/server/lib/ai/schemas";
 import { normalizeQuery, sanitizePrompt } from "@/server/lib/cache/normalizer";
 import { getCanonicalStore, type CanonicalStore } from "@/server/lib/sources/canonical-store";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 import type { SourceReadOptions } from "@/shared/sources/source-types";
 import type { SearchHit, SearchScope, VibeSearchResult } from "@/shared/types/search";
 import { eligibleSearchSources, enrichedCatalog, projectCanonicalHit } from "./canonical-catalog";

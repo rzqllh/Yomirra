@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { BookmarkPageView } from "@/components/bookmark/bookmark-page-view";
+import { BookmarkPageView } from "@/features/library";
 import { BookmarkSkeleton } from "@/components/skeletons/bookmark-skeleton";
 import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";

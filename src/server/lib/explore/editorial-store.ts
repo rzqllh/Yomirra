@@ -2,7 +2,7 @@ import { z } from "zod";
 import { microShelvesSchema } from "@/server/lib/ai/schemas";
 import { isRedisConfigured, redis } from "@/server/lib/cache/redis";
 import { createTursoWriteClientFromEnv, type TursoPipelineClient } from "@/server/lib/metadata/turso-write";
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 export const EDITORIAL_SHELVES_TABLE_SQL = `CREATE TABLE IF NOT EXISTS editorial_shelves (
   shelf_id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,

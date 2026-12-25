@@ -1,4 +1,4 @@
-import { logger } from "@/shared/logger";
+import { logger } from "@/server/config/logger";
 
 /**
  * Thin parameterized write/read client for the Turso HTTP pipeline.
