@@ -11,7 +11,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["src/components/reader/**"],
+    files: ["src/features/reader/components/**"],
     rules: {
       "no-restricted-syntax": [
         "error",

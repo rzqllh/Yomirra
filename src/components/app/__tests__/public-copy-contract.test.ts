@@ -7,7 +7,7 @@ const read = (relativePath: string) =>
 
 describe("public copy contracts", () => {
   it("keeps Home language aligned with the accepted editorial contract", () => {
-    const hero = read("src/components/home/home-hero.tsx");
+    const hero = read("src/features/home/components/home-hero.tsx");
 
     expect(hero).toContain("LANJUT LAGI DI YOMIRRA");
     expect(hero).toContain("BACAANMU DIMULAI DI SINI");
@@ -74,7 +74,7 @@ describe("public copy contracts", () => {
   });
 
   it("uses reader-safe fallbacks instead of raw route identifiers", () => {
-    const search = read("src/components/search/search-results.tsx");
+    const search = read("src/features/search/components/search-results.tsx");
     const sourcePage = read("src/app/(web)/sources/[sourceId]/page.tsx");
     const recovery = read("src/components/komik/dead-source-recovery.tsx");
     const detailError = read("src/components/komik/manga-detail-error-state.tsx");

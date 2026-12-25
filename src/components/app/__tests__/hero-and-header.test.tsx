@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { HomeHero, HERO_COLLAGE_CACHE_KEY } from "@/components/home/home-hero";
+import { HomeHero, HERO_COLLAGE_CACHE_KEY } from "@/features/home/components/home-hero";
 import { HeaderActions } from "@/components/chrome/header-actions";
 import { PageHeader } from "@/components/chrome/header";
 import { isIncognito, setIncognito } from "@/shared/store/incognito-store";

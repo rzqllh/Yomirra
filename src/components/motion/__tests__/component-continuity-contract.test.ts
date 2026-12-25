@@ -21,7 +21,7 @@ describe("component continuity contracts", () => {
 
   it("does not tie library scroll reset to listing view mode", () => {
     const catalogHook = fs.readFileSync(
-      path.resolve(process.cwd(), "src/shared/hooks/use-library-catalog.ts"),
+      path.resolve(process.cwd(), "src/features/explore/hooks/use-library-catalog.ts"),
       "utf-8"
     );
 

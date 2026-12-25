@@ -9,10 +9,10 @@ Yomirra adalah agregator komik dari sumber pihak ketiga. Aplikasi memisahkan **p
 | Langkah | Jalur kode | Tanggung jawab |
 | --- | --- | --- |
 | Buka Beranda atau Populer | [Halaman web](../src/app/%28web%29/) → [pemuat katalog server](../src/server/lib/catalog/unified-discovery.ts) | Memilih sumber yang sesuai dan menyusun umpan awal. |
-| Ganti sumber, kata kunci, atau filter | [Jelajah](../src/shared/hooks/use-library-catalog.ts) dan [Cari](../src/shared/hooks/use-search-catalog.ts) | Menentukan cakupan, parameter, halaman, dan kapan memakai hasil katalog atau sumber langsung. |
+| Ganti sumber, kata kunci, atau filter | [Jelajah](../src/features/explore/hooks/use-library-catalog.ts) dan [Cari](../src/features/search/hooks/use-search-catalog.ts) | Menentukan cakupan, parameter, halaman, dan kapan memakai hasil katalog atau sumber langsung. |
 | Buka kartu | [MangaCard](../src/components/komik/card/manga-card.tsx) → [rute katalog](../src/app/%28web%29/catalog/) atau [detail sumber](../src/app/%28web%29/manga/) | Meneruskan identitas yang tepat dan konteks untuk navigasi kembali. |
 | Muat detail dan chapter | API → pengelola sumber pihak ketiga → adapter server | Memeriksa ketersediaan, menerapkan kebijakan akses, dan mengubah respons menjadi tipe bersama. |
-| Baca halaman | [Komponen pembaca](../src/components/reader/) dan [kebijakan gambar](../src/server/lib/sign-proxy-url.ts) | Menampilkan halaman, menjaga atribusi dan batas akses, serta mencatat posisi. |
+| Baca halaman | [Komponen pembaca](../src/features/reader/components/) dan [kebijakan gambar](../src/server/lib/sign-proxy-url.ts) | Menampilkan halaman, menjaga atribusi dan batas akses, serta mencatat posisi. |
 | Kembali atau pindah perangkat | [Store lokal](../src/shared/store/) dan [sinkronisasi](../src/shared/lib/sync-utils.ts) | Memulihkan progres berdasarkan pemilik, sumber, dan chapter. |
 
 ## Batas modul

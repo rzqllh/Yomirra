@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { DesktopRail } from '@/components/chrome/desktop-rail';
 import { TopNav } from '@/components/chrome/top-nav';
 import { isIncognito, setIncognito } from '@/shared/store/incognito-store';
-import { HomeView } from '@/components/home/home-view';
+import { HomeView } from '@/features/home/components/home-view';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 let currentPathname = '/';

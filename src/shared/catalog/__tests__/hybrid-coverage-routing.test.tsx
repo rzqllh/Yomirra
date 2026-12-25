@@ -13,8 +13,8 @@ import {
   overlayCatalogIdentityOnManga,
   projectCatalogItemToLegacyShape,
 } from "@/shared/catalog/project-catalog-item";
-import { useSearchCatalog } from "@/shared/hooks/use-search-catalog";
-import { useLibraryCatalog } from "@/shared/hooks/use-library-catalog";
+import { useSearchCatalog } from "@/features/search/hooks/use-search-catalog";
+import { useLibraryCatalog } from "@/features/explore/hooks/use-library-catalog";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";

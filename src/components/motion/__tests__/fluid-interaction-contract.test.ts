@@ -37,7 +37,7 @@ describe("Yomirra fluid interaction contracts", () => {
 
   it("uses shared motion grammar for primary state transitions", () => {
     const segmented = source("src/components/ui/segmented-control.tsx");
-    const reader = source("src/components/reader/reader-shell.tsx");
+    const reader = source("src/features/reader/components/reader-shell.tsx");
 
     expect(segmented).toContain("transitions.layout");
     expect(reader).toContain("transitions.smooth");
@@ -54,7 +54,7 @@ describe("Yomirra fluid interaction contracts", () => {
   });
 
   it("avoids excessive reader tap motion and respects reduced motion during startup", () => {
-    const reader = source("src/components/reader/reader-shell.tsx");
+    const reader = source("src/features/reader/components/reader-shell.tsx");
     const splash = source("src/components/overlays/boot-splash.tsx");
     const css = source("src/components/overlays/boot-splash.module.css");
 

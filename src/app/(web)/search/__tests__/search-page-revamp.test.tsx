@@ -38,7 +38,7 @@ vi.mock('@/shared/sources/dynamic-source-registry', () => ({
   }
 }));
 
-vi.mock('@/components/search/search-filter-drawer', () => ({
+vi.mock('@/features/search/components/search-filter-drawer', () => ({
   SearchFilterDrawer: () => <div data-testid="drawer-stub" />
 }));
 

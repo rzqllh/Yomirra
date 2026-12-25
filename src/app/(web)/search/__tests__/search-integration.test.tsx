@@ -37,7 +37,7 @@ vi.mock('@/shared/sources/dynamic-source-registry', () => ({
 }));
 
 // Mock Drawer to verify active constraints are enforced even while closed
-vi.mock('@/components/search/search-filter-drawer', () => ({
+vi.mock('@/features/search/components/search-filter-drawer', () => ({
   SearchFilterDrawer: () => <div data-testid="drawer-stub" data-state="closed" />
 }));
 

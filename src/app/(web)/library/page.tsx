@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { LibraryPageView } from "@/components/library/library-page-view";
+import { LibraryPageView } from "@/features/explore";
 import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { LibrarySkeleton } from "@/components/skeletons/library-skeleton";

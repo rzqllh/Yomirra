@@ -7,16 +7,16 @@ const read = (file: string) =>
 
 describe("catalog navigation restoration contract", () => {
   it("keeps Library and Search pagination in the URL", () => {
-    expect(read("src/shared/hooks/use-library-catalog.ts")).toContain(
+    expect(read("src/features/explore/hooks/use-library-catalog.ts")).toContain(
       "useUrlPagination()"
     );
-    expect(read("src/shared/hooks/use-search-catalog.ts")).toContain(
+    expect(read("src/features/search/hooks/use-search-catalog.ts")).toContain(
       "useUrlPagination()"
     );
   });
 
   it("does not force Library to the top on its initial restored render", () => {
-    const source = read("src/shared/hooks/use-library-catalog.ts");
+    const source = read("src/features/explore/hooks/use-library-catalog.ts");
     expect(source).toContain("previousPageRef.current === page");
   });
 });

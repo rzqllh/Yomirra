@@ -33,7 +33,7 @@ import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSyncDiagnosticsStore } from "@/shared/store/sync-diagnostics-store";
 import { pigments, type AccentPalette } from "@/shared/config/appearance";
 import { useReaderStore } from "@/shared/store/reader-store";
-import { ReaderCanvasPicker, ReaderCanvasPreview } from "@/components/reader/reader-canvas";
+import { ReaderCanvasPicker, ReaderCanvasPreview } from "@/features/reader";
 import { useManualUpdateCheck } from "@/shared/hooks/use-manual-update-check";
 import { useOnboardingStore } from "@/shared/store/onboarding-store";
 import { useDownloadStore } from "@/shared/store/download-store";

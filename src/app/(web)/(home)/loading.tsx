@@ -1,4 +1,4 @@
-import { HomeCatalogFallback } from "@/components/home/home-catalog-snapshot";
+import { HomeCatalogFallback } from "@/features/home";
 
 export default function Loading() {
   return <HomeCatalogFallback />;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { createHash } from "node:crypto";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import type { ReaderView } from "@/components/reader/reader-view";
+import type { ReaderView } from "@/features/reader";
 import ReaderPage from "./page";
 import { loadSourceChapters, loadSourceDetail, loadSourcePages } from "@/server/lib/sources/content-access";
 import { SourceError } from "@/server/lib/sources/error";
@@ -38,8 +38,7 @@ vi.mock("@/server/lib/sign-proxy-url", () => ({
     ...chapter, pages: chapter.pages.map((page) => ({ ...page, url: `signed:${page.url}` })),
   }),
 }));
-vi.mock("@/components/reader/reader-view", () => ({ ReaderView: () => null }));
-vi.mock("@/components/reader/reader-shell", () => ({ ReaderShell: ({ children }: { children: ReactNode }) => children }));
+vi.mock("@/features/reader", () => ({ ReaderView: () => null, ReaderShell: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/components/komik/dead-source-recovery", () => ({
   DeadSourceRecovery: ({ health }: { health?: { status?: string; errorCode?: string } }) => (
     <div data-testid="dead-source-recovery" data-status={health?.status} data-code={health?.errorCode} />

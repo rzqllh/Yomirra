@@ -16,7 +16,7 @@ describe("mobile bottom safe-area ownership", () => {
   });
 
   it("does not add another fixed bottom reservation on Home feed content", () => {
-    const home = read("src/components/home/home-feed-client.tsx");
+    const home = read("src/features/home/components/home-feed-client.tsx");
     expect(home).not.toContain('className="pb-16"');
   });
 });

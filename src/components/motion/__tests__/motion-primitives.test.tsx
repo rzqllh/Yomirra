@@ -67,7 +67,7 @@ vi.mock("motion/react", () => ({
 
 import { AnimatedStateIcon } from "../animated-state-icon";
 import { PageTransition } from "../page-transition";
-import { EditorialSpotlight } from "@/components/home/editorial-spotlight";
+import { EditorialSpotlight } from "@/features/home/components/editorial-spotlight";
 
 describe("motion primitives", () => {
   beforeEach(() => {

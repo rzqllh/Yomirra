@@ -8,7 +8,7 @@ import {
   CONTENT_PREFERENCE_COOKIE,
   LANGUAGE_PREFERENCE_COOKIE,
 } from "@/shared/sources/content-policy";
-import type { HomeFeedManga } from "@/components/home/home-feed-selection";
+import type { HomeFeedManga } from "@/shared/types/home-feed";
 import type { PopularSourceFeed } from "@/shared/lib/popular-ranking";
 import {
   adaptMangaItemsToCatalogSnapshot,

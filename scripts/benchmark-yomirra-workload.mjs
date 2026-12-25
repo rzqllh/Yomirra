@@ -346,8 +346,8 @@ async function main() {
     // Note: in vite SSR we inspect signImageUrl output and reader-image.tsx condition directly + proxy/image header policy
     const signedStableUrl = signMod.signImageUrl("https://cdnkomiku.xyz/chapters/1/page-1.jpg", "https://01.komiku.asia/");
     const signedEphemeralUrl = signMod.signImageUrl("https://cmdxd98sb0x3yprd.mangadex.network/data/hash/1.jpg");
-    const readerImageSrc = fs.readFileSync("src/components/reader/reader-image.tsx", "utf8");
-    const pagedReaderSrc = fs.readFileSync("src/components/reader/paged-reader.tsx", "utf8");
+    const readerImageSrc = fs.readFileSync("src/features/reader/components/reader-image.tsx", "utf8");
+    const pagedReaderSrc = fs.readFileSync("src/features/reader/components/paged-reader.tsx", "utf8");
     const proxyImageSrc = fs.readFileSync("src/app/api/proxy/image/route.ts", "utf8");
     const detailPageSrc = fs.readFileSync("src/app/(web)/manga/[sourceId]/[mangaId]/page.tsx", "utf8");
     const useSyncSrc = fs.readFileSync("src/shared/hooks/use-sync.ts", "utf8");
