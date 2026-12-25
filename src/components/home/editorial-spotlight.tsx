@@ -24,6 +24,8 @@ import { isContentVisible } from "@/shared/sources/content-policy";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 
+const noop = () => {};
+
 function extractRawSynopsis(value: unknown): unknown {
   if (!value || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
@@ -179,6 +181,8 @@ export function EditorialSpotlight({
           }
           animate={{ opacity: 1, x: 0 }}
           transition={reducedMotion ? { duration: 0 } : transitions.gentle}
+          // Avoid WebKit WAAPI opacity fill stalls while keeping the single motion transition.
+          onUpdate={noop}
           data-testid="editorial-spotlight-slide"
           className="relative flex w-full min-w-0"
         >
