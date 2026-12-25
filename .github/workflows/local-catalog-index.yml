@@ -15,6 +15,7 @@ on:
       - 'scripts/__tests__/publish-turso-catalog.test.mjs'
       - 'scripts/renew-catalog-freshness.mjs'
       - 'scripts/__tests__/renew-catalog-freshness.test.mjs'
+      - 'scripts/__tests__/catalog-slot-env.test.mjs'
       - 'src/server/lib/metadata/catalog-slots.mjs'
       - 'src/server/lib/metadata/catalog-freshness.ts'
       - 'scripts/__tests__/verify-turso-candidate.test.py'
@@ -30,18 +31,23 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: node --test scripts/__tests__/build-mangabaka-index.test.mjs scripts/__tests__/canonical-review.test.mjs
       - run: python3 scripts/__tests__/prepare-mangabaka-refresh.test.py
       - run: python3 scripts/__tests__/prepare-turso-import.test.py
       - run: python3 scripts/__tests__/verify-turso-candidate.test.py
-      - run: node --test scripts/__tests__/publish-turso-catalog.test.mjs scripts/__tests__/renew-catalog-freshness.test.mjs
+      - run: node --test scripts/__tests__/publish-turso-catalog.test.mjs scripts/__tests__/renew-catalog-freshness.test.mjs scripts/__tests__/catalog-slot-env.test.mjs
       - run: python3 scripts/__tests__/refresh-catalog-daily.test.py
