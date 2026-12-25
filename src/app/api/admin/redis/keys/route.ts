@@ -1,3 +1,4 @@
+import { redisScanSchema, redisDeleteSchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { readBoundedJson } from "@/server/lib/security/read-bounded-json";
@@ -34,7 +35,12 @@ export async function GET(req: NextRequest) {
       );
       return noStore(applyRateLimitHeaders(response, rateLimit));
     }
-    const limit = parseInt(searchParams.get("limit") || "100", 10);
+    const parsed = redisScanSchema.safeParse({ pattern, limit: searchParams.get("limit") || "100" });
+    if (!parsed.success) {
+      const response = NextResponse.json({ error: "Parameter limit tidak valid" }, { status: 400 });
+      return noStore(applyRateLimitHeaders(response, rateLimit));
+    }
+    const { limit } = parsed.data;
 
     const keys = await scanRedisKeys(pattern, limit);
     const response = NextResponse.json({
@@ -74,9 +80,9 @@ export async function DELETE(req: NextRequest) {
       );
       return noStore(applyRateLimitHeaders(response, rateLimit));
     }
-    const key = (parsedBody.data as { key?: unknown }).key;
+    const parsed = redisDeleteSchema.safeParse(parsedBody.data);
 
-    if (!key || typeof key !== "string") {
+    if (!parsed.success) {
       const response = NextResponse.json(
         { error: "Key harus berupa string yang valid" },
         { status: 400 }
@@ -84,6 +90,7 @@ export async function DELETE(req: NextRequest) {
       return noStore(applyRateLimitHeaders(response, rateLimit));
     }
 
+    const { key } = parsed.data;
     if (!isApplicationRedisKey(key)) {
       const response = NextResponse.json(
         { error: "Key harus berada dalam namespace aplikasi" },

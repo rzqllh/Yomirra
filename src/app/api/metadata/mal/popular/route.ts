@@ -1,13 +1,13 @@
+import { malRankingSchema } from "@/server/common/validation/catalog-input.schema";
 import { NextRequest, NextResponse } from "next/server";
-import { getMalPopular, MAL_RANKING_TYPES } from "@/server/lib/metadata/mal-popular";
-import type { MalRankingType } from "@/shared/types/mal";
+import { getMalPopular } from "@/server/lib/metadata/mal-popular";
 import { getServerReadOptions } from "@/server/lib/sources/content-access";
 
 export async function GET(request: NextRequest) {
   const options = await getServerReadOptions();
   const searchParams = request.nextUrl.searchParams;
-  const requestedType = searchParams.get("type") as MalRankingType | null;
-  const rankingType = requestedType && MAL_RANKING_TYPES.includes(requestedType) ? requestedType : "bypopularity";
+  const parsed = malRankingSchema.safeParse(searchParams.get("type"));
+  const rankingType = parsed.success ? parsed.data : "bypopularity";
 
   const feed = await getMalPopular(options.hideNsfw !== false, rankingType);
   if (feed.status !== "ready") {

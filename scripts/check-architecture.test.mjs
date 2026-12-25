@@ -41,3 +41,10 @@ test("enforces route, controller, service and repository dependency direction", 
   assert.deepEqual(checkSource("src/server/modules/metadata/rating-batch/rating-batch.service.ts",
     'import { lookup } from "./rating-batch.repository";'), []);
 });
+
+test("pure boundary schemas may not import a provider or application route", () => {
+  assert.equal(checkSource("src/server/common/validation/admin-input.schema.ts",
+    'import { redis } from "@/server/lib/cache/redis";').length, 1);
+  assert.deepEqual(checkSource("src/server/common/validation/admin-input.schema.ts",
+    'import { z } from "zod";'), []);
+});

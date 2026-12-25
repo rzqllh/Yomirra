@@ -1,3 +1,4 @@
+import { imageProxyFlagsSchema, signedImageFieldsSchema } from "@/server/common/validation/image-proxy.schema";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyImageUrl } from "@/server/lib/sign-proxy-url";
@@ -21,25 +22,25 @@ export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const keys = [...searchParams.keys()];
   const queryKeys = PUBLIC_QUERY_KEYS;
-  const retry = searchParams.get("retry");
-  const chapter = searchParams.get("chapter");
-  if (keys.some((key) => !queryKeys.has(key)) || new Set(keys).size !== keys.length ||
-      (chapter !== null && chapter !== "1") ||
-      (retry !== null && retry !== "1" && retry !== "2" && retry !== "3")) {
+  const flags = imageProxyFlagsSchema.safeParse({ retry: searchParams.get("retry"), chapter: searchParams.get("chapter") });
+  if (!flags.success || keys.some((key) => !queryKeys.has(key)) || new Set(keys).size !== keys.length) {
     return new NextResponse("Invalid image proxy parameters", { status: 400, headers: PRIVATE_HEADERS });
   }
+  const { chapter } = flags.data;
   if (searchParams.get("v") !== IMAGE_PROXY_VERSION) {
     return new NextResponse("Forbidden: Invalid signature", { status: 403, headers: PRIVATE_HEADERS });
   }
-  const signed = {
+  const parsed = signedImageFieldsSchema.safeParse({
     url: searchParams.get("url"),
+    signature: searchParams.get("sig"),
     referer: searchParams.get("ref") || undefined,
     scope: searchParams.get("scope") ?? undefined,
-  };
-  if (!signed.url || !searchParams.get("sig")) {
+  });
+  if (!parsed.success) {
     return new NextResponse("Missing url or sig", { status: 400, headers: PRIVATE_HEADERS });
   }
-  if (!verifyImageUrl(signed.url, searchParams.get("sig") ?? "", signed.referer, signed.scope, chapter === "1")) {
+  const signed = parsed.data;
+  if (!verifyImageUrl(signed.url, signed.signature, signed.referer, signed.scope, chapter === "1")) {
     return new NextResponse("Forbidden: Invalid signature", { status: 403, headers: PRIVATE_HEADERS });
   }
   const { url, referer, scope } = signed;

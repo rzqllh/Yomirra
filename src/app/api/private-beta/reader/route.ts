@@ -1,3 +1,4 @@
+import { privateReaderEnvelopeSchema, privateReaderStringSchema, imageReaderOperationSchema, detailReaderOperationSchema, chapterReaderOperationSchema } from "@/server/common/validation/private-beta.schema";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 import { NextRequest, NextResponse } from "next/server";
@@ -11,6 +12,8 @@ function json(body: unknown, status = 200) {
     "CDN-Cache-Control":"no-store","Vary":"Authorization","X-Robots-Tag":"noindex, nofollow",
   }});
 }
+const privateIdentitySchema = privateReaderStringSchema.refine(validBetaIdentity);
+
 export async function POST(req: NextRequest) {
   const limit = await checkRateLimit(req);
   if (!limit.success) return json({error:"Terlalu banyak permintaan."},429);
@@ -32,17 +35,23 @@ export async function POST(req: NextRequest) {
       }
       text += decoder.decode();
     } finally { reader.releaseLock(); }
-    let body;
-    try { body = JSON.parse(text); } catch { return json({error:"Permintaan tidak valid."},400); }
-    if (!body || typeof body !== "object") return json({error:"Permintaan tidak valid."},400);
-    if (body.operation === "image") {
-      if (typeof body.ticket !== "string") return json({error:"Permintaan tidak valid."},400);
-      return await fetchPrivateBetaPage(body.ticket,uid,req.signal) ?? json({error:"Halaman tidak tersedia."},403);
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch { return json({error:"Permintaan tidak valid."},400); }
+    const envelope = privateReaderEnvelopeSchema.safeParse(raw);
+    if (!envelope.success) return json({error:"Permintaan tidak valid."},400);
+    const body = envelope.data;
+    if (imageReaderOperationSchema.safeParse(body.operation).success) {
+      const ticket = privateReaderStringSchema.safeParse(body.ticket);
+      if (!ticket.success) return json({error:"Permintaan tidak valid."},400);
+      return await fetchPrivateBetaPage(ticket.data,uid,req.signal) ?? json({error:"Halaman tidak tersedia."},403);
     }
-    if (typeof body.source !== "string" || !privateBetaAllowsSource(body.source)) return json({error:"Sumber tidak diizinkan."},403);
-    if (!validBetaIdentity(body.mangaId)) return json({error:"Identitas tidak valid."},400);
-    if (body.operation === "detail") return json({data:await readPrivateBetaDetail(body.source,body.mangaId)});
-    if (body.operation === "chapter" && validBetaIdentity(body.chapterId)) return json({data:await readPrivateBetaChapter(uid,body.source,body.mangaId,body.chapterId)});
+    const source = privateReaderStringSchema.safeParse(body.source);
+    if (!source.success || !privateBetaAllowsSource(source.data)) return json({error:"Sumber tidak diizinkan."},403);
+    const mangaId = privateIdentitySchema.safeParse(body.mangaId);
+    if (!mangaId.success) return json({error:"Identitas tidak valid."},400);
+    if (detailReaderOperationSchema.safeParse(body.operation).success) return json({data:await readPrivateBetaDetail(source.data,mangaId.data)});
+    const chapterId = privateIdentitySchema.safeParse(body.chapterId);
+    if (chapterReaderOperationSchema.safeParse(body.operation).success && chapterId.success) return json({data:await readPrivateBetaChapter(uid,source.data,mangaId.data,chapterId.data)});
     return json({error:"Permintaan tidak valid."},400);
   } catch {
     return json({error:"Reader beta tidak dapat memuat data. Tidak ada perubahan pada sumber publik."},503);

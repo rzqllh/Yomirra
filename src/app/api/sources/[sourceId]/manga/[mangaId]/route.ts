@@ -1,9 +1,10 @@
+import { coverFallbackSchema } from "@/server/common/validation/catalog-input.schema";
 export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { loadSourceDetail } from "@/server/lib/sources/content-access";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
 import { coverRefererForUrl, signImageUrl } from "@/server/lib/sign-proxy-url";
-import { mangaParamsSchema } from "@/server/lib/validation/api";
+import { mangaParamsSchema } from "@/server/common/validation/source-route.schema";
 import { isCurrentImageProxyUrl } from "@/shared/lib/image-proxy-version";
 import { getMangaDexOriginalCoverUrl } from "@/shared/lib/mangadex-cover";
 import { classifyContent } from "@/shared/sources/content-policy";
@@ -15,7 +16,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ sourceId: string; mangaId: string }> }
 ) {
-  const withCoverFallback = request.nextUrl.searchParams.get("coverFallback") === "1";
+  const withCoverFallback = coverFallbackSchema.parse(request.nextUrl.searchParams.get("coverFallback"));
   return executeSourceRoute({
     request,
     params,

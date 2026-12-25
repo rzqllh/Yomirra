@@ -1,3 +1,4 @@
+import { coreSourceOverrideSchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
@@ -48,20 +49,12 @@ export async function PATCH(req: NextRequest) {
         { status: parsedBody.ok ? 400 : parsedBody.status }
       );
     }
-    const body = parsedBody.data as {
-      sourceId: string;
-      isEnabled?: boolean;
-      activeDomain?: string;
-      mirrors?: string[];
-      rateLimit?: number;
-    };
-
-    if (!body.sourceId) {
-      return NextResponse.json(
-        { error: "sourceId wajib disertakan" },
-        { status: 400 }
-      );
+    const parsed = coreSourceOverrideSchema.safeParse(parsedBody.data);
+    if (!parsed.success) {
+      const missingId = parsed.error.issues.some(issue => issue.path[0] === "sourceId");
+      return NextResponse.json({ error: missingId ? "sourceId wajib disertakan" : "Payload konfigurasi sumber tidak valid" }, { status: 400 });
     }
+    const body = parsed.data;
 
     const saved = await saveCoreSourceOverride(body.sourceId, {
       isEnabled: body.isEnabled,

@@ -1,3 +1,4 @@
+import { filtersBySourceSchema, globalSearchPageSchema, globalSearchSourceIdsSchema, providerFiltersFromQuery, globalSearchQuerySchema } from "@/server/common/validation/catalog-input.schema";
 export const dynamic = "force-dynamic";
 import { createHash } from "crypto";
 import { NextRequest } from "next/server";
@@ -50,57 +51,30 @@ export async function GET(req: NextRequest) {
       const pageParam = searchParams.get("page");
       const page = pageParam ? Number(pageParam) : 1;
 
-      if (!Number.isInteger(page) || page < 1) {
+      if (!globalSearchPageSchema.safeParse(page).success) {
         throw badRequest("Invalid page");
       }
 
-      const filters: Record<string, string | string[]> = {};
+
       let filtersBySource: Record<string, Record<string, string | string[]>> = {};
       const filtersBySourceParam = searchParams.get("filtersBySource");
       if (filtersBySourceParam) {
         try {
-          const parsed: unknown = JSON.parse(filtersBySourceParam);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw badRequest("Invalid filtersBySource");
-          }
-          filtersBySource = parsed as Record<string, Record<string, string | string[]>>;
-          if (
-            Object.values(filtersBySource).some(
-              (value) =>
-                !value ||
-                typeof value !== "object" ||
-                Array.isArray(value) ||
-                Object.values(value).some(
-                  (filter) =>
-                    typeof filter !== "string" &&
-                    !(Array.isArray(filter) && filter.every((item) => typeof item === "string"))
-                )
-            )
-          ) {
-            throw badRequest("Invalid filtersBySource");
-          }
+          const parsed = filtersBySourceSchema.safeParse(JSON.parse(filtersBySourceParam));
+          if (!parsed.success) throw badRequest("Invalid filtersBySource");
+          filtersBySource = parsed.data;
         } catch (err) {
           if (err instanceof SourceExecutionError) throw err;
           throw badRequest("Invalid filtersBySource");
         }
       }
 
-      searchParams.forEach((value, key) => {
-        if (
-          !["q", "sources", "page", "hideNsfw", "showNonExplicit", "dataSaver", "languages", "filtersBySource"].includes(
-            key
-          )
-        ) {
-          const existing = filters[key];
-          if (existing) {
-            filters[key] = Array.isArray(existing) ? [...existing, value] : [existing, value];
-          } else {
-            filters[key] = key.endsWith("[]") ? [value] : value;
-          }
-        }
-      });
+      const providerFilters = providerFiltersFromQuery(searchParams,
+        ["q", "sources", "page", "hideNsfw", "showNonExplicit", "dataSaver", "languages", "filtersBySource"]);
+      if (!providerFilters.success) throw badRequest("Invalid filters");
+      const filters = providerFilters.data;
 
-      const queryStr = q || "";
+      const queryStr = globalSearchQuerySchema.parse(q || "");
       if (!sourcesParam) {
         throw badRequest("Missing 'sources' parameter (comma separated)");
       }
@@ -114,7 +88,7 @@ export async function GET(req: NextRequest) {
         )
       );
 
-      if (!sourceIds.length || sourceIds.length > 32) {
+      if (!globalSearchSourceIdsSchema.safeParse(sourceIds).success) {
         throw badRequest("Select between 1 and 32 sources");
       }
 

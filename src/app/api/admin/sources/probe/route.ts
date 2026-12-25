@@ -1,3 +1,4 @@
+import { sourceProbeSchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
@@ -19,20 +20,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    let body: { sourceId?: unknown } = {};
-    if (req.body) {
-      const parsedBody = await readBoundedJson(req, 4 * 1024);
-      if (!parsedBody.ok && parsedBody.status === 413) {
-        return NextResponse.json({ error: "Payload terlalu besar" }, { status: 413 });
-      }
-      if (parsedBody.ok && parsedBody.data && typeof parsedBody.data === "object" && !Array.isArray(parsedBody.data)) {
-        body = parsedBody.data as { sourceId?: unknown };
-      }
+    const body = req.body ? await readBoundedJson(req, 4 * 1024) : { ok: true as const, data: {} };
+    if (!body.ok) {
+      return NextResponse.json({ error: body.status === 413 ? "Payload terlalu besar" : "Body permintaan tidak valid" }, { status: body.status });
     }
-    const { sourceId } = body;
+    const parsed = sourceProbeSchema.safeParse(body.data);
+    if (!parsed.success) return NextResponse.json({ error: "Body permintaan tidak valid" }, { status: 400 });
+    const { sourceId } = parsed.data;
 
     // Single source probe
-    if (sourceId && typeof sourceId === "string") {
+    if (sourceId) {
       const result = await probeSource(sourceId);
       return NextResponse.json({ probe: result, results: [result] });
     }

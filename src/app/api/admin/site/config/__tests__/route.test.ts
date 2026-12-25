@@ -81,6 +81,16 @@ describe("Admin Site Config Route", () => {
     expect(JSON.stringify(json)).not.toContain("redis://");
   });
 
+  it("PATCH rejects invalid nested config before persisting", async () => {
+    const req = new NextRequest("http://localhost/api/admin/site/config", {
+      method: "PATCH",
+      body: JSON.stringify({ announcement: { enabled: "true" } }),
+    });
+    const res = await PATCH(req);
+    expect(res.status).toBe(400);
+    expect(siteConfigService.updateSiteConfig).not.toHaveBeenCalled();
+  });
+
   it("PATCH rejects oversized site config bodies with 413 before persisting", async () => {
     const req = new NextRequest("http://localhost/api/admin/site/config", {
       method: "PATCH",

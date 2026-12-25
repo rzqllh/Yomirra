@@ -40,6 +40,9 @@ export function checkImport(file, spec) {
   }
   if (dest && genericUI.test(from)) return "generic UI/shared code must not depend on features";
   if (own && /^src\/(?:app|server)\//.test(to)) return "frontend features must not depend on app routes or server internals";
+  if (from.startsWith("src/server/common/validation/") && /^src\/(?:app|features|server\/(?:db|modules|lib|integrations))\//.test(to)) {
+    return "boundary schemas must stay pure and independent of routes, business services and persistence";
+  }
   const fromLayer = layer(from);
   const toLayer = layer(to);
   if (from.startsWith("src/app/api/") && to.startsWith("src/server/modules/") && toLayer !== "controller") {
@@ -64,7 +67,7 @@ export function checkImport(file, spec) {
 export function checkSource(file, source) {
   if (!sourceFile.test(file) || excludedTest.test(file)) return [];
   const findings = [];
-  if ((file.startsWith("src/features/") || file.startsWith("src/server/modules/") || file.startsWith("src/server/config/")) && !kebab.test(path.posix.basename(file))) {
+  if ((file.startsWith("src/features/") || file.startsWith("src/server/modules/") || file.startsWith("src/server/config/") || file.startsWith("src/server/common/validation/")) && !kebab.test(path.posix.basename(file))) {
     findings.push(`${file}: file name must use kebab-case`);
   }
   for (const dep of imports(file, source)) {

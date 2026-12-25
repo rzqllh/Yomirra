@@ -1,3 +1,4 @@
+import { telegramUpdateSchema } from "@/server/common/validation/ops-input.schema";
 import { after, NextResponse } from "next/server";
 import { env } from "@/server/config/env";
 import { secretsEqual } from "@/server/lib/auth/admin-auth";
@@ -56,13 +57,15 @@ export async function POST(req: Request) {
         { status: parsedBody.status },
       );
     }
-    const body = parsedBody.data as any;
-    if (!body?.message?.text) {
+    const parsed = telegramUpdateSchema.safeParse(parsedBody.data);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    const message = parsed.data.message;
+    if (!message?.text || !message.chat) {
       return NextResponse.json({ success: true });
     }
 
-    const chatId = body.message.chat.id.toString();
-    const text = body.message.text.trim();
+    const chatId = message.chat.id.toString();
+    const text = message.text.trim();
 
     if (!env.TELEGRAM_ALLOWED_CHAT_IDS) {
       logger.warn("Unauthorized webhook attempt: TELEGRAM_ALLOWED_CHAT_IDS is not configured");

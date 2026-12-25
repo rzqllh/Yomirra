@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { loadSourceCatalog } from "@/server/lib/sources/content-access";
 import { executeSourceRoute } from "@/server/lib/sources/execution-seam";
-import { paginationSchema, sourceParamsSchema } from "@/server/lib/validation/api";
+import { paginationSchema, sourceParamsSchema } from "@/server/common/validation/source-route.schema";
 
 const CATALOG_CACHE_POLICY = { maxAge: 120, sMaxAge: 900, staleWhileRevalidate: 3600 };
 

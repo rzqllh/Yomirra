@@ -1,3 +1,4 @@
+import { deploymentNotifySchema } from "@/server/common/validation/ops-input.schema";
 import { NextResponse } from "next/server";
 import { env } from "@/server/config/env";
 import { secretsEqual } from "@/server/lib/auth/admin-auth";
@@ -16,20 +17,11 @@ export async function POST(req: Request) {
   }
 
   try {
-    let body: Record<string, unknown> = {};
-    if (req.body) {
-      const parsedBody = await readBoundedJson(req, 16 * 1024);
-      if (!parsedBody.ok && parsedBody.status === 413) {
-        return NextResponse.json({ error: "Payload too large" }, { status: 413 });
-      }
-      if (parsedBody.ok && parsedBody.data && typeof parsedBody.data === "object" && !Array.isArray(parsedBody.data)) {
-        body = parsedBody.data as Record<string, unknown>;
-      }
-    }
-    const commitHash =
-      typeof body.commit === "string" && body.commit
-        ? body.commit
-        : process.env.VERCEL_GIT_COMMIT_SHA || "unknown";
+    const body = req.body ? await readBoundedJson(req, 16 * 1024) : { ok: true as const, data: {} };
+    if (!body.ok) return NextResponse.json({ error: body.status === 413 ? "Payload too large" : "Invalid payload" }, { status: body.status });
+    const parsed = deploymentNotifySchema.safeParse(body.data);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    const commitHash = parsed.data.commit || process.env.VERCEL_GIT_COMMIT_SHA || "unknown";
     const environment = process.env.NODE_ENV || "production";
     const url = env.NEXT_PUBLIC_APP_URL;
 

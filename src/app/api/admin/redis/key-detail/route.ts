@@ -1,3 +1,4 @@
+import { redisKeySchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import {
@@ -25,9 +26,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const key = searchParams.get("key");
+    const parsed = redisKeySchema.safeParse(searchParams.get("key"));
 
-    if (!key) {
+    if (!parsed.success) {
       const response = NextResponse.json(
         { error: "Parameter 'key' wajib diisi" },
         { status: 400 }
@@ -35,6 +36,7 @@ export async function GET(req: NextRequest) {
       return noStore(applyRateLimitHeaders(response, rateLimit));
     }
 
+    const key = parsed.data;
     if (!isApplicationRedisKey(key)) {
       const response = NextResponse.json(
         { error: "Key harus berada dalam namespace aplikasi" },

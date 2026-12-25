@@ -20,3 +20,6 @@ export const mangaParamsSchema = sourceParamsSchema.extend({
 export const chapterParamsSchema = mangaParamsSchema.extend({
   chapterId: z.string().min(1, "Chapter ID is required"),
 });
+
+// URL syntax is only an admission shape check. Outbound policy still verifies protocol, DNS and redirects.
+export const externalManifestUrlSchema = z.string().url();

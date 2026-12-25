@@ -1,3 +1,4 @@
+import { translationRequestSchema } from "@/server/common/validation/ai-input.schema";
 import { AI_TEXT_BODY_LIMIT, withAiRequest } from "@/server/lib/ai/request-admission";
 import { requireAuthorizedAiAccess } from "@/server/lib/ai/public-ai-gate";
 import { NextRequest, NextResponse } from "next/server";
@@ -20,7 +21,9 @@ export async function POST(req: NextRequest) {
 
   return withAiRequest(req, AI_TEXT_BODY_LIMIT, async (body) => {
     try {
-      const { text, pageUrl, targetLanguage = "id", sourceLanguage } = (body ?? {}) as Parameters<typeof translateMangaText>[0] & { pageUrl?: string };
+      const parsed = translationRequestSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: "Format request tidak valid" }, { status: 400 });
+      const { text, pageUrl, targetLanguage, sourceLanguage } = parsed.data;
 
       if (pageUrl) {
         const ocrResult = await performPageOCR({ imageUrl: pageUrl });
@@ -56,7 +59,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(transResult);
       }
 
-      if (text && typeof text === "string") {
+      if (text) {
         const result = await translateMangaText({
           text,
           targetLanguage,

@@ -1,3 +1,4 @@
+import { simulationSchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
@@ -26,12 +27,12 @@ export async function POST(req: NextRequest) {
         { status: parsedBody.ok ? 400 : parsedBody.status }
       );
     }
-    const { query } = parsedBody.data as { query?: unknown };
-    if (!query || typeof query !== "string") {
+    const parsed = simulationSchema.safeParse(parsedBody.data);
+    if (!parsed.success) {
       return NextResponse.json({ error: "Parameter 'query' wajib diisi" }, { status: 400 });
     }
 
-    const simulation = await simulateSearchRanking(query);
+    const simulation = await simulateSearchRanking(parsed.data.query);
     return NextResponse.json(simulation);
   } catch (error) {
     logger.error("Gagal melakukan simulasi ranking pencarian", { error });

@@ -207,6 +207,15 @@ describe("Global Search Failure Isolation", () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it("rejects reserved object keys as query facets before loading a provider", async () => {
+    const getSource = vi.spyOn(sourceManager, "getSource");
+    const res = await GET(new NextRequest(
+      "http://localhost:3000/api/sources/search?q=&sources=fixture&page=1&constructor=invalid",
+    ));
+    expect(res.status).toBe(400);
+    expect(getSource).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed per-source facets before loading a provider", async () => {
     const getSource = vi.spyOn(sourceManager, "getSource");
     const invalid = encodeURIComponent(JSON.stringify({ mangadex: { "genre[]": ["romance", 1] } }));

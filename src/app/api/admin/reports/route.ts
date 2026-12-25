@@ -1,3 +1,4 @@
+import { reportFilterSchema } from "@/server/common/validation/admin-input.schema";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/server/lib/auth/admin-auth";
 import { checkRateLimitPolicy, createRateLimitRejection } from "@/server/lib/security/rate-limit";
@@ -17,8 +18,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const status = searchParams.get("status") || "all";
-    const type = searchParams.get("type") || "all";
+    const parsed = reportFilterSchema.safeParse({
+      status: searchParams.get("status") || "all",
+      type: searchParams.get("type") || "all",
+    });
+    if (!parsed.success) return NextResponse.json({ error: "Invalid report filter" }, { status: 400, headers: { "Cache-Control": "private, no-store" } });
+    const { status, type } = parsed.data;
 
     const reports = await getStoredUserReports(status, type);
     return NextResponse.json({ reports },{headers:{"Cache-Control":"private, no-store"}});

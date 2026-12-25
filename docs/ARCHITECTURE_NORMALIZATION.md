@@ -1,8 +1,8 @@
-# Architecture normalization — stage 1
+# Architecture normalization — stages 1 and 2
 
-Candidate based on `f8e9926a4330490336011c84087fc968022bb225` (25 December 2026). Keep Next.js App Router and existing single deployment: URL routes, route groups, public assets, auth, data, Firestore rules, Redis keys, PWA, deployment commands and pnpm lock are unchanged. Do not create a separate backend process or artificial monorepo just to match a folder template.
+Initial candidate based on `f8e9926a4330490336011c84087fc968022bb225` (25 December 2026). Keep Next.js App Router and existing single deployment: URL routes, route groups, public assets, auth, data, Firestore rules, Redis keys, PWA, deployment commands and pnpm lock are unchanged. Do not create a separate backend process or artificial monorepo just to match a folder template.
 
-## Actual ownership
+## Actual ownership (stage 1)
 
 | Layer | Stage 1 implementation | Remaining migration |
 |---|---|---|
@@ -13,80 +13,80 @@ Candidate based on `f8e9926a4330490336011c84087fc968022bb225` (25 December 2026)
 
 The exercise is deliberately staged: passing the guard is not proof of full legacy normalization. Existing legacy component domains may call public feature indexes until their migration; feature internals must not leak. Keep cross-domain shared state/types in `src/shared` until ownership is unambiguous.
 
-## API boundary inventory (all 60 route files)
+## API boundary inventory (all 60 route files, after stage 2)
 
-Review labels: **schema** = visible Zod parsing for declared business input; **mixed** = schema on some entry points or shared seam with additional independent parsing; **manual** = manual validation/coercion/casts, not schema-normalized; **no payload** = no explicit business payload observed in route (not a claim that auth/headers/common read options are validated exhaustively). Auth/rate limit, byte caps and security policies are additional constraints, not substitutes for schemas. No route other than rating-batch is asserted newly normalized.
+Review labels: **schema** = declared business input is parsed by route or shared execution-seam schemas before relevant data or external work; explicit authorization, byte caps, namespace/signature and outbound-security policies remain additional controls. **No payload** = no explicit business payload observed in route. Existing defaults, auth, URL contracts and response shapes are preserved for valid requests. Invalid input is rejected (in particular malformed source scope no longer means "all"). This is not a claim that all legacy modules already satisfy their final route/controller/service/repository folder boundaries.
 
 | Route under src/app/api | Methods | Current evidence / next action | Class |
 |---|---|---|---|
-| `/admin/audit` | GET | limit coercion via parseInt; add matching schema | manual |
+| `/admin/audit` | GET | auditQuerySchema integer query; preserve default and service bound | schema |
 | `/admin/ops/digest-trigger` | POST | admin authorization + rate limit; no business payload | no payload |
 | `/admin/ops/telegram-test` | POST | admin authorization; no business payload | no payload |
 | `/admin/ops/telemetry` | GET | admin authorization; no business payload | no payload |
-| `/admin/redis/key-detail` | GET | required key and application-namespace guard; schema must preserve namespace checks | manual |
-| `/admin/redis/keys` | GET, DELETE | GET pattern/limit manual; DELETE key bounded object and namespace guard | manual |
+| `/admin/redis/key-detail` | GET | redisKeySchema plus existing application namespace check | schema |
+| `/admin/redis/keys` | GET, DELETE | redisScanSchema and redisDeleteSchema before service; namespace checks retained | schema |
 | `/admin/reports/action` | POST | actionSchema.safeParse after bounded JSON | schema |
-| `/admin/reports` | GET, PATCH | PATCH statusSchema; GET status/type forwarded without boundary schema | mixed |
-| `/admin/search/simulate` | POST | bounded object + string query checks; schema migration | manual |
+| `/admin/reports` | GET, PATCH | GET reportFilterSchema; PATCH existing statusSchema | schema |
+| `/admin/search/simulate` | POST | simulationSchema after bounded JSON | schema |
 | `/admin/search/stats` | GET | admin authorization; no business payload | no payload |
 | `/admin/search/warm` | POST | admin authorization / policy; no business payload | no payload |
-| `/admin/session` | GET, POST, DELETE | bounded passkey parsing/trim and auth; preserve session behavior | manual |
-| `/admin/site/config` | GET, PATCH | PATCH checks object then casts Record and passes nested fields to updateSiteConfig; priority nested schema | manual |
-| `/admin/sources/custom` | GET, POST, DELETE | POST CustomSourceSchema; DELETE id manual check | mixed |
+| `/admin/session` | GET, POST, DELETE | adminSessionSchema validates trimmed passkey; existing auth/session semantics | schema |
+| `/admin/site/config` | GET, PATCH | siteConfigPatchSchema deep partial validation; durable contract unchanged | schema |
+| `/admin/sources/custom` | GET, POST, DELETE | POST existing CustomSourceSchema; DELETE customSourceIdSchema | schema |
 | `/admin/sources/custom/test` | POST | CustomSourceSchema.safeParse | schema |
-| `/admin/sources/flush` | POST | bounded body + optional sourceId type check; preserve current empty-body semantics | manual |
-| `/admin/sources/probe` | POST | bounded body + optional sourceId type check; preserve current empty-body semantics | manual |
-| `/admin/sources` | GET, PATCH | PATCH requires sourceId, casts optional isEnabled/domain/mirrors/rateLimit; priority typed schema | manual |
+| `/admin/sources/flush` | POST | sourceFlushSchema; omitted scope/confirmed all accepted; malformed body rejected before side effect | schema |
+| `/admin/sources/probe` | POST | sourceProbeSchema; malformed scope cannot trigger all-source probe | schema |
+| `/admin/sources` | GET, PATCH | coreSourceOverrideSchema validates typed override fields | schema |
 | `/ai/folder-suggest` | POST | input.safeParse after bounded JSON | schema |
-| `/ai/ocr` | POST | withAiRequest byte limit/auth; casts image inputs then checks presence; priority schema | manual |
-| `/ai/summary` | POST | withAiRequest byte limit/auth; validates title only, casts optional inputs; priority schema | manual |
-| `/ai/translate` | POST | withAiRequest byte limit/auth; casts language/image/text fields; priority schema | manual |
+| `/ai/ocr` | POST | ocrRequestSchema after auth, bounded request; BYOK gate retained | schema |
+| `/ai/summary` | POST | summaryRequestSchema after auth, bounded request | schema |
+| `/ai/translate` | POST | translationRequestSchema after auth, bounded request; language default preserved | schema |
 | `/ai/vision` | POST | visionSchema.safeParse, required image alternative checked | schema |
 | `/catalog/query` | GET | catalogQuerySchema.safeParse of assembled query | schema |
 | `/cron/enrich-batch` | POST | cron authorization; no business payload | no payload |
 | `/cron/micro-shelves` | POST | cron authorization; no business payload | no payload |
 | `/explore/radar` | GET | filters.safeParse of query | schema |
-| `/explore/shelves` | GET | source trim/default, legacy allowlist/fallback; schema migration | manual |
+| `/explore/shelves` | GET | shelfSourceSchema trim/default/bounds | schema |
 | `/health/live` | GET | health probe no business payload | no payload |
 | `/health` | GET | health probe no business payload | no payload |
 | `/library/mappings` | POST | input.safeParse after bounded JSON | schema |
-| `/metadata/mal/popular` | GET | ranking type cast/default; preserve existing supported type fallback | manual |
+| `/metadata/mal/popular` | GET | malRankingSchema; invalid type defaults to existing popularity sort | schema |
 | `/metadata/rating-batch` | POST | Migrated ratingBatchSchema.safeParse now in controller; bounded read + status retained | schema |
 | `/observability/alert` | POST | alertPayloadSchema.safeParse after secret and bounded JSON | schema |
 | `/ops/cron/daily-digest` | POST | authorization secret; no business payload | no payload |
 | `/ops/cron/health-digest` | GET, POST | authorization secret; no business payload | no payload |
-| `/ops/notify/deploy` | POST | secret gate + bounded object checks, optional commit; schema migration | manual |
+| `/ops/notify/deploy` | POST | deploymentNotifySchema after secret and bounded body | schema |
 | `/ops/report` | POST | schema.safeParse after bounded JSON | schema |
-| `/ops/telegram/webhook` | POST | secret and bounded bytes before body as any; priority discriminated update schema | manual |
-| `/private-beta/reader` | POST | manual byte ceiling/JSON, operation/ticket/source/id guards; preserve owner/auth and errors | manual |
-| `/private-beta/sources` | GET | manual query length/page/mode/source guards; preserve owner-only policy | manual |
-| `/proxy/image` | GET | strict keys/signature/URL/security checks; schema must retain duplicate-key, signature, SSRF and response limits | manual |
+| `/ops/telegram/webhook` | POST | telegramUpdateSchema after secret and bounded body; non-text updates ignored | schema |
+| `/private-beta/reader` | POST | privateReaderEnvelopeSchema and operation/identity/ticket/source schemas; owner check and errors retained | schema |
+| `/private-beta/sources` | GET | privateCatalogSchema for query/page/mode plus owner-only source admission | schema |
+| `/proxy/image` | GET | imageProxyFlagsSchema and signedImageFieldsSchema; key, signature, SSRF/origin policy unchanged | schema |
 | `/search/intelligence` | POST | bodySchema.safeParse after bounded JSON | schema |
 | `/search/plot-detective` | POST | input.safeParse after bounded JSON | schema |
 | `/search/related` | POST | bodySchema.safeParse after bounded JSON | schema |
 | `/search/resolve-alias` | POST | input.safeParse after bounded JSON | schema |
 | `/search/vibe` | POST | input.safeParse after bounded JSON | schema |
 | `/site/config` | GET | public read-only config no business payload | no payload |
-| `/sources/[sourceId]/filters` | GET | sourceParamsSchema via executeSourceRoute; shared read options handled separately | mixed |
-| `/sources/[sourceId]/latest` | GET | source/pagination schema via execution seam; shared read options separately | mixed |
-| `/sources/[sourceId]/manga/[mangaId]/chapters/[chapterId]/pages` | GET | chapterParamsSchema via execution seam; cache/private rules after seam | mixed |
-| `/sources/[sourceId]/manga/[mangaId]/chapters` | GET | mangaParamsSchema via execution seam; cache/private rules after seam | mixed |
-| `/sources/[sourceId]/manga/[mangaId]` | GET | mangaParamsSchema via execution seam; coverFallback manual boolean comparison | mixed |
-| `/sources/[sourceId]/popular` | GET | source/pagination schemas via execution seam | mixed |
-| `/sources/[sourceId]/search` | GET | sourceParamsSchema and searchSchema q/page; provider facets collected separately | mixed |
+| `/sources/[sourceId]/filters` | GET | sourceParamsSchema through execution seam; source-preference schema shared | schema |
+| `/sources/[sourceId]/latest` | GET | source/pagination schemas through execution seam; source-preference schema shared | schema |
+| `/sources/[sourceId]/manga/[mangaId]/chapters/[chapterId]/pages` | GET | chapterParamsSchema through seam; source-preference schema shared | schema |
+| `/sources/[sourceId]/manga/[mangaId]/chapters` | GET | mangaParamsSchema through seam; source-preference schema shared | schema |
+| `/sources/[sourceId]/manga/[mangaId]` | GET | mangaParamsSchema plus coverFallbackSchema; source-preference schema shared | schema |
+| `/sources/[sourceId]/popular` | GET | source/pagination schemas through seam; source-preference schema shared | schema |
+| `/sources/[sourceId]/search` | GET | singleSourceSearchSchema includes provider facets before source/cache work; source-preference schema shared | schema |
 | `/sources/health` | GET | status query no explicit payload | no payload |
 | `/sources/nsfw-ids` | GET | policy result no explicit payload | no payload |
 | `/sources/quality` | POST | schema.safeParse after bounded JSON | schema |
 | `/sources` | GET | source listing no explicit business payload; shared content preference parsing needs separate review | no payload |
-| `/sources/search` | GET | manual page and JSON/provider facet checks; preserve repeated URL query semantics | manual |
+| `/sources/search` | GET | page, source ID, query and provider facet schemas before source resolution; repeats retained | schema |
 
-Counts: schema 16, mixed 9, manual 20, no payload 15. Prioritize public AI input typing and privileged nested configuration/webhook schemas before broad structural renames; test that invalid inputs cannot reach data/external services and that status/serialization contracts remain compatible.
+Counts: **45 schema-backed business-input routes / 15 no explicit business payload**. Stage 2 added schemas in `src/server/common/validation` and migrated all 20 manual plus 9 mixed rows identified in stage 1. API-specific security and policy checks remain; legacy module-layer normalization is a separate staged concern. Regression tests cover malformed source scope, nested admin config, AI input and reserved facet keys, alongside prior API tests. Exact stage-2 CI is required before merging.
 
 ## Environment validation inventory
 
 Canonical existing Zod validator moved from `src/env.ts` to `src/server/config/env.ts` without changing defaults, optionality or build fallback. Shared logger moved to server/config since its callers and env dependency are server-only. Client `NEXT_PUBLIC_*` values require separate build-time schema/static references; deployment, emulator, optional-provider and runtime values may not be blindly made required.
 
-Inventory: 63 named direct production-source `process.env` keys, 14 fields in the existing canonical schema. “Schema field” means it is declared, not that all consumers currently use parsed env. Remaining keys and all direct-read callsites need domain-by-domain consolidation. The list excludes test-only and deployment/script values; this does not certify dynamic/computed reads.
+Inventory: 63 named direct production-source `process.env` keys, 14 fields in the existing canonical schema. “Schema field” means it is declared, not that all consumers currently use parsed env. Remaining keys and all direct-read callsites need domain-by-domain consolidation. The list excludes test-only and deployment/script values; this does not certify dynamic/computed reads. Provider-specific names and paths are omitted from public documentation; run `node scripts/audit-architecture-inventory.mjs` locally for exact references without values.
 
 | Name (not value) | Central schema field | Example direct reader (number of files) |
 |---|---|---|
@@ -114,7 +114,7 @@ Inventory: 63 named direct production-source `process.env` keys, 14 fields in th
 | `NODE_ENV` | yes | `src/app/(web)/lab/dock/page.tsx` (23) |
 | `OPS_CRON_SECRET` | yes | `src/server/config/env.ts` (1) |
 | `REDIS_URL` | yes | `src/server/config/env.ts` (2) |
-| `RESTRICTED_SOURCE_APP_SECRET` | no | `src/server/lib/sources/adapters/doujindesu/index.ts` (1) |
+| `RESTRICTED_SOURCE_APP_SECRET` | no | `provider-specific adapter module` (1) |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | yes | `src/server/config/env.ts` (1) |
 | `TELEGRAM_BOT_TOKEN` | yes | `src/server/config/env.ts` (1) |
 | `TELEGRAM_CHAT_ID` | yes | `src/server/config/env.ts` (1) |
@@ -138,8 +138,8 @@ Inventory: 63 named direct production-source `process.env` keys, 14 fields in th
 | `YOMIRRA_GEMINI_FLASH_LITE_MODEL` | no | `src/server/lib/ai/gemini-gateway.ts` (1) |
 | `YOMIRRA_GEMINI_FLASH_MODEL` | no | `src/server/lib/ai/gemini-gateway.ts` (1) |
 | `YOMIRRA_GEMINI_FREE_CONFIRMED` | no | `src/server/lib/cache/optional-service-budget.ts` (3) |
-| `YOMIRRA_MANGABAKA_INDEX_PATH` | no | `src/server/lib/metadata/local-catalog-index.ts` (1) |
-| `YOMIRRA_MANGABAKA_METADATA` | no | `src/server/lib/cache/optional-service-budget.ts` (3) |
+| `[metadata provider] INDEX_PATH` | no | `src/server/lib/metadata/local-catalog-index.ts` (1) |
+| `[metadata provider] METADATA` | no | `src/server/lib/cache/optional-service-budget.ts` (3) |
 | `YOMIRRA_MANGAUPDATES_METADATA` | no | `src/server/lib/cache/optional-service-budget.ts` (3) |
 | `YOMIRRA_PRIVATE_BETA_EMAIL` | no | `src/server/lib/auth/admin-auth.ts` (1) |
 | `YOMIRRA_PRIVATE_BETA_SOURCE_IDS` | no | `src/server/lib/sources/private-beta.ts` (1) |

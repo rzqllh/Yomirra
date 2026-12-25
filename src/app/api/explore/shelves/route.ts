@@ -1,3 +1,4 @@
+import { shelfSourceSchema } from "@/server/common/validation/catalog-input.schema";
 import { NextResponse, type NextRequest } from "next/server";
 import { distinctShelves, getEditorialStore } from "@/server/lib/explore/editorial-store";
 import { discoverySourceIds } from "@/server/lib/explore/reader-radar";
@@ -9,10 +10,11 @@ import type { EditorialShelf } from "@/shared/types/editorial";
 
 export async function GET(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
-  const source = request.nextUrl.searchParams.get("source")?.trim() ?? "all";
-  if (!source || source.length > 64) {
+  const parsed = shelfSourceSchema.safeParse(request.nextUrl.searchParams.get("source") ?? "all");
+  if (!parsed.success) {
     return NextResponse.json({ error: { code: "INVALID_SOURCE" } }, { status: 400, headers });
   }
+  const source = parsed.data;
   try {
     const options = await getVerifiedRequestReadOptions(request);
     const disabled = parseDisabledSourceIdsCookie(request.cookies.get("yomirra-disabled-sources")?.value);
