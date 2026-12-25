@@ -38,7 +38,7 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
 
     const main = page.locator("main");
     await expect(main).toBeVisible();
-    await expect(page.getByText("BACAANMU DIMULAI DI SINI")).toBeVisible();
+    await expect(page.getByText("Bacaanmu dimulai di sini")).toBeVisible();
     await expect(page.locator("#continue-reading-section")).toHaveCount(0);
     await expect(page.locator("#spotlight-section")).toBeVisible();
     const guidance = page.getByRole("complementary", { name: "Info Library" });
@@ -108,7 +108,7 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     await openHomeWithFeed(page, baseURL);
     await waitForAppReady(page);
 
-    await expect(page.getByText("LANJUT LAGI DI YOMIRRA")).toBeVisible();
+    await expect(page.getByText("Lanjut lagi di Yomirra")).toBeVisible();
     const shelf = page.locator("#continue-reading-section");
     await expect(shelf).toBeVisible();
     await expect(shelf.getByRole("heading", { name: "Solo Leveling", exact: true })).toBeVisible();

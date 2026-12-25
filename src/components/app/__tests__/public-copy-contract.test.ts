@@ -9,8 +9,8 @@ describe("public copy contracts", () => {
   it("keeps Home language aligned with the accepted editorial contract", () => {
     const hero = read("src/components/home/home-hero.tsx");
 
-    expect(hero).toContain("LANJUT LAGI DI YOMIRRA");
-    expect(hero).toContain("BACAANMU DIMULAI DI SINI");
+    expect(hero).toContain("Lanjut lagi di Yomirra");
+    expect(hero).toContain("Bacaanmu dimulai di sini");
     expect(hero).toContain("Mau baca apa hari ini?");
     expect(hero).toContain("Cari judul di Jelajah…");
   });

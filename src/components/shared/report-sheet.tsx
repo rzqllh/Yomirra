@@ -4,7 +4,7 @@ import * as React from "react";
 import { Drawer } from "vaul";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/shared/lib/notify";
-import { Spinner, Flag, PaperPlaneRight, X } from "@phosphor-icons/react";
+import { Spinner, Flag, PaperPlaneRight, X, ImageSquare, ImageBroken, FileText, Shuffle, LinkSimple, ChatText, PencilSimple, WifiSlash, Books, ArrowsClockwise, WarningCircle, type Icon } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 import type { ReportType, UserReportPayload } from "@/shared/types/report";
 import { ReportTurnstile } from "@/components/shared/report-turnstile";
@@ -13,27 +13,27 @@ const reportSiteKey=process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()??"";
 // ─── Template Definitions ──────────────────────────────────────────────────
 
 interface ReportTemplate {
-  emoji: string;
+  icon: Icon;
   label: string;
   type: ReportType;
 }
 
 const CHAPTER_TEMPLATES: ReportTemplate[] = [
-  { emoji: "🖼️", label: "Gambar tidak muncul", type: "image_broken" },
-  { emoji: "⬛", label: "Gambar hitam atau rusak", type: "image_broken" },
-  { emoji: "📄", label: "Halaman hilang atau terpotong", type: "chapter_error" },
-  { emoji: "🔀", label: "Urutan halaman acak", type: "chapter_error" },
-  { emoji: "🔗", label: "Chapter tidak sesuai", type: "chapter_error" },
-  { emoji: "💬", label: "Teks atau dialog tidak terbaca", type: "chapter_error" },
-  { emoji: "✍️", label: "Lainnya...", type: "other" },
+  { icon: ImageSquare, label: "Gambar tidak muncul", type: "image_broken" },
+  { icon: ImageBroken, label: "Gambar hitam atau rusak", type: "image_broken" },
+  { icon: FileText, label: "Halaman hilang atau terpotong", type: "chapter_error" },
+  { icon: Shuffle, label: "Urutan halaman acak", type: "chapter_error" },
+  { icon: LinkSimple, label: "Chapter tidak sesuai", type: "chapter_error" },
+  { icon: ChatText, label: "Teks atau dialog tidak terbaca", type: "chapter_error" },
+  { icon: PencilSimple, label: "Lainnya...", type: "other" },
 ];
 
 const SOURCE_TEMPLATES: ReportTemplate[] = [
-  { emoji: "🔴", label: "Sumber tidak bisa diakses", type: "source_broken" },
-  { emoji: "📚", label: "Komik tidak ditemukan", type: "source_broken" },
-  { emoji: "🔄", label: "Pembaruan chapter terlambat", type: "source_broken" },
-  { emoji: "⚠️", label: "Konten gagal ditampilkan / parser bermasalah", type: "source_broken" },
-  { emoji: "✍️", label: "Lainnya...", type: "other" },
+  { icon: WifiSlash, label: "Sumber tidak bisa diakses", type: "source_broken" },
+  { icon: Books, label: "Komik tidak ditemukan", type: "source_broken" },
+  { icon: ArrowsClockwise, label: "Pembaruan chapter terlambat", type: "source_broken" },
+  { icon: WarningCircle, label: "Konten gagal ditampilkan / parser bermasalah", type: "source_broken" },
+  { icon: PencilSimple, label: "Lainnya...", type: "other" },
 ];
 
 // ─── Props ─────────────────────────────────────────────────────────────────
@@ -70,6 +70,7 @@ export function ReportSheet({
   chapterTitle,
   pageIndex,
 }: ReportSheetProps) {
+  const detailId = React.useId();
   const [selected, setSelected] = React.useState<ReportTemplate | null>(null);
   const [detail, setDetail] = React.useState("");
   const [isSending, setIsSending] = React.useState(false);
@@ -185,22 +186,24 @@ export function ReportSheet({
           </div>
 
           {/* Template grid */}
-          <div className="grid grid-cols-2 gap-2 mb-4">
+          <div className="grid grid-cols-1 gap-2 mb-4 sm:grid-cols-2">
             {templates.map((tpl) => {
               const isSelected = selected?.label === tpl.label;
+              const Icon = tpl.icon;
               return (
                 <button
                   key={tpl.label}
                   type="button"
                   onClick={() => {resetChallenge();setSelected(isSelected ? null : tpl)}}
+                  aria-pressed={isSelected}
                   className={cn(
-                    "flex min-h-11 items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-left text-sm font-medium transition-colors",
+                    "flex min-h-11 items-center gap-3 px-3 py-2 rounded-lg border text-left text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none",
                     isSelected
                       ? "bg-accent/15 border-accent/60 text-accent"
                       : "bg-surface-raised/50 border-border-default text-text-secondary hover:bg-surface-raised hover:text-text-primary hover:border-border-strong"
                   )}
                 >
-                  <span className="text-base leading-none">{tpl.emoji}</span>
+                  <Icon size={18} weight="regular" className="shrink-0" aria-hidden="true" />
                   <span className="leading-tight">{tpl.label}</span>
                 </button>
               );
@@ -210,10 +213,11 @@ export function ReportSheet({
           {/* Optional detail textarea */}
           {showDetail && (
             <div className="mb-4 animate-in fade-in slide-in-from-top-1 duration-150">
-              <label className="text-xs font-semibold text-text-secondary mb-1.5 block">
+              <label htmlFor={detailId} className="text-xs font-semibold text-text-secondary mb-2 block">
                 Tambah detail <span className="font-normal text-text-muted">(opsional)</span>
               </label>
               <textarea
+                id={detailId}
                 value={detail}
                 onChange={(e) => setDetail(e.target.value)}
                 placeholder={
@@ -222,7 +226,7 @@ export function ReportSheet({
                     : "Contoh: chapter langsung loncat ke bab 10..."
                 }
                 maxLength={500}
-                className="w-full p-3.5 bg-surface-base border border-border-default rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent/50 transition-all text-text-primary resize-none h-24 placeholder:text-text-muted"
+                className="w-full p-3 bg-surface-base border border-border-default rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent/50 transition-colors motion-reduce:transition-none text-text-primary resize-none h-24 placeholder:text-text-muted"
               />
             </div>
           )}

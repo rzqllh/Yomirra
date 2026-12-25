@@ -83,7 +83,7 @@ export function MangaCardLayout({
           density={row ? "compact" : "default"}
           lines={list ? 3 : 2}
           className={cn(
-            "font-display font-extrabold", (grid || list) && "vt-title-hover",
+            "font-display font-semibold", (grid || list) && "vt-title-hover",
             !grid && hasMenu && "pr-10", mangaCardInteraction.title
           )}
           title={title}
@@ -110,10 +110,10 @@ export function MangaCardLayout({
   return (
     <motion.article
       data-manga-card={variant}
-      initial={revealIndex !== undefined ? { opacity: 0, y: 16 } : undefined}
+      initial={revealIndex !== undefined ? { opacity: 0, y: 8 } : undefined}
       whileInView={revealIndex !== undefined ? { opacity: 1, y: 0 } : undefined}
       viewport={{ once: true, amount: 0.1 }}
-      transition={{ ease: "easeOut", duration: 0.25, delay: revealIndex !== undefined && revealIndex < 12 ? revealIndex * 0.04 : 0 }}
+      transition={{ ease: "easeOut", duration: 0.25, delay: revealIndex !== undefined && revealIndex < 6 ? revealIndex * 0.04 : 0 }}
       className={cn(
         "group relative flex w-full min-w-0 flex-col",
         row && mangaCardSurface({ kind: "row" }),

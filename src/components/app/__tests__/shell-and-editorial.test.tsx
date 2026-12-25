@@ -180,7 +180,7 @@ describe('App Shell & Navigation Deduplication Pass', () => {
       expect(screen.getByTestId('direct-feed-content')).toBeTruthy();
 
       // Redundant greeting is absent
-      expect(screen.queryByText('BACAANMU DIMULAI DI SINI')).toBeNull();
+      expect(screen.queryByText('Bacaanmu dimulai di sini')).toBeNull();
       expect(screen.queryByText('Mau baca apa hari ini?')).toBeNull();
 
       // Redundant mode tabs are absent

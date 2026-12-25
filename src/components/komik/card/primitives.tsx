@@ -20,7 +20,7 @@ export const mangaCardInteraction = {
   link: "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base",
   title: "transition-colors duration-200 group-hover:text-accent motion-reduce:transition-none",
   coverImage:
-    "transition-transform duration-300 ease-out group-hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none",
+    "transition-opacity duration-150 ease-out group-hover:opacity-95 motion-reduce:transform-none motion-reduce:transition-none",
 } as const;
 
 type CoverFrameProps = React.ComponentPropsWithoutRef<"div">;
@@ -40,8 +40,8 @@ export function MangaCardCoverFrame({ className, ...props }: CoverFrameProps) {
 const titleRecipe = cva("text-text-primary", {
   variants: {
     density: {
-      compact: "text-xs font-bold leading-snug sm:text-sm",
-      default: "text-sm font-bold leading-snug tracking-tight sm:text-base",
+      compact: "text-xs font-semibold leading-snug sm:text-sm",
+      default: "text-sm font-semibold leading-snug sm:text-base",
     },
     lines: {
       full: "wrap-anywhere",

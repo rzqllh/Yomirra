@@ -24,8 +24,6 @@ import { isContentVisible } from "@/shared/sources/content-policy";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-display-labels";
 
-const noop = () => {};
-
 function extractRawSynopsis(value: unknown): unknown {
   if (!value || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
@@ -38,7 +36,7 @@ function SpotlightMetadataFallback({ manga }: { manga: MangaItem }) {
 
   return (
     <div
-      className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden"
+      className="mt-3 flex flex-wrap items-center gap-2 empty:hidden"
       data-spotlight-slot="synopsis-absent"
     >
       {statusLabel && (
@@ -172,11 +170,6 @@ export function EditorialSpotlight({
       )}
     >
       <div className="koma-clip relative flex w-full">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-accent/5 via-transparent to-transparent opacity-60"
-        />
-
         <motion.div
           key={`${sourceId}:${manga.id}`}
           initial={
@@ -186,12 +179,8 @@ export function EditorialSpotlight({
           }
           animate={{ opacity: 1, x: 0 }}
           transition={reducedMotion ? { duration: 0 } : transitions.gentle}
-          onUpdate={noop}
           data-testid="editorial-spotlight-slide"
-          className={cn(
-            "relative flex w-full min-w-0",
-            mounted && !reducedMotion && (direction === 1 ? "koma-wipe-next" : "koma-wipe-prev")
-          )}
+          className="relative flex w-full min-w-0"
         >
           <div
             aria-hidden="true"
@@ -216,7 +205,7 @@ export function EditorialSpotlight({
                 href={href}
                 className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                <h2 className="wrap-anywhere font-display text-base font-extrabold leading-snug tracking-tight text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
+                <h2 className="wrap-anywhere font-display text-base font-semibold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
                   {manga.title}
                 </h2>
               </Link>
@@ -228,7 +217,7 @@ export function EditorialSpotlight({
               />
 
               <ul
-                className="ink-meta-list mt-2.5 flex flex-wrap items-center gap-y-1 font-mono text-xs font-bold text-text-muted"
+                className="ink-meta-list mt-3 flex flex-wrap items-center gap-y-1 font-mono text-xs font-bold text-text-muted"
                 data-spotlight-slot="metadata"
               >
                 {Number(manga.score) > 0 && (

@@ -72,7 +72,7 @@ export function MangaStatusButton({ sourceId, mangaId }: MangaStatusButtonProps)
         <DialogContent className="max-w-sm sm:max-w-md">
           <DialogHeader className="gap-3">
             <div
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-accent/30 bg-gradient-to-br from-accent/20 via-accent/10 to-transparent text-accent shadow-xs shrink-0 select-none"
+              className="flex h-12 w-12 items-center justify-center rounded-lg border border-border-default bg-surface-muted text-text-secondary shrink-0 select-none"
               aria-hidden="true"
             >
               <BookOpenText size={22} weight="regular" />
@@ -94,7 +94,7 @@ export function MangaStatusButton({ sourceId, mangaId }: MangaStatusButtonProps)
                   onClick={() => handleSelect(option.value)}
                   aria-pressed={isActive}
                   className={cn(
-                    "flex items-center justify-between w-full p-3.5 rounded-xl transition-all border outline-none focus-visible:ring-2 focus-visible:ring-accent font-semibold text-sm select-none active:scale-[0.99]",
+                    "flex items-center justify-between w-full p-3.5 rounded-xl transition-colors motion-reduce:transition-none border outline-none focus-visible:ring-2 focus-visible:ring-accent font-semibold text-sm select-none active:scale-[0.99]",
                     isActive
                       ? "bg-accent/15 border-accent/30 text-accent font-bold shadow-xs"
                       : "bg-surface-base border-border-default/60 text-text-primary hover:bg-surface-hover hover:border-border-strong"
