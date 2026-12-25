@@ -22,9 +22,9 @@ test("only explicit keyboard submission searches by vibe and renders a readable 
   });
   await setCompactViewport(page);
   await openSearchMode(page, "Vibe");
-  const input = page.getByRole("textbox", { name: /Suasana atau alur/ });
+  const input = page.getByRole("textbox", { name: /Komik seperti apa/ });
   await input.fill("");
-  await expect(page.getByRole("button", { name: "Cari vibe" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Temukan komik" })).toBeDisabled();
   await input.fill("fantasi gelap tanpa romansa");
   expect(queries).toEqual([]);
   await input.press("Enter");
@@ -36,21 +36,22 @@ test("only explicit keyboard submission searches by vibe and renders a readable 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("unavailable vibe falls back to keyword search with a hint", async ({ page }) => {
+test("unavailable vibe keeps intent and allows explicit retry", async ({ page }) => {
   await page.route("**/api/search/vibe**", (route) => route.fulfill({ status: 429, body: "rate limit" }));
   await openSearchMode(page, "Vibe");
-  const input = page.getByRole("textbox", { name: /Suasana atau alur/ });
+  const input = page.getByRole("textbox", { name: /Komik seperti apa/ });
   await input.fill("langit senja");
   await input.press("Enter");
-  await expect(page.getByText("Pencarian vibe sedang tidak tersedia. Hasil ditampilkan berdasarkan kata kunci.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Cari komik" })).toHaveValue("langit senja");
-  await expect(page.getByRole("button", { name: "Judul", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Belum bisa mencocokkan preferensimu", { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("langit senja");
+  await expect(page.getByRole("button", { name: "Vibe", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Coba lagi" })).toBeEnabled();
 });
 
 test("empty vibe results have a keyboard path back to keyword search", async ({ page }) => {
   await page.route("**/api/search/vibe**", (route) => route.fulfill({ json: { data: { ok: true, items: [] } } }));
   await openSearchMode(page, "Vibe");
-  await page.getByRole("textbox", { name: /Suasana atau alur/ }).press("Enter");
+  await page.getByRole("textbox", { name: /Komik seperti apa/ }).press("Enter");
   const action = page.getByRole("button", { name: "Cari dengan kata kunci" });
   await action.focus();
   await page.keyboard.press("Enter");
@@ -62,7 +63,7 @@ test("search route boundary offers retry and navigation after a render failure",
     json: { data: { ok: true, items: [{ ...searchFixtureHit, manga: { ...searchFixtureHit.manga, title: { broken: true } } }] } },
   }));
   await openSearchMode(page, "Vibe");
-  await page.getByRole("textbox", { name: /Suasana atau alur/ }).press("Enter");
+  await page.getByRole("textbox", { name: /Komik seperti apa/ }).press("Enter");
   const boundary = page.getByRole("alert").filter({ hasText: "Pencarian belum bisa dimuat" });
   await expect(boundary).toBeVisible();
   await expect(boundary.getByRole("link", { name: "Jelajahi komik" })).toHaveAttribute("href", "/library");

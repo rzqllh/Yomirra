@@ -109,11 +109,11 @@ test("the same preference applies to aliases, Vibe and plot clues", async ({ pag
   await page.getByRole("button", { name: "Cari judul alternatif" }).press("Enter");
   await expect(page.getByRole("region", { name: "Hasil judul alternatif" })).toContainText("disembunyikan");
   await openSearchMode(page, "Vibe");
-  await page.getByRole("textbox", { name: /Suasana atau alur/ }).press("Enter");
+  await page.getByRole("textbox", { name: /Komik seperti apa/ }).press("Enter");
   await expect(page.getByRole("region", { name: "Hasil pencarian vibe" })).toContainText("disembunyikan");
   await openSearchMode(page, "Lupa Judul");
-  await page.getByRole("textbox", { name: /ingat dari ceritanya/ }).fill("sekolah bulan");
-  await page.getByRole("button", { name: "Tebak judul" }).press("Enter");
+  await page.getByRole("textbox", { name: /Ingat bagian tertentu/ }).fill("sekolah bulan");
+  await page.getByRole("button", { name: "Cari kemungkinan judul" }).press("Enter");
   const guesses = page.getByRole("region", { name: "Tebakan judul" });
   await expect(guesses).toContainText("disembunyikan");
   await expect(guesses).not.toContainText("Bulan");

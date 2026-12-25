@@ -3,6 +3,7 @@ import type { CanonicalSearchResult } from "@/shared/lib/canonical-search";
 
 export interface SearchHit {
   sourceId: string;
+  match?: { matched: string[]; missing: string[]; partial: boolean };
   manga: MangaItem & { canonicalId?: string; vibeTags?: string[]; readerRadar?: ReaderRadar };
 }
 
@@ -12,7 +13,7 @@ export interface SearchScope {
 }
 
 export type VibeSearchResult =
-  | { ok: true; fallback: false; items: SearchHit[] }
+  | { ok: true; fallback: false; items: SearchHit[]; method?: "catalog" | "assisted" }
   | { ok: false; fallback: true };
 
 export type AliasTrigger = "empty" | "explicit";
@@ -27,10 +28,11 @@ export interface PlotCandidate {
   reason?: string;
   hit: SearchHit | null;
   partial: boolean;
+  evidence?: "catalog" | "title-only";
 }
 
 export type PlotSearchResult =
-  | { ok: true; candidates: PlotCandidate[] }
+  | { ok: true; candidates: PlotCandidate[]; method?: "catalog" | "assisted"; needsClue?: boolean }
   | { ok: false; fallback: true };
 
 export interface GlobalSearchResponse {

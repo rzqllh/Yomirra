@@ -26,6 +26,7 @@ import {
 } from "@/shared/sources/discovery-source-policy"
 import { cn } from "@/shared/utils/cn"
 import { spawnComicBurst } from "@/shared/lib/ink-fx"
+import { sourceCoveragePresentation } from "@/shared/sources/health-evidence"
 import { DEFAULT_DISABLED_SOURCE_IDS } from "@/shared/sources/source-defaults"
 import { ConfirmationModal } from "@/components/ui/confirmation-modal"
 
@@ -62,13 +63,15 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
     ? "disabled"
     : source.maintenance ? "in-fix" : source.status || "unknown"
   const evidence = source.healthStats?.evidence
+  const coverage = effectiveStatus === "online" ? source.healthStats?.coverage : undefined
+  const coveragePresentation = sourceCoveragePresentation(coverage, evidence?.readerFresh === true)
   const evidenceLabels = {
-    Operational: { label: "Reader teruji", variant: "success" },
+    Operational: { label: coveragePresentation.label, variant: "success" },
     Degraded: { label: "Pemeriksaan tidak stabil", variant: "warning" },
     Unavailable: { label: "Pemeriksaan belum berhasil", variant: "warning" },
     "Cache-only": { label: "Data pemeriksaan dari cache", variant: "muted" },
     Stale: { label: "Pemeriksaan kedaluwarsa", variant: "muted" },
-    Unknown: { label: "Reader belum terverifikasi", variant: "muted" },
+    Unknown: { label: coveragePresentation.label, variant: "muted" },
     "Not configured": { label: "Belum dikonfigurasi", variant: "muted" },
     Disabled: { label: "Nonaktif oleh pengelola", variant: "warning" },
   } as const
@@ -83,12 +86,7 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   const [loadedIconUrl, setLoadedIconUrl] = React.useState<string | undefined>()
   const showIcon = Boolean(source.icon) && source.icon !== failedIconUrl
   const iconReady = showIcon && loadedIconUrl === source.icon
-  const coverage = effectiveStatus === "online" ? source.healthStats?.coverage : undefined
-  const coverageLabel = coverage === "page-references" ? "Referensi halaman tersedia; gambar belum diuji" :
-    coverage === "chapters" ? "Daftar chapter teruji; halaman belum diuji" :
-    coverage === "catalog" ? "Katalog teruji; reader belum diuji" :
-    coverage === "transport" ? "Koneksi sudah diuji. Fungsi baca belum diuji." :
-    effectiveStatus === "online" ? "Cakupan pemeriksaan belum diketahui" : undefined
+  const coverageLabel = effectiveStatus === "online" ? coveragePresentation.description : undefined
   const isPreferenceEnabled = !isSourceDisabled(source.id)
   const isCustom = Boolean(source.manifestUrl)
 

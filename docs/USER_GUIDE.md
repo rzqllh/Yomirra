@@ -23,6 +23,14 @@ Yomirra adalah agregator komik dari sumber pihak ketiga. Pilihan bahasa, urutan 
 
 Di ponsel, empat tujuan di bilah bawah berurutan **Beranda**, **Jelajah**, **Populer**, dan **Library**. Geser jari di sepanjang bilah lalu lepaskan pada tujuan. Tombol **Cari** berdiri sendiri. Jika bilah mengecil saat menggulir, sentuh bilah atau gulir ke atas untuk membesarkannya.
 
+## Tiga cara mencari komik
+
+- **Judul:** cari nama komik, judul alternatif, atau nama kreator yang sudah kamu ketahui.
+- **Vibe:** cari bacaan baru dengan kombinasi genre, suasana, dan tema. Misalnya, `romansa isekai harem`. Hasil menunjukkan preferensi yang didukung metadata; kecocokan sebagian diberi label, bukan disamakan dengan kecocokan penuh. Bila layanan pencocokan terganggu, Yomirra masih dapat memeriksa metadata katalog yang tersedia.
+- **Lupa Judul:** cari satu komik yang pernah kamu baca dari petunjuk cerita. Sebutkan nama tokoh, latar, kejadian khas, atau potongan judul. Misalnya, `ketua OSIS yang berpindah ke dunia lain`. Hasil menunjukkan bukti kecocokan dalam metadata atau menandai bahwa hanya judulnya yang ditemukan. Petunjuk terlalu umum mungkin belum cukup; tambahkan detail lain.
+
+Sumber yang dipilih berlaku untuk pencocokan. Hasil tidak membuktikan bahwa semua chapter tersedia atau bahwa reader sudah teruji.
+
 ## Menyaring katalog dengan genre
 
 Bila sudah tahu yang dicari, coba ketik `#fantasi #tamat` di **Cari**. Tambahkan `-#horor` untuk mengecualikan horor. Sisakan spasi antartag. Kamu juga bisa mengetik sebagian judul sebelum tag. Tag yang tidak dikenali bisa ikut dicari sebagai kata biasa.

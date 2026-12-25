@@ -22,6 +22,7 @@ export function SearchPageView() {
   const params = useSearchParams();
   const [mode, setMode] = React.useState<"title" | "vibe" | "plot">("title");
   const [fallback, setFallback] = React.useState("");
+  const [visited, setVisited] = React.useState({ vibe: false, plot: false });
   const query = params?.get("q") ?? "";
 
   return (
@@ -33,6 +34,7 @@ export function SearchPageView() {
           value={mode}
           onChange={(next) => {
             setMode(next as "title" | "vibe" | "plot");
+            if (next === "vibe" || next === "plot") setVisited(current => ({ ...current, [next]: true }));
             if (next === "vibe") setFallback("");
           }}
           variant="quick-rail"
@@ -45,10 +47,11 @@ export function SearchPageView() {
             { value: "plot", label: "Lupa Judul", icon: <Detective size={15} aria-hidden="true" /> },
           ]}
         />
-        {mode === "plot" ? (
-          <PlotDetective onTitle={() => setMode("title")} />
-        ) : mode === "vibe" ? (
-          <VibeSearch initialQuery={query} onKeyword={(value, unavailable) => {
+        {visited.plot && <div hidden={mode !== "plot"}>
+          <PlotDetective visible={mode === "plot"} onTitle={() => setMode("title")} />
+        </div>}
+        {visited.vibe && <div hidden={mode !== "vibe"}>
+          <VibeSearch visible={mode === "vibe"} initialQuery={query} onKeyword={(value, unavailable) => {
             const next = new URLSearchParams(params?.toString());
             next.set("q", value);
             next.delete("page");
@@ -56,13 +59,15 @@ export function SearchPageView() {
             router.push(`/search?${next}`);
             setMode("title");
           }} />
-        ) : (
+        </div>}
+        {mode === "title" && (
           <>
             {fallback && query === fallback && (
               <p role="status" className="mb-3 text-xs text-text-secondary">
                 Pencarian vibe sedang tidak tersedia. Hasil ditampilkan berdasarkan kata kunci.
               </p>
             )}
+            <p className="mb-3 text-xs text-text-secondary">Cari komik jika kamu tahu judul atau nama kreatornya.</p>
             <TitleSearch suppressAutomatic={Boolean(fallback) && query === fallback} />
           </>
         )}
