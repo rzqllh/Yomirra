@@ -27,3 +27,8 @@ The existing composition is intentional. Print edges, paper texture, dock, book 
 
 ## Scope
 No source, account, catalogue, progress, offline, reader mode, event, API or deployment behavior changed. Verify the candidate's browser CI and compare screenshot artifact before release. Physical iPhone/PWA verification remains an owner/device check as before.
+
+## Verified candidate and consolidated release review
+Corrected visual candidate `dcf27a3b229173c7c9702c5398195c3673b87d21`: [CI 51811214500](https://github.com/rzqllh/Yomirra/actions/runs/51811214500) passed all six jobs, 3498 unit tests (15 existing skips), 284 browser cases (46 existing skips), and no known production dependency advisories. Candidate artifact `17858039564` SHA-256 `12862e5a49c3c90f35b4bfd7e1b7bd3bb5a4696034665052e13ba51b0201af1a` was verified. Five matching before/after screenshots were reviewed: Home eyebrow is quieter; settings inactive controls have less visual weight; Library and Reader retain their original hierarchy. No new clipping was seen in those fixtures. The WebKit motion compatibility callback remains intact.
+
+The subsequent combined candidate incorporates the independently reviewed [source transport classification change #212](https://github.com/rzqllh/Yomirra/pull/212) at `7d7784deb86f0202a98765ca8118099dbbcb793c`. Only the two classifier/test files and additive preview suppression entry overlap this release plan, not the UI source or its tests. Its behavioral scope is wrapped DNS/connection error classification while preserving explicit admission, rate-limit and timeout precedence; it does not alter source networking, policies or routing. Both sets of regression tests remain present; the integrated candidate requires its own CI.

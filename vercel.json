@@ -10,7 +10,8 @@
       "integrate/yomirra-complete-release-20261124": false,
       "fix/yomirra-ui-copy-20261222": false,
       "fix/iphone-interactions-20261224": false,
-      "chore/unslop-polish-20261225": false
+      "chore/unslop-polish-20261225": false,
+      "fix/source-transport-error-classification-20261225": false
     }
   }
 }
