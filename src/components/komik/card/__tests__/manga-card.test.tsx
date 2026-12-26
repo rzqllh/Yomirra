@@ -110,6 +110,27 @@ describe("MangaCard", () => {
     expect(screen.getByText("9.2")).toBeDefined();
   });
 
+  it.each(["grid", "list", "rank"] as const)("keeps source, chapter, rating and verified relative time in shared metadata (%s)", variant => {
+    const { container } = render(<MangaCard variant={variant} sourceId="shinigami" allowDetailFetch={false} manga={{
+      id: "metadata", title: "A long comic title with many words that should never become a third line", coverUrl: "", description: "A long synopsis.", latestChapter: "Chapter 952", latestChapterTime: new Date(Date.now() - 23 * 3600_000).toISOString(), score: 8.6, format: "MANHWA", contentRating: "safe",
+    }} />);
+    const title = screen.getByRole("heading", { name: /A long comic title/ });
+    expect(title.className).toContain("line-clamp-2");
+    const row = container.querySelector('[data-card-slot="release-metadata"]');
+    expect(row).toBeTruthy();
+    expect(row?.querySelector('[data-card-slot="chapter-rating"]')?.textContent).toContain("8.6");
+    expect(row?.querySelector('[data-card-slot="release-time"]')?.getAttribute("aria-label")).toBe("23 jam lalu");
+    expect(row?.textContent).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{4}/);
+  });
+
+  it("does not borrow a release date from a primary source for its alternate", () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["komiku"] });
+    const { container } = render(<MangaCard variant="list" sourceId="komiku" allowDetailFetch={false} savedLibraryCard
+      sourceBindings={[{ sourceId: "mangadex", mangaId: "other", title: "Alternate" }]} canonicalDetailHref="/catalog/saved/saved-id"
+      manga={{ id: "main", title: "Alternate", coverUrl: "", latestChapter: "Chapter 3", latestChapterTime: "2026-01-01T00:00:00Z" }} />);
+    expect(container.querySelector('[data-card-slot="release-time"]')).toBeNull();
+  });
+
   it.each(["grid", "compact"] as const)(
     "opens the only eligible source directly in %s view",
     (viewMode) => {

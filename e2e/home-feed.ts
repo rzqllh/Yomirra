@@ -2,6 +2,7 @@ import Redis from "ioredis";
 import { expect, type Page } from "./fixtures";
 import { redisKeyNamespace } from "../src/server/lib/cache/redis-key-scope";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
+import { cardMetadataFixture } from "./card-layout-fixture";
 import { sourceRegistry } from "../src/shared/sources/source-registry";
 
 // Keep the server-rendered spotlight deterministic even when CI has no upstream access.
@@ -31,7 +32,7 @@ export async function openHomeWithFeed(page: Page, baseURL: string | undefined) 
   const redis = new Redis(redisUrl, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1 });
   const feed = Array.from({ length: 12 }, (_, index) => ({
     sourceId, id: "featured-" + index, sourceName: "Katalog", title: "Komik pilihan " + index,
-    latestChapter: "49", rating: 8.6, coverUrl: "", contentRating: "safe", isNsfw: false,
+    ...cardMetadataFixture, rating: 8.6, coverUrl: "", contentRating: "safe", isNsfw: false,
   }));
   try {
     await redis.setex(key, 120, JSON.stringify({

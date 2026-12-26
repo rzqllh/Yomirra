@@ -386,15 +386,15 @@ export function HomeFeedClient({
           aria-labelledby="recently-updated-title"
           className="flex flex-col gap-3.5"
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2
               id="recently-updated-title"
-              className="text-lg font-bold tracking-tight text-text-primary sm:text-xl"
+              className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-text-primary sm:text-xl"
             >
               <span>Baru diperbarui</span>
             </h2>
 
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="ml-auto flex shrink-0 items-center gap-2.5 sm:gap-3">
               <ViewModeToggle />
               <Link
                 href="/library"

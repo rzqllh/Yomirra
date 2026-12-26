@@ -43,10 +43,10 @@ export function MangaCardSkeleton({ variant = "grid" }: { variant?: "grid" | "li
   const list = variant === "list" || variant === "compact" || variant === "editorial";
   return (
     <div className={list
-      ? "flex min-w-0 gap-3 border-b border-ink-hairline pb-4"
+      ? "manga-card-list flex min-w-0 gap-2.5 border-b border-ink-hairline pb-4"
       : "flex min-w-0 flex-col gap-2"}
     >
-      <Skeleton className={list ? "aspect-manga w-23 shrink-0 self-start rounded-md sm:w-26" : "aspect-manga w-full rounded-md"} />
+      <Skeleton className={list ? "aspect-manga w-[var(--manga-list-cover-width)] shrink-0 self-start rounded-md" : "aspect-manga w-full rounded-md"} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-3/4" />

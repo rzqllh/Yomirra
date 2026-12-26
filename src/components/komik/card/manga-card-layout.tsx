@@ -4,6 +4,7 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { Star } from "@phosphor-icons/react";
+import type { ReleaseRelativeTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import {
   MangaCardCoverFrame,
@@ -23,6 +24,8 @@ interface MangaCardLayoutProps {
   metadata?: ReactNode;
   coverClassName?: string;
   chapter?: ReactNode;
+  releaseTime?: ReleaseRelativeTime | null;
+  format?: ReactNode;
   score?: number | null;
   rank?: number;
   stamps?: ReactNode;
@@ -36,7 +39,7 @@ interface MangaCardLayoutProps {
 }
 
 export function MangaCardLayout({
-  variant, title, cover, metadata, chapter, score, rank, stamps, details,
+  variant, title, cover, metadata, chapter, releaseTime, format, score, rank, stamps, details,
   actions, children, className, coverClassName, style, revealIndex, link, hasMenu,
 }: MangaCardLayoutProps) {
   const grid = variant === "grid";
@@ -46,6 +49,7 @@ export function MangaCardLayout({
   const layout = cn(
     "flex min-w-0 gap-3 rounded-md",
     grid ? "flex-col gap-2" : row ? "items-center px-1.5" : "items-start",
+    list && "gap-2.5",
     list && "pb-4",
     row && className
   );
@@ -62,11 +66,11 @@ export function MangaCardLayout({
   const body = (
     <>
       {row && rankStamp}
-      <MangaCardCoverFrame className={cn(
+      <MangaCardCoverFrame data-card-slot="cover" className={cn(
         "border-ink-hairline",
         !row && "rounded-md",
         (grid || list) && "vt-hover",
-        grid ? "w-full" : list ? "w-23 sm:w-26" : "w-17 sm:w-19",
+        grid ? "w-full" : list ? "w-[var(--manga-list-cover-width)]" : "w-17 sm:w-19",
         coverClassName
       )}>
         {cover}
@@ -77,19 +81,46 @@ export function MangaCardLayout({
           </div>
         )}
       </MangaCardCoverFrame>
-      <div className={cn("flex min-w-0 flex-col", grid ? "w-full" : "flex-1", row ? "gap-0.5" : "gap-1.5")}>
+      <div data-card-slot="content" className={cn("flex min-w-0 flex-col", grid ? "w-full" : "flex-1", row ? "gap-0.5" : list ? "manga-card-list-content gap-1" : "gap-1.5", grid && "manga-card-grid-content")}>
         <MangaCardTitle
           as={row ? "h4" : "h3"}
           density={row ? "compact" : "default"}
-          lines={list ? 3 : 2}
+          lines={2}
           className={cn(
             "font-display font-semibold", (grid || list) && "vt-title-hover",
+            list && (title.length > 55 ? "text-sm sm:text-sm leading-tight" : "text-base sm:text-base leading-tight"),
+            grid && title.length > 55 && "text-sm sm:text-sm",
             !grid && hasMenu && "pr-10", mangaCardInteraction.title
           )}
           title={title}
         >
           {title}
         </MangaCardTitle>
+        {(grid || list) ? (
+          <>
+            <div data-card-slot="release-metadata" className="manga-card-release-meta empty:hidden">
+              {(metadata || (grid && format)) && <div data-card-slot="source" className="manga-card-release-source">
+                {metadata}
+                {grid && format && <MangaCardMeta className="shrink-0 text-text-muted leading-4">{format}</MangaCardMeta>}
+              </div>}
+              {(chapter || Number(score) > 0) && <div data-card-slot="chapter-rating" className="manga-card-chapter-rating">
+                {chapter && <MangaCardMeta className="manga-card-release-chapter" title={typeof chapter === "string" ? chapter : undefined}>
+                  {list && typeof chapter === "string" && /^Chapter\s+\d/i.test(chapter) ? chapter.replace(/^Chapter\s+/i, "Ch. ") : list && typeof chapter === "string" && /^\d+(?:[.,]\d+)?$/.test(chapter) ? `Ch. ${chapter}` : chapter}
+                </MangaCardMeta>}
+                {Number(score) > 0 && <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-bold tabular-nums text-text-secondary">
+                  <span className="sr-only">Nilai </span>
+                  <Star weight="fill" size={12} className="text-semantic-warning" aria-hidden="true" />
+                  {Number(score).toFixed(1)}
+                </span>}
+              </div>}
+              {releaseTime && <span data-card-slot="release-time" aria-label={releaseTime.label} title={releaseTime.label} className="manga-card-release-time text-xs text-text-muted">
+                <span aria-hidden="true" className="manga-card-release-time-full">{releaseTime.label}</span>
+                <span aria-hidden="true" className="manga-card-release-time-compact">{releaseTime.compact}</span>
+              </span>}
+            </div>
+            {list && format && <MangaCardMeta className="text-text-muted truncate leading-4">{format}</MangaCardMeta>}
+          </>
+        ) : <>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 empty:hidden">
           {metadata}
         </div>
@@ -103,6 +134,7 @@ export function MangaCardLayout({
             </span>
           )}
         </div>
+        </>}
         {details}
       </div>
     </>
@@ -117,7 +149,7 @@ export function MangaCardLayout({
       className={cn(
         "group relative flex w-full min-w-0 flex-col",
         row && mangaCardSurface({ kind: "row" }),
-        list && "border-b border-ink-hairline",
+        list && "manga-card-list border-b border-ink-hairline",
         personal && "gap-3 rounded-xl border border-ink-hairline bg-surface-raised p-3",
         !row && className
       )}

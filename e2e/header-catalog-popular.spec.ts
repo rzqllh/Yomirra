@@ -176,7 +176,7 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
           frame: getComputedStyle(item).borderLeftWidth,
         };
       }));
-      expect(geometry[0].lines).toBe(grid ? 2 : 3);
+      expect(geometry[0].lines).toBe(2);
       for (const item of geometry) {
         expect(item.overflow).toBeLessThanOrEqual(1);
         expect(item.gap).toBeGreaterThanOrEqual(0);

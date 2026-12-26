@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getRelativeTime } from "../date";
+import { getRelativeTime, getReleaseRelativeTime } from "../date";
 
 describe("getRelativeTime", () => {
   beforeEach(() => {
@@ -42,5 +42,20 @@ describe("getRelativeTime", () => {
   it("returns short date for more than 7 days", () => {
     const date = new Date("2026-09-10T12:00:00.000Z").toISOString();
     expect(getRelativeTime(date)).toMatch(/10\/9\/2026/);
+  });
+});
+
+
+describe("card release relative time", () => {
+  const now = Date.parse("2026-09-27T12:00:00Z");
+  it("never falls back to a calendar date or invents time for ambiguous, invalid or future values", () => {
+    expect(getReleaseRelativeTime("2026-09-10T12:00:00Z", now)).toEqual({ label: "17 hari lalu", compact: "17h" });
+    expect(getReleaseRelativeTime("2026-09-27T10:00:00Z", now)).toEqual({ label: "2 jam lalu", compact: "2j" });
+    expect(getReleaseRelativeTime("2026-09-27", now)).toEqual({ label: "Hari ini", compact: "Hari ini" });
+    expect(getReleaseRelativeTime("2026-09-28T12:00:00Z", now)).toBeNull();
+    expect(getReleaseRelativeTime("2026-02-30", now)).toBeNull();
+    expect(getReleaseRelativeTime("2 hours ago", now)).toBeNull();
+    expect(getReleaseRelativeTime("12/04/2026", now)).toBeNull();
+    expect(getReleaseRelativeTime("", now)).toBeNull();
   });
 });

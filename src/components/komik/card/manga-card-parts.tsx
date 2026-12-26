@@ -167,15 +167,15 @@ export function LazySynopsisPreview({
   return (
     <div
       ref={anchorRef}
-      className="min-h-11"
+      className="min-h-4 min-w-0"
       data-card-slot="synopsis"
     >
       {synopsis ? (
-        <MangaCardMeta as="p" className="mt-1.5 line-clamp-2 leading-relaxed text-text-muted md:line-clamp-3">
+        <MangaCardMeta as="p" className="manga-card-synopsis text-text-muted">
           {synopsis}
         </MangaCardMeta>
       ) : author ? (
-        <MangaCardMeta as="p" className="mt-1.5 truncate text-xs text-text-muted">
+        <MangaCardMeta as="p" className="truncate text-xs text-text-muted leading-4">
           Karya: {author}
         </MangaCardMeta>
       ) : (

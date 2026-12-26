@@ -44,7 +44,7 @@ import type { MangaKey, ReadingStatus } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
 import type { BaseCardProps, WorkIdentityMenuActions } from "./types";
 import { cn } from "@/shared/utils/cn";
-import { getRelativeTime } from "@/shared/utils/date";
+import { getReleaseRelativeTime } from "@/shared/utils/date";
 import { getMangaTransitionNames } from "@/shared/lib/motion/transition-identity";
 import { normalizePublicationStatus } from "@/shared/lib/schedule-policy";
 import { normalizeSynopsis } from "@/shared/utils/normalize";
@@ -516,7 +516,9 @@ export function MangaCard({
   const description = isList && !hideSynopsis && (manga.description || extras.synopsis || extras.summary || extras.excerpt);
   const synopsis = description ? normalizeSynopsis(description) : "";
   const format = formatDisplayFormat(manga.format || extras.type);
-  const time = isList && getRelativeTime(effectiveTime);
+  // A timestamp from the primary listing must not describe an alternate or a newer saved chapter.
+  const time = mounted && !noEligibleSource && cardSourceId === sourceId && cardMangaId === manga.id &&
+    gridLatestChapter && gridLatestChapter === manga.latestChapter ? getReleaseRelativeTime(effectiveTime) : null;
   const readingLabel = readingStatus && {
     reading: "Dibaca",
     completed: "Selesai",
@@ -532,6 +534,13 @@ export function MangaCard({
         : `${availableBindings.length} Sumber`
       : sourceName;
 
+  const chapterLabel = gridLatestChapter || (!savedLibraryCard && "Chapter terbaru belum tersedia");
+  const viewCount = isList && extras.views ? typeof extras.views === "number" ? extras.views.toLocaleString("id-ID") : extras.views : null;
+  const secondaryMetadata = viewCount ? <span className="inline-flex items-center gap-2">
+    {format}<span className="inline-flex items-center gap-1"><Eye size={12} aria-hidden="true" />{viewCount}</span>
+  </span> : format;
+  const metadataDescription = [source, chapterLabel, Number(scoreToDisplay) > 0 && `Nilai ${Number(scoreToDisplay).toFixed(1)}`, time?.label, format, unreadLabel].filter(Boolean).join(" · ");
+
   return (
     <MangaCardLayout
       variant={isList ? "list" : "grid"}
@@ -544,7 +553,7 @@ export function MangaCard({
       revealIndex={shouldReveal ? index ?? 0 : undefined}
       link={{
         href: unavailable ? "#" : cardDetailHref,
-        "aria-description": unreadLabel,
+        "aria-description": metadataDescription || undefined,
         "aria-label": variant === "rank" && !noEligibleSource && !isMultiSource ? `Baca ${manga.title}` : cardAriaLabel,
         "aria-disabled": unavailable || undefined,
         "aria-haspopup": opensSourcePicker ? "dialog" : undefined,
@@ -569,33 +578,15 @@ export function MangaCard({
           )}
         </>
       }
-      metadata={
-        <>
-          {source && (
-            <MangaCardMeta className={cn("wrap-anywhere font-semibold", noEligibleSource ? "text-status-warning-fg" : "text-accent")} title={source}>
-              {source}
-            </MangaCardMeta>
-          )}
-          {format && <MangaCardMeta className="wrap-anywhere text-text-muted">{format}</MangaCardMeta>}
-        </>
-      }
-      chapter={gridLatestChapter || (!savedLibraryCard && "Chapter terbaru belum tersedia")}
+      metadata={source ? <MangaCardMeta className={cn("block truncate font-semibold", noEligibleSource ? "text-status-warning-fg" : "text-accent")} title={source}>{source}</MangaCardMeta> : undefined}
+      chapter={chapterLabel}
+      releaseTime={time}
+      format={secondaryMetadata}
       details={
         isList && (
           <>
-            {Boolean(time || extras.views) && (
-              <MangaCardMeta as="div" className="flex flex-wrap items-center gap-x-3" suppressHydrationWarning>
-                {time}
-                {Boolean(extras.views) && (
-                  <span className="inline-flex items-center gap-1">
-                    <Eye size={13} />
-                    {typeof extras.views === "number" ? extras.views.toLocaleString("id-ID") : extras.views}
-                  </span>
-                )}
-              </MangaCardMeta>
-            )}
             {synopsis ? (
-              <MangaCardMeta as="p" className="line-clamp-2 wrap-anywhere">{synopsis}</MangaCardMeta>
+              <MangaCardMeta as="p" data-card-slot="synopsis" className="manga-card-synopsis wrap-anywhere">{synopsis}</MangaCardMeta>
             ) : !hideSynopsis && allowDetailFetch && !noEligibleSource && variant !== "rank" && rank === undefined ? (
               <LazySynopsisPreview sourceId={cardSourceId} mangaId={cardMangaId} author={manga.author} />
             ) : null}
@@ -608,7 +599,7 @@ export function MangaCard({
           variant="shiori"
           sourceId={cardSourceId}
           manga={cardManga}
-          className={isList ? "left-14 right-auto sm:left-17" : workIdentityActions ? "shiori-btn-with-menu" : undefined}
+          className={isList ? "manga-card-list-bookmark" : workIdentityActions ? "shiori-btn-with-menu" : undefined}
         />
       )}
 
