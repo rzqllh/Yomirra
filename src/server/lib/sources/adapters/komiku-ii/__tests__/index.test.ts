@@ -155,6 +155,14 @@ describe("KomikuIISource", () => {
       });
     });
 
+    it("prefers an explicit chapter timestamp to a cached relative update phrase", () => {
+      const base = mockList.items[0];
+      const timestamp = Date.parse("2026-09-26T10:00:00Z");
+      expect(normalizeKomikuIIMangaItem({ ...base, latestChapterAt: timestamp }).latestChapterTime).toBe("2026-09-26T10:00:00.000Z");
+      expect(normalizeKomikuIIMangaItem({ ...base, latestChapterAt: timestamp / 1000 }).latestChapterTime).toBe("2026-09-26T10:00:00.000Z");
+      expect(normalizeKomikuIIMangaItem({ ...base, latestChapterAt: NaN }).latestChapterTime).toBe("2 jam lalu");
+    });
+
     it("omits genres on normalized item when upstream omits genres", () => {
       const normalized = normalizeKomikuIIMangaItem({
         id: 123,

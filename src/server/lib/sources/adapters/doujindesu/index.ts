@@ -37,7 +37,7 @@ function normalizeMangaItem(item: DoujinMangaItem): MangaItem {
     format: item.type?.toUpperCase() || undefined,
     score: typeof item.rating === "number" ? item.rating : undefined,
     latestChapter: latestChapter ? `Chapter ${latestChapter.chapter_number}` : undefined,
-    latestChapterTime: latestChapter?.created_at || item.updated_at || undefined,
+    latestChapterTime: latestChapter?.created_at || undefined,
     status:
       statusLower === "ongoing" || statusLower === "publishing"
         ? "ONGOING"

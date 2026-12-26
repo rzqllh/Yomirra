@@ -94,9 +94,8 @@ export function projectCatalogItemToLegacyShape(
     ...(item.primaryBinding?.latestChapterLabel
       ? { latestChapter: item.primaryBinding.latestChapterLabel }
       : {}),
-    ...(item.latestChapterAt !== undefined && item.latestChapterAt !== null
-      ? { latestChapterTime: String(item.latestChapterAt) }
-      : {}),
+    // Work-wide recency sorts the catalog; it does not identify this primary chapter release.
+    // The generic binding.updatedAt is not chapter-release evidence either.
     ...(item.popularScore !== undefined ? { score: item.popularScore } : {}),
     ...(item.authors[0] ? { author: item.authors[0] } : {}),
     ...(item.aliases.length > 0 ? { alternativeTitles: item.aliases } : {}),

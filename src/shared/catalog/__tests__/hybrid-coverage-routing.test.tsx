@@ -232,6 +232,17 @@ describe("Hybrid Coverage-Aware Routing & Projection Helper", () => {
     expect(overlaid.format).toBe("manhwa");
   });
 
+  it("does not attach a work-wide alternate release timestamp or generic binding update to the displayed primary chapter", () => {
+    const primary = { bindingId: "primary", workId: "work:multi", sourceId: "shinigami", sourceMangaId: "a", confidence: "CONFIRMED" as const, isAvailable: true, latestChapterLabel: "Chapter 3", updatedAt: "2026-09-10T00:00:00Z" };
+    const alternate = { bindingId: "alternate", workId: "work:multi", sourceId: "komiku", sourceMangaId: "b", confidence: "CONFIRMED" as const, isAvailable: true, latestChapterLabel: "Chapter 9", updatedAt: "2026-09-27T00:00:00Z" };
+    const item: CatalogQueryItem = { workId: "work:multi", title: "Multiple releases", aliases: [], authors: [], contentRating: "safe", isNsfw: false, primaryBinding: primary, bindingConfidence: "CONFIRMED", bindings: [primary, alternate], latestChapterAt: alternate.updatedAt, isAvailable: true, availability: "available" };
+    const projected = projectCatalogItemToLegacyShape(item);
+    expect(projected.latestChapter).toBe("Chapter 3");
+    expect(projected.latestChapterTime).toBeUndefined();
+    const live = { id: "a", title: item.title, coverUrl: "", latestChapter: "Chapter 3", latestChapterTime: "2026-09-09T00:00:00Z" };
+    expect(overlayCatalogIdentityOnManga(live, "shinigami", buildCatalogIdentityLookup([item])).latestChapterTime).toBe(live.latestChapterTime);
+  });
+
   it("uses hybrid live feeds on Home and Popular when readable-only-v1 is partial without breaking fail-closed behavior", async () => {
     const { dir, dbPath } = createPartialReadableDb();
     tempDir = dir;
