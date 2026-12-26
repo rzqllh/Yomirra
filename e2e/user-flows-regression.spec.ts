@@ -91,6 +91,17 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     const card = recent.locator('[data-manga-card="list"]').first();
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      const spotlightGrid = page.locator(".home-spotlight-grid");
+      await expect.poll(() => spotlightGrid.evaluate((node, desktop) => {
+        const panel = node.querySelector('[aria-label^="Sorotan komik:"]');
+        const leaderboard = node.children[1];
+        if (!panel || !leaderboard) return false;
+        const a = panel.getBoundingClientRect();
+        const b = leaderboard.getBoundingClientRect();
+        return desktop
+          ? Math.abs(a.top - b.top) <= 2 && Math.abs(a.bottom - b.bottom) <= 2 && a.right <= b.left
+          : a.bottom <= b.top && Math.abs(a.left - b.left) <= 2;
+      }, width >= 1024)).toBe(true);
       await expect.poll(() => heading.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
       await expectListCardGeometry(card, true);
       await heading.locator("..").screenshot({ path: test.info().outputPath(`home-heading-${width}.png`), animations: "disabled" });
