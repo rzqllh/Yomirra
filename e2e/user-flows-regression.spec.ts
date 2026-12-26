@@ -25,6 +25,37 @@ async function waitForAppReady(page: Page) {
 }
 
 test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
+  test("mobile grid keeps natural card heights, order and dock anchor", async ({ page, baseURL }) => {
+    test.skip(process.env.E2E_PRODUCTION_BUILD !== "1" || !(process.env.CI === "true" || process.env.E2E_ISOLATED_REDIS === "1") || !process.env.REDIS_URL, "Requires isolated seeded catalog fixture");
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openHomeWithFeed(page, baseURL);
+    await waitForAppReady(page);
+    const recent = page.locator("#recently-updated-section");
+    await recent.getByRole("button", { name: "Tampilan grid" }).click();
+    const grid = recent.locator(".manga-flow-grid");
+    await expect(grid).toHaveAttribute("data-manga-flow", "");
+    const order = await grid.locator("article").evaluateAll(nodes => nodes.map(node => node.querySelector("h3")?.textContent));
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => grid.evaluate(node => {
+        const cards = Array.from(node.querySelectorAll<HTMLElement>("article"));
+        const r = cards.map(card => card.getBoundingClientRect());
+        const firstTitle = cards[0]?.querySelector("h3");
+        const firstTitleStyle = firstTitle && getComputedStyle(firstTitle);
+        return {
+          naturalTitle: !!firstTitle && !!firstTitleStyle && firstTitle.getBoundingClientRect().height <= 2 * parseFloat(firstTitleStyle.lineHeight) + 1,
+          upwardFlow: r.length >= 4 && r[2].top < Math.max(r[0].bottom, r[1].bottom) + 20,
+          noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+        };
+      })).toEqual({ naturalTitle: true, upwardFlow: true, noOverflow: true });
+      expect(await grid.locator("article").evaluateAll(nodes => nodes.map(node => node.querySelector("h3")?.textContent))).toEqual(order);
+      await page.evaluate(() => window.scrollBy(0, 360));
+      await expect.poll(() => page.getByRole("navigation", { name: "Navigasi utama" }).evaluate(nav => Math.abs(nav.getBoundingClientRect().bottom - window.innerHeight) <= 2)).toBe(true);
+      await recent.screenshot({ path: test.info().outputPath(`mobile-flow-${width}.png`), animations: "disabled" });
+    }
+  });
+
   test("1. First-time reader state: renders zero-history guidance without layout breaks", async ({ page, baseURL }) => {
     test.setTimeout(90_000);
     // Clear history to simulate first-time reader
@@ -60,7 +91,26 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     const card = recent.locator('[data-manga-card="list"]').first();
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect.poll(() => heading.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+      const spotlightGrid = page.locator(".home-spotlight-grid");
+      await expect.poll(() => spotlightGrid.evaluate((node, desktop) => {
+        const panel = node.querySelector('[aria-label^="Sorotan komik:"]');
+        const leaderboard = node.children[1];
+        if (!panel || !leaderboard) return false;
+        const a = panel.getBoundingClientRect();
+        const b = leaderboard.getBoundingClientRect();
+        return desktop
+          ? Math.abs(a.top - b.top) <= 2 && Math.abs(a.bottom - b.bottom) <= 2 && a.right <= b.left
+          : a.bottom <= b.top && Math.abs(a.left - b.left) <= 2;
+      }, width >= 1024)).toBe(true);
+      await expect.poll(() => heading.evaluate(el => {
+        const text = el.querySelector("span");
+        const actions = el.nextElementSibling;
+        if (!text || !actions) return false;
+        const targets = Array.from(actions.querySelectorAll("button, a")).map(item => item.getBoundingClientRect());
+        return el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1
+          && text.getBoundingClientRect().right <= actions.getBoundingClientRect().left
+          && targets.length === 3 && targets.every(target => target.width >= 44 && target.height >= 44);
+      })).toBe(true);
       await expectListCardGeometry(card, true);
       await heading.locator("..").screenshot({ path: test.info().outputPath(`home-heading-${width}.png`), animations: "disabled" });
       await card.screenshot({ path: test.info().outputPath(`home-list-${width}.png`), animations: "disabled" });

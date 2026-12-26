@@ -31,7 +31,7 @@ export async function openHomeWithFeed(page: Page, baseURL: string | undefined) 
   const key = `source:feed:unified:v1:${sourceId}:${scope}`;
   const redis = new Redis(redisUrl, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1 });
   const feed = Array.from({ length: 12 }, (_, index) => ({
-    sourceId, id: "featured-" + index, sourceName: "Katalog", title: "Komik pilihan " + index,
+    sourceId, id: "featured-" + index, sourceName: "Katalog", title: index % 2 === 0 ? "Komik pilihan " + index : "Kisah seorang pembaca yang mencari perpustakaan tersembunyi di kota tua " + index,
     ...cardMetadataFixture, rating: 8.6, coverUrl: "", contentRating: "safe", isNsfw: false,
   }));
   try {

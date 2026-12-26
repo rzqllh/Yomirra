@@ -14,7 +14,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { HomeFeedClient, SPOTLIGHT_AUTOPLAY_MS } from "@/components/home/home-feed-client";
+import { HomeFeedClient } from "@/components/home/home-feed-client";
 import { HomeView } from "@/components/home/home-view";
 import { EditorialSpotlight } from "@/components/home/editorial-spotlight";
 import { HomeHero, HERO_COLLAGE_CACHE_KEY, isVerifiedSafeHeroCandidate } from "@/components/home/home-hero";
@@ -425,227 +425,39 @@ describe("Yomirra Editorial Home Components", () => {
       expect(screen.queryByText("SOROTAN TERBARU")).toBeNull();
     });
 
-    it("cycles through carousel items manually and wraps in both directions", () => {
-      render(
-        <HomeFeedClient
-          unifiedPopular={samplePopular}
-          unifiedLatest={sampleLatest}
-        />
-      );
-
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
-
-      const nextButton = screen.getByRole("button", {
-        name: /komik berikutnya/i,
-      });
-      fireEvent.click(nextButton);
-
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Beta",
-        })
-      ).toBeTruthy();
-
-      fireEvent.click(
-        screen.getByRole("button", { name: /komik berikutnya/i })
-      );
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
-
-      fireEvent.click(
-        screen.getByRole("button", { name: /komik sebelumnya/i })
-      );
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Beta",
-        })
-      ).toBeTruthy();
+    it("does not advance automatically when playback controls are absent", () => {
+      vi.useFakeTimers();
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} />);
+      expect(screen.getByRole("heading", { level: 2, name: "Featured Manga Alpha" })).toBeTruthy();
+      act(() => vi.advanceTimersByTime(24_000));
+      expect(screen.getByRole("heading", { level: 2, name: "Featured Manga Alpha" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /komik berikutnya|komik sebelumnya|jeda sorotan/i })).toBeNull();
     });
 
-    it("autoplays after six seconds and resets the timer after manual navigation", () => {
-      vi.useFakeTimers();
-
-      render(
-        <HomeFeedClient
-          unifiedPopular={samplePopular}
-          unifiedLatest={sampleLatest}
-        />
-      );
-
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS - 1);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
-
-      act(() => {
-        vi.advanceTimersByTime(1);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Beta",
-        })
-      ).toBeTruthy();
-
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS - 1_000);
-      });
-      fireEvent.click(
-        screen.getByRole("button", { name: /komik berikutnya/i })
-      );
-
-      act(() => {
-        vi.advanceTimersByTime(1_000);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
-
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS - 1_000);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Beta",
-        })
-      ).toBeTruthy();
-    });
-
-    it("pauses autoplay while hovered or focused and disables autoplay for reduced motion", () => {
-      vi.useFakeTimers();
-
-      const view = render(
-        <HomeFeedClient
-          unifiedPopular={samplePopular}
-          unifiedLatest={sampleLatest}
-        />
-      );
-
+    it("cycles through carousel items with keyboard and accessible selectors", () => {
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} />);
       const carousel = screen.getByTestId("spotlight-carousel");
-      fireEvent.mouseEnter(carousel);
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
+      const alpha = () => screen.getByRole("heading", { level: 2, name: "Featured Manga Alpha" });
+      const beta = () => screen.getByRole("heading", { level: 2, name: "Featured Manga Beta" });
+      fireEvent.keyDown(carousel, { key: "ArrowRight" });
+      expect(beta()).toBeTruthy();
+      fireEvent.keyDown(carousel, { key: "ArrowRight" });
+      expect(alpha()).toBeTruthy();
+      fireEvent.keyDown(carousel, { key: "ArrowLeft" });
+      expect(beta()).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Sorotan 1 dari 2" }));
+      expect(alpha()).toBeTruthy();
+    }, 15_000);
 
-      fireEvent.mouseLeave(carousel);
-      const nextButton = screen.getByRole("button", {
-        name: /komik berikutnya/i,
-      });
-      fireEvent.focus(nextButton);
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
-
-      fireEvent.blur(nextButton, { relatedTarget: null });
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Beta",
-        })
-      ).toBeTruthy();
-
-      view.unmount();
-      motionState.reduced = true;
-
-      render(
-        <HomeFeedClient
-          unifiedPopular={samplePopular}
-          unifiedLatest={sampleLatest}
-        />
-      );
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS * 2);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
-    });
-
-    it("supports swipe navigation and restarts autoplay after touch interaction", () => {
-      vi.useFakeTimers();
-
-      render(
-        <HomeFeedClient
-          unifiedPopular={samplePopular}
-          unifiedLatest={sampleLatest}
-        />
-      );
-
+    it("supports horizontal swipes but ignores ordinary vertical scroll", () => {
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} />);
       const carousel = screen.getByTestId("spotlight-carousel");
-      fireEvent.touchStart(carousel, {
-        touches: [{ clientX: 220 }],
-      });
-      act(() => {
-        vi.advanceTimersByTime(2_000);
-      });
-      fireEvent.touchEnd(carousel, {
-        changedTouches: [{ clientX: 120 }],
-      });
-
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Beta",
-        })
-      ).toBeTruthy();
-
-      act(() => {
-        vi.advanceTimersByTime(SPOTLIGHT_AUTOPLAY_MS - 1);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Beta",
-        })
-      ).toBeTruthy();
-
-      act(() => {
-        vi.advanceTimersByTime(1);
-      });
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: "Featured Manga Alpha",
-        })
-      ).toBeTruthy();
+      fireEvent.touchStart(carousel, { touches: [{ clientX: 220, clientY: 100 }] });
+      fireEvent.touchEnd(carousel, { changedTouches: [{ clientX: 120, clientY: 250 }] });
+      expect(screen.getByRole("heading", { level: 2, name: "Featured Manga Alpha" })).toBeTruthy();
+      fireEvent.touchStart(carousel, { touches: [{ clientX: 220, clientY: 100 }] });
+      fireEvent.touchEnd(carousel, { changedTouches: [{ clientX: 120, clientY: 110 }] });
+      expect(screen.getByRole("heading", { level: 2, name: "Featured Manga Beta" })).toBeTruthy();
     });
 
     it("keeps ranking source-scoped, uses display names, and preserves source context in Lihat semua", () => {

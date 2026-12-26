@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MANGA_GRID_CLASS, MANGA_COMPACT_GRID_CLASS } from "@/components/komik/manga-grid";
+import { MangaGrid } from "@/components/komik/manga-grid";
 import { MangaCard } from "@/components/komik/card";
 import { useDealbreakers } from "@/components/komik/dealbreaker-results";
 import type { MangaItem } from "@/shared/sources/source-types";
@@ -364,13 +364,10 @@ export function LibraryResults({
       {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil belum lengkap karena sebagian sumber belum dapat menerapkan filter ini.</p>}
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
       {results.notice}
-      <div
-          data-listing-motion-scope
-          className={cn(
-            viewMode === "compact" || viewMode === "list" ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS,
-            "motion-reduce:transition-none"
-          )}
-        >
+      <MangaGrid
+        viewMode={viewMode === "grid" ? "grid" : "compact"}
+        className="motion-reduce:transition-none"
+      >
           {results.items.map((manga) => {
             const sourceId = activeSourceId === "all" ? manga.sourceId : activeSourceId;
             if (!sourceId) return null;
@@ -416,7 +413,7 @@ export function LibraryResults({
               </div>
             );
           })}
-      </div>
+      </MangaGrid>
 
       {renderPagination()}
     </>

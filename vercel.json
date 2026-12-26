@@ -11,7 +11,8 @@
       "fix/yomirra-ui-copy-20261222": false,
       "fix/iphone-interactions-20261224": false,
       "chore/unslop-polish-20261225": false,
-      "fix/source-transport-error-classification-20261225": false
+      "fix/source-transport-error-classification-20261225": false,
+      "fix/mobile-flow-and-dock": false
     }
   }
 }

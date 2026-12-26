@@ -38,13 +38,14 @@ describe("EditorialSpotlight accessibility", () => {
     expect(container.querySelector('[data-spotlight-slot="metadata"]')).toBeTruthy();
   });
 
-  it("uses truthful semantics, explicit detail targets, display source names, and 44px carousel controls", () => {
+  it("uses truthful semantics, explicit detail targets, display source names, and direct carousel selectors", () => {
     const { container } = render(
       <EditorialSpotlight
         manga={manga}
         sourceId="source-a"
         sourceName="Source A"
         totalCount={3}
+        onSelect={() => {}}
       />
     );
 
@@ -62,12 +63,10 @@ describe("EditorialSpotlight accessibility", () => {
     expect(
       screen.queryByRole("link", { name: "Lihat komik Manga A" })
     ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Komik sebelumnya" }).className
-    ).toContain("size-11");
-    expect(
-      screen.getByRole("button", { name: "Komik berikutnya" }).className
-    ).toContain("size-11");
+    expect(screen.queryByRole("button", { name: "Komik sebelumnya" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Komik berikutnya" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Sorotan 1 dari 3" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("button", { name: "Sorotan 2 dari 3" }).className).toContain("min-h-11");
 
     const coverImage = container.querySelector('img[alt=""]');
     expect(coverImage).toBeTruthy();

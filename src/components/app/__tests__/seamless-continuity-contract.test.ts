@@ -127,7 +127,18 @@ describe("Seamless Continuity Contracts (WS5)", () => {
   describe("Editorial Spotlight responsive layout and empty state", () => {
     it("can stretch to the adjacent leaderboard and avoids placeholder copy", () => {
       const spotlight = read("src/components/home/editorial-spotlight.tsx");
-      expect(spotlight).toContain("min-h-67 min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85");
+      const homeFeed = read("src/components/home/home-feed-client.tsx");
+      const css = read("src/app/(web)/globals.css");
+      const panelClasses = spotlight.match(/"koma-panel halftone-zone [^"]+"/)?.[0] ?? "";
+      // Width is flexible and the parent stretches both panels. Height floors apply
+      // only at larger breakpoints; on mobile content determines the panel height.
+      expect(panelClasses).toContain("min-w-0");
+      expect(panelClasses).toContain("flex-1");
+      expect(panelClasses).toContain("sm:min-h-77.5");
+      expect(panelClasses).toContain("lg:min-h-85");
+      expect(panelClasses).not.toMatch(/(?:^|\s)min-h-[^\s"]+/);
+      expect(homeFeed).toMatch(/data-testid="spotlight-carousel"\s+className="[^"]*items-stretch/);
+      expect(css).toMatch(/\.home-spotlight-grid\s*\{[^}]*align-items:\s*stretch/);
       expect(spotlight).toContain("koma-clip");
       expect(spotlight).not.toContain("Sinopsis belum tersedia");
       expect(spotlight).toContain("SpotlightMetadataFallback");
