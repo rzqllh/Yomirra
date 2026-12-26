@@ -25,6 +25,37 @@ async function waitForAppReady(page: Page) {
 }
 
 test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
+  test("mobile grid keeps natural card heights, order and dock anchor", async ({ page, baseURL }) => {
+    test.skip(process.env.E2E_PRODUCTION_BUILD !== "1" || !(process.env.CI === "true" || process.env.E2E_ISOLATED_REDIS === "1") || !process.env.REDIS_URL, "Requires isolated seeded catalog fixture");
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openHomeWithFeed(page, baseURL);
+    await waitForAppReady(page);
+    const recent = page.locator("#recently-updated-section");
+    await recent.getByRole("button", { name: "Tampilan grid" }).click();
+    const grid = recent.locator(".manga-flow-grid");
+    await expect(grid).toHaveAttribute("data-manga-flow", "");
+    const order = await grid.locator("article").evaluateAll(nodes => nodes.map(node => node.querySelector("h3")?.textContent));
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => grid.evaluate(node => {
+        const cards = Array.from(node.querySelectorAll<HTMLElement>("article"));
+        const r = cards.map(card => card.getBoundingClientRect());
+        const firstTitle = cards[0]?.querySelector("h3");
+        const firstTitleStyle = firstTitle && getComputedStyle(firstTitle);
+        return {
+          naturalTitle: !!firstTitle && !!firstTitleStyle && firstTitle.getBoundingClientRect().height <= 2 * parseFloat(firstTitleStyle.lineHeight) + 1,
+          upwardFlow: r.length >= 4 && r[2].top < Math.max(r[0].bottom, r[1].bottom) + 20,
+          noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+        };
+      })).toEqual({ naturalTitle: true, upwardFlow: true, noOverflow: true });
+      expect(await grid.locator("article").evaluateAll(nodes => nodes.map(node => node.querySelector("h3")?.textContent))).toEqual(order);
+      await page.evaluate(() => window.scrollBy(0, 360));
+      await expect.poll(() => page.getByRole("navigation", { name: "Navigasi utama" }).evaluate(nav => Math.abs(nav.getBoundingClientRect().bottom - window.innerHeight) <= 2)).toBe(true);
+      await recent.screenshot({ path: test.info().outputPath(`mobile-flow-${width}.png`), animations: "disabled" });
+    }
+  });
+
   test("1. First-time reader state: renders zero-history guidance without layout breaks", async ({ page, baseURL }) => {
     test.setTimeout(90_000);
     // Clear history to simulate first-time reader

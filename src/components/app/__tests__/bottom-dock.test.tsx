@@ -154,6 +154,23 @@ describe('BottomDock Navigation', () => {
     expect(nav.textContent).toBe("");
   });
 
+  it("does not lift the dock on stale visual viewport reports", () => {
+    const original = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    const viewport = Object.assign(new EventTarget(), { height: 450, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    try {
+      render(<BottomDock />);
+      const dock = screen.getByRole("navigation");
+      expect(dock.style.getPropertyValue("--dock-viewport-gap")).toBe("");
+      expect(dock.hasAttribute("data-keyboard-open")).toBe(false);
+      act(() => viewport.dispatchEvent(new Event("resize")));
+      expect(dock.style.getPropertyValue("--dock-viewport-gap")).toBe("");
+    } finally {
+      if (original) Object.defineProperty(window, "visualViewport", original);
+      else Reflect.deleteProperty(window, "visualViewport");
+    }
+  });
+
   it("mirrors search and expands on first tap, upward scroll, top or bottom", () => {
     useSettingsStore.getState().setSearchDockPosition("left");
     const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(3000);

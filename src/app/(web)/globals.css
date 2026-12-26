@@ -1774,7 +1774,7 @@ html[data-motion="calm"]::view-transition-image-pair(*) {
   }
 
   nav.yomirra-dock-frame {
-    bottom: var(--dock-viewport-gap, 0px);
+    bottom: 0;
     isolation: isolate;
   }
   nav.yomirra-dock-frame[data-keyboard-open] { visibility: hidden; }
@@ -2530,8 +2530,7 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
 @media (min-width: 640px) { .manga-card-list { --manga-list-cover-width: 6.75rem; } }
 .manga-card-list .manga-card-list-bookmark { left: calc(var(--manga-list-cover-width) - 38px); right: auto; }
 .manga-card-list-content, .manga-card-grid-content { container: manga-meta / inline-size; }
-/* Reserve the same two title lines in a cover grid, including short titles. */
-.manga-card-grid-content > h3 { min-block-size: 2.5rem; line-height: 1.25rem; }
+.manga-card-grid-content > h3 { line-height: 1.25rem; }
 .manga-card-release-meta { display: flex; align-items: baseline; min-width: 0; gap: 0.25rem; font-size: 0.75rem; line-height: 1rem; }
 .manga-card-release-source, .manga-card-chapter-rating { min-width: 0; }
 .manga-card-release-source > span { line-height: 1rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2543,7 +2542,7 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
 .manga-card-list-content .manga-card-release-source { flex: 0 1 auto; }
 .manga-card-list-content .manga-card-chapter-rating { flex: 0 1 auto; }
 .manga-card-list-content .manga-card-release-meta > :not(:first-child) { border-left: 1px solid var(--color-ink-hairline); padding-left: 0.25rem; }
-.manga-card-grid-content .manga-card-release-meta { flex-wrap: wrap; }
+.manga-card-grid-content .manga-card-release-meta { flex-wrap: wrap; gap: 0.125rem 0.25rem; font-variant-numeric: tabular-nums; }
 .manga-card-grid-content .manga-card-release-source { display: flex; flex: 0 0 100%; align-items: baseline; gap: 0.25rem; }
 .manga-card-grid-content .manga-card-release-source > :first-child { min-width: 0; }
 .manga-card-synopsis { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1rem; }
@@ -2551,4 +2550,16 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
   .manga-card-release-time-full { display: none; }
   .manga-card-release-time-compact { display: inline; }
   .manga-card-synopsis { -webkit-line-clamp: 2; }
+}
+
+.manga-card-grid-content .manga-card-release-source > :not(:first-child),
+.manga-card-grid-content .manga-card-release-time:not(:first-child) {
+  border-inline-start: 1px solid var(--color-ink-hairline);
+  padding-inline-start: 0.25rem;
+}
+@media (max-width: 639px) {
+  .manga-flow-grid { align-items: start; }
+  .manga-flow-grid > * { height: max-content; }
+  .manga-flow-grid[data-manga-flow] { grid-auto-rows: 4px; row-gap: 0; }
+  .manga-flow-grid[data-manga-flow] > * { grid-row-end: span var(--manga-row-span, 1); }
 }

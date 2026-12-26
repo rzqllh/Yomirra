@@ -30,22 +30,28 @@ export function BottomDock({ pendingHref }: { pendingHref?: string | null }) {
     const syncKeyboard = () => {
       const editing = document.activeElement?.matches("input:not([type=range]),textarea,[contenteditable=true]")
       const keyboardOpen = editing && viewport.scale === 1 && viewport.height < window.innerHeight * 0.75
-      const gap = viewport.scale === 1 && !editing ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
-      frame.current?.style.setProperty("--dock-viewport-gap", gap + "px")
       frame.current?.toggleAttribute("data-keyboard-open", Boolean(keyboardOpen))
     }
+    let focusFrame = 0
+    const afterFocus = () => {
+      cancelAnimationFrame(focusFrame)
+      focusFrame = requestAnimationFrame(syncKeyboard)
+    }
     syncKeyboard()
+    window.addEventListener("resize", syncKeyboard)
     viewport.addEventListener("resize", syncKeyboard)
     viewport.addEventListener("scroll", syncKeyboard)
     window.addEventListener("pageshow", syncKeyboard)
     document.addEventListener("focusin", syncKeyboard)
-    document.addEventListener("focusout", syncKeyboard)
+    document.addEventListener("focusout", afterFocus)
     return () => {
+      cancelAnimationFrame(focusFrame)
+      window.removeEventListener("resize", syncKeyboard)
       viewport.removeEventListener("resize", syncKeyboard)
       viewport.removeEventListener("scroll", syncKeyboard)
       window.removeEventListener("pageshow", syncKeyboard)
       document.removeEventListener("focusin", syncKeyboard)
-      document.removeEventListener("focusout", syncKeyboard)
+      document.removeEventListener("focusout", afterFocus)
     }
   }, [])
 
