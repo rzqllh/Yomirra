@@ -182,7 +182,8 @@ export function MangaCard({
   const searchParams = useSearchParams();
   const mounted = useMounted();
   const prefersReducedMotion = useReducedMotion();
-  const reducedMotion = mounted ? Boolean(prefersReducedMotion) : false;
+  const calmMotion = useSettingsStore((state) => state.motionMode === "calm");
+  const reducedMotion = mounted ? Boolean(prefersReducedMotion || calmMotion) : false;
   const hasIntersectionObserver = mounted && typeof window !== "undefined" && typeof window.IntersectionObserver !== "undefined";
   const shouldReveal = Boolean(animateReveal && !reducedMotion && hasIntersectionObserver);
 
@@ -529,7 +530,7 @@ export function MangaCard({
   const source = noEligibleSource
     ? savedLibraryCard ? "Sumber belum tersedia" : "Sumber tidak tersedia"
     : isMultiSource
-      ? savedLibraryCard
+      ? availableBindings.some(binding => binding.sourceId === sourceId && binding.mangaId === manga.id)
         ? `${sourceDisplayName} · +${availableBindings.length - 1} sumber`
         : `${availableBindings.length} Sumber`
       : sourceName;

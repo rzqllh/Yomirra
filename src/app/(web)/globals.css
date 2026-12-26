@@ -809,10 +809,18 @@ body.reader-active {
   30% { filter: blur(3px); }
 }
 
+html[data-motion="calm"]::view-transition-old(*),
+html[data-motion="calm"]::view-transition-new(*),
+html[data-motion="calm"]::view-transition-group(*),
+html[data-motion="calm"]::view-transition-image-pair(*) {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(*),
   ::view-transition-new(*),
-  ::view-transition-group(*) {
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*) {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
   }
@@ -2522,6 +2530,8 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
 @media (min-width: 640px) { .manga-card-list { --manga-list-cover-width: 6.75rem; } }
 .manga-card-list .manga-card-list-bookmark { left: calc(var(--manga-list-cover-width) - 38px); right: auto; }
 .manga-card-list-content, .manga-card-grid-content { container: manga-meta / inline-size; }
+/* Reserve the same two title lines in a cover grid, including short titles. */
+.manga-card-grid-content > h3 { min-block-size: 2.5rem; line-height: 1.25rem; }
 .manga-card-release-meta { display: flex; align-items: baseline; min-width: 0; gap: 0.25rem; font-size: 0.75rem; line-height: 1rem; }
 .manga-card-release-source, .manga-card-chapter-rating { min-width: 0; }
 .manga-card-release-source > span { line-height: 1rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

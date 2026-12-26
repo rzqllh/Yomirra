@@ -17,7 +17,7 @@ vi.mock("@/components/komik/view-mode-toggle", () => ({
 }))
 
 vi.mock("@/components/komik/card", () => ({
-  ShelfCard: ({ manga, sourceId }: { manga: { title: string }; sourceId: string }) => (
+  MangaCard: ({ manga, sourceId }: { manga: { title: string }; sourceId: string }) => (
     <Link href="/manga" data-source-id={sourceId} data-testid="shelf-card">
       {manga.title}
     </Link>

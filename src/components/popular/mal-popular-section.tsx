@@ -254,7 +254,7 @@ export function MalPopularSection({
           />
         </div>
       ) : (
-        <ol className={viewMode === "compact" ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS}>
+        <ol data-listing-motion-scope className={viewMode === "compact" ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS}>
           {visibleWorks.map((work) => (
             <li key={work.malId} className="min-w-0">
               <MangaCardLayout

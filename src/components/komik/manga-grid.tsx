@@ -22,6 +22,7 @@ export const MangaGrid = React.forwardRef<HTMLDivElement, MangaGridProps>(
     return (
       <div
         ref={ref}
+        data-listing-motion-scope
         className={cn(baseClass, className)}
         {...props}
       >

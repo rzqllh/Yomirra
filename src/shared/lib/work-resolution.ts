@@ -660,9 +660,9 @@ export function resolveMangaCardWork({
     (Number.isFinite(shownChapter?.latestChapterNumber)
       ? `Ch. ${shownChapter?.latestChapterNumber}`
       : undefined);
-  const gridLatestChapter = savedLibraryCard
-    ? savedLatestChapter || (shownRefIsPrimary ? manga.latestChapter : undefined)
-    : manga.latestChapter;
+  const primaryEligible = !effectiveBindings.length || availableBindings.some((binding) => binding.sourceId === sourceId && binding.mangaId === manga.id);
+  const listingChapter = shownRefIsPrimary ? (primaryEligible ? manga.latestChapter : undefined) : onlyBinding?.latestChapter;
+  const gridLatestChapter = savedLibraryCard ? savedLatestChapter || listingChapter : listingChapter;
 
   const cardSource = resolveSourceMetadata(cardSourceId);
   const sourceName = showSourceBadge

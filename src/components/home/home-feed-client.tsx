@@ -81,6 +81,7 @@ export function HomeFeedClient({
     (state) => state.readingStatusByManga
   );
   const prefersReducedMotion = useReducedMotion();
+  const calmMotion = useSettingsStore((state) => state.motionMode === "calm");
 
   const hiddenFromHome = isMounted ? storedHiddenFromHome : EMPTY_DISABLED_SOURCES;
   const disabledSourceIds = isMounted ? storedDisabledSourceIds : EMPTY_DISABLED_SOURCES;
@@ -88,7 +89,7 @@ export function HomeFeedClient({
   const showNonExplicit = isMounted ? storedShowNonExplicit : false;
   const listingViewMode = isMounted ? storedListingViewMode : "grid";
   const nsfwSourceIds = isMounted ? storedNsfwSourceIds : EMPTY_SOURCE_IDS;
-  const reducedMotion = isMounted ? Boolean(prefersReducedMotion) : false;
+  const reducedMotion = isMounted ? Boolean(prefersReducedMotion || calmMotion) : false;
 
   const historyItems = React.useMemo(() => {
     if (!isMounted || !historyItemsMap) return [];
@@ -418,7 +419,7 @@ export function HomeFeedClient({
                 variant={listingViewMode === "compact" ? "list" : "grid"}
                 manga={manga}
                 sourceId={manga.sourceId}
-                hideSynopsis
+                hideSynopsis={!manga.description}
                 priority={index < 4}
               />
             ))}

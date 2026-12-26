@@ -48,6 +48,11 @@ describe("getRelativeTime", () => {
 
 describe("card release relative time", () => {
   const now = Date.parse("2026-09-27T12:00:00Z");
+  it("accepts explicit epoch values and safely rejects malformed provider values", () => {
+    expect(getReleaseRelativeTime(now - 7_200_000, now)).toEqual({ label: "2 jam lalu", compact: "2j" });
+    expect(getReleaseRelativeTime({ timestamp: now }, now)).toBeNull();
+    expect(getReleaseRelativeTime(NaN, now)).toBeNull();
+  });
   it("never falls back to a calendar date or invents time for ambiguous, invalid or future values", () => {
     expect(getReleaseRelativeTime("2026-09-10T12:00:00Z", now)).toEqual({ label: "17 hari lalu", compact: "17h" });
     expect(getReleaseRelativeTime("2026-09-27T10:00:00Z", now)).toEqual({ label: "2 jam lalu", compact: "2j" });

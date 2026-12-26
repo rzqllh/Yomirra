@@ -252,32 +252,36 @@ export function ReaderShell({
   // Wake Lock API
   React.useEffect(() => {
     let wakeLock: WakeLockSentinel | null = null;
+    let pending = false;
+    let disposed = false;
 
     const requestWakeLock = async () => {
-      if ('wakeLock' in navigator && (preferences.keepScreenAwake ?? true)) {
-        try {
-          if (navigator.wakeLock) {
-            wakeLock = await navigator.wakeLock.request('screen');
-          }
-        } catch (err) {
-          console.warn('Wake Lock error:', err);
+      if (!navigator.wakeLock || preferences.keepScreenAwake === false || document.hidden || pending || (wakeLock && !wakeLock.released)) return;
+      pending = true;
+      try {
+        const requested = await navigator.wakeLock.request('screen');
+        if (disposed || document.hidden) {
+          await requested.release();
+        } else {
+          wakeLock = requested;
         }
+      } catch (err) {
+        console.warn('Wake Lock error:', err);
+      } finally {
+        pending = false;
       }
     };
 
     const handleVisibilityChange = () => {
-      if (wakeLock !== null && document.visibilityState === 'visible') {
-        requestWakeLock();
-      }
+      if (document.visibilityState === 'visible') void requestWakeLock();
     };
 
-    requestWakeLock();
+    void requestWakeLock();
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      if (wakeLock !== null) {
-        wakeLock.release().catch(console.warn);
-      }
+      disposed = true;
+      if (wakeLock && !wakeLock.released) wakeLock.release().catch(console.warn);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [preferences.keepScreenAwake]);

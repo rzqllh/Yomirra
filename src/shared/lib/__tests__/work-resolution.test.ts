@@ -299,6 +299,29 @@ describe("work-resolution consolidation", () => {
       expect(resolveMangaCardWork({ ...selected, sourceId: "unknown", explicitSearchSourceIds: ["unknown"] }).noEligibleSource).toBe(true);
     });
 
+    it.each(["Chapter 9", undefined])("only uses alternate chapter evidence: %s", (latestChapter) => {
+      const resolved = resolveMangaCardWork({
+        sourceId: "komiku",
+        manga: { id: "primary-id", title: "Work", coverUrl: "", latestChapter: "Chapter 42" },
+        sourceBindings: [{ sourceId: "mangadex", mangaId: "alternate-id", title: "Work", latestChapter }],
+        disabledSources: ["komiku"], hideNsfw: true, fullPath: "/search", showSourceBadge: true,
+      });
+      expect(resolved.sourceName).toBe("MangaDex");
+      expect(resolved.gridLatestChapter).toBe(latestChapter);
+    });
+
+    it("does not claim an inactive primary chapter when several alternates remain", () => {
+      const resolved = resolveMangaCardWork({
+        sourceId: "komiku", manga: { id: "primary", title: "Work", coverUrl: "", latestChapter: "Chapter 42" },
+        sourceBindings: [
+          { sourceId: "mangadex", mangaId: "alt-a", title: "Work", latestChapter: "Chapter 9" },
+          { sourceId: "shinigami", mangaId: "alt-b", title: "Work", latestChapter: "Chapter 12" },
+        ], disabledSources: ["komiku"], hideNsfw: true, fullPath: "/search",
+      });
+      expect(resolved.isMultiSource).toBe(true);
+      expect(resolved.gridLatestChapter).toBeUndefined();
+    });
+
     it("switches to the sole eligible alternate source when primary is disabled", () => {
       const resolved = resolveMangaCardWork({
         sourceId: "komiku",

@@ -24,9 +24,10 @@ export interface ReleaseRelativeTime {
 
 /** Cards show age only from an explicit absolute release timestamp. Do not
  * convert a cached provider's relative phrase or an ambiguous local time. */
-export function getReleaseRelativeTime(value?: string, now = Date.now()): ReleaseRelativeTime | null {
-  if (!value?.trim() || !Number.isFinite(now)) return null;
-  const raw = value.trim();
+export function getReleaseRelativeTime(value?: unknown, now = Date.now()): ReleaseRelativeTime | null {
+  if (!Number.isFinite(now)) return null;
+  const raw = typeof value === "string" ? value.trim() : typeof value === "number" && Number.isSafeInteger(value) ? String(value) : "";
+  if (!raw) return null;
   const dayOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
   const zoned = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw);
   const numeric = /^\d{10}$|^\d{13}$/.test(raw);

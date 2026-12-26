@@ -183,7 +183,7 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
         expect(item.gap).toBeLessThanOrEqual(8);
         expect(item.frame).toBe("0px");
       }
-      if (grid) expect(Math.abs(geometry[0].lines - geometry[1].lines)).toBeLessThanOrEqual(1);
+      if (grid) expect(geometry.every(item => item.lines === 2)).toBe(true);
       await expectNoHorizontalOverflow(page);
       await page.screenshot({ path: test.info().outputPath(grid ? "grid.png" : "list.png"), scale: "css", animations: "disabled" });
     }

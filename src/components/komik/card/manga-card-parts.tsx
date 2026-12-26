@@ -149,7 +149,7 @@ export function LazySynopsisPreview({
     return () => observer.disconnect();
   }, []);
 
-  const { data } = useQuery({
+  const { data, isError, isSuccess } = useQuery({
     queryKey: ["manga-card-synopsis", sourceId, mangaId],
     queryFn: ({ signal }) =>
       runCardDetailEnrichment(
@@ -180,7 +180,7 @@ export function LazySynopsisPreview({
         </MangaCardMeta>
       ) : (
         <MangaCardMeta as="p" className="mt-1.5 text-xs text-text-muted">
-          Sinopsis belum tersedia
+          {isError ? "Sinopsis gagal dimuat" : isSuccess ? "Sinopsis belum tersedia" : "Memuat sinopsis…"}
         </MangaCardMeta>
       )}
     </div>
