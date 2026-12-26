@@ -315,7 +315,7 @@ export function HomeFeedClient({
           <div className="flex flex-nowrap items-center gap-1 sm:gap-3">
             <h2
               id="recently-updated-title"
-              className="min-w-0 flex-1 text-sm font-bold tracking-tight text-text-primary min-[375px]:text-base sm:text-xl"
+              className="min-w-0 flex-1 whitespace-nowrap text-sm font-bold tracking-tight text-text-primary min-[375px]:text-base sm:text-xl"
             >
               <span>Baru diperbarui</span>
             </h2>
@@ -324,9 +324,11 @@ export function HomeFeedClient({
               <ViewModeToggle />
               <Link
                 href="/library"
-                className="group inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent"
+                aria-label="Lihat semua"
+                className="group inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent min-[375px]:px-1.5"
               >
-                <span>Lihat semua</span>
+                <span className="min-[375px]:hidden" aria-hidden="true">Semua</span>
+                <span className="hidden min-[375px]:inline" aria-hidden="true">Lihat semua</span>
                 <ArrowRight
                   size={13}
                   weight="regular"

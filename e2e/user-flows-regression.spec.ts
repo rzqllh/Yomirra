@@ -102,7 +102,15 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
           ? Math.abs(a.top - b.top) <= 2 && Math.abs(a.bottom - b.bottom) <= 2 && a.right <= b.left
           : a.bottom <= b.top && Math.abs(a.left - b.left) <= 2;
       }, width >= 1024)).toBe(true);
-      await expect.poll(() => heading.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+      await expect.poll(() => heading.evaluate(el => {
+        const text = el.querySelector("span");
+        const actions = el.nextElementSibling;
+        if (!text || !actions) return false;
+        const targets = Array.from(actions.querySelectorAll("button, a")).map(item => item.getBoundingClientRect());
+        return el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1
+          && text.getBoundingClientRect().right <= actions.getBoundingClientRect().left
+          && targets.length === 3 && targets.every(target => target.width >= 44 && target.height >= 44);
+      })).toBe(true);
       await expectListCardGeometry(card, true);
       await heading.locator("..").screenshot({ path: test.info().outputPath(`home-heading-${width}.png`), animations: "disabled" });
       await card.screenshot({ path: test.info().outputPath(`home-list-${width}.png`), animations: "disabled" });
