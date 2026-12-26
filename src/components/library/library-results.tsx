@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { motion, LayoutGroup, useReducedMotion } from "motion/react";
 import {
   SmileySad,
   Books,
@@ -19,10 +18,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MANGA_GRID_CLASS, MANGA_COMPACT_GRID_CLASS } from "@/components/komik/manga-grid";
-import { ShelfCard } from "@/components/komik/card";
+import { MangaCard } from "@/components/komik/card";
 import { useDealbreakers } from "@/components/komik/dealbreaker-results";
 import type { MangaItem } from "@/shared/sources/source-types";
-import { CompactCard } from "@/components/komik/card/compact-card";
 import { MangaGridSkeleton } from "@/components/komik/manga-grid-skeleton";
 import {
   Pagination,
@@ -39,7 +37,6 @@ import { cn } from "@/shared/utils/cn";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { getCatalogErrorMessage, shouldChangeCatalogSource } from "@/shared/sources/catalog-error-message";
-import { transitions } from "@/shared/lib/motion/tokens";
 
 export interface LibraryResultsProps {
   isDisabled: boolean;
@@ -102,7 +99,6 @@ export function LibraryResults({
   onToggleSelectItem,
 }: LibraryResultsProps) {
   const router = useRouter();
-  const reducedMotion = useReducedMotion();
   const filter = useDealbreakers();
   const results = filter(mangas, (manga) => manga);
 
@@ -368,16 +364,14 @@ export function LibraryResults({
       {partial && <p role="status" className="mb-2 text-xs text-text-secondary">Hasil belum lengkap karena sebagian sumber belum dapat menerapkan filter ini.</p>}
       {isFetching && <p role="status" className="mb-2 text-xs text-text-secondary">Memperbarui katalog</p>}
       {results.notice}
-      <LayoutGroup id="library-listing-cards">
-        <motion.div
-          layout={reducedMotion ? false : true}
-          transition={reducedMotion ? { duration: 0 } : transitions.layout}
+      <div
+          data-listing-motion-scope
           className={cn(
             viewMode === "compact" || viewMode === "list" ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS,
             "motion-reduce:transition-none"
           )}
         >
-          {results.items.map((manga, index) => {
+          {results.items.map((manga) => {
             const sourceId = activeSourceId === "all" ? manga.sourceId : activeSourceId;
             if (!sourceId) return null;
             const itemKey = `${sourceId}::${manga.id}`;
@@ -387,23 +381,12 @@ export function LibraryResults({
             return results.protect(manga,
               <div key={JSON.stringify([sourceId, manga.id])} className="relative group w-full h-full flex flex-col">
                 <div inert={isSelectionMode ? true : undefined} className="h-full flex flex-col">
-                  {viewMode === "grid" ? (
-                    <ShelfCard
-                      manga={cardManga}
-                      sourceId={sourceId}
-                      showSourceBadge={true}
-                      index={index}
-                      animateReveal={true}
-                    />
-                  ) : (
-                    <CompactCard
-                      manga={cardManga}
-                      sourceId={sourceId}
-                      showSourceBadge={true}
-                      index={index}
-                      animateReveal={true}
-                    />
-                  )}
+                  <MangaCard
+                    variant={viewMode === "grid" ? "grid" : "list"}
+                    manga={cardManga}
+                    sourceId={sourceId}
+                    showSourceBadge={true}
+                  />
                 </div>
                 {isSelectionMode && onToggleSelectItem && (
                   <button
@@ -433,8 +416,7 @@ export function LibraryResults({
               </div>
             );
           })}
-        </motion.div>
-      </LayoutGroup>
+      </div>
 
       {renderPagination()}
     </>

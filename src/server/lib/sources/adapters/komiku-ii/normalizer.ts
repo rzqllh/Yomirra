@@ -102,11 +102,15 @@ export function normalizeKomikuIIStatus(status?: string): MangaDetail["status"] 
 export function normalizeKomikuIIMangaItem(item: KomikuIIItem): MangaItem {
   const compoundId = buildKomikuIIMangaId(item.id, item.slug);
 
-  let latestChapterTime: string | undefined = undefined;
-  if (item.updatedHoursAgo !== undefined) {
+  let latestChapterTime: string | undefined;
+  // Prefer the explicit chapter timestamp; a cached relative update phrase has
+  // no observation instant and therefore cannot be converted to a release date.
+  const rawReleaseTime = String(item.latestChapterAt ?? "");
+  if (/^\d{10}$|^\d{13}$/.test(rawReleaseTime)) {
+    const timestamp = Number(rawReleaseTime) * (rawReleaseTime.length === 10 ? 1000 : 1);
+    latestChapterTime = new Date(timestamp).toISOString();
+  } else if (item.updatedHoursAgo !== undefined) {
     latestChapterTime = `${item.updatedHoursAgo} jam lalu`;
-  } else if (item.latestChapterAt) {
-    latestChapterTime = parseDate(new Date(item.latestChapterAt).toISOString());
   }
 
   const genres = Array.isArray(item.genres)

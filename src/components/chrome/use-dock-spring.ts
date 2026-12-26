@@ -156,7 +156,16 @@ export function useDockSpring(path: string | null, compact: boolean) {
       attributeFilter: ["data-motion"],
     })
 
+    const abortDrag = () => {
+      drag.current = null;
+      restore();
+    }
+    const handleVisibilityChange = () => { if (document.hidden) abortDrag() }
+    window.addEventListener("blur", abortDrag)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
     return () => {
+      window.removeEventListener("blur", abortDrag)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
       observer?.disconnect()
       motionObserver?.disconnect()
       cancelAnimationFrame(spring.frame)

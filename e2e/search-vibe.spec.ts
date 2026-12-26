@@ -1,5 +1,6 @@
 import { setCompactViewport, test, expect } from "./fixtures";
 import { openSearchMode, prepareTitleSearch, searchFixtureHit } from "./search-fixture";
+import { cardMetadataFixture, expectListCardGeometry } from "./card-layout-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 test.beforeEach(async ({ page }) => prepareTitleSearch(page));
@@ -11,6 +12,7 @@ test("vibe endpoint rejects missing queries before any provider call", async ({ 
 });
 
 test("only explicit keyboard submission searches by vibe and renders a readable card", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("yomirra-settings", JSON.stringify({ state: { listingViewMode: "compact" }, version: 7 })));
   const queries: string[] = [];
   const detailRequests: string[] = [];
   page.on("request", (request) => {
@@ -18,7 +20,7 @@ test("only explicit keyboard submission searches by vibe and renders a readable 
   });
   await page.route("**/api/search/vibe**", async (route) => {
     queries.push(route.request().postDataJSON().query);
-    await route.fulfill({ json: { data: { ok: true, items: [searchFixtureHit] } } });
+    await route.fulfill({ json: { data: { ok: true, items: [{ ...searchFixtureHit, manga: { ...searchFixtureHit.manga, ...cardMetadataFixture } }] } } });
   });
   await setCompactViewport(page);
   await openSearchMode(page, "Vibe");
@@ -30,6 +32,12 @@ test("only explicit keyboard submission searches by vibe and renders a readable 
   await input.press("Enter");
   await expect(page.getByText(searchFixtureHit.manga.title, { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Sampul tidak tersedia").first()).toBeInViewport();
+  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: searchFixtureHit.manga.title, exact: true }) });
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectListCardGeometry(card, true);
+    await card.screenshot({ path: test.info().outputPath(`search-list-${width}.png`), animations: "disabled" });
+  }
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(detailRequests).toEqual([]);
   expect(queries).toEqual(["fantasi gelap tanpa romansa"]);

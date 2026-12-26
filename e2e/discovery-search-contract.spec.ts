@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./fixtures";
+import { cardMetadataFixture, expectListCardGeometry, longCardFixtureTitle } from "./card-layout-fixture";
 
 // Fixture-backed requests must reach Playwright routing. The PWA suite exercises the real worker.
 test.use({ serviceWorkers: "block" });
@@ -38,10 +39,10 @@ async function prepareDiscovery(page: Page) {
       const id = url.searchParams.get("sources") ?? "";
       data = { resultsBySource: { [id]: url.searchParams.get("q") === "failure"
         ? { results: [], error: "Provider tidak dapat dijangkau" }
-        : { results: [{ id: "result", title: `Quick ${id}`, coverUrl: "", contentRating: "safe" }] } } };
+        : { results: [{ id: "result", title: `Quick ${id}`, coverUrl: "", contentRating: "safe", ...cardMetadataFixture }] } } };
     } else if (/\/api\/sources\/[^/]+\/(popular|latest|search)$/.test(url.pathname)) {
       const id = url.pathname.split("/")[3];
-      data = { mangas: [{ id: "work", title: `Catalog ${id}`, coverUrl: "", contentRating: "safe" }], hasNextPage: false };
+      data = { mangas: [{ id: "work", title: `Catalog ${id}`, coverUrl: "", contentRating: "safe", ...cardMetadataFixture }, { id: "long-work", title: longCardFixtureTitle, coverUrl: "", contentRating: "safe", ...cardMetadataFixture }], hasNextPage: false };
     } else if (url.pathname === "/api/search/intelligence") data = { semanticAvailable: false, scores: {}, catalogMatches: [] };
     else if (url.pathname === "/api/sources/nsfw-ids") data = [];
     else if (url.pathname === "/api/sources/health") data = {};
@@ -60,9 +61,16 @@ test.beforeEach(async ({ page }) => prepareDiscovery(page));
 
 test("Jelajah single catalog, confined filters and profile-only mode samaran", async ({ page }) => {
   test.setTimeout(120_000);
-  for (const width of [360, 390, 1280]) {
+  for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await openCatalog(page);
+    await page.getByRole("button", { name: "Tampilan kompak", exact: true }).click();
+    const listCard = page.locator('[data-manga-card="list"]').filter({ has: page.getByRole("heading", { name: "Catalog komiku", exact: true }) });
+    await expectListCardGeometry(listCard, true);
+    const longCard = page.locator('[data-manga-card="list"]').filter({ has: page.getByRole("heading", { name: longCardFixtureTitle, exact: true }) });
+    await expectListCardGeometry(longCard, true);
+    await longCard.screenshot({ path: test.info().outputPath(`jelajah-list-${width}.png`), animations: "disabled" });
+    await page.getByRole("button", { name: "Tampilan grid", exact: true }).click();
     await expect(page.getByRole("button", { name: "Radar pembaca", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Pilihan pekan ini", exact: true })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Tampilan Jelajah" })).toHaveCount(0);

@@ -263,6 +263,15 @@ describe("DoujinDesuSource", () => {
       expect(filters.sorts.map((item) => item.id)).toContain("alphabetical");
     });
 
+    it("does not confuse generic work updates with chapter creation time", async () => {
+      const base = { id: "fixture", slug: "fixture", title: "Fixture", cover_url: "", updated_at: "2026-09-26T00:00:00Z" };
+      vi.spyOn(mockHttpClient, "get").mockResolvedValueOnce({ ...base, chapters: [{ id: "ch-3", chapter_number: 3 }] }).mockResolvedValueOnce({ ...base, chapters: [{ id: "ch-3", chapter_number: 3, created_at: "2026-09-18T00:00:00Z" }] });
+      const unknown = await source.getDetail("fixture");
+      expect(unknown.latestChapter).toBe("Chapter 3");
+      expect(unknown.latestChapterTime).toBeUndefined();
+      expect((await source.getDetail("fixture")).latestChapterTime).toBe("2026-09-18T00:00:00Z");
+    });
+
     it("getDetail maps manga detail and genres correctly", async () => {
       const sampleDetail = {
         id: "sample-slug",

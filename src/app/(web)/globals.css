@@ -809,10 +809,18 @@ body.reader-active {
   30% { filter: blur(3px); }
 }
 
+html[data-motion="calm"]::view-transition-old(*),
+html[data-motion="calm"]::view-transition-new(*),
+html[data-motion="calm"]::view-transition-group(*),
+html[data-motion="calm"]::view-transition-image-pair(*) {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(*),
   ::view-transition-new(*),
-  ::view-transition-group(*) {
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*) {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
   }
@@ -2515,3 +2523,32 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
   }
 }
 
+
+/* Shared comic card proportions. List text fits naturally beside the cover;
+   only the title and synopsis are line-clamped, never the whole content pane. */
+.manga-card-list { --manga-list-cover-width: 6.25rem; }
+@media (min-width: 640px) { .manga-card-list { --manga-list-cover-width: 6.75rem; } }
+.manga-card-list .manga-card-list-bookmark { left: calc(var(--manga-list-cover-width) - 38px); right: auto; }
+.manga-card-list-content, .manga-card-grid-content { container: manga-meta / inline-size; }
+/* Reserve the same two title lines in a cover grid, including short titles. */
+.manga-card-grid-content > h3 { min-block-size: 2.5rem; line-height: 1.25rem; }
+.manga-card-release-meta { display: flex; align-items: baseline; min-width: 0; gap: 0.25rem; font-size: 0.75rem; line-height: 1rem; }
+.manga-card-release-source, .manga-card-chapter-rating { min-width: 0; }
+.manga-card-release-source > span { line-height: 1rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manga-card-chapter-rating { display: inline-flex; align-items: baseline; gap: 0.25rem; }
+.manga-card-release-chapter { line-height: 1rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manga-card-release-time { flex: none; white-space: nowrap; }
+.manga-card-release-time-compact { display: none; }
+.manga-card-list-content .manga-card-release-meta { flex-wrap: nowrap; }
+.manga-card-list-content .manga-card-release-source { flex: 0 1 auto; }
+.manga-card-list-content .manga-card-chapter-rating { flex: 0 1 auto; }
+.manga-card-list-content .manga-card-release-meta > :not(:first-child) { border-left: 1px solid var(--color-ink-hairline); padding-left: 0.25rem; }
+.manga-card-grid-content .manga-card-release-meta { flex-wrap: wrap; }
+.manga-card-grid-content .manga-card-release-source { display: flex; flex: 0 0 100%; align-items: baseline; gap: 0.25rem; }
+.manga-card-grid-content .manga-card-release-source > :first-child { min-width: 0; }
+.manga-card-synopsis { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1rem; }
+@container manga-meta (max-width: 220px) {
+  .manga-card-release-time-full { display: none; }
+  .manga-card-release-time-compact { display: inline; }
+  .manga-card-synopsis { -webkit-line-clamp: 2; }
+}

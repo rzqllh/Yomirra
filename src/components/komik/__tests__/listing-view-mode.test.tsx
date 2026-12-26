@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ViewModeToggle } from "../view-mode-toggle";
 import { CompactCard } from "../card/compact-card";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -42,6 +42,42 @@ describe("Listing View Mode & CompactCard", () => {
     expect(useSettingsStore.getState().listingViewMode).toBe("grid");
   });
 
+  it("interrupts only affected listing animations and skips calm motion", () => {
+    const cancel = vi.fn();
+    const animate = vi.fn(() => ({ cancel, onfinish: null, oncancel: null }));
+    const unrelated = vi.fn();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const { container, unmount } = render(<><ViewModeToggle /><section data-listing-motion-scope><article data-manga-card="grid"><a href="/one">One</a></article></section><article data-manga-card="leaderboard">Unrelated</article></>);
+    const scope = container.querySelector('section')!;
+    const card = scope.querySelector('article')!;
+    const outside = container.querySelector('[data-manga-card="leaderboard"]')!;
+    const rect = (left: number) => new DOMRect(left, 50, 100, 100);
+    vi.spyOn(scope, 'getBoundingClientRect').mockImplementation(() => rect(10));
+    vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => rect(useSettingsStore.getState().listingViewMode === "grid" ? 10 : 50));
+    Object.defineProperty(card, "animate", { value: animate });
+    Object.defineProperty(outside, "animate", { value: unrelated });
+    try {
+      const grid = screen.getByRole("button", { name: "Tampilan grid" });
+      const compact = screen.getByRole("button", { name: "Tampilan kompak" });
+      fireEvent.click(compact);
+      expect(animate).toHaveBeenCalledTimes(1);
+      fireEvent.click(grid);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(animate).toHaveBeenCalledTimes(2);
+      expect(unrelated).not.toHaveBeenCalled();
+      fireEvent(window, new Event("blur"));
+      expect(cancel).toHaveBeenCalledTimes(2);
+      document.documentElement.dataset.motion = "calm";
+      fireEvent.click(compact);
+      expect(animate).toHaveBeenCalledTimes(2);
+      expect(compact.getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      delete document.documentElement.dataset.motion;
+      hidden.mockRestore();
+      unmount();
+    }
+  });
+
   it("CompactCard renders title, cover, score, format badge, and latest chapter", () => {
     const mockManga = {
       id: "solo-leveling",
@@ -66,7 +102,10 @@ describe("Listing View Mode & CompactCard", () => {
     expect(screen.getByText("9.8")).not.toBeNull();
     expect(screen.getByText("Manhwa")).not.toBeNull();
     expect(screen.getByText("Shinigami")).not.toBeNull();
-    expect(screen.getByText("Chapter 200")).not.toBeNull();
+    const chapter = screen.getByText("Ch. 200", { exact: true });
+    expect(chapter.getAttribute("title")).toBe("Chapter 200");
+    expect(chapter.closest('[data-card-slot="chapter-rating"]')?.textContent).toContain("9.8");
+    expect(screen.getByRole("link", { name: "Lihat Solo Leveling" }).getAttribute("aria-description")).toContain("Chapter 200");
     expect(screen.getByText(/Tamat/)).not.toBeNull();
     expect(screen.getByRole("button", { name: "Simpan Solo Leveling ke rak" })).not.toBeNull();
   });

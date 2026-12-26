@@ -81,6 +81,7 @@ export function HomeFeedClient({
     (state) => state.readingStatusByManga
   );
   const prefersReducedMotion = useReducedMotion();
+  const calmMotion = useSettingsStore((state) => state.motionMode === "calm");
 
   const hiddenFromHome = isMounted ? storedHiddenFromHome : EMPTY_DISABLED_SOURCES;
   const disabledSourceIds = isMounted ? storedDisabledSourceIds : EMPTY_DISABLED_SOURCES;
@@ -88,7 +89,7 @@ export function HomeFeedClient({
   const showNonExplicit = isMounted ? storedShowNonExplicit : false;
   const listingViewMode = isMounted ? storedListingViewMode : "grid";
   const nsfwSourceIds = isMounted ? storedNsfwSourceIds : EMPTY_SOURCE_IDS;
-  const reducedMotion = isMounted ? Boolean(prefersReducedMotion) : false;
+  const reducedMotion = isMounted ? Boolean(prefersReducedMotion || calmMotion) : false;
 
   const historyItems = React.useMemo(() => {
     if (!isMounted || !historyItemsMap) return [];
@@ -386,15 +387,15 @@ export function HomeFeedClient({
           aria-labelledby="recently-updated-title"
           className="flex flex-col gap-3.5"
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2
               id="recently-updated-title"
-              className="text-lg font-bold tracking-tight text-text-primary sm:text-xl"
+              className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-text-primary sm:text-xl"
             >
               <span>Baru diperbarui</span>
             </h2>
 
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="ml-auto flex shrink-0 items-center gap-2.5 sm:gap-3">
               <ViewModeToggle />
               <Link
                 href="/library"
@@ -418,7 +419,7 @@ export function HomeFeedClient({
                 variant={listingViewMode === "compact" ? "list" : "grid"}
                 manga={manga}
                 sourceId={manga.sourceId}
-                hideSynopsis
+                hideSynopsis={!manga.description}
                 priority={index < 4}
               />
             ))}

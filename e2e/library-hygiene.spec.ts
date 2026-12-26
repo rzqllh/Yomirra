@@ -98,6 +98,10 @@ test("keyboard merge retains the furthest progress, both folders and the working
     await filter.press("Enter");
     await expect(page.getByText("Bulan", { exact: true }).first()).toBeVisible();
   }
+  const savedCard = page.locator('[data-manga-card="grid"]').filter({ has: page.getByRole("heading", { name: "Bulan", exact: true }) });
+  await expect(savedCard).toBeVisible();
+  await expect(savedCard.locator('[data-card-slot="release-time"]')).toHaveCount(0);
+  await savedCard.screenshot({ path: test.info().outputPath("library-grid-no-invented-release.png"), animations: "disabled" });
   expect((await library(page))["saved-1"]).toMatchObject({
     canonicalId: "same", primarySourceId: "kiryuu", savedTitleAliases: ["saved-0"],
     lastReadChapter: 45.5, lastReadChapterId: "opaque-1",

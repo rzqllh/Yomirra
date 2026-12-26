@@ -183,6 +183,12 @@ describe("KomikNesia / normalizer / MangaItem", () => {
     expect(item.latestChapterTime).toBe("2024-01-10T00:00:00Z");
   });
 
+  it("does not substitute a generic manga update for an undated chapter", () => {
+    const item = normalizeKomikNesiaMangaItem({ ...rawItem, latestChapter: { number: 36 } as typeof rawItem.latestChapter, updatedAt: "2026-09-26T00:00:00Z" });
+    expect(item.latestChapter).toBe("Chapter 36");
+    expect(item.latestChapterTime).toBeUndefined();
+  });
+
   it("falls back to thumbnail when cover is absent", () => {
     const item = normalizeKomikNesiaMangaItem({
       ...rawItem,

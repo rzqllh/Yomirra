@@ -36,7 +36,7 @@ export function normalizeKomikNesiaMangaItem(item: KomikNesiaItem): MangaItem {
   const latestCh = item.latestChapter;
   const latestChNum =
     latestCh?.number != null ? `Chapter ${latestCh.number}` : undefined;
-  const latestChTime = latestCh?.releasedAt || latestCh?.createdAt || item.updatedAt || undefined;
+  const latestChTime = latestCh?.releasedAt || latestCh?.createdAt || undefined;
   const rawGenres = extractGenreNames(item.genres);
 
   return applyGenreNsfwClassification<MangaItem>(

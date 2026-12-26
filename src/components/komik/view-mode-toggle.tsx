@@ -21,38 +21,66 @@ export function ViewModeToggle({ className, value, onChange }: ViewModeTogglePro
   const storeMode = useSettingsStore((state) => state.listingViewMode);
   const setStoreMode = useSettingsStore((state) => state.setListingViewMode);
   const prefersReducedMotion = useReducedMotion();
-  const reducedMotion = mounted ? Boolean(prefersReducedMotion) : false;
+  const calmMotion = useSettingsStore((state) => state.motionMode === "calm");
+  const reducedMotion = mounted ? Boolean(prefersReducedMotion || calmMotion) : false;
   const indicatorId = React.useId();
+
+  const animations = React.useRef(new Set<Animation>());
+  const cancelAnimations = React.useCallback(() => {
+    for (const animation of animations.current) animation.cancel();
+    animations.current.clear();
+  }, []);
+  React.useEffect(() => {
+    const onVisibilityChange = () => { if (document.hidden) cancelAnimations(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("blur", cancelAnimations);
+    if (reducedMotion) cancelAnimations();
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("blur", cancelAnimations);
+      cancelAnimations();
+    };
+  }, [cancelAnimations, reducedMotion]);
 
   const activeMode = value ?? (mounted ? storeMode : "grid");
   const handleToggle = (mode: "grid" | "compact") => {
     if (mode === activeMode) return;
     const apply = () => onChange ? onChange(mode) : setStoreMode(mode);
-    if (reducedMotion || document.documentElement.dataset.motion === "calm") {
+    if (reducedMotion || document.hidden || document.documentElement.dataset.motion === "calm") {
+      cancelAnimations();
       apply();
       return;
     }
-    // Match only visible cards. A single title can occur on several shelves.
     const visibleCards = () => {
       const cards = new Map<string, { card: HTMLElement; rect: DOMRect }>();
-      for (const card of document.querySelectorAll<HTMLElement>('[data-manga-card="grid"], [data-manga-card="list"], [data-manga-card="leaderboard"]')) {
-        const rect = card.getBoundingClientRect();
-        if (rect.bottom <= 0 || rect.top >= innerHeight || !rect.width) continue;
-        const href = card.querySelector("a")?.href ?? "";
-        let index = 0;
-        while (cards.has(href + "#" + index)) index++;
-        cards.set(href + "#" + index, { card, rect });
+      for (const [scopeIndex, scope] of Array.from(document.querySelectorAll('[data-listing-motion-scope]')).entries()) {
+        const scopeRect = scope.getBoundingClientRect();
+        if (scopeRect.bottom <= 0 || scopeRect.top >= innerHeight) continue;
+        for (const card of scope.querySelectorAll<HTMLElement>('[data-manga-card="grid"], [data-manga-card="list"], [data-manga-card="leaderboard"]')) {
+          if (card.closest('[data-listing-motion-scope]') !== scope) continue;
+          const rect = card.getBoundingClientRect();
+          if (rect.bottom <= 0 || rect.top >= innerHeight || !rect.width) continue;
+          const href = card.querySelector("a")?.href ?? "";
+          let index = 0;
+          while (cards.has(`${scopeIndex}:${href}#${index}`)) index++;
+          cards.set(`${scopeIndex}:${href}#${index}`, { card, rect });
+        }
       }
       return cards;
     };
     const previous = visibleCards();
+    cancelAnimations();
     flushSync(apply);
     for (const [key, { card, rect }] of visibleCards()) {
       const old = previous.get(key)?.rect;
-      const x = old ? old.left - rect.left : 0;
-      const y = old ? old.top - rect.top : 8;
-      card.animate?.([{ opacity: 0.45, translate: x + "px " + y + "px" }, { opacity: 1, translate: "0 0" }],
+      if (!old || typeof card.animate !== "function") continue;
+      const x = old.left - rect.left;
+      const y = old.top - rect.top;
+      if (Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(old.width - rect.width) < 1 && Math.abs(old.height - rect.height) < 1) continue;
+      const animation = card.animate([{ opacity: 0.85, translate: `${x}px ${y}px` }, { opacity: 1, translate: "0 0" }],
         { duration: 220, easing: "cubic-bezier(.2,.7,.2,1)" });
+      animations.current.add(animation);
+      animation.onfinish = animation.oncancel = () => { animations.current.delete(animation); };
     }
   };
 

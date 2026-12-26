@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./fixtures";
 import { openHomeWithFeed } from "./home-feed";
+import { expectListCardGeometry } from "./card-layout-fixture";
 
 test.beforeEach(async ({ page }) => {
   // Keep onboarding setup separate from each scenario's reading history.
@@ -25,6 +26,7 @@ async function waitForAppReady(page: Page) {
 
 test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
   test("1. First-time reader state: renders zero-history guidance without layout breaks", async ({ page, baseURL }) => {
+    test.setTimeout(90_000);
     // Clear history to simulate first-time reader
     await page.addInitScript(() => {
       try {
@@ -50,6 +52,50 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;
     });
     expect(hasOverflow).toBe(false);
+
+    const recent = page.locator("#recently-updated-section");
+    await expect(recent).toBeVisible();
+    const heading = recent.getByRole("heading", { name: "Baru diperbarui", exact: true });
+    await recent.getByRole("button", { name: "Tampilan kompak" }).click();
+    const card = recent.locator('[data-manga-card="list"]').first();
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => heading.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+      await expectListCardGeometry(card, true);
+      await heading.locator("..").screenshot({ path: test.info().outputPath(`home-heading-${width}.png`), animations: "disabled" });
+      await card.screenshot({ path: test.info().outputPath(`home-list-${width}.png`), animations: "disabled" });
+      await recent.getByRole("button", { name: "Tampilan grid" }).click();
+      const grid = recent.locator('[data-manga-card="grid"]').first();
+      await expect(grid.locator('[data-card-slot="release-time"]')).toHaveAttribute("aria-label", /^(?:23 jam|1 hari) lalu$/);
+      await expect(grid.locator('[data-card-slot="chapter-rating"]')).toContainText("8.6");
+      await grid.screenshot({ path: test.info().outputPath(`home-grid-${width}.png`), animations: "disabled" });
+      await recent.getByRole("button", { name: "Tampilan kompak" }).click();
+    }
+  });
+
+  test("switching listing layout rapidly keeps the active control and calm mode stable", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openHomeWithFeed(page, baseURL);
+    await waitForAppReady(page);
+    const recent = page.locator("#recently-updated-section");
+    const grid = recent.getByRole("button", { name: "Tampilan grid" });
+    const list = recent.getByRole("button", { name: "Tampilan kompak" });
+    await grid.click();
+    await expect(grid).toHaveAttribute("aria-pressed", "true");
+    await recent.evaluate(el => {
+      const grid = el.querySelector<HTMLButtonElement>('button[aria-label="Tampilan grid"]')!;
+      const list = el.querySelector<HTMLButtonElement>('button[aria-label="Tampilan kompak"]')!;
+      for (const button of [list, grid, list, grid, list]) { button.focus(); button.click(); }
+    });
+    await expect(list).toHaveAttribute("aria-pressed", "true");
+    await expect(list).toBeFocused();
+    await expect(recent.locator('[data-manga-card="list"]').first()).toBeVisible();
+    await expect.poll(() => recent.evaluate(el => Array.from(el.querySelectorAll('[data-manga-card]')).every(card => card.getAnimations().length <= 1))).toBe(true);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await grid.click();
+    await expect(grid).toHaveAttribute("aria-pressed", "true");
+    await expect(recent.locator('[data-manga-card="grid"]').first()).toBeVisible();
+    await expect.poll(() => recent.evaluate(el => Array.from(el.querySelectorAll('[data-manga-card]')).every(card => card.getAnimations().length === 0))).toBe(true);
   });
 
   test("2. Returning reader state: displays continue reading card with milestone data", async ({ page, baseURL }) => {
