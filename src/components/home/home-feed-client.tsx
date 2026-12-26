@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useReducedMotion } from "motion/react";
 import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
@@ -44,7 +43,6 @@ export interface HomeFeedClientProps {
   loadingFallback?: boolean;
 }
 
-export const SPOTLIGHT_AUTOPLAY_MS = 8_000;
 const SWIPE_THRESHOLD_PX = 40;
 /** Home only teases the newest releases; the full feed lives behind "Lihat semua". */
 export const HOME_RECENT_LIMIT = 6;
@@ -80,8 +78,6 @@ export function HomeFeedClient({
   const readingStatusByManga = useCollectionStore(
     (state) => state.readingStatusByManga
   );
-  const prefersReducedMotion = useReducedMotion();
-  const calmMotion = useSettingsStore((state) => state.motionMode === "calm");
 
   const hiddenFromHome = isMounted ? storedHiddenFromHome : EMPTY_DISABLED_SOURCES;
   const disabledSourceIds = isMounted ? storedDisabledSourceIds : EMPTY_DISABLED_SOURCES;
@@ -89,7 +85,6 @@ export function HomeFeedClient({
   const showNonExplicit = isMounted ? storedShowNonExplicit : false;
   const listingViewMode = isMounted ? storedListingViewMode : "grid";
   const nsfwSourceIds = isMounted ? storedNsfwSourceIds : EMPTY_SOURCE_IDS;
-  const reducedMotion = isMounted ? Boolean(prefersReducedMotion || calmMotion) : false;
 
   const historyItems = React.useMemo(() => {
     if (!isMounted || !historyItemsMap) return [];
@@ -181,13 +176,8 @@ export function HomeFeedClient({
 
   const [spotlightIndex, setSpotlightIndex] = React.useState(0);
   const [spotlightDirection, setSpotlightDirection] = React.useState<1 | -1>(1);
-  const [isHoveringSpotlight, setIsHoveringSpotlight] = React.useState(false);
-  const [isFocusInsideSpotlight, setIsFocusInsideSpotlight] = React.useState(false);
-  const [isTouchingSpotlight, setIsTouchingSpotlight] = React.useState(false);
-  const [isDocumentHidden, setIsDocumentHidden] = React.useState(false);
-  const [isSpotlightPaused, setIsSpotlightPaused] = React.useState(false);
   const [spotlightAnnouncement, setSpotlightAnnouncement] = React.useState("");
-  const touchStartX = React.useRef<number | null>(null);
+  const touchStart = React.useRef<{ x: number; y: number } | null>(null);
 
   const totalSpotlights = spotlightItems.length;
 
@@ -196,72 +186,18 @@ export function HomeFeedClient({
     setSpotlightIndex(totalSpotlights > 0 ? totalSpotlights - 1 : 0);
   }, [spotlightIndex, totalSpotlights]);
 
-  React.useEffect(() => {
-    const handleVisibilityChange = () => setIsDocumentHidden(document.hidden);
-    handleVisibilityChange();
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, []);
+  const selectSpotlight = (index: number) => {
+    if (totalSpotlights <= 1 || index === spotlightIndex) return;
+    const nextItem = spotlightItems[index];
+    if (!nextItem) return;
+    setSpotlightDirection(index === (spotlightIndex + 1) % totalSpotlights ? 1 : -1);
+    setSpotlightIndex(index);
+    setSpotlightAnnouncement(`Sorotan ${index + 1} dari ${totalSpotlights}: ${nextItem.title}`);
+  };
 
-  const moveSpotlight = React.useCallback(
-    (direction: 1 | -1) => {
-      if (totalSpotlights <= 1) return;
-
-      setSpotlightDirection(direction);
-      setSpotlightIndex((current) =>
-        direction === 1
-          ? (current + 1) % totalSpotlights
-          : (current - 1 + totalSpotlights) % totalSpotlights
-      );
-    },
-    [totalSpotlights]
-  );
-
-  const moveSpotlightManually = React.useCallback(
-    (direction: 1 | -1) => {
-      if (totalSpotlights <= 1) return;
-      const nextIndex = (spotlightIndex + direction + totalSpotlights) % totalSpotlights;
-      const nextItem = spotlightItems[nextIndex];
-      moveSpotlight(direction);
-      if (nextItem) {
-        setSpotlightAnnouncement(
-          `Sorotan ${nextIndex + 1} dari ${totalSpotlights}: ${nextItem.title}`
-        );
-      }
-    },
-    [moveSpotlight, spotlightIndex, spotlightItems, totalSpotlights]
-  );
-
-  const isAutoplayPaused =
-    isSpotlightPaused ||
-    isHoveringSpotlight ||
-    isFocusInsideSpotlight ||
-    isTouchingSpotlight ||
-    isDocumentHidden;
-
-  React.useEffect(() => {
-    if (
-      reducedMotion ||
-      isAutoplayPaused ||
-      totalSpotlights <= 1
-    ) {
-      return;
-    }
-
-    const timeout = window.setTimeout(
-      () => moveSpotlight(1),
-      SPOTLIGHT_AUTOPLAY_MS
-    );
-
-    return () => window.clearTimeout(timeout);
-  }, [
-    reducedMotion,
-    isAutoplayPaused,
-    totalSpotlights,
-    spotlightIndex,
-    moveSpotlight,
-  ]);
+  const moveSpotlightManually = (direction: 1 | -1) => {
+    selectSpotlight((spotlightIndex + direction + totalSpotlights) % totalSpotlights);
+  };
 
   const currentSpotlight =
     spotlightItems[spotlightIndex] ?? spotlightItems[0];
@@ -324,38 +260,30 @@ export function HomeFeedClient({
             <div
               data-testid="spotlight-carousel"
               className="flex min-w-0 items-stretch"
-              onMouseEnter={() => setIsHoveringSpotlight(true)}
-              onMouseLeave={() => setIsHoveringSpotlight(false)}
-              onFocusCapture={() => setIsFocusInsideSpotlight(true)}
-              onBlurCapture={(event) => {
-                const nextTarget = event.relatedTarget;
-                if (
-                  !(nextTarget instanceof Node) ||
-                  !event.currentTarget.contains(nextTarget)
-                ) {
-                  setIsFocusInsideSpotlight(false);
+              role="region"
+              aria-label="Sorotan komik; gunakan tombol panah untuk berpindah"
+              tabIndex={totalSpotlights > 1 ? 0 : undefined}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  moveSpotlightManually(event.key === "ArrowRight" ? 1 : -1);
                 }
               }}
               onTouchStart={(event) => {
-                touchStartX.current = event.touches[0]?.clientX ?? null;
-                setIsTouchingSpotlight(true);
+                const touch = event.touches[0];
+                touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
               }}
               onTouchEnd={(event) => {
-                const startX = touchStartX.current;
-                const endX = event.changedTouches[0]?.clientX;
-                touchStartX.current = null;
-                setIsTouchingSpotlight(false);
-
-                if (startX === null || endX === undefined) return;
-                const delta = startX - endX;
-
-                if (Math.abs(delta) < SWIPE_THRESHOLD_PX) return;
+                const start = touchStart.current;
+                const end = event.changedTouches[0];
+                touchStart.current = null;
+                if (!start || !end) return;
+                const delta = start.x - end.clientX;
+                if (Math.abs(delta) < SWIPE_THRESHOLD_PX || Math.abs(delta) <= Math.abs(start.y - end.clientY)) return;
                 moveSpotlightManually(delta > 0 ? 1 : -1);
               }}
-              onTouchCancel={() => {
-                touchStartX.current = null;
-                setIsTouchingSpotlight(false);
-              }}
+              onTouchCancel={() => { touchStart.current = null; }}
             >
               <EditorialSpotlight
                 manga={currentSpotlight}
@@ -364,11 +292,8 @@ export function HomeFeedClient({
                 direction={spotlightDirection}
                 currentIndex={spotlightIndex}
                 totalCount={totalSpotlights}
-                isPaused={isSpotlightPaused}
                 announcement={spotlightAnnouncement}
-                onNext={() => moveSpotlightManually(1)}
-                onPrev={() => moveSpotlightManually(-1)}
-                onTogglePause={() => setIsSpotlightPaused((paused) => !paused)}
+                onSelect={selectSpotlight}
               />
             </div>
 
@@ -387,25 +312,27 @@ export function HomeFeedClient({
           aria-labelledby="recently-updated-title"
           className="flex flex-col gap-3.5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex flex-nowrap items-center gap-1 sm:gap-3">
             <h2
               id="recently-updated-title"
-              className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-text-primary sm:text-xl"
+              className="min-w-0 flex-1 whitespace-nowrap text-sm font-bold tracking-tight text-text-primary min-[375px]:text-base sm:text-xl"
             >
               <span>Baru diperbarui</span>
             </h2>
 
-            <div className="ml-auto flex shrink-0 items-center gap-2.5 sm:gap-3">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
               <ViewModeToggle />
               <Link
                 href="/library"
-                className="group inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent"
+                aria-label="Lihat semua"
+                className="group inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent min-[375px]:px-1.5"
               >
-                <span>Lihat semua</span>
+                <span className="min-[375px]:hidden" aria-hidden="true">Semua</span>
+                <span className="hidden min-[375px]:inline" aria-hidden="true">Lihat semua</span>
                 <ArrowRight
                   size={13}
                   weight="regular"
-                  className="transition-transform group-hover:translate-x-0.5"
+                  className="hidden transition-transform group-hover:translate-x-0.5 min-[400px]:inline"
                   aria-hidden="true"
                 />
               </Link>

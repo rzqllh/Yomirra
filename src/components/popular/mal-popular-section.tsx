@@ -9,7 +9,7 @@ import { ArrowRight, Sparkle, ArrowSquareOut, SpinnerGap } from "@phosphor-icons
 import { MangaCardLayout } from "@/components/komik/card/manga-card-layout";
 import { cn } from "@/shared/utils/cn";
 import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
-import { MANGA_COMPACT_GRID_CLASS, MANGA_GRID_CLASS } from "@/components/komik/manga-grid";
+import { MANGA_COMPACT_GRID_CLASS, MANGA_GRID_CLASS, useMangaGridFlow } from "@/components/komik/manga-grid";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states/empty-state";
 import { ChipRail } from "@/components/ui/chip-rail";
@@ -44,6 +44,12 @@ function resolveApiRankingType(format: FormatFilter, sort: SortCriteria): MalRan
   return "bypopularity";
 }
 
+function RankedGrid({ compact, children }: { compact: boolean; children: React.ReactNode }) {
+  const gridRef = React.useRef<HTMLOListElement>(null);
+  useMangaGridFlow(gridRef, !compact);
+  return <ol ref={gridRef} data-listing-motion-scope className={compact ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS}>{children}</ol>;
+}
+
 export function MalPopularSection({
   feed,
   onSwitchToLocal,
@@ -53,6 +59,7 @@ export function MalPopularSection({
 }) {
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const viewMode = useSettingsStore((state) => state.listingViewMode);
+
   const [loadedFeed, setLoadedFeed] = React.useState<ReadyFeed>();
   const [selectedFormat, setSelectedFormat] = React.useState<FormatFilter>("all");
   const [sortBy, setSortBy] = React.useState<SortCriteria>("popularity");
@@ -254,7 +261,7 @@ export function MalPopularSection({
           />
         </div>
       ) : (
-        <ol data-listing-motion-scope className={viewMode === "compact" ? MANGA_COMPACT_GRID_CLASS : MANGA_GRID_CLASS}>
+        <RankedGrid compact={viewMode === "compact"}>
           {visibleWorks.map((work) => (
             <li key={work.malId} className="min-w-0">
               <MangaCardLayout
@@ -295,7 +302,7 @@ export function MalPopularSection({
               </MangaCardLayout>
             </li>
           ))}
-        </ol>
+        </RankedGrid>
       )}
 
       <div className="flex justify-end pt-2">

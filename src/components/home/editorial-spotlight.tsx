@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, CaretLeft, CaretRight, Pause, Play, Star } from "@phosphor-icons/react";
+import { ArrowRight, Star } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { useQuery, QueryClientContext } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
@@ -11,7 +11,6 @@ import {
   shouldRetryCardDetailEnrichment,
 } from "@/shared/lib/card-detail-enrichment";
 import { MangaCover } from "@/components/komik/manga-cover";
-import { IconButton } from "@/components/ui/icon-button";
 import { getCatalogWorkHref, getMangaDetailHref } from "@/shared/lib/routes";
 import { spawnComicBurst } from "@/shared/lib/ink-fx";
 import { transitions } from "@/shared/lib/motion/tokens";
@@ -128,11 +127,8 @@ export interface EditorialSpotlightProps {
   direction?: 1 | -1;
   currentIndex?: number;
   totalCount?: number;
-  isPaused?: boolean;
   announcement?: string;
-  onNext?: () => void;
-  onPrev?: () => void;
-  onTogglePause?: () => void;
+  onSelect?: (index: number) => void;
   className?: string;
 }
 
@@ -143,16 +139,14 @@ export function EditorialSpotlight({
   direction = 1,
   currentIndex = 0,
   totalCount = 1,
-  isPaused = false,
   announcement = "",
-  onNext,
-  onPrev,
-  onTogglePause,
+  onSelect,
   className,
 }: EditorialSpotlightProps) {
   const prefersReducedMotion = useReducedMotion();
   const mounted = useMounted();
-  const reducedMotion = mounted ? Boolean(prefersReducedMotion) : false;
+  const calmMotion = useSettingsStore((state) => state.motionMode === "calm");
+  const reducedMotion = mounted ? Boolean(prefersReducedMotion || calmMotion) : false;
   const hideNsfw = useSettingsStore((state) => state.hideNsfw);
   const source = getSourceMetadata(sourceId);
   const restricted = hideNsfw && (source?.isNsfw === true || !isContentVisible(manga, true));
@@ -167,11 +161,11 @@ export function EditorialSpotlight({
     <article
       aria-label={`Sorotan komik: ${manga.title}`}
       className={cn(
-        "koma-panel halftone-zone relative flex min-h-67 min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85",
+        "koma-panel halftone-zone relative flex min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85",
         className
       )}
     >
-      <div className="koma-clip relative flex w-full">
+      <div className="koma-clip relative flex w-full flex-col">
         <motion.div
           key={`${sourceId}:${manga.id}`}
           initial={
@@ -184,13 +178,13 @@ export function EditorialSpotlight({
           // Avoid WebKit WAAPI opacity fill stalls while keeping the single motion transition.
           onUpdate={noop}
           data-testid="editorial-spotlight-slide"
-          className="relative flex w-full min-w-0"
+          className="relative grid w-full min-w-0 grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] items-start gap-3 p-3 sm:items-center sm:p-4 lg:gap-4"
         >
           <div
             aria-hidden="true"
-            className="flex w-1/3 shrink-0 items-center justify-center p-2 sm:p-3 lg:w-2/5 lg:p-4"
+            className="flex min-w-0 justify-center"
           >
-            <div className="ink-cover-box aspect-2/3 w-full max-w-28 overflow-hidden rounded-xl bg-surface-muted sm:max-w-44 lg:max-w-60">
+            <div className="ink-cover-box aspect-2/3 w-full max-w-44 overflow-hidden rounded-xl bg-surface-muted sm:max-w-44 lg:max-w-60">
               <MangaCover
                 src={manga.coverUrl}
                 sourceId={sourceId}
@@ -203,13 +197,13 @@ export function EditorialSpotlight({
             </div>
           </div>
 
-          <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-4 p-3 sm:p-4 lg:p-5 lg:pl-1">
+          <div className="relative flex min-w-0 flex-col gap-3 sm:gap-4">
             <div className="flex min-w-0 flex-col">
               <Link
                 href={href}
                 className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                <h2 className="wrap-anywhere font-display text-base font-semibold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
+                <h2 className="line-clamp-2 wrap-anywhere font-display text-base font-semibold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
                   {manga.title}
                 </h2>
               </Link>
@@ -221,24 +215,19 @@ export function EditorialSpotlight({
               />
 
               <ul
-                className="ink-meta-list mt-3 flex flex-wrap items-center gap-y-1 font-mono text-xs font-bold text-text-muted"
+                className="spotlight-meta mt-2 grid grid-cols-1 gap-1 text-xs font-bold text-text-muted"
                 data-spotlight-slot="metadata"
               >
-                {Number(manga.score) > 0 && (
-                  <li className="gap-1 font-bold text-semantic-warning">
-                    <Star size={13} weight="fill" aria-hidden="true" />
-                    <span>{Number(manga.score).toFixed(1)}</span>
+                {(Number(manga.score) > 0 || manga.latestChapter) && (
+                  <li className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono tabular-nums">
+                    {Number(manga.score) > 0 && <span className="inline-flex items-center gap-1 text-semantic-warning"><Star size={13} weight="fill" aria-hidden="true" /><span className="sr-only">Nilai </span>{Number(manga.score).toFixed(1)}</span>}
+                    {manga.latestChapter && <span className="text-text-primary">{manga.latestChapter.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}</span>}
                   </li>
                 )}
-                {manga.latestChapter && (
-                  <li className="text-text-primary">
-                    {manga.latestChapter.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}
-                  </li>
-                )}
-                <li className="font-bold text-accent">{sourceName}</li>
-                {formatLabel && (
-                  <li className="text-xs text-text-muted">{formatLabel}</li>
-                )}
+                <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-accent">{sourceName}</span>
+                  {formatLabel && <span className="border-s border-ink-hairline ps-2">{formatLabel}</span>}
+                </li>
               </ul>
             </div>
 
@@ -251,56 +240,22 @@ export function EditorialSpotlight({
                 <span>Lihat komik</span>
                 <ArrowRight size={14} weight="regular" aria-hidden="true" />
               </Link>
-
-              {totalCount > 1 && (
-                <div
-                  className="flex min-w-0 flex-wrap items-center gap-1.5"
-                  role="region"
-                  aria-label="Kontrol sorotan"
-                >
-                  <span className="hidden font-mono text-2xs font-bold tabular-nums text-text-muted sm:inline">
-                    {String(currentIndex + 1).padStart(2, "0")} /{" "}
-                    {String(totalCount).padStart(2, "0")}
-                  </span>
-                  <IconButton
-                    type="button"
-                    variant="surface"
-                    onClick={() => onPrev?.()}
-                    aria-label="Komik sebelumnya"
-                  >
-                    <CaretLeft size={16} weight="regular" aria-hidden="true" />
-                  </IconButton>
-                  <IconButton
-                    type="button"
-                    variant="surface"
-                    onClick={() => onNext?.()}
-                    aria-label="Komik berikutnya"
-                  >
-                    <CaretRight size={16} weight="regular" aria-hidden="true" />
-                  </IconButton>
-                  {!reducedMotion && onTogglePause && (
-                    <IconButton
-                      type="button"
-                      variant="surface"
-                      onClick={() => onTogglePause()}
-                      aria-label="Jeda sorotan otomatis"
-                      aria-pressed={isPaused}
-                    >
-                      {isPaused ? (
-                        <Play size={16} weight="fill" aria-hidden="true" />
-                      ) : (
-                        <Pause size={16} weight="fill" aria-hidden="true" />
-                      )}
-                    </IconButton>
-                  )}
-                  <span className="sr-only" aria-live="polite" aria-atomic="true">
-                    {announcement}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
         </motion.div>
+        {totalCount > 1 && onSelect && (
+          <div className="flex flex-wrap items-center justify-center px-2" role="group" aria-label="Pilih sorotan">
+            {Array.from({ length: totalCount }, (_, index) => (
+              <button key={index} type="button" onClick={() => onSelect(index)}
+                aria-label={`Sorotan ${index + 1} dari ${totalCount}`}
+                aria-current={index === currentIndex ? "true" : undefined}
+                className="group flex min-h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-accent">
+                <span aria-hidden="true" className={cn("h-2 rounded-full bg-text-muted transition-all motion-reduce:transition-none", index === currentIndex ? "w-5 bg-accent" : "w-2")} />
+              </button>
+            ))}
+            <span className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</span>
+          </div>
+        )}
       </div>
     </article>
   );
