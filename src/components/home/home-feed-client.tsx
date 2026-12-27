@@ -303,6 +303,10 @@ export function HomeFeedClient({
               ref={carouselRef}
               onPointerEnter={event=>{if(event.pointerType==="mouse")setHovered(true);}}
               onPointerLeave={event=>{if(event.pointerType==="mouse")setHovered(false);}}
+              onClick={event=>{
+                if (!(event.target instanceof Element) || event.target.closest('a, button, [data-spotlight-slot="genres"]')) return;
+                event.currentTarget.focus({ preventScroll:true });
+              }}
               onFocusCapture={()=>setFocusWithin(true)}
               onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget)) setFocusWithin(false);}}
               role="region"

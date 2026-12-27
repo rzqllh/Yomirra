@@ -435,7 +435,7 @@ describe("Yomirra Editorial Home Components", () => {
       act(()=>vi.advanceTimersByTime(1));expect(beta()).toBeTruthy();
       act(()=>vi.advanceTimersByTime(5000));expect(alpha()).toBeTruthy();
       expect(screen.queryByRole("button",{name:/komik berikutnya|komik sebelumnya/i})).toBeNull();
-      expect(screen.getByRole("button",{name:"Jeda sorotan"})).toBeTruthy();
+      expect(screen.getByRole("button",{name:"Jeda sorotan"}).className).toContain("sr-only");
     });
 
     it("pauses autoplay on request and restarts with a full five-second dwell",()=>{
@@ -463,6 +463,19 @@ describe("Yomirra Editorial Home Components", () => {
       act(()=>vi.advanceTimersByTime(15000));
       expect(screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"})).toBeTruthy();
       fireEvent.blur(carousel,{relatedTarget:null});
+      act(()=>vi.advanceTimersByTime(5000));
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Beta"})).toBeTruthy();
+    });
+
+    it("pauses when the cover is clicked and resumes when focus leaves",()=>{
+      vi.useFakeTimers();
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest}/>);
+      const carousel=screen.getByTestId("spotlight-carousel");
+      fireEvent.click(carousel.querySelector('[data-spotlight-slot="cover"]')!);
+      expect(document.activeElement).toBe(carousel);
+      act(()=>vi.advanceTimersByTime(10000));
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"})).toBeTruthy();
+      act(()=>carousel.blur());
       act(()=>vi.advanceTimersByTime(5000));
       expect(screen.getByRole("heading",{level:2,name:"Featured Manga Beta"})).toBeTruthy();
     });

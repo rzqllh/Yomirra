@@ -88,6 +88,12 @@ describe("EditorialSpotlight accessibility", () => {
     expect(within(meta as HTMLElement).getByText("Source A")).toBeTruthy();
     expect(within(meta as HTMLElement).getByText("Manhwa")).toBeTruthy();
     expect(within(meta as HTMLElement).getByText("Action")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Fantasy")).toBeTruthy();
+    const identity=meta.querySelector('[data-spotlight-slot="identity"]')!;
+    expect(identity.textContent).toContain("Source A");
+    expect(identity.textContent).toContain("Manhwa");
+    expect(meta.querySelector('[data-spotlight-slot="genres"]')?.className).toContain("spotlight-genres");
+    expect(container.querySelector('[data-spotlight-slot="action"] a')?.className).not.toContain("rounded-full");
     expect(synopsis.className).toContain("line-clamp-3");
   });
 

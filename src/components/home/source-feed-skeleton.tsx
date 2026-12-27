@@ -12,11 +12,11 @@ function SpotlightSkeleton() {
             <Skeleton className="aspect-2/3 w-full max-w-44 rounded-xl lg:max-w-60" />
           </div>
           <div className="flex min-w-0 flex-col self-stretch gap-2 sm:gap-3">
-            <div className="flex flex-wrap gap-2"><Skeleton className="h-6 w-14 rounded-full"/><Skeleton className="h-6 w-20 rounded-full"/></div>
-            <div className="flex flex-wrap gap-1.5"><Skeleton className="h-5 w-20 rounded-full"/><Skeleton className="h-5 w-14 rounded-full"/></div>
+            <div className="flex flex-wrap gap-2"><Skeleton className="h-6 w-14 rounded-xs"/><Skeleton className="h-6 w-20 rounded-xs"/></div>
+            <Skeleton className="h-4 w-4/5 rounded-xs"/><div className="flex flex-wrap gap-1.5"><Skeleton className="h-5 w-20 rounded-xs"/><Skeleton className="h-5 w-14 rounded-xs"/></div>
             <Skeleton className="h-6 w-4/5 rounded-xs sm:h-7" />
             <Skeleton className="h-3 w-full rounded-xs"/><Skeleton className="h-3 w-5/6 rounded-xs"/><Skeleton className="h-3 w-2/3 rounded-xs"/>
-            <div className="mt-auto pt-1"><Skeleton className="h-11 w-28 max-w-full rounded-full"/></div>
+            <div className="mt-auto pt-1"><Skeleton className="h-11 w-28 max-w-full rounded-xs"/></div>
           </div>
         </div>
         <div className="flex h-11 items-center justify-center gap-3 pb-2" aria-hidden="true">

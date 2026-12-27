@@ -36,11 +36,15 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     await carousel.scrollIntoViewIfNeeded();
     await expect(page.getByRole("link",{name:"Lihat semua komik populer"})).toHaveAttribute("href","/popular");
     const pause=carousel.getByRole("button",{name:"Jeda sorotan"});
-    await pause.click();
+    await pause.focus();
+    await pause.press("Enter");
+    await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
     for(const width of [320,390,768,1440]){
       await page.setViewportSize({width,height:844});
       const slide=carousel.getByTestId("editorial-spotlight-slide");
-      await expect(slide.locator('[data-spotlight-slot="metadata"]')).toContainText("Action");
+      await expect(slide.locator('[data-spotlight-slot="identity"]')).toContainText("Manhwa");
+      await expect(slide.locator('[data-spotlight-slot="genres"]')).toContainText("Martial Arts");
+      await expect.poll(()=>slide.locator('[data-spotlight-slot="genres"]').evaluate(node=>{const s=getComputedStyle(node);return {scroll:s.overflowY==="auto",fits:node.scrollWidth<=node.clientWidth+1,bounded:node.clientHeight<=48};})).toEqual({scroll:true,fits:true,bounded:true});
       await expect.poll(()=>slide.evaluate(node=>{
         const cover=node.querySelector('[data-spotlight-slot="cover"]')!.getBoundingClientRect();
         const facts=node.querySelector('[data-spotlight-slot="metadata"]')!.getBoundingClientRect();
@@ -48,7 +52,7 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
         const synopsis=node.querySelector<HTMLElement>('[data-spotlight-slot="synopsis"]')!;
         const action=node.querySelector('[data-spotlight-slot="action"] a')!.getBoundingClientRect();
         const dots=node.closest('article')!.querySelector('[aria-label="Pilih sorotan"]')!;
-        const buttons=Array.from(dots.querySelectorAll('button')).map(b=>b.getBoundingClientRect());
+        const buttons=Array.from(dots.querySelectorAll('button[aria-label^="Sorotan "]')).map(b=>b.getBoundingClientRect());
         return {coverLeft:cover.right<=facts.left+1,order:facts.bottom<=title.top+1&&title.bottom<=synopsis.getBoundingClientRect().top+1&&synopsis.getBoundingClientRect().bottom<=action.top+1,synopsisFits:synopsis.clientHeight<=3*parseFloat(getComputedStyle(synopsis).lineHeight)+1,actionTap:action.height>=44,dotsFit:dots.scrollWidth<=dots.clientWidth+1&&Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))<=1,documentFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1};
       })).toEqual({coverLeft:true,order:true,synopsisFits:true,actionTap:true,dotsFit:true,documentFits:true});
       await carousel.screenshot({path:test.info().outputPath(`spotlight-${width}.png`),animations:"disabled"});
@@ -57,11 +61,12 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     await carousel.scrollIntoViewIfNeeded();
     const current=()=>carousel.locator('button[aria-current="true"]').getAttribute('aria-label');
     const original=await current();
-    await carousel.getByRole("button",{name:"Putar sorotan"}).click();
+    await carousel.getByRole("button",{name:"Putar sorotan"}).focus();
+    await carousel.getByRole("button",{name:"Putar sorotan"}).press("Enter");
     await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
     await page.mouse.move(0,0);
     await expect.poll(current,{timeout:9000}).not.toBe(original);
-    await carousel.getByRole("button",{name:"Jeda sorotan"}).click();
+    await carousel.hover();
     const held=await current();
     await page.waitForTimeout(5300);
     expect(await current()).toBe(held);

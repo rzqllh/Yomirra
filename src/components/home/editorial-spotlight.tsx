@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Star, Pause, Play } from "@phosphor-icons/react";
+import { ArrowRight, Star } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { useQuery, QueryClientContext } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
@@ -33,7 +33,6 @@ function extractRawSynopsis(value: unknown): unknown {
 
 function SpotlightMetadataFallback({ manga }: { manga: MangaItem }) {
   const statusLabel = formatDisplayStatus(manga.status);
-  const genres = Array.isArray(manga.genres) ? manga.genres.filter(g=>typeof g==="string"&&g.trim()).slice(1, 3) : [];
 
   return (
     <div
@@ -45,11 +44,6 @@ function SpotlightMetadataFallback({ manga }: { manga: MangaItem }) {
           {statusLabel}
         </span>
       )}
-      {genres.map((g) => (
-        <span key={g} className="ink-caption">
-          {g}
-        </span>
-      ))}
     </div>
   );
 }
@@ -156,7 +150,9 @@ export function EditorialSpotlight({
   const rawDesc = extractRawSynopsis(manga);
   const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)).trim() : "";
   const formatLabel = formatDisplayFormat(manga.format);
-  const genreLabel = Array.isArray(manga.genres)?manga.genres.find(genre=>typeof genre==="string"&&genre.trim())?.trim():undefined;
+  const genres = Array.isArray(manga.genres)
+    ? [...new Set(manga.genres.filter((genre) => typeof genre === "string" && genre.trim()).map((genre) => genre.trim()))]
+    : [];
   const hasScore = typeof manga.score === "number" && Number.isFinite(manga.score) && manga.score>0 && manga.score<=10;
   const chapterLabel = typeof manga.latestChapter === "string" && manga.latestChapter.trim() ? (/^ch/i.test(manga.latestChapter.trim())?manga.latestChapter.trim():`Ch. ${manga.latestChapter.trim()}`):null;
 
@@ -206,21 +202,28 @@ export function EditorialSpotlight({
           <div className="spotlight-copy relative flex min-w-0 flex-col gap-1.5 self-center sm:gap-3">
             <ul className="spotlight-meta grid min-w-0 gap-1 text-xs font-semibold text-text-muted" data-spotlight-slot="metadata">
               {(hasScore || chapterLabel) && <li className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
-                {hasScore && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-status-warning-bg px-2 py-1 font-bold text-semantic-warning"><Star size={13} weight="fill" aria-hidden="true"/><span className="sr-only">Nilai </span>{manga.score!.toFixed(1)}</span>}
+                {hasScore && <span className="inline-flex shrink-0 items-center gap-1 rounded-xs bg-status-warning-bg px-2 py-1 font-bold text-semantic-warning"><Star size={13} weight="fill" aria-hidden="true"/><span className="sr-only">Nilai </span>{manga.score!.toFixed(1)}</span>}
                 {chapterLabel && <span className="min-w-0 wrap-anywhere font-bold text-text-primary">{chapterLabel}</span>}
               </li>}
-              <li className="spotlight-tags flex min-w-0 flex-nowrap items-center gap-1">
-                <span className="spotlight-chip bg-accent-soft font-semibold text-accent" title={sourceName}>{sourceName}</span>
-                {formatLabel && <span className="spotlight-chip border border-ink-hairline" title={formatLabel}>{formatLabel}</span>}
-                {genreLabel && <span className="spotlight-chip border border-ink-hairline" title={genreLabel}>{genreLabel}</span>}
+              <li className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-spotlight-slot="identity">
+                <span className="min-w-0 wrap-anywhere font-bold text-accent">{sourceName}</span>
+                {formatLabel && <>
+                  <span aria-hidden="true">|</span>
+                  <span className="min-w-0 wrap-anywhere">{formatLabel}</span>
+                </>}
               </li>
+              {genres.length > 0 && (
+                <li className="spotlight-genres" data-spotlight-slot="genres" tabIndex={0} aria-label="Genre komik">
+                  {genres.map((genre) => <span key={genre} className="spotlight-chip border border-ink-hairline">{genre}</span>)}
+                </li>
+              )}
             </ul>
             <Link href={href} className="group min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
               <h2 className="line-clamp-2 wrap-anywhere font-display text-base font-semibold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">{manga.title}</h2>
             </Link>
             <SpotlightSynopsis manga={manga} sourceId={sourceId} initialSynopsis={cleanedDescription}/>
             <div data-spotlight-slot="action" className="flex min-w-0 pt-1">
-              <Link href={href} onClick={e=>spawnComicBurst(e)} className="ink-btn ink-btn-primary min-h-11 max-w-full rounded-full whitespace-nowrap px-3 text-xs sm:text-sm">
+              <Link href={href} onClick={e=>spawnComicBurst(e)} className="ink-btn ink-btn-primary min-h-11 max-w-full rounded-xs whitespace-nowrap px-3 text-xs sm:text-sm">
                 <span>Lihat komik</span><ArrowRight size={14} weight="regular" aria-hidden="true"/>
               </Link>
             </div>
@@ -236,7 +239,7 @@ export function EditorialSpotlight({
                 <span aria-hidden="true" className={cn("h-2 rounded-full bg-text-muted transition-all motion-reduce:transition-none", index === currentIndex ? "w-5 bg-accent" : "w-2")} />
               </button>
             ))}
-            {playback && <button type="button" className="flex min-h-11 w-8 shrink-0 items-center justify-center rounded-full text-text-muted focus-visible:outline-2 focus-visible:outline-accent" aria-label={playback.paused?"Putar sorotan":"Jeda sorotan"} onClick={playback.onToggle}>{playback.paused?<Play size={16} aria-hidden="true"/>:<Pause size={16} aria-hidden="true"/>}</button>}
+            {playback && <button type="button" className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:bottom-2 focus-visible:right-2 focus-visible:z-10 focus-visible:min-h-11 focus-visible:rounded-sm focus-visible:bg-surface focus-visible:px-3 focus-visible:text-text-primary focus-visible:outline-2 focus-visible:outline-accent" onClick={playback.onToggle}>{playback.paused?"Putar sorotan":"Jeda sorotan"}</button>}
             <span className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</span>
           </div>
         )}

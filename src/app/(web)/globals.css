@@ -2510,22 +2510,33 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
 .editorial-spotlight-slide {
   grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr);
 }
+.spotlight-genres {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  max-height: 3rem;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  border-radius: var(--radius-xs);
+}
+.spotlight-genres:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
 .spotlight-chip {
-  display: inline-flex;
+  display: inline-block;
   min-width: 0;
   max-width: 100%;
-  align-items: center;
   padding: 1px 5px;
-  border-radius: 999px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
   font-size: 0.6875rem;
   line-height: 1.125rem;
 }
-.spotlight-tags .spotlight-chip { display: block; flex: 0 1 auto; }
-.spotlight-tags .spotlight-chip:first-child { flex: 0 1 auto; min-width: 24px; }
-.spotlight-tags .spotlight-chip:not(:first-child) { flex: 0 0 auto; max-width: 38%; }
 @media (min-width: 640px) {
   .spotlight-chip { font-size: 0.75rem; padding-inline: 9px; }
 }
