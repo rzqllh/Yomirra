@@ -212,7 +212,9 @@ test("provider failure stays distinct from empty results in Quick Search", async
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "Pencarian cepat di sumber Jelajah" }).fill("failure");
   const dialog = page.getByRole("dialog", { name: "Pencarian cepat", exact: true });
-  await expect(dialog.getByText("Provider tidak dapat dijangkau", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("status")).toContainText("Pencarian belum bisa dimuat. Coba lagi.");
+  await expect(dialog.getByRole("button", { name: "Coba lagi", exact: true })).toBeVisible();
+  await expect(dialog.getByText("Provider tidak dapat dijangkau", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("Tidak ada hasil di sumber Jelajah ini.", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("Buka Cari", { exact: true })).toBeVisible();
 });

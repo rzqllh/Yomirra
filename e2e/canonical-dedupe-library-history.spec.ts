@@ -181,6 +181,7 @@ test("a saved title survives an inactive source and remembers an explicitly adde
   const option = dialog.getByRole("link", {name: "MangaDex"});
   await expect(option).toHaveAttribute("href", /recovered-work\?returnTo=/);
   await option.click();
+  await expect(page).toHaveURL(url => url.pathname === "/manga/mangadex/recovered-work" && url.searchParams.get("returnTo") === "/catalog/saved/komiku%3A%3Aretired-work");
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("yomirra-library")!).state.items)).toEqual(
     expect.objectContaining({ [savedId]: expect.objectContaining({ linkedSources: expect.arrayContaining([expect.objectContaining({mangaId: "recovered-work"})]) }) }));
   await page.goto("/bookmark?tab=collection");
@@ -297,8 +298,9 @@ test("reading-first source dialog is explicit, keyboard accessible and restores 
   await page.getByRole("menuitem", {name: "Pilih sumber"}).click();
   const dialog = page.getByRole("dialog", {name: "Pilih sumber"});
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("link", {name: /MangaDex/})).toHaveAttribute("href", /mangadex\/work-a\?/);
-  await expect(dialog.getByRole("button", {name: /Komiku/})).toHaveAttribute("aria-current","true");
+  await expect(dialog.getByRole("link", {name: "Komiku", exact: true})).toHaveAttribute("href", /komiku\/work-b\?/);
+  await expect(dialog.getByRole("button", {name: "MangaDex", exact: true})).toHaveAttribute("aria-current","true");
+  await expect(dialog.locator("[aria-current=true]")).toHaveCount(1);
   await expect(dialog).not.toContainText(/Terverifikasi|Kualitas sumber|Gabungkan/);
   await page.keyboard.press("Shift+Tab");
   await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);

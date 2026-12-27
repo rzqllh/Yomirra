@@ -34,7 +34,7 @@ test("Lupa Judul runs only on submission and offers usable cards and honest avai
   const list = page.getByRole("region", { name: "Tebakan judul" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByRole("link").first()).toHaveAttribute("href", /\/manga\/[^/]+\/moon/);
-  await expect(list).toContainText("Judul tersedia; cerita belum terverifikasi");
+  await expect(list).toContainText("Ceritanya belum bisa dipastikan");
   await expect(list).not.toContainText("83% cocok");
   await expect(list).toContainText("Sekolah Bulan");
   await expect(list).not.toContainText("Moon City");
@@ -56,7 +56,8 @@ test("plot fallback keeps the clues editable and offers keyboard return to ordin
   const input = page.getByRole("textbox", { name: /Ingat bagian tertentu/ });
   await input.fill("cerita waktu");
   await page.getByRole("button", { name: "Cari kemungkinan judul" }).press("Enter");
-  await expect(page.getByText(/Belum bisa memeriksa katalog/)).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Coba lagi atau tambahkan nama tokoh dan kejadian yang khas.");
+  await expect(page.getByRole("button", { name: "Coba lagi", exact: true })).toBeVisible();
   await expect(input).toHaveValue("cerita waktu");
   await page.getByRole("button", { name: "Cari judul langsung" }).press("Enter");
   await expect(page.getByRole("textbox", { name: "Cari komik" })).toHaveValue("judul");

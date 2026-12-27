@@ -93,7 +93,7 @@ test("Weekly schedule keeps the full accessible title, real chapter and both act
   const card = page.getByRole("article").filter({ hasText: title }).first();
   const heading = card.getByRole("heading", { name: title, exact: true });
   const select = card.getByRole("button", { name: /^Jadwal rilis untuk/ });
-  const read = card.getByRole("link", { name: /^(Lanjut|Mulai) baca/ });
+  const read = card.getByRole("link", { name: `Lanjut ${title}`, exact: true });
   await expect(heading).toBeVisible();
   await expect(heading).toHaveAttribute("title", title);
   await expect(card).toHaveAttribute("data-manga-card", "schedule");
