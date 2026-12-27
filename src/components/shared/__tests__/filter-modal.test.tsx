@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { LibraryStatusRail } from "@/components/library/library-status-rail";
 import { UnifiedFilterDrawer, isNsfwGenre } from "../unified-filter-drawer";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
@@ -431,7 +432,12 @@ describe("UnifiedFilterDrawer — Section Consistency & NSFW Gating", () => {
 
     expect(await screen.findByText("Action (5)")).toBeDefined();
     expect(screen.getByText("Romance (0)")).toBeDefined();
-    expect(screen.getByText("Manhwa (0)")).toBeDefined();
+    expect(screen.queryByText("Manhwa (0)")).toBeNull();
+    const rail = render(<LibraryStatusRail sort="latest" onTabChange={vi.fn()} dynamicSorts={[]}
+      formats={[{ id: "manhwa", label: "Manhwa", count: 0 }]} selectedFormats={["manga"]} onPageReset={vi.fn()} />);
+    fireEvent.click(rail.getByText("Manhwa (0)"));
+    expect(useLibraryFilterStore.getState().selectedFormats).toEqual(["manga", "manhwa"]);
+    rail.unmount();
     expect(screen.getByText("Berlanjut (3)")).toBeDefined();
     expect(screen.queryByText(/Ecchi/)).toBeNull();
     expect(apiClient.getSources).not.toHaveBeenCalled();

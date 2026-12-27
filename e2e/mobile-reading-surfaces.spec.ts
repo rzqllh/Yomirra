@@ -41,6 +41,7 @@ test("Library compares an identical title once and keeps both sources selectable
   await page.setViewportSize({ width: 320, height: 706 });
   await page.goto("/bookmark");
   await expect(page.getByTestId("splash-screen")).toHaveCount(0);
+  await page.getByText("Kelola judul yang mirip", { exact: true }).click();
   const review = page.getByRole("region", { name: "Saran penggabungan judul duplikat" });
   await expect(review.getByText(title, { exact: true })).toHaveCount(1);
   const compare = review.getByRole("button", { name: "Tinjau" });

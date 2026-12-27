@@ -4,7 +4,7 @@ test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }, testInfo) => {
   await page.route("**/api/library/mappings", route => route.fulfill({ json: { data: [] } }));
-  await page.route("**/api/search/**", route => route.fulfill({ json: { data: { resultsBySource: {} } } }));
+  await page.route("**/api/sources/search?**", route => route.fulfill({ json: { data: { resultsBySource: {} } } }));
   await page.route("**/api/sources/nsfw-ids", (route) => route.fulfill({ json: { data: [] } }));
   await page.addInitScript(({ mergedOnly, disabled }) => {
     if (sessionStorage.getItem("canonical-library-fixture")) return;
@@ -301,7 +301,7 @@ test("reading-first source dialog is explicit, keyboard accessible and restores 
   await page.keyboard.press("Shift+Tab");
   await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({path: test.info().outputPath("reading-dialog.png")});
+  await page.screenshot({animations: "disabled", path: test.info().outputPath("reading-dialog.png")});
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(menu).toBeFocused();

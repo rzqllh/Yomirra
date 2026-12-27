@@ -148,7 +148,9 @@ export function MangaSourceSelector({
         setDiscoveryError(true);
         return;
       }
-      const mapped = matches.map(({ sourceId, mangaId }) => ({ sourceId, mangaId }));
+      const mapped = matches.filter((row, index) => matches.findIndex(other =>
+        other.sourceId === row.sourceId && other.mangaId === row.mangaId) === index)
+        .map(({ sourceId, mangaId }) => ({ sourceId, mangaId }));
       // Distinct authorities can identify the same work with different keys.
       // Do not bridge their unrelated candidates via a shared anchor.
       const refs = mapped.length > 1 ? mapped : verified;

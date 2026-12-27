@@ -81,6 +81,7 @@ function StandardCatalog({ catalog }: { catalog: ReturnType<typeof useLibraryCat
               sort={catalog.sort}
               onTabChange={catalog.handleTabChange}
               dynamicSorts={catalog.DYNAMIC_SORTS}
+              formats={catalog.facets?.formats}
               selectedFormats={catalog.selectedFormats}
               onPageReset={() => catalog.setPage(1)}
             />

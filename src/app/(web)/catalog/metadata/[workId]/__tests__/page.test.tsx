@@ -41,7 +41,7 @@ describe("MetadataWorkPage (G-SEC-05)", () => {
 
     expect(screen.getByText("Frieren: Beyond Journey's End")).toBeTruthy();
     expect(screen.queryByText(/Unverified third-party synopsis/)).toBeNull();
-    expect(screen.getByText("Sinopsis belum tersedia dari sumber terverifikasi.")).toBeTruthy();
+    expect(screen.getByText("Sinopsis belum tersedia.")).toBeTruthy();
   });
 
   it("renders description only when verifiedFirstPartyDescription is explicitly true", async () => {
@@ -60,6 +60,6 @@ describe("MetadataWorkPage (G-SEC-05)", () => {
     render(view);
 
     expect(screen.getByText("Verified first-party synopsis")).toBeTruthy();
-    expect(screen.queryByText("Sinopsis belum tersedia dari sumber terverifikasi.")).toBeNull();
+    expect(screen.queryByText("Sinopsis belum tersedia.")).toBeNull();
   });
 });

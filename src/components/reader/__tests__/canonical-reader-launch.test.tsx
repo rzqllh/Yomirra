@@ -114,7 +114,8 @@ describe("canonical reader launches", () => {
     await waitFor(() => expect(mocks.push).toHaveBeenCalledOnce());
     const [href] = mocks.push.mock.calls[0];
     expect(new URL(href, window.location.origin).searchParams.get("fallbackLaunch")).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: alternate.sourceId } });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    act(() => useSettingsStore.getState().setPerTitleSourcePreference(workId, alternate.sourceId));
     window.history.replaceState({}, "", href);
     expect(consumeChapterFallbackConsent(workId, primary)).toBe(false);
   });
@@ -169,6 +170,7 @@ describe("canonical reader launches", () => {
       [`${primary.sourceId}::another-title`]: primary.sourceId,
     } });
     mountList();
+    fireEvent.click(await screen.findByText("Kelola pilihan sumber"));
     const clear = await screen.findByRole("button", { name: "Hapus pilihan tersimpan" });
     expect((await screen.findAllByRole("link", { name: /^Baca di/ }))[0].textContent).toBe(`Baca di ${explicit ? empty.sourceId : alternate.sourceId}`);
     fireEvent.click(clear);

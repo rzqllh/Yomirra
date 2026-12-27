@@ -209,4 +209,15 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     expect(apiClient.searchGlobal).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("rejects a mirror with contradictory canonical IDs even after repeated anchor lookups", async () => {
+    const anchor = { sourceId: "komiku", mangaId: "one", canonicalId: "a" };
+    const other = { sourceId: "shinigami", mangaId: "two", canonicalId: "a" };
+    vi.mocked(apiClient.libraryMappings).mockResolvedValue([anchor, anchor, other, { ...other, canonicalId: "b" }]);
+    vi.mocked(apiClient.searchGlobal).mockResolvedValue({ resultsBySource: {} });
+    render(<MangaSourceSelector sourceId="komiku" mangaId="one" title="Damn Reincarnation" open />);
+    expect(await screen.findByText("Coba lagi")).toBeDefined();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(useSettingsStore.getState().perTitleSourcePreferences).toEqual({});
+  });
 });

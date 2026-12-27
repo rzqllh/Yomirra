@@ -187,7 +187,7 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
       expect(screen.getByRole("search")).toBeTruthy();
     });
 
-    it("renders discovery quick action links in zero-history view and returning view", () => {
+    it("keeps discovery links for new readers and a single search entry for returning readers", () => {
       // 1. Zero history
       const { unmount } = render(<HomeHero />);
       expect(screen.getByRole("link", { name: /populer/i }).getAttribute("href")).toBe("/popular");
@@ -197,8 +197,8 @@ describe("Header & Hero System (Squircle & Reusable)", () => {
       // 2. Returning reader
       mockHistoryItems = { "source-a::title-a": { chapterId: "1" } };
       render(<HomeHero />);
-      expect(screen.getByRole("link", { name: /populer/i }).getAttribute("href")).toBe("/popular");
-      expect(screen.getByRole("link", { name: /library/i }).getAttribute("href")).toBe("/bookmark");
+      expect(screen.queryByRole("link", { name: /populer|library/i })).toBeNull();
+      expect(screen.getAllByRole("button", { name: /Cari komik/ })).toHaveLength(1);
     });
   });
 

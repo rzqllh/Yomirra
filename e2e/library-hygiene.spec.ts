@@ -84,6 +84,7 @@ test("keyboard merge retains the furthest progress, both folders and the working
     return route.fulfill({ json: { data } });
   });
   await page.goto(bookmark);
+  await page.locator("summary").filter({ hasText: "Periksa koleksi" }).click();
   const panel = page.getByRole("region", { name: "Periksa koleksi" });
   await expect(panel).toContainText("Kiryuu", { timeout: 30_000 });
   await expect(panel).toContainText("45.5");
@@ -116,6 +117,7 @@ test("failed lookup retries and migrates without copying an opaque chapter ID to
   await page.route("**" + endpoint, (route) => failed
     ? route.fulfill({ status: 503, json: { data: [] } }) : route.fulfill({ json: { data } }));
   await page.goto(bookmark);
+  await page.locator("summary").filter({ hasText: "Periksa koleksi" }).click();
   const retry = page.getByRole("button", { name: "Periksa sumber lagi" });
   await expect(retry).toBeVisible({ timeout: 30_000 });
   failed = false;
