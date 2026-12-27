@@ -117,7 +117,7 @@ export function BookmarkPageView() {
             />
           )}
 
-          {activeTab === "collection" && libraryItemCount > 0 && !collection.isSelectionMode && <LibraryHygiene />}
+          {activeTab === "collection" && libraryItemCount > 0 && !collection.isSelectionMode && <details><summary className="min-h-11 cursor-pointer py-3 text-sm">Periksa koleksi</summary><LibraryHygiene /></details>}
           {activeTab === "collection" && (
             <CollectionTab
               searchQuery={collection.searchQuery}

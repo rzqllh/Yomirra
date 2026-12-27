@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { ReaderPageSkeleton } from "@/components/skeletons/reader-page-skeleton";
 import { ReaderShell } from "@/components/reader/reader-shell";
-import { useReaderMirrors } from "./reader-mirror-dialog";
 import { useValidatedChapters } from "@/shared/hooks/use-short-chapters";
 import { chapterIssues } from "@/shared/lib/sources/chapter-validator";
 import { ChapterSequenceWarning } from "@/components/komik/chapter-sequence-warning";
@@ -30,10 +29,7 @@ import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { Button } from "@/components/ui/button";
 import { getDownloadChapterId, supportsChapterDownloads } from "@/shared/utils/download-helpers";
 import type { MangaDetail, Chapter, PageItem, ChapterAttribution } from "@/shared/types/source";
-import { useAlternateSource } from "@/shared/hooks/use-alternate-source";
-import { AlternateSourceModal } from "@/components/komik/alternate-source-modal";
 import { parseChapterNumber } from "@/shared/lib/chapter-parser";
-import { chapterNavigationLabel } from "@/shared/lib/alternate-chapter-mapping";
 import { rasterImageContentType } from "@/shared/lib/raster-image";
 import { EXPLICIT_DOWNLOADS_CACHE_NAME } from "@/shared/lib/pwa-cache-policy";
 import { ContentAccessBoundary } from "@/components/komik/content-access-boundary";
@@ -129,25 +125,14 @@ function ReaderContent({
   const chapterTitle = currentChapter?.title || "Chapter";
   const attribution = chapterPages?.attribution;
 
-  const alternateSource = useAlternateSource({
-    sourceId,
-    mangaId,
-    currentChapterId: chapterId,
-    knownTitle: initialDetail?.title,
-    currentChapterTitle: chapterNavigationLabel(currentChapter),
-  });
-
   const fallbackLaunch = useRef<{ href: string; binding: string; allowed: boolean; request?: AbortController } | null>(null);
-  const mirrors = useReaderMirrors(sourceId, initialDetail, currentChapter, returnTo);
-  const openMirrors = mirrors.open;
   const switchSource = () => {
     const launch = fallbackLaunch.current;
     if (launch) {
       launch.allowed = false;
       launch.request?.abort();
     }
-    if (openMirrors) openMirrors();
-    else alternateSource.openAndSearch();
+    if (beginNavigationIntent(detailHref)) router.push(detailHref);
   };
   const fallbackWorkId = verifiedFallback?.workId;
   useEffect(() => {
@@ -417,7 +402,7 @@ function ReaderContent({
   if (!pagesToRender || pagesToRender.length === 0) {
     return (
       <ReaderShell
-        onOpenMirrors={openMirrors && switchSource}
+        onOpenMirrors={switchSource}
         mangaTitle={initialDetail?.title}
         coverUrl={initialDetail?.coverUrl}
         isNsfw={initialDetail?.isNsfw}
@@ -449,17 +434,6 @@ function ReaderContent({
             }
           />
         </div>
-        {mirrors.dialog}
-        <AlternateSourceModal
-          isOpen={alternateSource.isOpen}
-          onClose={() => alternateSource.setIsOpen(false)}
-          deadSourceId={sourceId}
-          deadMangaTitle={alternateSource.title}
-          candidates={alternateSource.candidates}
-          currentChapterTitle={alternateSource.mappingChapterTitle}
-          onConfirm={alternateSource.handleConfirm}
-          isLoading={alternateSource.isSearching}
-        />
       </ReaderShell>
     );
   }
@@ -503,9 +477,8 @@ function ReaderContent({
       nextWarning={nextWarning}
       format={initialDetail?.format}
       readingMode={readingMode}
-      onOpenMirrors={openMirrors && switchSource}
+      onOpenMirrors={switchSource}
     >
-      {mirrors.dialog}
       {sourceId === "mangadex" && (
         <p className="px-4 py-2 text-center text-sm text-text-muted">
           Sumber{" "}
@@ -553,17 +526,6 @@ function ReaderContent({
           returnTo={returnTo}
         />
       )}
-
-      <AlternateSourceModal
-        isOpen={alternateSource.isOpen}
-        onClose={() => alternateSource.setIsOpen(false)}
-        deadSourceId={sourceId}
-        deadMangaTitle={alternateSource.title}
-        candidates={alternateSource.candidates}
-        currentChapterTitle={alternateSource.mappingChapterTitle}
-        onConfirm={alternateSource.handleConfirm}
-        isLoading={alternateSource.isSearching}
-      />
     </ReaderShell>
   );
 }

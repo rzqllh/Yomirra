@@ -201,14 +201,17 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
             </div>
 
             {source.healthStats && (source.healthStats.latency !== "-" || source.healthStats.uptime !== "-") ? (
-              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-text-muted">
+              <details className="mt-2 text-xs text-text-muted">
+                <summary className="min-h-11 cursor-pointer py-3">Rincian koneksi</summary>
+                <div className="flex flex-wrap gap-2">
                 {source.healthStats.latency !== "-" && (
                   <span>Latensi: {source.healthStats.latency}</span>
                 )}
                 {source.healthStats.uptime !== "-" && (
-                  <span>Probe (24 jam): {source.healthStats.uptime}</span>
+                  <span>Ketersediaan (24 jam): {source.healthStats.uptime}</span>
                 )}
-              </div>
+                </div>
+              </details>
             ) : null}
 
             {coverageLabel && <p className="mt-2 text-xs leading-relaxed text-text-secondary">{coverageLabel}</p>}

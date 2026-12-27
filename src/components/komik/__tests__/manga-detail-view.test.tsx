@@ -1,4 +1,5 @@
 import React from "react";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { render, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MangaDetailView } from "../manga-detail-view";
@@ -281,6 +282,7 @@ describe("MangaDetailView - Scroll Position Reset", () => {
   });
 
   it("lists all available canonical mirrors with links to other sources", () => {
+    useSourcePreferencesStore.setState({ disabledSources: [] });
     const verifiedAt = "2026-12-19T00:00:00.000Z";
     const view = render(
       <MangaDetailView
@@ -322,8 +324,10 @@ describe("MangaDetailView - Scroll Position Reset", () => {
       />,
     );
 
-    expect(view.getAllByTestId("canonical-mirrors").length).toBeGreaterThan(0);
-    const mirrorLinks = view.getAllByRole("link", { name: /Baca Solo Leveling di Komikindo/i });
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.click(view.getAllByRole("button", {name: /Pilih sumber/})[0]);
+    expect(view.getByRole("dialog")).toBeTruthy();
+    const mirrorLinks = view.getAllByRole("link", { name: /Komikindo/i });
     expect(mirrorLinks.length).toBeGreaterThan(0);
     expect(mirrorLinks[0]?.getAttribute("href")).toBe("/manga/komikindo/solo-leveling-id");
     expect(view.getAllByText("Shinigami").length).toBeGreaterThan(0);

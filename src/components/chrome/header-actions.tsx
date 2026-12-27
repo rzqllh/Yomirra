@@ -10,8 +10,7 @@ import {
   Stack,
   Palette,
   Question,
-  SignOut,
-  SignIn,
+  UserCircle,
   CaretRight,
 } from "@phosphor-icons/react"
 import { motion, AnimatePresence } from "motion/react"
@@ -19,7 +18,6 @@ import { useMounted } from "@/shared/hooks/use-mounted"
 import { UpdatesBell } from "@/components/overlays/updates-bell"
 import { IncognitoToggle } from "./incognito-toggle"
 import { useAuth } from "@/shared/hooks/use-auth"
-import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { cn } from "@/shared/utils/cn"
 
@@ -28,7 +26,7 @@ export function HeaderActions({ className }: { className?: string } = {}) {
   const isSettingsActive = pathname === "/settings"
   const mounted = useMounted()
   const { theme, resolvedTheme, setTheme } = useTheme()
-  const { user, loginWithGoogle, logout } = useAuth()
+  const { user } = useAuth()
   const [isMenuOpen, setIsMenuOpen] = React.useState(false)
   const menuRef = React.useRef<HTMLDivElement>(null)
 
@@ -115,19 +113,12 @@ export function HeaderActions({ className }: { className?: string } = {}) {
             exit={{ opacity: 0, y: 6, scale: 0.95 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
             data-align="end"
-            className="speech-dropdown absolute right-0 top-13 z-overlay w-60 p-1.5 flex flex-col gap-0.5 select-none"
+            className="speech-dropdown absolute right-0 top-13 z-overlay w-60 max-w-[90vw] max-h-[calc(100dvh-6rem-var(--safe-bottom,0px))] overflow-y-auto p-1.5 flex flex-col gap-0.5 select-none"
           >
-            {/* User Profile Header (if logged in) */}
-            {user && (
-              <div className="px-3 py-2 border-b border-ink-hairline mb-1">
-                <p className="text-sm font-extrabold text-text-primary truncate">
-                  {user.displayName || "User"}
-                </p>
-                <p className="text-xs text-text-muted truncate mt-0.5">
-                  {user.email || ""}
-                </p>
-              </div>
-            )}
+            <Link href="/account" onClick={() => setIsMenuOpen(false)}
+              className="flex min-h-11 items-center gap-2 border-b border-ink-hairline px-3 py-2 text-sm font-bold">
+              <UserCircle size={18} /><span className="truncate">{user ? "Akun saya" : "Masuk"}</span>
+            </Link>
 
             {/* 1. Pengaturan aplikasi */}
             <Link
@@ -199,36 +190,6 @@ export function HeaderActions({ className }: { className?: string } = {}) {
             {/* Divider */}
             <div className="my-1 border-t border-ink-hairline" />
 
-            {/* 4. Keluar akun / Masuk akun */}
-            {user ? (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  setIsMenuOpen(false)
-                  logout()
-                }}
-                className="w-full justify-start min-h-11"
-              >
-                <SignOut size={16} weight="bold" className="shrink-0" />
-                <span>Keluar</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  setIsMenuOpen(false)
-                  loginWithGoogle()
-                }}
-                className="w-full justify-center min-h-11"
-              >
-                <SignIn size={16} weight="bold" className="shrink-0" />
-                <span>Masuk</span>
-              </Button>
-            )}
           </motion.div>
         )}
       </AnimatePresence>

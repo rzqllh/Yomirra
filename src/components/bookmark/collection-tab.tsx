@@ -377,11 +377,14 @@ export function CollectionTab({
       )}
 
       {identityActions && identityActions.duplicateSuggestions.length > 0 && (
-        <DuplicateReviewBanner
+        <details>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Kelola judul yang mirip</summary>
+          <DuplicateReviewBanner
           suggestions={identityActions.duplicateSuggestions}
           onMerge={(s, primary) => void identityActions.handleMergeSuggestion(s, primary)}
           onMarkNotSame={(s) => void identityActions.handleRejectSuggestion(s)}
         />
+        </details>
       )}
 
       {totalItemsCount === 0 ? (

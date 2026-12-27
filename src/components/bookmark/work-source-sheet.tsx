@@ -51,7 +51,7 @@ export function WorkSourceSheet({
             <span className="truncate">Kelola Sumber · {title}</span>
           </SheetTitle>
           <SheetDescription className="text-xs text-text-muted">
-            Pilih sumber utama untuk melanjutkan baca, buka detail sumber, atau pisahkan sumber jika serinya berbeda.
+            Pisahkan sumber jika serinya berbeda. Riwayat baca tetap tersimpan.
           </SheetDescription>
         </SheetHeader>
 

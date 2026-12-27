@@ -457,12 +457,10 @@ export function UnifiedFilterDrawer({
         excludedGenres,
         genreIncludeMode,
         genreExcludeMode,
-        selectedFormats,
         ...(activeFacets ? { selectedLanguages } : {}),
         selectedStatuses: selectedStatus,
         selectedCollections,
         selectedReadingStatuses,
-        sort: selectedSort,
       });
     }
   };
@@ -613,7 +611,7 @@ export function UnifiedFilterDrawer({
             </FilterSection>
           )}
           {/* Urutkan — active state uses accent-solid red per 07-component-buttons.md */}
-          {dynamicFilters.sorts.length > 0 && (
+          {context === "search" && dynamicFilters.sorts.length > 0 && (
             <FilterSection title="Urutkan">
               {dynamicFilters.sorts.map((sort) => {
                 const isSelected = selectedSort === sort.id;
@@ -631,7 +629,7 @@ export function UnifiedFilterDrawer({
           )}
 
           {/* Tipe / Format */}
-          {visibleFormats.length > 0 && (
+          {context === "search" && visibleFormats.length > 0 && (
             <FilterSection title="Tipe Komik">
               {visibleFormats.map((format) => {
                 const isRouteExcluded =

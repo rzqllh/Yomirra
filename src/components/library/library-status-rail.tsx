@@ -60,7 +60,7 @@ export function LibraryStatusRail({
                 if (fmt.id === "") {
                   filterStore.setFilters({ selectedFormats: [] });
                 } else {
-                  filterStore.setFilters({ selectedFormats: [fmt.id] });
+                  filterStore.setFilters({ selectedFormats: isSelected ? selectedFormats.filter(id => id !== fmt.id) : [...selectedFormats, fmt.id] });
                 }
               }}
               selected={isSelected}

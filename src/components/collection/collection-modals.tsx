@@ -10,7 +10,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { FolderPlus, PencilSimple } from "@phosphor-icons/react";
 
 export interface CreateCollectionModalProps {
   isOpen: boolean;
@@ -55,16 +54,10 @@ export function CreateCollectionModal({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm sm:max-w-md">
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-          <DialogHeader className="gap-3">
-            <div
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-border-default bg-surface-muted text-text-secondary shrink-0 select-none"
-              aria-hidden="true"
-            >
-              <FolderPlus size={22} weight="regular" />
-            </div>
+          <DialogHeader className="pr-10">
             <div>
               <DialogTitle>Koleksi Baru</DialogTitle>
-              <DialogDescription className="mt-1.5">{description}</DialogDescription>
+              <DialogDescription className="sr-only">{description}</DialogDescription>
             </div>
           </DialogHeader>
 
@@ -150,16 +143,10 @@ export function RenameCollectionModal({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm sm:max-w-md">
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-          <DialogHeader className="gap-3">
-            <div
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-border-default bg-surface-muted text-text-secondary shrink-0 select-none"
-              aria-hidden="true"
-            >
-              <PencilSimple size={22} weight="regular" />
-            </div>
+          <DialogHeader className="pr-10">
             <div>
               <DialogTitle>Ubah Nama Koleksi</DialogTitle>
-              <DialogDescription className="mt-1.5">
+              <DialogDescription className="sr-only">
                 Masukkan nama baru untuk folder koleksi ini.
               </DialogDescription>
             </div>

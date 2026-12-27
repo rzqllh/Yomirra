@@ -1,3 +1,5 @@
+import { MangaSourceSelector } from "@/components/komik/manga-source-selector";
+import { CatalogDetailSummary } from "@/components/komik/catalog-detail-summary";
 import { socialPreview } from "@/shared/lib/social-preview";
 import {cache, Suspense} from "react";
 import type {Metadata} from "next";
@@ -142,16 +144,18 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
     const primary=available[0];
     return <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24">
       <CatalogBackButton fallback="/library" />
-      <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-5">
-        <h1 className="text-2xl font-bold text-text-primary">{primary?.detail.title??"Katalog belum tersedia"}</h1>
-        {primary?<><p className="text-sm text-text-secondary">{primary.detail.author}</p><p className="text-sm text-text-secondary">{primary.detail.description}</p>
-        <ReviewedWorkBookmark workId={rawWorkId} primary={primary} bindings={available.map(({sourceId,mangaId})=>({sourceId,mangaId}))}/></>:<p className="text-sm text-text-secondary">Belum ada sumber terverifikasi yang dapat dimuat. Data bacaan yang tersimpan tidak berubah.</p>}
-      </section>
-      <section className="space-y-3" aria-label="Sumber karya">
-        <h2 className="text-lg font-semibold">Sumber bacaan</h2>
-        {available.map(binding=><Link key={binding.sourceId} prefetch={false} href={getMangaDetailHref(binding.sourceId,binding.mangaId,"/catalog/work/"+encodeURIComponent(rawWorkId))} className="block rounded-lg border border-border-subtle p-3 text-text-primary hover:bg-surface-hover">{binding.sourceName}<span className="block text-sm text-text-secondary">{binding.detail.title}</span></Link>)}
-        <p className="text-xs text-text-secondary">Posisi baca tetap terpisah untuk setiap sumber.</p>
-      </section>
+      <CatalogDetailSummary title={primary?.detail.title ?? "Komik belum tersedia"}
+        author={primary?.detail.author} coverUrl={primary?.detail.coverUrl}
+        sourceId={primary?.sourceId} mangaId={primary?.mangaId}
+        actions={primary && <>
+          <ReviewedWorkBookmark workId={rawWorkId} primary={primary} bindings={available.map(({sourceId,mangaId})=>({sourceId,mangaId}))}/>
+          <MangaSourceSelector sourceId={primary.sourceId} mangaId={primary.mangaId}
+            title={primary.detail.title} verifiedSources={available.map(({sourceId,mangaId})=>({sourceId,mangaId}))}
+            returnTo={"/catalog/work/"+encodeURIComponent(rawWorkId)} />
+          <Link href={getMangaDetailHref(primary.sourceId, primary.mangaId, "/catalog/work/"+encodeURIComponent(rawWorkId))}>Lihat chapter</Link>
+        </>}>
+        <p>{primary ? primary.detail.description || "Sinopsis belum tersedia." : "Sumber belum tersedia. Riwayatmu tetap tersimpan."}</p>
+      </CatalogDetailSummary>
     </main>;
   }
 
@@ -180,9 +184,10 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
 
   return <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24">
     <CatalogBackButton fallback="/search" />
-    <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-5">
-      <div className="flex items-start justify-between gap-3">
-        <h1 className="text-2xl font-bold text-text-primary">{item.title}</h1>
+    <CatalogDetailSummary title={item.title} sourceId={primary?.sourceId} mangaId={primary?.sourceMangaId}
+      coverUrl={primary?.coverUrl} actions={<>
+        {primary && <MangaSourceSelector sourceId={primary.sourceId} mangaId={primary.sourceMangaId}
+          title={item.title} verifiedSources={chapterSources} returnTo={returnTo} />}
         {primary && <BookmarkButton sourceId={primary.sourceId} manga={{
           id: primary.sourceMangaId,
           title: item.title,
@@ -191,38 +196,24 @@ export default async function ReviewedWorkPage({params}:{params:Promise<{workId:
           isNsfw: item.isNsfw,
           verifiedCatalogIdentity: { workId, refs: chapterSources },
         }} />}
-      </div>
+      </>}>
       {metaParts.length>0&&<p className="text-sm text-text-secondary">{metaParts.join(" · ")}</p>}
       {item.synopsisVerified
         ?<p className="whitespace-pre-wrap text-sm text-text-secondary">{item.synopsisVerified}</p>
-        :<p className="text-sm text-text-secondary">Sinopsis belum tersedia dari sumber terverifikasi.</p>}
+        :<p className="text-sm text-text-secondary">Sinopsis belum tersedia.</p>}
       {Array.isArray(item.genres)&&item.genres.length>0&&(
         <p className="text-xs text-text-secondary">Genre: {item.genres.slice(0,12).join(" · ")}</p>
       )}
       {workId.startsWith("mangabaka:")&&(
         <p className="text-xs text-text-secondary">Data diadaptasi dari <a className="underline" href="https://mangabaka.org/">MangaBaka</a> · <a className="underline" href="https://mangabaka.org/about/data-license">Lisensi</a>.</p>
       )}
-    </section>
+    </CatalogDetailSummary>
     <CanonicalChapterList workId={workId} sources={chapterSources} returnTo={returnTo}
       reviewed={loadReviewedChapterGroups().filter(group => group.workId === workId)} />
-    <section className="space-y-3" aria-label="Sumber karya">
-      <h2 className="text-lg font-semibold">Sumber bacaan</h2>
-      {verifiedBindings.length>0
-        ?verifiedBindings.map(binding=>{
-          const source=sourceById.get(binding.sourceId.toLowerCase());
-          return <Link key={`${binding.sourceId}:${binding.sourceMangaId}`} prefetch={false} href={getMangaDetailHref(binding.sourceId,binding.sourceMangaId,returnTo)} className="block rounded-lg border border-border-subtle p-3 text-text-primary hover:bg-surface-hover">
-            <span>{source?.name??binding.sourceId}</span>
-            <span className="block text-xs text-text-secondary">
-              {[binding.language?.toUpperCase(),binding.latestChapterLabel].filter(Boolean).join(" · ")||"Tersedia"}
-            </span>
-          </Link>;
-        })
-        :<div className="space-y-2">
-          <p className="text-sm text-text-secondary">Belum ada sumber bacaan terverifikasi yang dapat dimuat. Data bacaan yang tersimpan tidak berubah.</p>
-          <Link className="text-sm text-accent underline" href={`/search?q=${encodeURIComponent(item.title)}`}>Cari sumber bacaan</Link>
-        </div>}
-      <p className="text-xs text-text-secondary">Posisi baca tetap terpisah untuk setiap sumber.</p>
-    </section>
+    {!primary && <section className="space-y-2">
+      <p>Belum ada sumber bacaan untuk judul ini.</p>
+      <Link className="text-sm text-accent underline" href={`/search?q=${encodeURIComponent(item.title)}`}>Cari sumber bacaan</Link>
+    </section>}
     <Suspense fallback={null}>
       <CatalogRelatedWorks workId={workId} genres={item.genres} snapshotId={snapshotId} />
     </Suspense>

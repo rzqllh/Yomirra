@@ -12,14 +12,15 @@ describe("public copy contracts", () => {
     expect(hero).toContain("Lanjut lagi di Yomirra");
     expect(hero).toContain("Bacaanmu dimulai di sini");
     expect(hero).toContain("Mau baca apa hari ini?");
-    expect(hero).toContain("Cari judul di Jelajah…");
+    expect(hero).toContain("Cari komik");
   });
 
   it("does not expose cloud implementation details in the account surface", () => {
     const account = read("src/app/(web)/account/page.tsx");
 
     expect(account).toContain("Sinkronisasi cloud");
-    expect(account).toContain("Tersinkron: bookmark, riwayat baca, koleksi");
+    expect(account).toContain("Rincian sinkronisasi");
+    expect(account).toContain("Terakhir disinkronkan");
     expect(account).not.toContain("Firebase Firestore");
     expect(account).not.toContain("UID:");
   });
@@ -64,8 +65,8 @@ describe("public copy contracts", () => {
     const selector = read("src/components/komik/manga-source-selector.tsx");
     const download = read("src/components/komik/chapter-download-button.tsx");
 
-    expect(selector).toContain("Digunakan untuk membaca judul ini");
-    expect(selector).toContain("Terverifikasi");
+    expect(selector).toContain('aria-current="true"');
+    expect(selector).not.toContain("Terverifikasi");
     expect(selector).not.toContain("ID: {mangaId}");
     expect(selector).not.toContain("{linked.matchConfidence}");
     expect(download).toContain("Unduhan belum berhasil");

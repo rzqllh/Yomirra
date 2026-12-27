@@ -166,20 +166,23 @@ describe("MangaCard", () => {
     expect(link.getAttribute("aria-haspopup")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
-  it("still requires a manual picker for two eligible sources", () => {
+  it.each(["grid", "list", "rank", "discovery"] as const)("opens detail for two eligible sources and reserves the picker for overflow (%s)", variant => {
     render(
-      <MangaCard
+      <MangaCard variant={variant}
         sourceId="shinigami"
         sourceBindings={[
           { sourceId: "shinigami", mangaId: "a", title: "Work" },
           { sourceId: "mangadex", mangaId: "b", title: "Work" },
         ]}
-        manga={{ id: "a", title: "Work", coverUrl: "" }}
+        manga={{ id: "a", title: "Work", coverUrl: "", description: "Story" }}
       />
     );
-    fireEvent.click(screen.getByRole("link", { name: "Pilih sumber untuk Work" }));
-    expect(screen.getByRole("dialog")).toBeDefined();
-    expect(screen.getByText("Pilih sumber")).toBeDefined();
+    const link = screen.getByRole("link", { name: "Lihat Work" });
+    expect(link.getAttribute("href")).toContain("/shinigami/a");
+    expect(link.querySelector("button, a")).toBeNull();
+    expect(fireEvent.click(link)).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Opsi untuk Work" }).closest("a")).toBeNull();
   });
 
   it("does not navigate to a disabled or missing canonical source", () => {
@@ -190,11 +193,10 @@ describe("MangaCard", () => {
         manga={{ id: "a", title: "Work", coverUrl: "" }}
       />
     );
-    const link = screen.getByRole("link", { name: /Sumber tidak (aktif|tersedia) untuk Work/ });
-    expect(link.getAttribute("aria-disabled")).toBe("true");
-    expect(link.getAttribute("href")).toBe("#");
-    expect(fireEvent.click(link)).toBe(false);
-    expect(screen.getByRole("dialog")).toBeDefined();
+    const link = screen.getByRole("link", { name: "Lihat Work" });
+    expect(link.getAttribute("href")).toMatch(/^\/catalog\/saved\//);
+    expect(fireEvent.click(link)).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("preserves the cover and detail link for a saved card with an unavailable source", () => {
@@ -247,16 +249,10 @@ describe("MangaCard", () => {
           }}
         />
       );
-      const links = screen.getAllByRole("link", {
-        name: /Sumber tidak (aktif|tersedia) untuk Unavailable Solo/,
-      });
-      expect(links.length).toBeGreaterThan(0);
-      for (const link of links) {
-        expect(link.getAttribute("aria-disabled")).toBe("true");
-        expect(link.getAttribute("href")).toBe("#");
-        expect(fireEvent.click(link)).toBe(false);
-      }
-      expect(screen.getByRole("dialog")).toBeDefined();
+      const link = screen.getByRole("link", { name: "Lihat Unavailable Solo" });
+      expect(link.getAttribute("href")).toContain("/catalog/saved/");
+      expect(fireEvent.click(link)).toBe(true);
+      expect(screen.queryByRole("dialog")).toBeNull();
     }
   );
 
@@ -281,11 +277,8 @@ describe("MangaCard", () => {
     expect(screen.getByText("Chapter terbaru belum tersedia")).toBeTruthy();
     expect(screen.getByText("Sumber tidak tersedia")).toBeTruthy();
     expect(screen.getByText("Berlanjut")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Cari sumber lain" }));
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByText(/Pilih sumber lain di bagian Sumber pencarian/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Buka pilihan sumber" }).getAttribute("href"))
-      .toBe(`/search?q=${encodeURIComponent(title)}#sumber-pencarian`);
+    expect(screen.getByRole("link", {name: "Lihat " + title}).getAttribute("href")).toContain("/catalog/saved/");
+    expect(screen.getByRole("button", {name: "Opsi untuk " + title})).toBeDefined();
   });
 
   it("lazily hydrates and sanitizes a missing compact-card synopsis", async () => {

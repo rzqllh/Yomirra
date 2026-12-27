@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { readingProgress } from "./reading-progress";
 import { MangaCard } from "./manga-card";
 import type { HistoryItem } from "@/shared/store/history-store";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
@@ -27,24 +28,7 @@ export function HistoryCard({
   onDeleteOverride,
   workIdentityActions,
 }: HistoryCardProps) {
-  const knownSeriesPosition = item.chapterIndex ?? item.chapterNumber;
-  const calculatedSeriesProgress =
-    item.seriesProgressPercent ??
-    (item.totalChapters &&
-    item.totalChapters > 0 &&
-    knownSeriesPosition != null &&
-    knownSeriesPosition > 0
-      ? Math.min(
-          100,
-          Math.max(1, Math.round((knownSeriesPosition / item.totalChapters) * 100))
-        )
-      : undefined);
-
-  const chapterProgress = item.progressPercent ??
-    (item.pageIndex != null && item.pageIndex > 0 && item.totalPages && item.totalPages > 0
-      ? Math.round((item.pageIndex / item.totalPages) * 100)
-      : 0);
-
+  const progress = readingProgress(item);
   const chapterLabel = item.chapterTitle?.trim()
     ? item.chapterTitle.trim()
     : item.chapterNumber != null && Number.isFinite(item.chapterNumber)
@@ -64,8 +48,8 @@ export function HistoryCard({
         genres: item.genres,
       }}
       historyItem={item}
-      progressPercent={calculatedSeriesProgress ?? chapterProgress}
-      progressKind={clarifyProgress ? (calculatedSeriesProgress !== undefined ? "series" : "chapter") : undefined}
+      progressPercent={progress.percent}
+      progressKind={clarifyProgress ? (progress.series ? "series" : "chapter") : undefined}
       chapterTitle={chapterLabel}
       chapterId={item.chapterId}
       sourceBindings={sourceBindings}

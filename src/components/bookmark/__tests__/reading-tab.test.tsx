@@ -48,7 +48,7 @@ describe("ReadingTab", () => {
     expect(screen.getByRole("link", { name: /lanjut (?:baca|membaca) nano machine/i }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
     fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
     expect(screen.queryByRole("menuitem", { name: "Buka detail komik" })).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "Pilih sumber" }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
+    expect(screen.getByRole("menuitem", { name: "Pilih sumber" }).getAttribute("href")).toBeNull();
   });
   it("opens one shared source picker and preserves the detail route for a disabled source", async () => {
     useSourcePreferencesStore.setState({ disabledSources: ["komiku"] });
@@ -60,10 +60,10 @@ describe("ReadingTab", () => {
     };
     render(<ReadingTab groupedHistory={groupedHistory} pendingDeletions={new Set()} onRemoveHistory={vi.fn()} identityActions={identityActions} />);
     fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
-    expect(screen.getByRole("menuitem", { name: "Buka detail komik" }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
+    expect(screen.queryByRole("menuitem", { name: "Lanjutkan membaca" })).toBeNull();
     expect(screen.getAllByRole("menuitem", { name: "Pilih sumber" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("menuitem", { name: "Pilih sumber" }));
-    expect(await screen.findByRole("dialog", { name: "Sumber Bacaan" })).toBeDefined();
+    expect(await screen.findByRole("dialog", { name: "Pilih sumber" })).toBeDefined();
   });
   it("renders the continue navigation without nested interactive elements", () => {
     const { container } = render(

@@ -7,7 +7,7 @@ import { useSourcePreferencesStore } from "@/shared/store/source-preferences-sto
 import { useLibraryStore } from "@/shared/store/library-store";
 import { bindLocalReadingOwner } from "@/shared/lib/local-data-owner";
 import { apiClient } from "@/shared/api-client";
-import { toast } from "@/shared/lib/notify";
+
 
 vi.mock("@/shared/api-client", () => ({ apiClient: { libraryMappings: vi.fn(), searchGlobal: vi.fn() } }));
 
@@ -90,7 +90,7 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     fireEvent.click(screen.getByText("Komiku"));
     expect(screen.queryByText("MangaDex")).toBeNull();
     expect(screen.queryByText("Cocok")).toBeNull();
-    expect(screen.getByText("Belum ada sumber lain yang terhubung untuk judul ini.")).toBeDefined();
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
     expect(useSettingsStore.getState().perTitleSourcePreferences["saved-frieren-123"]).toBeUndefined();
   });
 
@@ -98,7 +98,7 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     render(<MangaSourceSelector sourceId="mangadex" mangaId="frieren-md" title="Sousou no Frieren" />);
     fireEvent.click(screen.getByText("MangaDex"));
     expect(screen.getByText("Komiku")).toBeDefined();
-    expect(screen.getByText("Terverifikasi")).toBeDefined();
+    expect(screen.queryByText("Terverifikasi")).toBeNull();
   });
 
   it("includes three verified providers without joining an unrelated sequel", () => {
@@ -114,10 +114,10 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     fireEvent.click(screen.getByText("Shinigami"));
     expect(screen.getByText("Komiku")).toBeDefined();
     expect(screen.getByText("MangaDex")).toBeDefined();
-    expect(screen.getAllByText("Terverifikasi")).toHaveLength(2);
+    expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
-  it("discovers via canonical lookup and shows same-title unresolved candidates separately", async () => {
+  it("discovers via canonical lookup without promoting unresolved candidates", async () => {
     useLibraryStore.setState({ items: {} });
     vi.mocked(apiClient.libraryMappings).mockResolvedValue([
       { sourceId: "komiku", mangaId: "one", canonicalId: "verified-one" },
@@ -129,11 +129,10 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     ] : [] }])) }));
     render(<MangaSourceSelector sourceId="komiku" mangaId="one" title="Damn Reincarnation" />);
     fireEvent.click(screen.getByText("Komiku"));
-    fireEvent.click(screen.getByRole("button", { name: "Cari sumber lain" }));
     expect(await screen.findByText("Shinigami")).toBeDefined();
-    expect(await screen.findByText(/Belum terverifikasi sebagai judul yang sama/)).toBeDefined();
+    expect(screen.queryByText("MangaDex")).toBeNull();
     expect(screen.queryByText("Damn Reincarnation 2")).toBeNull();
-    expect(screen.getAllByText("Terverifikasi")).toHaveLength(1);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(useLibraryStore.getState().items).toEqual({});
   });
 
@@ -143,7 +142,6 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     vi.mocked(apiClient.libraryMappings).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     render(<MangaSourceSelector sourceId="komiku" mangaId="one" title="Damn Reincarnation" />);
     fireEvent.click(screen.getByText("Komiku"));
-    fireEvent.click(screen.getByRole("button", { name: "Cari sumber lain" }));
     await act(async () => { bindLocalReadingOwner("fixture-owner-b"); finish([
       { sourceId: "komiku", mangaId: "one", canonicalId: "one" },
       { sourceId: "shinigami", mangaId: "one", canonicalId: "one" },
@@ -166,21 +164,49 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     const trigger = screen.getByText("Komiku");
     fireEvent.click(trigger);
 
-    expect(screen.getByText("Sumber Bacaan")).toBeDefined();
-    expect(screen.getByText("MangaDex")).toBeDefined();
-    expect(screen.getByText("Digunakan untuk membaca judul ini")).toBeDefined();
-    expect(screen.getByText("Terverifikasi")).toBeDefined();
-    expect(screen.queryByText(/ID:/i)).toBeNull();
-    expect(screen.queryByText("CONFIRMED")).toBeNull();
+    expect(screen.getByRole("dialog", {name: "Pilih sumber"})).toBeDefined();
+    expect(screen.queryByText(/Terverifikasi|CONFIRMED|Kualitas sumber/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name: "Komiku"}));
+    expect(useSettingsStore.getState().perTitleSourcePreferences).toEqual({});
+    fireEvent.click(trigger);
+    const other = screen.getByRole("link", { name: "MangaDex" });
+    expect(other.getAttribute("href")).toContain("/manga/mangadex/frieren-md");
+    fireEvent.click(other);
+    expect(useSettingsStore.getState().perTitleSourcePreferences["saved-frieren-123"]).toBe("mangadex");
+  });
 
-    // Click "Jadikan Pilihan" for current source
-    const buttons = screen.getAllByRole("button", { name: /Jadikan Pilihan/i });
-    expect(buttons.length).toBeGreaterThan(0);
-    fireEvent.click(buttons[0]);
+  it("requires corroboration for Damn Reincarnation and persists only a chosen verified link", async () => {
+    const source = { sourceId: "komiku-ii", mangaId: "damn-reincarnation" };
+    const alternative = { sourceId: "shinigami", mangaId: "other-slug" };
+    const title = "Damn Reincarnation";
+    const original = useLibraryStore.getState().items["komiku::frieren-indo"];
+    useLibraryStore.setState({ items: { first: { ...original, ...source, title, id: "first", linkedSources: [] } } });
+    vi.mocked(apiClient.libraryMappings).mockImplementation(async refs => refs.length === 1 ? [] :
+      [source, alternative].map(ref => ({...ref, canonicalId: "fixture:damn"})));
+    vi.mocked(apiClient.searchGlobal).mockImplementation(async (_title, ids) => ({
+      resultsBySource: Object.fromEntries(ids.map(id => [id, {results: id === "shinigami" ? [
+        { id: "other-slug", title, coverUrl: "", isNsfw: false, contentRating: "safe" },
+        { id: "sequel", title: title + " 2", coverUrl: "", isNsfw: false, contentRating: "safe" },
+      ] : []}]))
+    }));
+    render(<MangaSourceSelector {...source} title={title} open />);
+    const link = await screen.findByRole("link", {name: "Shinigami"});
+    expect(apiClient.libraryMappings).toHaveBeenLastCalledWith([source, alternative], expect.any(AbortSignal));
+    expect(useLibraryStore.getState().items.first.linkedSources).toEqual([]);
+    fireEvent.click(link);
+    expect(useLibraryStore.getState().resolveBySourceRef(alternative.sourceId, alternative.mangaId)?.canonicalWorkId).toBe("fixture:damn");
+    expect(useLibraryStore.getState().resolveBySourceRef("shinigami", "sequel")).toBeUndefined();
+  });
 
-    expect(useSettingsStore.getState().perTitleSourcePreferences["saved-frieren-123"]).toBe("komiku");
-    expect(toast.success).toHaveBeenCalledWith(
-      "Sumber utama diperbarui", { description: "Komiku untuk Sousou no Frieren" }
-    );
+  it("aborts discovery on close and ignores late responses", async () => {
+    let finish!: (value: []) => void;
+    vi.mocked(apiClient.libraryMappings).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    render(<MangaSourceSelector sourceId="komiku" mangaId="one" title="Test" />);
+    fireEvent.click(screen.getByText("Komiku"));
+    fireEvent.click(screen.getByRole("button", {name: "Tutup"}));
+    expect(vi.mocked(apiClient.libraryMappings).mock.calls[0][1].aborted).toBe(true);
+    await act(async () => finish([]));
+    expect(apiClient.searchGlobal).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

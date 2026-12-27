@@ -207,6 +207,10 @@ export function computeMergeDiff(
       const cloudItem = cloud.library[key];
       const comparison = compareMilestones(guestItem, cloudItem);
 
+      if (guestItem.highestMilestoneChapterId === cloudItem.highestMilestoneChapterId &&
+          guestItem.lastReadChapterId === cloudItem.lastReadChapterId &&
+          comparison.guestChapterTitle === comparison.cloudChapterTitle &&
+          comparison.guestMilestoneIndex === comparison.cloudMilestoneIndex) continue;
       conflictingLibrary.push({
         id: key,
         title: guestItem.title || cloudItem.title,

@@ -416,7 +416,7 @@ export function ReaderShell({
 
                 <div className="flex items-center justify-end gap-1 shrink-0">
                   {onOpenMirrors && (
-                    <button type="button" aria-label="Pindah sumber" aria-haspopup="dialog"
+                    <button type="button" aria-label="Lihat sumber di detail komik"
                       onClick={onOpenMirrors}
                       className="yomirra-chrome-control reader-chrome-control flex size-11 shrink-0 items-center justify-center rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-hover/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                       <Swap size={18} aria-hidden="true" />

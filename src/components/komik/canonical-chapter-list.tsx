@@ -19,7 +19,6 @@ import {
   type CanonicalChapter,
   type CanonicalChapterBinding,
 } from "@/shared/lib/canonical-chapters";
-import { canonicalGroupPreferenceAliases, canonicalSourceKey, provenReferences } from "@/shared/lib/canonical-identity";
 import { clearChapterFallbackConsent, withChapterFallbackConsent } from "@/shared/lib/chapter-fallback-consent";
 import { NAVIGATION_INTENT_EVENT } from "@/shared/lib/navigation-intent";
 import { getReaderHref } from "@/shared/lib/routes";
@@ -49,12 +48,9 @@ export function CanonicalChapterList({ workId, sources, returnTo, reviewed }: {
   const preferences = useSettingsStore(state => state.perTitleSourcePreferences);
   const saved = useLibraryStore(state => state.items);
   const short = useShortChapters();
-  const savePreference = useSettingsStore(state => state.setPerTitleSourcePreference);
-  const clearPreference = useSettingsStore(state => state.clearPerTitleSourcePreference);
   const sourceOrder = useSettingsStore(state => state.globalSourceOrder);
   const languages = useSettingsStore(state => state.preferredLanguages);
   const disabled = useSourcePreferencesStore(state => state.disabledSources);
-  const [explicit, setExplicit] = useState("");
   const [fallbackEnabled, setFallbackEnabled] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [pending, setPending] = useState<string | null>(null);
@@ -107,26 +103,13 @@ export function CanonicalChapterList({ workId, sources, returnTo, reviewed }: {
   });
   const preferred = resolveWorkChapterPreference(workId, sources, Object.values(saved), preferences);
   useEffect(() => () => pendingLaunch.current?.abort(),
-    [workId, sources, returnTo, reviewed, scope, disabled, explicit, fallbackEnabled, preferred, sourceOrder, languages]);
-  const options = { explicit, preferred, sourceOrder, languages };
+    [workId, sources, returnTo, reviewed, scope, disabled, fallbackEnabled, preferred, sourceOrder, languages]);
+  const options = { explicit: "", preferred, sourceOrder, languages };
   const chronological = [...(query.data?.bindings ?? [])].sort((left, right) =>
     (Date.parse(right.date) || 0) - (Date.parse(left.date) || 0)
   );
   const chapters = groupCanonicalChapters(workId, chronological, reviewed);
   const canFallback = chapters.some(chapter => chapter.verifiedEquivalent);
-
-  function clearWorkPreference() {
-    cancelLaunch();
-    const references = new Set(sources.map(source => canonicalSourceKey(source.sourceId, source.mangaId)));
-    const members = Object.values(saved).filter(item =>
-      (!item.canonicalWorkId || item.canonicalWorkId === workId) &&
-      provenReferences(item).some(ref => references.has(canonicalSourceKey(ref.sourceId, ref.mangaId))),
-    );
-    const aliases = canonicalGroupPreferenceAliases({ displayKey: workId, representative: members[0] ?? sources[0], members, sourceBindings: sources });
-    for (const key of new Set([workId, ...aliases])) {
-      if (Object.hasOwn(preferences, key)) clearPreference(key);
-    }
-  }
 
   async function openChapter(chapter: CanonicalChapter, bindings: CanonicalChapterBinding[]) {
     if (typeof window === "undefined") return;
@@ -169,20 +152,6 @@ export function CanonicalChapterList({ workId, sources, returnTo, reviewed }: {
   return (
     <section aria-label="Daftar chapter" className="space-y-4">
       <h2 className="text-lg font-semibold">Chapter</h2>
-      {eligible.length > 1 && (
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-2 text-sm text-text-secondary">
-            Sumber sesi ini
-            <select className="min-h-11 rounded-lg border border-border-subtle bg-surface-raised px-3 text-text-primary"
-              value={explicit} onChange={event => { cancelLaunch(); setExplicit(event.target.value); }}>
-              <option value="">Ikuti preferensi</option>
-              {[...names].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
-          {explicit && <Button variant="outline" onClick={() => { cancelLaunch(); savePreference(workId, explicit); }}>Jadikan sumber pilihan</Button>}
-          {(preferences[workId] || preferred) && <Button variant="ghost" onClick={clearWorkPreference}>Hapus pilihan tersimpan</Button>}
-        </div>
-      )}
       {canFallback && (
         <label className="flex min-h-11 items-center gap-2 text-sm text-text-secondary">
           <input type="checkbox" checked={fallbackEnabled} onChange={event => { cancelLaunch(); setFallbackEnabled(event.target.checked); }} />
@@ -223,19 +192,6 @@ export function CanonicalChapterList({ workId, sources, returnTo, reviewed }: {
                   </Button>
                 )}
               </div>
-              {bindings.length > 1 && (
-                <ul aria-label="Sumber lain untuk chapter ini" className="flex flex-wrap gap-2">
-                  {bindings.slice(1).map(binding => (
-                    <li key={chapterBindingKey(binding)}>
-                      <Button asChild variant="ghost">
-                        <Link prefetch={false} onClick={cancelLaunch} href={getReaderHref(binding.sourceId, binding.mangaId, binding.chapterId, returnTo)}>
-                          Baca di {names.get(binding.sourceId)}
-                        </Link>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
               {unavailable === chapter.id && <p role="status" className="text-sm text-text-secondary">Chapter ini belum dapat dimuat dari sumber pilihan.</p>}
             </li>
           );

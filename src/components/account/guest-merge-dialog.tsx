@@ -374,9 +374,9 @@ export function GuestMergeDialog() {
               Pilih satu sumber untuk tiap karya sebelum sinkronisasi.
             </p>
             <div className="max-h-48 overflow-y-auto space-y-2">
-              {(diff.conflictingPreferredSources ?? []).map(conflict => (
+              {(diff.conflictingPreferredSources ?? []).map((conflict, index) => (
                 <label key={conflict.canonicalId} className="block space-y-1">
-                  <span className="block text-xs font-semibold text-text-primary break-all">{conflict.canonicalId}</span>
+                  <span className="block text-xs font-semibold text-text-primary break-all">{conflict.title || `Komik ${index + 1}`}</span>
                   <select
                     className="w-full min-h-11 rounded-lg border border-border-default bg-surface-raised px-3 text-sm text-text-primary"
                     value={preferenceDecisions[conflict.canonicalId] ?? ""}

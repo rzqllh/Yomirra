@@ -11,12 +11,10 @@ import {
   Eye,
   Stack,
   GitMerge,
-  CheckCircle,
-  SplitHorizontal,
   ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { useReducedMotion } from "motion/react";
-import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
+import { getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
 import { IconButton } from "@/components/ui/icon-button";
 import { resolveMangaCardWork } from "@/shared/lib/work-resolution";
@@ -38,7 +36,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { CanonicalSourceDialog } from "../canonical-source-dialog";
+import { MangaSourceSelector } from "../manga-source-selector";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import type { MangaKey, ReadingStatus } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
@@ -55,7 +53,6 @@ import { toast } from "@/shared/lib/notify";
 import { MangaCardMeta, mangaCardInteraction } from "./primitives";
 import { MangaCardLayout } from "./manga-card-layout";
 import {
-  DeadSourceFallbackDialog,
   CollapsibleBadgeRow,
   LazySynopsisPreview,
   type CollapsibleBadgeRowProps,
@@ -138,15 +135,6 @@ export function MangaCard({
           <span>Kelola sumber</span>
         </DropdownMenuItem>
       )}
-      {actions.sourceBindingsCount > 1 && actions.onMakeCurrentPrimary && (
-        <DropdownMenuItem
-          onClick={actions.onMakeCurrentPrimary}
-          className="flex items-center gap-2 cursor-pointer text-xs"
-        >
-          <CheckCircle size={14} />
-          <span>Jadikan sumber utama</span>
-        </DropdownMenuItem>
-      )}
       {actions.onOpenMergePicker && (
         <DropdownMenuItem
           onClick={actions.onOpenMergePicker}
@@ -154,15 +142,6 @@ export function MangaCard({
         >
           <GitMerge size={14} />
           <span>Gabungkan judul</span>
-        </DropdownMenuItem>
-      )}
-      {actions.sourceBindingsCount > 1 && actions.onSplitCurrentSource && (
-        <DropdownMenuItem
-          onClick={actions.onSplitCurrentSource}
-          className="flex items-center gap-2 cursor-pointer text-xs"
-        >
-          <SplitHorizontal size={14} />
-          <span>Pisahkan sumber</span>
         </DropdownMenuItem>
       )}
       {actions.canUndoMerge && actions.onUndoMerge && (
@@ -256,28 +235,19 @@ export function MangaCard({
     fullPath,
     showSourceBadge,
   });
-  const opensSourcePicker = isMultiSource && !allowCatalogNavigation;
   const [isSourceDialogOpen, setIsSourceDialogOpen] = React.useState(false);
-  const [isFallbackDialogOpen, setIsFallbackDialogOpen] = React.useState(false);
-
-  const handleCardOpen = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (noEligibleSource && !allowCatalogNavigation) {
-      event.preventDefault();
-      setIsFallbackDialogOpen(true);
-      return;
-    }
-    if (opensSourcePicker) {
-      event.preventDefault();
-      setIsSourceDialogOpen(true);
-    }
-  };
-  const cardAriaLabel = allowCatalogNavigation
-    ? `Lihat katalog ${manga.title}`
-    : noEligibleSource
-      ? `Sumber tidak aktif untuk ${manga.title}. Klik untuk cari di sumber lain.`
-      : isMultiSource
-        ? `Pilih sumber untuk ${manga.title}`
-        : `Lihat ${manga.title}`;
+  const menuTrigger = React.useRef<HTMLButtonElement>(null);
+  const pickerItem = (
+    <DropdownMenuItem className="min-h-11 text-xs" onSelect={() => setIsSourceDialogOpen(true)}>
+      <Stack size={14} /> Pilih sumber
+    </DropdownMenuItem>
+  );
+  const picker = isSourceDialogOpen && (
+    <MangaSourceSelector open onOpenChange={setIsSourceDialogOpen} triggerRef={menuTrigger}
+      sourceId={cardSourceId} mangaId={cardMangaId} title={manga.title}
+      alternatives={availableBindings} returnTo={fullPath} />
+  );
+  const cardAriaLabel = allowCatalogNavigation ? `Lihat katalog ${manga.title}` : `Lihat ${manga.title}`;
 
   // Fail closed at render time as well as at the API boundary. This also
   // protects already-mounted and cached lists when NSFW is switched OFF.
@@ -300,18 +270,6 @@ export function MangaCard({
           : null;
     const effChapterTitle = resolvedChapterTitle ?? (effChapterId ? "Chapter" : "Detail");
     const readerHref = resumeHref ?? (effChapterId ? getReaderHref(sourceId, manga.id, effChapterId, fullPath) : getMangaDetailHref(sourceId, manga.id, fullPath));
-    const displayedBindingAvailable = !noEligibleSource && (
-      !sourceBindings?.length || availableBindings.some(ref => ref.sourceId === sourceId && ref.mangaId === manga.id)
-    );
-    const safeAlternateBinding = displayedBindingAvailable ? null : availableBindings[0] ?? null;
-    const sourceDetailHref = displayedBindingAvailable
-      ? getMangaDetailHref(sourceId, manga.id, fullPath)
-      : safeAlternateBinding
-        ? getMangaDetailHref(safeAlternateBinding.sourceId, safeAlternateBinding.mangaId, fullPath)
-        : canonicalDetailHref ?? null;
-    const detailMenuLabel = displayedBindingAvailable || safeAlternateBinding || workIdentityActions?.onOpenSourcePicker
-      ? "Buka detail komik"
-      : "Pilih sumber";
     const detailHref = canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
 
     const updateItem = progressUpdateItem;
@@ -353,6 +311,7 @@ export function MangaCard({
 
     const deletionRefs = sourceBindings?.length ? sourceBindings : [{ sourceId, mangaId: manga.id }];
     const scheduleRemoval = (refs: typeof deletionRefs) => {
+      if (!window.confirm(`Hapus riwayat ${manga.title} dari ${refs.length > 1 ? "semua sumber" : "sumber ini"}?`)) return;
       const revision = getReadingOwnerRevision();
       const expiresAt = Date.now() + 4500;
       const timer = setTimeout(() => {
@@ -365,7 +324,11 @@ export function MangaCard({
     };
     const handleDeleteHistory = (event: React.MouseEvent) => {
       event.stopPropagation();
-      if (onDeleteOverride) onDeleteOverride(sourceId, manga.id, manga.title);
+      if (onDeleteOverride) {
+        if (window.confirm(`Hapus riwayat ${manga.title} dari ${deletionRefs.length > 1 ? "semua sumber" : "sumber ini"}?`)) {
+          onDeleteOverride(sourceId, manga.id, manga.title);
+        }
+      }
       else scheduleRemoval(deletionRefs);
     };
 
@@ -449,38 +412,12 @@ export function MangaCard({
         <div className="absolute right-1 top-1 z-20">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton type="button" className="border-0 shadow-none" aria-label={`Opsi untuk ${manga.title}`}>
+              <IconButton ref={menuTrigger} type="button" className="border-0 shadow-none" aria-label={`Opsi untuk ${manga.title}`}>
                 <DotsThreeVertical weight="bold" />
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
-              <DropdownMenuItem asChild className="cursor-pointer text-xs">
-                <Link
-                  href={readerHref}
-                  onClick={() => beginNavigationIntent(readerHref)}
-                  className="flex items-center gap-2"
-                >
-                  <Play size={14} weight="fill" className="text-accent" />
-                  <span>Lanjutkan membaca</span>
-                </Link>
-              </DropdownMenuItem>
-              {sourceDetailHref && (
-                <DropdownMenuItem asChild className="cursor-pointer text-xs">
-                  <Link
-                    href={sourceDetailHref}
-                    onClick={() => beginNavigationIntent(sourceDetailHref)}
-                    className="flex items-center gap-2"
-                  >
-                    <BookOpen size={14} />
-                    <span>{detailMenuLabel}</span>
-                  </Link>
-                </DropdownMenuItem>
-              )}
-              {workIdentityActions?.onOpenSourcePicker && (
-                <DropdownMenuItem onSelect={workIdentityActions.onOpenSourcePicker} className="min-h-11 text-xs">
-                  <Stack size={14} /> Pilih sumber
-                </DropdownMenuItem>
-              )}
+              {pickerItem}
               {workIdentityActions && (
                 <>
                   <DropdownMenuSeparator />
@@ -506,12 +443,14 @@ export function MangaCard({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {picker}
       </MangaCardLayout>
     );
   }
 
   const isList = variant === "list" || variant === "rank" || (variant === "discovery" && viewMode === "compact");
   const unavailable = noEligibleSource && !allowCatalogNavigation;
+  const navigationHref = unavailable ? getCanonicalSavedDetailHref(`${sourceId}::${manga.id}`) : cardDetailHref;
   const extras = manga as typeof manga & {
     type?: string;
     synopsis?: string;
@@ -551,19 +490,17 @@ export function MangaCard({
     <MangaCardLayout
       variant={isList ? "list" : "grid"}
       title={manga.title}
-      hasMenu={Boolean(workIdentityActions)}
+      hasMenu
       rank={effectiveRank}
       score={scoreToDisplay}
       style={vtStyle}
       className={className}
       revealIndex={shouldReveal ? index ?? 0 : undefined}
       link={{
-        href: unavailable ? "#" : cardDetailHref,
+        href: navigationHref,
         "aria-description": metadataDescription || undefined,
         "aria-label": variant === "rank" && !noEligibleSource && !isMultiSource ? `Baca ${manga.title}` : cardAriaLabel,
-        "aria-disabled": unavailable || undefined,
-        "aria-haspopup": opensSourcePicker ? "dialog" : undefined,
-        onClick: handleCardOpen,
+        onClick: () => beginNavigationIntent(navigationHref),
       }}
       cover={
         <MangaCover
@@ -605,57 +542,26 @@ export function MangaCard({
           variant="shiori"
           sourceId={cardSourceId}
           manga={cardManga}
-          className={isList ? "manga-card-list-bookmark" : workIdentityActions ? "shiori-btn-with-menu" : undefined}
+          className={isList ? "manga-card-list-bookmark" : "shiori-btn-with-menu"}
         />
       )}
 
-      {isList && unavailable && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mx-3 mb-3 min-h-11 self-end"
-          aria-haspopup="dialog"
-          onClick={() => setIsFallbackDialogOpen(true)}
-        >
-          Cari sumber lain
-        </Button>
-      )}
-
-      {workIdentityActions && (
+      <>
         <div className="absolute right-2 top-2 z-20 flex items-center justify-center">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton type="button" variant={isList ? "ghost" : "surface"} aria-label={`Opsi untuk ${manga.title}`}>
+              <IconButton ref={menuTrigger} type="button" variant={isList ? "ghost" : "surface"} aria-label={`Opsi untuk ${manga.title}`}>
                 <DotsThreeVertical weight="bold" />
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
-              {renderIdentityMenuItems(workIdentityActions)}
+              {pickerItem}
+              {workIdentityActions && renderIdentityMenuItems(workIdentityActions)}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      )}
-
-      {opensSourcePicker && (
-        <CanonicalSourceDialog
-          open={isSourceDialogOpen}
-          onOpenChange={setIsSourceDialogOpen}
-          title={manga.title}
-          sourceBindings={availableBindings}
-          returnTo={fullPath}
-        />
-      )}
-
-      {unavailable && (
-        <DeadSourceFallbackDialog
-          open={isFallbackDialogOpen}
-          onOpenChange={setIsFallbackDialogOpen}
-          title={manga.title}
-          sourceName={sourceDisplayName}
-          promptSourceChoice={isList && variant !== "rank"}
-        />
-      )}
+      </>
+      {picker}
     </MangaCardLayout>
   );
 }

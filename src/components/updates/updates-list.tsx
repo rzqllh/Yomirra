@@ -129,6 +129,7 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen, sh
   } else if (item.latestChapterId && chapterSource) {
     readerHref = getReaderHref(chapterSource.sourceId, chapterSource.mangaId, item.latestChapterId, "/updates");
   }
+  const actionLabel = hasHistory ? "Lanjut" : readerHref === detailHref ? "Detail" : "Rilis terbaru";
   const isUnread = Boolean(item.latestChapterId && !item.seenAt);
   const isWithin24h = item.detectedAt
     ? Date.now() - new Date(item.detectedAt).getTime() < 24 * 60 * 60 * 1000
@@ -206,10 +207,10 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen, sh
             <Link
               href={readerHref}
               prefetch={false}
-              aria-label={`${hasHistory ? "Lanjut" : "Mulai"} baca ${item.mangaTitle}`}
+              aria-label={`${actionLabel} ${item.mangaTitle}`}
             >
               {hasHistory ? <Play weight="fill" aria-hidden="true" /> : <BookOpen aria-hidden="true" />}
-              {hasHistory ? "Lanjut" : "Mulai"}
+              {actionLabel}
             </Link>
           </Button>
         </>

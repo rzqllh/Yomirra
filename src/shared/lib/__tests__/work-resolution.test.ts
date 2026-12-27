@@ -446,8 +446,8 @@ describe("work-resolution consolidation", () => {
         identityOverlay: { clusters: { pair: cluster } },
       });
       expect(cards).toHaveLength(1);
-      expect(cards[0]).toMatchObject(primary);
-      expect(cards[0].resumeHref).toBe("/manga/komiku/second/read/chapter-1?returnTo=%2F");
+      expect(cards[0]).toMatchObject(newer);
+      expect(cards[0].resumeHref).toBe("/manga/shinigami/first/read/chapter-54?returnTo=%2F");
       expect(projectHistory(history)).toHaveLength(2);
     });
 
@@ -569,7 +569,7 @@ describe("work-resolution consolidation", () => {
       );
     });
 
-    it("keeps chooseReadingMilestone cursor in resumeHref instead of a newer lower-chapter cursor in historyItemsMap", () => {
+    it("resumes a newer reread below the highest milestone", () => {
       const ch100: HistoryItem = {
         sourceId: "komiku",
         mangaId: "solo-leveling",
@@ -607,9 +607,9 @@ describe("work-resolution consolidation", () => {
       });
 
       expect(cards).toHaveLength(1);
-      expect(cards[0]?.chapterId).toBe("ch-100");
+      expect(cards[0]?.chapterId).toBe("ch-12");
       expect(cards[0]?.resumeHref).toBe(
-        "/manga/komiku/solo-leveling/read/ch-100?returnTo=%2F"
+        "/manga/komiku/solo-leveling/read/ch-12?returnTo=%2F"
       );
     });
   });

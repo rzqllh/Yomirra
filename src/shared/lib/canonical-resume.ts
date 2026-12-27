@@ -8,6 +8,7 @@ export interface CanonicalResumePosition extends CanonicalSourceIdentity {
 export type CanonicalResumeDecision =
   | { action: "resume"; source: CanonicalSourceIdentity; chapterId?: string; reason: "preferred" | "last-read" | "only-source" }
   | { action: "pick-source"; reason: "preferred-unavailable" | "multiple-sources" | "no-eligible-source" }
+  | { action: "unavailable"; reason: "last-read-unavailable" }
   | { action: "offline"; reason: "no-cached-preferred" | "no-cached-source" };
 
 /**
@@ -21,7 +22,7 @@ export function resolveCanonicalResume(options: {
   disabledSourceIds?: readonly string[];
   unavailableSourceIds?: readonly string[];
   deviceOffline?: boolean;
-  cachedSourceRefs?: readonly CanonicalSourceIdentity[];
+  cachedSourceRefs?: readonly (CanonicalSourceIdentity & { chapterId?: string })[];
 }): CanonicalResumeDecision {
   const {
     bindings, preferredSourceId, lastRead = [], disabledSourceIds = [],
@@ -40,6 +41,21 @@ export function resolveCanonicalResume(options: {
     ? available.filter(ref => cached.has(canonicalSourceKey(ref.sourceId, ref.mangaId)))
     : available;
 
+  // Select the actual cursor before checking availability. An older healthy
+  // source is never a substitute for the chapter that was just read.
+  const key = (item: CanonicalResumePosition) => JSON.stringify([item.sourceId, item.mangaId, item.chapterId]);
+  const latest = lastRead.filter(item => item.chapterId).sort((a, b) =>
+    b.readAt - a.readAt || key(a).localeCompare(key(b), "en"))[0];
+  if (latest) {
+    const source = available.find(ref => ref.sourceId === latest.sourceId && ref.mangaId === latest.mangaId);
+    if (!source) return { action: "unavailable", reason: "last-read-unavailable" };
+    if (deviceOffline && !cachedSourceRefs.some(ref => ref.sourceId === latest.sourceId &&
+      ref.mangaId === latest.mangaId && ref.chapterId === latest.chapterId)) {
+      return { action: "offline", reason: "no-cached-source" };
+    }
+    return { action: "resume", source, chapterId: latest.chapterId, reason: "last-read" };
+  }
+
   if (preferredSourceId) {
     const preferredBindings = bindings.filter(binding => binding.sourceId === preferredSourceId);
     const preferredAvailable = available.filter(binding => binding.sourceId === preferredSourceId);
@@ -50,17 +66,9 @@ export function resolveCanonicalResume(options: {
     if (deviceOffline && !cached.has(canonicalSourceKey(chosen.sourceId, chosen.mangaId))) {
       return { action: "offline", reason: "no-cached-preferred" };
     }
-    const cursor = lastRead.filter(item =>
-      item.sourceId === chosen.sourceId && item.mangaId === chosen.mangaId
-    ).sort((a, b) => b.readAt - a.readAt)[0];
-    return { action: "resume", source: chosen, chapterId: cursor?.chapterId, reason: "preferred" };
+    return { action: "resume", source: chosen, reason: "preferred" };
   }
 
-  const latest = [...lastRead].sort((a, b) => b.readAt - a.readAt)
-    .find(item => eligible.some(ref => ref.sourceId === item.sourceId && ref.mangaId === item.mangaId));
-  if (latest) {
-    return { action: "resume", source: { sourceId: latest.sourceId, mangaId: latest.mangaId }, chapterId: latest.chapterId, reason: "last-read" };
-  }
   if (deviceOffline && eligible.length === 0) return { action: "offline", reason: "no-cached-source" };
   if (eligible.length === 1) return { action: "resume", source: eligible[0], reason: "only-source" };
   return { action: "pick-source", reason: eligible.length ? "multiple-sources" : "no-eligible-source" };

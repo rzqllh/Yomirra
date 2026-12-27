@@ -26,8 +26,6 @@ import {
   PaginationLink,
   PaginationNext,
   PaginationPrevious,
-  PaginationNext10,
-  PaginationPrevious10,
   PaginationEllipsis,
 } from "@/components/ui/pagination";
 import { useSearchFilterStore } from "@/shared/store/search-filter-store";
@@ -274,12 +272,6 @@ export function SearchResults({
               <Pagination>
                 <PaginationContent>
                   <PaginationItem>
-                    <PaginationPrevious10
-                      onClick={() => setPage((p) => Math.max(1, p - 10))}
-                      disabled={page <= 10}
-                    />
-                  </PaginationItem>
-                  <PaginationItem>
                     <PaginationPrevious
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                       disabled={page === 1}
@@ -313,21 +305,10 @@ export function SearchResults({
                     </PaginationItem>
                   )}
 
-                  {hasNextPage && (
-                    <PaginationItem>
-                      <PaginationEllipsis />
-                    </PaginationItem>
-                  )}
 
                   <PaginationItem>
                     <PaginationNext
                       onClick={() => setPage((p) => p + 1)}
-                      disabled={!hasNextPage}
-                    />
-                  </PaginationItem>
-                  <PaginationItem>
-                    <PaginationNext10
-                      onClick={() => setPage((p) => p + 10)}
                       disabled={!hasNextPage}
                     />
                   </PaginationItem>
