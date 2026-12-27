@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "@/shared/lib/notify";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiClient } from "@/shared/api-client";
@@ -13,7 +12,7 @@ import { getReaderHref } from "@/shared/lib/routes";
 import { isCanonicalBindingAvailable } from "@/shared/lib/work-resolution";
 import { sourceReadScope } from "@/shared/sources/content-policy";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
-import type { CanonicalMirror, Chapter, MangaDetail } from "@/shared/sources/source-types";
+import type { Chapter, MangaDetail } from "@/shared/sources/source-types";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 
@@ -39,7 +38,7 @@ export function useReaderMirrors(
 }
 
 function ReaderMirrorDialog({ current, number, mirrors, scope, returnTo, trigger, close }: {
-  current: Chapter; number: number; mirrors: CanonicalMirror[]; scope: string; returnTo?: string;
+  current: Chapter; number: number; mirrors: ReturnType<typeof useEligibleMirrors>; scope: string; returnTo?: string;
   trigger: HTMLElement; close: () => void;
 }) {
   const router = useRouter();
@@ -64,7 +63,7 @@ function ReaderMirrorDialog({ current, number, mirrors, scope, returnTo, trigger
     };
   }, [cancel]);
 
-  async function select({ sourceId, sourceSlug }: CanonicalMirror) {
+  async function select({ sourceId, sourceSlug }: ReturnType<typeof useEligibleMirrors>[number]) {
     if (typeof window === "undefined" || request.current) return;
     const original = window.location.href;
     const controller = new AbortController();
@@ -83,9 +82,12 @@ function ReaderMirrorDialog({ current, number, mirrors, scope, returnTo, trigger
         setError("Chapter yang sesuai belum tersedia. Pilih sumber lain atau tutup dialog untuk tetap membaca di sini.");
         return;
       }
+      if (match.approximate) {
+        setError(`Chapter ${number} belum tersedia di sumber ini. Buka detail judul untuk memilih chapter sendiri.`);
+        return;
+      }
       const href = getReaderHref(sourceId, sourceSlug, match.chapter.id, returnTo);
       if (!beginNavigationIntent(href, "replace")) return;
-      if (match.approximate) toast.warning(`Chapter ${number} tidak tersedia`, { description: `Membuka chapter ${match.number}.` });
       router.replace(href);
     } catch {
       if (!controller.signal.aborted) setError("Daftar chapter gagal dimuat. Pilih sumber untuk mencoba lagi.");
@@ -102,7 +104,7 @@ function ReaderMirrorDialog({ current, number, mirrors, scope, returnTo, trigger
         if (trigger.isConnected) trigger.focus({ preventScroll: true });
       }}>
         <DialogTitle className="pr-10">Pindah sumber</DialogTitle>
-        <DialogDescription>Jika chapter {number} tidak tersedia, Yomirra akan membuka chapter terdekat sebelumnya.</DialogDescription>
+        <DialogDescription>Yomirra hanya membuka chapter {number} yang cocok. Pilih sumber lain bila chapter belum tersedia.</DialogDescription>
         <div className="flex flex-col gap-2" aria-busy={loading}>
           {mirrors.map(mirror => (
             <Button key={mirror.sourceId + ":" + mirror.sourceSlug} variant="outline" disabled={loading}

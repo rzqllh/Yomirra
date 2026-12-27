@@ -185,6 +185,24 @@ describe("useBookmarkReading - Chapter Progress Alignment", () => {
     expect(Object.keys(useHistoryStore.getState().items)).toHaveLength(2);
   });
 
+  it("groups verified history-only Damn Reincarnation sources and preserves season 2 separately", () => {
+    const time = new Date().toISOString();
+    useLibraryStore.setState({ items: {
+      a: { id: "a", sourceId: "komiku-ii", mangaId: "damn-reincarnation", title: "Damn Reincarnation", addedAt: time, updatedAt: time, isBookmarked: false,
+        linkedSources: [{ sourceId: "shinigami", mangaId: "damn-reincarnation", matchConfidence: "CONFIRMED", addedAt: 1 }] },
+    } });
+    useHistoryStore.setState({ items: {
+      first: { sourceId: "komiku-ii", mangaId: "damn-reincarnation", mangaTitle: "Damn Reincarnation", chapterId: "81", chapterTitle: "Chapter 81", progressPercent: 100, readAt: 10 },
+      second: { sourceId: "shinigami", mangaId: "damn-reincarnation", mangaTitle: "Damn Reincarnation", chapterId: "season-end", chapterTitle: "SEASON 2 END", progressPercent: 99, readAt: 20 },
+      sequel: { sourceId: "komiku-ii", mangaId: "damn-reincarnation-2", mangaTitle: "Damn Reincarnation 2", chapterId: "1", chapterTitle: "Chapter 1", readAt: 30 },
+    } });
+    const { result } = renderHook(() => useBookmarkReading());
+    expect(result.current.groupedHistory).toHaveLength(2);
+    expect(result.current.groupedHistory.find(group => group.mangaTitle === "Damn Reincarnation")?.chapters).toHaveLength(2);
+    expect(result.current.groupedHistory.find(group => group.mangaTitle === "Damn Reincarnation 2")?.chapters).toHaveLength(1);
+    expect(Object.keys(useHistoryStore.getState().items)).toHaveLength(3);
+  });
+
   it("never groups history from an unconfirmed, high-confidence-only link", () => {
     const time = new Date().toISOString();
     useLibraryStore.setState({ items: {

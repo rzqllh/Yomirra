@@ -3,6 +3,7 @@ import type { MangaItem } from "@/shared/types/source";
 export interface WorkIdentityMenuActions {
   sourceBindingsCount: number;
   canUndoMerge?: boolean;
+  onOpenSourcePicker?: () => void;
   onOpenManageSources?: () => void;
   onMakeCurrentPrimary?: () => void;
   onOpenMergePicker?: () => void;
