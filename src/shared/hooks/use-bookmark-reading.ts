@@ -61,8 +61,7 @@ export function useBookmarkReading() {
 
   const verifiedGroups = React.useMemo(() => {
     // Original source-specific cursor rows remain unmodified.
-    const savedEntries: CanonicalEvidenceEntry[] = Object.values(savedLibraryItems)
-      .filter(item => item.isBookmarked !== false);
+    const savedEntries: CanonicalEvidenceEntry[] = Object.values(savedLibraryItems);
     const historyOnlyEntries: CanonicalEvidenceEntry[] = historyItems.map(item => ({
       sourceId: item.sourceId,
       mangaId: item.mangaId,

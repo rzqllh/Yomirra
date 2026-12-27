@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ReadingTab } from "../reading-tab";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { createEmptyLibraryIdentityOverlay } from "@/shared/lib/library-identity-overlay";
+import type { useLibraryIdentityActions } from "@/shared/hooks/use-library-identity-actions";
 import { useSettingsStore } from "@/shared/store/settings-store";
 
 vi.mock("next/navigation", () => ({
@@ -47,6 +49,21 @@ describe("ReadingTab", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
     expect(screen.queryByRole("menuitem", { name: "Buka detail komik" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Pilih sumber" }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
+  });
+  it("opens one shared source picker and preserves the detail route for a disabled source", async () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["komiku"] });
+    const identityActions: ReturnType<typeof useLibraryIdentityActions> = {
+      overlay: createEmptyLibraryIdentityOverlay(), duplicateSuggestions: [], canUndoMerge: false,
+      handleMergeSuggestion: vi.fn(), handleRejectSuggestion: vi.fn(), handleDismissSuggestion: vi.fn(),
+      handleMergeWorks: vi.fn(), handleSetPrimary: vi.fn(), handleSplitSource: vi.fn(), handleUndo: vi.fn(),
+      buildMergeTargetsFor: vi.fn(() => []),
+    };
+    render(<ReadingTab groupedHistory={groupedHistory} pendingDeletions={new Set()} onRemoveHistory={vi.fn()} identityActions={identityActions} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Buka detail komik" }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
+    expect(screen.getAllByRole("menuitem", { name: "Pilih sumber" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pilih sumber" }));
+    expect(await screen.findByRole("dialog", { name: "Sumber Bacaan" })).toBeDefined();
   });
   it("renders the continue navigation without nested interactive elements", () => {
     const { container } = render(

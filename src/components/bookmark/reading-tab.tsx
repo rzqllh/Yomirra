@@ -6,6 +6,7 @@ import { Clock, Compass, MagnifyingGlass } from "@phosphor-icons/react";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
+import { MangaSourceSelector } from "@/components/komik/manga-source-selector";
 import { HistoryCard } from "@/components/komik/card/history-card";
 import { getLibraryHref, getSearchHref, getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -51,6 +52,7 @@ export function ReadingTab({
   onRemoveHistory,
   identityActions,
 }: ReadingTabProps) {
+  const [sourcePicker, setSourcePicker] = React.useState<{ sourceId: string; mangaId: string; title: string; review?: () => void } | null>(null);
   const [managingWork, setManagingWork] = React.useState<ManagedWorkTarget | null>(null);
   const [mergingWork, setMergingWork] = React.useState<MergeSourceTarget | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -291,6 +293,7 @@ export function ReadingTab({
             const workIdentityActions = identityActions
               ? {
                   sourceBindingsCount: bindings.length,
+                  onOpenSourcePicker: () => setSourcePicker({ sourceId: item.sourceId, mangaId: item.mangaId, title: group.mangaTitle, review: canOpenMergePicker ? () => setMergingWork({ title: group.mangaTitle, sourceBindings: bindings, preferredPrimary: { sourceId: item.sourceId, mangaId: item.mangaId }, canonicalWorkId }) : undefined }),
                   canUndoMerge: identityActions.canUndoMerge,
                   onOpenManageSources: bindings.length > 1 ? () =>
                     setManagingWork({
@@ -361,6 +364,7 @@ export function ReadingTab({
         </div>
       )}
 
+      {sourcePicker && <MangaSourceSelector {...sourcePicker} open onOpenChange={open => { if (!open) setSourcePicker(null); }} returnTo="/bookmark" onReviewCandidates={sourcePicker.review} />}
       {identityActions && (
         <WorkIdentitySheets
           managingWork={managingWork}

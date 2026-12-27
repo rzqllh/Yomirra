@@ -302,7 +302,7 @@ function MangaDetailContent({
           </span>
         )}
         {displayStatus && <span className="ink-caption">{displayStatus}</span>}
-        <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} />
+        <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} verifiedSources={[...(detail.mirrors?.filter(mirror => detail.canonicalId && mirror.canonicalId === detail.canonicalId && mirror.sourceId !== sourceId).map(mirror => ({ sourceId: mirror.sourceId, mangaId: mirror.sourceSlug })) ?? []), ...(detail.verifiedCatalogIdentity?.refs.some(ref => ref.sourceId === sourceId && ref.mangaId === mangaId) ? detail.verifiedCatalogIdentity.refs : [])]} />
       </div>
       <CanonicalMirrorList sourceId={sourceId} mangaId={mangaId} mirrors={detail.mirrors} />
     </>

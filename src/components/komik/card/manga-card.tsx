@@ -309,7 +309,7 @@ export function MangaCard({
       : safeAlternateBinding
         ? getMangaDetailHref(safeAlternateBinding.sourceId, safeAlternateBinding.mangaId, fullPath)
         : canonicalDetailHref ?? null;
-    const detailMenuLabel = displayedBindingAvailable || safeAlternateBinding
+    const detailMenuLabel = displayedBindingAvailable || safeAlternateBinding || workIdentityActions?.onOpenSourcePicker
       ? "Buka detail komik"
       : "Pilih sumber";
     const detailHref = canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
@@ -474,6 +474,11 @@ export function MangaCard({
                     <BookOpen size={14} />
                     <span>{detailMenuLabel}</span>
                   </Link>
+                </DropdownMenuItem>
+              )}
+              {workIdentityActions?.onOpenSourcePicker && (
+                <DropdownMenuItem onSelect={workIdentityActions.onOpenSourcePicker} className="min-h-11 text-xs">
+                  <Stack size={14} /> Pilih sumber
                 </DropdownMenuItem>
               )}
               {workIdentityActions && (
