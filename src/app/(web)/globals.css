@@ -2506,6 +2506,41 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
   }
 }
 
+/* Spotlight: owner-approved cover/title alignment and balanced inset. */
+.editorial-spotlight-slide {
+  grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr);
+  padding-block-start: clamp(2rem, 14%, 3rem);
+}
+.spotlight-genres {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: var(--radius-xs);
+}
+.spotlight-genres::-webkit-scrollbar { display: none; }
+.spotlight-genres:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.spotlight-chip {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+@media (min-width: 640px) {
+  .spotlight-chip { font-size: 0.875rem; padding-inline: 10px; }
+}
+
 .home-spotlight-grid {
   display: grid;
   min-width: 0;

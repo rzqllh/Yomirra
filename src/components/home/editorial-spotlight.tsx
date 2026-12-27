@@ -33,11 +33,10 @@ function extractRawSynopsis(value: unknown): unknown {
 
 function SpotlightMetadataFallback({ manga }: { manga: MangaItem }) {
   const statusLabel = formatDisplayStatus(manga.status);
-  const genres = Array.isArray(manga.genres) ? manga.genres.slice(0, 3) : [];
 
   return (
     <div
-      className="mt-3 flex flex-wrap items-center gap-2 empty:hidden"
+      className="flex flex-wrap items-center gap-1.5 empty:hidden"
       data-spotlight-slot="synopsis-absent"
     >
       {statusLabel && (
@@ -45,11 +44,6 @@ function SpotlightMetadataFallback({ manga }: { manga: MangaItem }) {
           {statusLabel}
         </span>
       )}
-      {genres.map((g) => (
-        <span key={g} className="ink-caption">
-          {g}
-        </span>
-      ))}
     </div>
   );
 }
@@ -68,7 +62,7 @@ function SpotlightSynopsis({
   if (initialSynopsis) {
     return (
       <p
-        className="mt-2 line-clamp-3 text-xs leading-relaxed text-text-secondary sm:line-clamp-5 sm:text-sm"
+        className="line-clamp-3 text-xs leading-snug text-text-secondary sm:text-sm sm:leading-relaxed"
         data-spotlight-slot="synopsis"
       >
         {initialSynopsis}
@@ -112,7 +106,7 @@ function SpotlightLazySynopsis({
 
   return (
     <p
-      className="mt-2 line-clamp-3 text-xs leading-relaxed text-text-secondary sm:line-clamp-5 sm:text-sm"
+      className="line-clamp-3 text-xs leading-snug text-text-secondary sm:text-sm sm:leading-relaxed"
       data-spotlight-slot="synopsis"
     >
       {synopsis}
@@ -129,6 +123,7 @@ export interface EditorialSpotlightProps {
   totalCount?: number;
   announcement?: string;
   onSelect?: (index: number) => void;
+  playback?: {paused:boolean;onToggle:()=>void};
   className?: string;
 }
 
@@ -141,6 +136,7 @@ export function EditorialSpotlight({
   totalCount = 1,
   announcement = "",
   onSelect,
+  playback,
   className,
 }: EditorialSpotlightProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -154,6 +150,11 @@ export function EditorialSpotlight({
   const rawDesc = extractRawSynopsis(manga);
   const cleanedDescription = rawDesc ? normalizeSynopsis(String(rawDesc)).trim() : "";
   const formatLabel = formatDisplayFormat(manga.format);
+  const genres = Array.isArray(manga.genres)
+    ? [...new Set(manga.genres.filter((genre) => typeof genre === "string" && genre.trim()).map((genre) => genre.trim()))]
+    : [];
+  const hasScore = typeof manga.score === "number" && Number.isFinite(manga.score) && manga.score>0 && manga.score<=10;
+  const chapterLabel = typeof manga.latestChapter === "string" && manga.latestChapter.trim() ? (/^ch/i.test(manga.latestChapter.trim())?manga.latestChapter.trim():`Ch. ${manga.latestChapter.trim()}`):null;
 
   if (restricted) return null;
 
@@ -178,13 +179,14 @@ export function EditorialSpotlight({
           // Avoid WebKit WAAPI opacity fill stalls while keeping the single motion transition.
           onUpdate={noop}
           data-testid="editorial-spotlight-slide"
-          className="relative grid w-full min-w-0 grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] items-start gap-3 p-3 sm:items-center sm:p-4 lg:gap-4"
+          className="editorial-spotlight-slide relative grid w-full min-w-0 items-start gap-3 p-3 sm:p-4 lg:gap-4"
         >
-          <div
-            aria-hidden="true"
-            className="flex min-w-0 justify-center"
-          >
-            <div className="ink-cover-box aspect-2/3 w-full max-w-44 overflow-hidden rounded-xl bg-surface-muted sm:max-w-44 lg:max-w-60">
+          <div className="mx-auto flex w-full min-w-0 max-w-44 flex-col gap-2 self-start lg:max-w-60">
+            <div
+              aria-hidden="true"
+              data-spotlight-slot="cover"
+              className="ink-cover-box aspect-2/3 w-full overflow-hidden rounded-xl bg-surface-muted"
+            >
               <MangaCover
                 src={manga.coverUrl}
                 sourceId={sourceId}
@@ -195,64 +197,49 @@ export function EditorialSpotlight({
                 imageClassName="size-full object-cover"
               />
             </div>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 gap-y-0.5 text-xs font-semibold tracking-tight text-text-muted sm:text-sm" data-spotlight-slot="identity">
+              <span className="min-w-0 wrap-anywhere font-bold text-accent">{sourceName}</span>
+              {formatLabel && <span className="inline-flex min-w-0 items-baseline gap-1">
+                <span aria-hidden="true">|</span>
+                <span className="min-w-0 wrap-anywhere">{formatLabel}</span>
+              </span>}
+            </div>
           </div>
 
-          <div className="relative flex min-w-0 flex-col gap-3 sm:gap-4">
-            <div className="flex min-w-0 flex-col">
-              <Link
-                href={href}
-                className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <h2 className="line-clamp-2 wrap-anywhere font-display text-base font-semibold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">
-                  {manga.title}
-                </h2>
-              </Link>
-
-              <SpotlightSynopsis
-                manga={manga}
-                sourceId={sourceId}
-                initialSynopsis={cleanedDescription}
-              />
-
-              <ul
-                className="spotlight-meta mt-2 grid grid-cols-1 gap-1 text-xs font-bold text-text-muted"
-                data-spotlight-slot="metadata"
-              >
-                {(Number(manga.score) > 0 || manga.latestChapter) && (
-                  <li className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono tabular-nums">
-                    {Number(manga.score) > 0 && <span className="inline-flex items-center gap-1 text-semantic-warning"><Star size={13} weight="fill" aria-hidden="true" /><span className="sr-only">Nilai </span>{Number(manga.score).toFixed(1)}</span>}
-                    {manga.latestChapter && <span className="text-text-primary">{manga.latestChapter.startsWith("Ch") ? manga.latestChapter : `Ch. ${manga.latestChapter}`}</span>}
-                  </li>
-                )}
-                <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-accent">{sourceName}</span>
-                  {formatLabel && <span className="border-s border-ink-hairline ps-2">{formatLabel}</span>}
+          <div className="spotlight-copy relative flex min-w-0 flex-col gap-2 self-start sm:gap-3">
+            <Link href={href} className="group min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <h2 className="line-clamp-2 wrap-anywhere font-display text-base font-bold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">{manga.title}</h2>
+            </Link>
+            <ul className="spotlight-meta grid min-w-0 gap-2 text-xs font-semibold text-text-muted empty:hidden sm:text-sm" data-spotlight-slot="metadata">
+              {(hasScore || chapterLabel) && <li className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                {hasScore && <span className="inline-flex shrink-0 items-center gap-1 rounded-xs bg-status-warning-bg px-2 py-1 font-bold text-semantic-warning"><Star size={13} weight="fill" aria-hidden="true"/><span className="sr-only">Nilai </span>{manga.score!.toFixed(1)}</span>}
+                {chapterLabel && <span className="min-w-0 wrap-anywhere font-bold text-text-primary">{chapterLabel}</span>}
+              </li>}
+              {genres.length > 0 && (
+                <li className="spotlight-genres" data-spotlight-slot="genres" tabIndex={0} aria-label="Genre komik">
+                  {genres.map((genre) => <span key={genre} className="spotlight-chip border border-ink-primary text-text-primary">{genre}</span>)}
                 </li>
-              </ul>
-            </div>
-
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-ink-hairline pt-3">
-              <Link
-                href={href}
-                onClick={(e) => spawnComicBurst(e)}
-                className="ink-btn ink-btn-primary whitespace-nowrap px-3 text-xs"
-              >
-                <span>Lihat komik</span>
-                <ArrowRight size={14} weight="regular" aria-hidden="true" />
+              )}
+            </ul>
+            <SpotlightSynopsis manga={manga} sourceId={sourceId} initialSynopsis={cleanedDescription}/>
+            <div data-spotlight-slot="action" className="flex min-w-0 pt-1">
+              <Link href={href} onClick={e=>spawnComicBurst(e)} className="ink-btn ink-btn-primary min-h-11 max-w-full rounded-xs whitespace-nowrap px-3 text-xs sm:text-sm">
+                <span>Lihat komik</span><ArrowRight size={14} weight="regular" aria-hidden="true"/>
               </Link>
             </div>
           </div>
         </motion.div>
         {totalCount > 1 && onSelect && (
-          <div className="flex flex-wrap items-center justify-center px-2" role="group" aria-label="Pilih sorotan">
+          <div className="spotlight-dots flex flex-nowrap items-center justify-center px-1 pb-2" role="group" aria-label="Pilih sorotan">
             {Array.from({ length: totalCount }, (_, index) => (
               <button key={index} type="button" onClick={() => onSelect(index)}
                 aria-label={`Sorotan ${index + 1} dari ${totalCount}`}
                 aria-current={index === currentIndex ? "true" : undefined}
-                className="group flex min-h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-accent">
+                className="group flex min-h-11 w-6 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-accent sm:w-8">
                 <span aria-hidden="true" className={cn("h-2 rounded-full bg-text-muted transition-all motion-reduce:transition-none", index === currentIndex ? "w-5 bg-accent" : "w-2")} />
               </button>
             ))}
+            {playback && <button type="button" className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:bottom-2 focus-visible:right-2 focus-visible:z-10 focus-visible:min-h-11 focus-visible:rounded-sm focus-visible:bg-surface focus-visible:px-3 focus-visible:text-text-primary focus-visible:outline-2 focus-visible:outline-accent" onClick={playback.onToggle}>{playback.paused?"Putar sorotan":"Jeda sorotan"}</button>}
             <span className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</span>
           </div>
         )}

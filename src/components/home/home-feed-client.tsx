@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useReducedMotion } from "motion/react";
 import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
@@ -44,6 +45,7 @@ export interface HomeFeedClientProps {
 }
 
 const SWIPE_THRESHOLD_PX = 40;
+const SPOTLIGHT_DWELL_MS = 5_000;
 /** Home only teases the newest releases; the full feed lives behind "Lihat semua". */
 export const HOME_RECENT_LIMIT = 6;
 const EMPTY_PER_TITLE_PREFS: Record<string, string> = {};
@@ -178,13 +180,51 @@ export function HomeFeedClient({
   const [spotlightDirection, setSpotlightDirection] = React.useState<1 | -1>(1);
   const [spotlightAnnouncement, setSpotlightAnnouncement] = React.useState("");
   const touchStart = React.useRef<{ x: number; y: number } | null>(null);
+  const carouselRef = React.useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const calmMotion = useSettingsStore(state => state.motionMode === "calm");
+  const [userPaused,setUserPaused] = React.useState(false);
+  const [hovered,setHovered] = React.useState(false);
+  const [focusWithin,setFocusWithin] = React.useState(false);
+  const [touching,setTouching] = React.useState(false);
+  const [pageVisible,setPageVisible] = React.useState(true);
+  const [carouselVisible,setCarouselVisible] = React.useState(true);
+
 
   const totalSpotlights = spotlightItems.length;
+  const hasSpotlight=totalSpotlights>0;
 
   React.useEffect(() => {
     if (spotlightIndex < totalSpotlights) return;
     setSpotlightIndex(totalSpotlights > 0 ? totalSpotlights - 1 : 0);
   }, [spotlightIndex, totalSpotlights]);
+
+  React.useEffect(() => {
+    const onVisibility = () => setPageVisible(!document.hidden);
+    onVisibility();
+    document.addEventListener("visibilitychange",onVisibility);
+    return () => document.removeEventListener("visibilitychange",onVisibility);
+  }, []);
+
+  React.useEffect(() => {
+    const element=carouselRef.current;
+    if(!element || typeof IntersectionObserver === "undefined") return;
+    const observer=new IntersectionObserver(entries => {
+      if(entries[0]) setCarouselVisible(entries[0].isIntersecting);
+    },{threshold:0.15});
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasSpotlight]);
+
+  const canAutoplay=isMounted && totalSpotlights>1 && !prefersReducedMotion && !calmMotion;
+  React.useEffect(() => {
+    if(!canAutoplay || userPaused || hovered || focusWithin || touching || !pageVisible || !carouselVisible) return;
+    const timer=window.setTimeout(() => {
+      setSpotlightDirection(1);
+      setSpotlightIndex(index=>(index+1)%totalSpotlights);
+    },SPOTLIGHT_DWELL_MS);
+    return () => window.clearTimeout(timer);
+  },[canAutoplay,userPaused,hovered,focusWithin,touching,pageVisible,carouselVisible,spotlightIndex,totalSpotlights]);
 
   const selectSpotlight = (index: number) => {
     if (totalSpotlights <= 1 || index === spotlightIndex) return;
@@ -246,13 +286,13 @@ export function HomeFeedClient({
         aria-labelledby="spotlight-title"
         className="flex min-w-0 flex-col gap-3.5 sm:gap-4"
       >
-        <div className="flex items-center gap-2">
-          <h2
-            id="spotlight-title"
-            className="text-lg font-bold tracking-tight text-text-primary sm:text-xl"
-          >
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <h2 id="spotlight-title" className="min-w-0 text-base font-bold tracking-tight text-text-primary sm:text-xl">
             Sorotan &amp; peringkat
           </h2>
+          <Link href="/popular" aria-label="Lihat semua komik populer" className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md text-xs font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:text-sm">
+            <span>Lihat semua</span><ArrowRight size={15} weight="regular" aria-hidden="true" className="transition-transform group-hover:translate-x-0.5"/>
+          </Link>
         </div>
 
         {currentSpotlight ? (
@@ -260,6 +300,15 @@ export function HomeFeedClient({
             <div
               data-testid="spotlight-carousel"
               className="flex min-w-0 items-stretch"
+              ref={carouselRef}
+              onPointerEnter={event=>{if(event.pointerType==="mouse")setHovered(true);}}
+              onPointerLeave={event=>{if(event.pointerType==="mouse")setHovered(false);}}
+              onClick={event=>{
+                if (!(event.target instanceof Element) || event.target.closest('a, button, [data-spotlight-slot="genres"]')) return;
+                event.currentTarget.focus({ preventScroll:true });
+              }}
+              onFocusCapture={()=>setFocusWithin(true)}
+              onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget)) setFocusWithin(false);}}
               role="region"
               aria-label="Sorotan komik; gunakan tombol panah untuk berpindah"
               tabIndex={totalSpotlights > 1 ? 0 : undefined}
@@ -271,10 +320,13 @@ export function HomeFeedClient({
                 }
               }}
               onTouchStart={(event) => {
+                setTouching(true);
                 const touch = event.touches[0];
-                touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+                const inGenres = event.target instanceof Element && event.target.closest('[data-spotlight-slot="genres"]');
+                touchStart.current = touch && !inGenres ? { x: touch.clientX, y: touch.clientY } : null;
               }}
               onTouchEnd={(event) => {
+                setTouching(false);
                 const start = touchStart.current;
                 const end = event.changedTouches[0];
                 touchStart.current = null;
@@ -283,7 +335,7 @@ export function HomeFeedClient({
                 if (Math.abs(delta) < SWIPE_THRESHOLD_PX || Math.abs(delta) <= Math.abs(start.y - end.clientY)) return;
                 moveSpotlightManually(delta > 0 ? 1 : -1);
               }}
-              onTouchCancel={() => { touchStart.current = null; }}
+              onTouchCancel={() => { touchStart.current = null; setTouching(false); }}
             >
               <EditorialSpotlight
                 manga={currentSpotlight}
@@ -294,6 +346,7 @@ export function HomeFeedClient({
                 totalCount={totalSpotlights}
                 announcement={spotlightAnnouncement}
                 onSelect={selectSpotlight}
+                playback={canAutoplay?{paused:userPaused,onToggle:()=>setUserPaused(paused=>!paused)}:undefined}
               />
             </div>
 

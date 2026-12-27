@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
@@ -74,6 +74,29 @@ describe("EditorialSpotlight accessibility", () => {
     expect(coverImage?.closest("a")).toBeNull();
     expect(coverImage?.className).not.toContain("group-hover:scale");
     expect(container.querySelector('[data-spotlight-slot="metadata"]')?.tagName).toBe("UL");
+  });
+
+  it("keeps source/type under the artwork and title above rating, chapter and genres",()=>{
+    const {container}=render(<EditorialSpotlight manga={{...manga,score:8.5,genres:["Action","Fantasy"]}} sourceId="source-a" sourceName="Source A"/>);
+    const meta=container.querySelector('[data-spotlight-slot="metadata"]')!;
+    const title=screen.getByRole("heading",{name:"Manga A"});
+    const synopsis=container.querySelector('[data-spotlight-slot="synopsis"]')!;
+    expect(title.compareDocumentPosition(meta)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(title.compareDocumentPosition(synopsis)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("8.5")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Chapter 18")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Action")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Fantasy")).toBeTruthy();
+    const identity=container.querySelector('[data-spotlight-slot="identity"]')!;
+    const cover=container.querySelector('[data-spotlight-slot="cover"]')!;
+    expect(cover.parentElement).toBe(identity.parentElement);
+    expect(cover.compareDocumentPosition(identity)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(meta.contains(identity)).toBe(false);
+    expect(identity.textContent).toContain("Source A");
+    expect(identity.textContent).toContain("Manhwa");
+    expect(meta.querySelector('[data-spotlight-slot="genres"]')?.className).toContain("spotlight-genres");
+    expect(container.querySelector('[data-spotlight-slot="action"] a')?.className).not.toContain("rounded-full");
+    expect(synopsis.className).toContain("line-clamp-3");
   });
 
   it("renders normalized synopsis when alternate fields like synopsis or summary are provided", () => {

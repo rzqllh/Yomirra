@@ -5,26 +5,23 @@ import { MangaGridSkeleton } from "@/components/komik/manga-grid-skeleton";
 
 function SpotlightSkeleton() {
   return (
-    <div className="koma-panel relative flex min-h-67 min-w-0 sm:min-h-77.5 lg:min-h-85">
-      <div className="koma-clip flex w-full">
-        <div className="flex w-1/3 shrink-0 items-center justify-center p-2 sm:p-3 lg:w-2/5 lg:p-4">
-          <Skeleton className="aspect-2/3 w-full max-w-28 rounded-xl sm:max-w-44 lg:max-w-60" />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-4 p-3 sm:p-4 lg:p-5 lg:pl-1">
-          <div>
-            <Skeleton className="mb-2 h-3 w-28 rounded-xs" />
+    <div className="koma-panel relative flex min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85">
+      <div className="koma-clip flex w-full flex-col">
+        <div className="editorial-spotlight-slide grid w-full min-w-0 items-start gap-3 p-3 sm:p-4 lg:gap-4">
+          <div className="mx-auto flex w-full min-w-0 max-w-44 flex-col gap-2 lg:max-w-60">
+            <Skeleton className="aspect-2/3 w-full rounded-xl" />
+            <Skeleton className="h-4 w-4/5 rounded-xs"/>
+          </div>
+          <div className="flex min-w-0 flex-col self-start gap-2 sm:gap-3">
             <Skeleton className="h-6 w-4/5 rounded-xs sm:h-7" />
-            <Skeleton className="mt-2 h-3 w-full rounded-xs" />
-            <Skeleton className="mt-1.5 h-3 w-5/6 rounded-xs" />
-            <Skeleton className="mt-3 h-3 w-2/3 rounded-xs" />
+            <div className="flex flex-wrap gap-2"><Skeleton className="h-6 w-14 rounded-xs"/><Skeleton className="h-6 w-20 rounded-xs"/></div>
+            <div className="flex flex-nowrap gap-1.5 overflow-hidden"><Skeleton className="h-6 w-20 shrink-0 rounded-xs"/><Skeleton className="h-6 w-14 shrink-0 rounded-xs"/></div>
+            <Skeleton className="h-3 w-full rounded-xs"/><Skeleton className="h-3 w-5/6 rounded-xs"/><Skeleton className="h-3 w-2/3 rounded-xs"/>
+            <div className="mt-auto pt-1"><Skeleton className="h-11 w-28 max-w-full rounded-xs"/></div>
           </div>
-          <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2.5">
-            <Skeleton className="h-11 w-28 rounded-sm" />
-            <div className="hidden gap-1.5 sm:flex">
-              <Skeleton className="size-11 rounded-xs" />
-              <Skeleton className="size-11 rounded-xs" />
-            </div>
-          </div>
+        </div>
+        <div className="flex h-11 items-center justify-center gap-3 pb-2" aria-hidden="true">
+          {Array.from({length:8},(_,i)=><Skeleton key={i} className={i===0?"h-2 w-5 rounded-full":"size-2 rounded-full"}/>)}
         </div>
       </div>
     </div>
@@ -106,8 +103,8 @@ export function SourceFeedSkeleton() {
         data-home-loading-section="spotlight-ranking"
         className="mt-8 flex min-w-0 flex-col gap-3.5 sm:gap-4"
       >
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-5 w-44 rounded-xs" />
+        <div className="flex items-center justify-between gap-2">
+          <Skeleton className="h-5 w-44 rounded-xs" /><Skeleton className="h-5 w-20 rounded-xs"/>
         </div>
         <div className="home-spotlight-grid">
           <SpotlightSkeleton />
