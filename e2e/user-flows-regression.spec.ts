@@ -44,17 +44,18 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
       const slide=carousel.getByTestId("editorial-spotlight-slide");
       await expect(slide.locator('[data-spotlight-slot="identity"]')).toContainText("Manhwa");
       await expect(slide.locator('[data-spotlight-slot="genres"]')).toContainText("Martial Arts");
-      await expect.poll(()=>slide.locator('[data-spotlight-slot="genres"]').evaluate(node=>{const s=getComputedStyle(node);return {scroll:s.overflowY==="auto",fits:node.scrollWidth<=node.clientWidth+1,bounded:node.clientHeight<=48};})).toEqual({scroll:true,fits:true,bounded:true});
+      await expect.poll(()=>slide.locator('[data-spotlight-slot="genres"]').evaluate(node=>{const s=getComputedStyle(node);return {scroll:s.overflowX==="auto",singleRow:node.scrollHeight<=node.clientHeight+1,bounded:node.clientHeight<=40};})).toEqual({scroll:true,singleRow:true,bounded:true});
       await expect.poll(()=>slide.evaluate(node=>{
         const cover=node.querySelector('[data-spotlight-slot="cover"]')!.getBoundingClientRect();
         const facts=node.querySelector('[data-spotlight-slot="metadata"]')!.getBoundingClientRect();
+        const identity=node.querySelector('[data-spotlight-slot="identity"]')!.getBoundingClientRect();
         const title=node.querySelector('h2')!.getBoundingClientRect();
         const synopsis=node.querySelector<HTMLElement>('[data-spotlight-slot="synopsis"]')!;
         const action=node.querySelector('[data-spotlight-slot="action"] a')!.getBoundingClientRect();
         const dots=node.closest('article')!.querySelector('[aria-label="Pilih sorotan"]')!;
         const buttons=Array.from(dots.querySelectorAll('button[aria-label^="Sorotan "]')).map(b=>b.getBoundingClientRect());
-        return {coverLeft:cover.right<=facts.left+1,order:facts.bottom<=title.top+1&&title.bottom<=synopsis.getBoundingClientRect().top+1&&synopsis.getBoundingClientRect().bottom<=action.top+1,synopsisFits:synopsis.clientHeight<=3*parseFloat(getComputedStyle(synopsis).lineHeight)+1,actionTap:action.height>=44,dotsFit:dots.scrollWidth<=dots.clientWidth+1&&Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))<=1,documentFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1};
-      })).toEqual({coverLeft:true,order:true,synopsisFits:true,actionTap:true,dotsFit:true,documentFits:true});
+        return {coverLeft:cover.right<=facts.left+1,identityBelow:cover.bottom<=identity.top+1&&identity.right<=facts.left+1,aligned:Math.abs(cover.top-title.top)<=2,order:title.bottom<=facts.top+1&&facts.bottom<=synopsis.getBoundingClientRect().top+1&&synopsis.getBoundingClientRect().bottom<=action.top+1,synopsisFits:synopsis.clientHeight<=3*parseFloat(getComputedStyle(synopsis).lineHeight)+1,actionTap:action.height>=44,dotsFit:dots.scrollWidth<=dots.clientWidth+1&&Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))<=1,documentFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1};
+      })).toEqual({coverLeft:true,identityBelow:true,aligned:true,order:true,synopsisFits:true,actionTap:true,dotsFit:true,documentFits:true});
       await carousel.screenshot({path:test.info().outputPath(`spotlight-${width}.png`),animations:"disabled"});
     }
     await page.setViewportSize({width:390,height:844});

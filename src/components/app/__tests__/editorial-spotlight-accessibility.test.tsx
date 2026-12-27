@@ -76,20 +76,22 @@ describe("EditorialSpotlight accessibility", () => {
     expect(container.querySelector('[data-spotlight-slot="metadata"]')?.tagName).toBe("UL");
   });
 
-  it("places real score, chapter and source/type/genre metadata before the title and synopsis",()=>{
+  it("keeps source/type under the artwork and title above rating, chapter and genres",()=>{
     const {container}=render(<EditorialSpotlight manga={{...manga,score:8.5,genres:["Action","Fantasy"]}} sourceId="source-a" sourceName="Source A"/>);
     const meta=container.querySelector('[data-spotlight-slot="metadata"]')!;
     const title=screen.getByRole("heading",{name:"Manga A"});
     const synopsis=container.querySelector('[data-spotlight-slot="synopsis"]')!;
-    expect(meta.compareDocumentPosition(title)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(title.compareDocumentPosition(meta)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(title.compareDocumentPosition(synopsis)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(meta as HTMLElement).getByText("8.5")).toBeTruthy();
     expect(within(meta as HTMLElement).getByText("Chapter 18")).toBeTruthy();
-    expect(within(meta as HTMLElement).getByText("Source A")).toBeTruthy();
-    expect(within(meta as HTMLElement).getByText("Manhwa")).toBeTruthy();
     expect(within(meta as HTMLElement).getByText("Action")).toBeTruthy();
     expect(within(meta as HTMLElement).getByText("Fantasy")).toBeTruthy();
-    const identity=meta.querySelector('[data-spotlight-slot="identity"]')!;
+    const identity=container.querySelector('[data-spotlight-slot="identity"]')!;
+    const cover=container.querySelector('[data-spotlight-slot="cover"]')!;
+    expect(cover.parentElement).toBe(identity.parentElement);
+    expect(cover.compareDocumentPosition(identity)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(meta.contains(identity)).toBe(false);
     expect(identity.textContent).toContain("Source A");
     expect(identity.textContent).toContain("Manhwa");
     expect(meta.querySelector('[data-spotlight-slot="genres"]')?.className).toContain("spotlight-genres");

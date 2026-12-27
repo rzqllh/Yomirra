@@ -8,13 +8,14 @@ function SpotlightSkeleton() {
     <div className="koma-panel relative flex min-w-0 flex-1 sm:min-h-77.5 lg:min-h-85">
       <div className="koma-clip flex w-full flex-col">
         <div className="editorial-spotlight-slide grid w-full min-w-0 items-start gap-3 p-3 sm:p-4 lg:gap-4">
-          <div className="flex min-w-0 justify-center">
-            <Skeleton className="aspect-2/3 w-full max-w-44 rounded-xl lg:max-w-60" />
+          <div className="mx-auto flex w-full min-w-0 max-w-44 flex-col gap-2 lg:max-w-60">
+            <Skeleton className="aspect-2/3 w-full rounded-xl" />
+            <Skeleton className="h-4 w-4/5 rounded-xs"/>
           </div>
-          <div className="flex min-w-0 flex-col self-stretch gap-2 sm:gap-3">
-            <div className="flex flex-wrap gap-2"><Skeleton className="h-6 w-14 rounded-xs"/><Skeleton className="h-6 w-20 rounded-xs"/></div>
-            <Skeleton className="h-4 w-4/5 rounded-xs"/><div className="flex flex-wrap gap-1.5"><Skeleton className="h-5 w-20 rounded-xs"/><Skeleton className="h-5 w-14 rounded-xs"/></div>
+          <div className="flex min-w-0 flex-col self-start gap-2 sm:gap-3">
             <Skeleton className="h-6 w-4/5 rounded-xs sm:h-7" />
+            <div className="flex flex-wrap gap-2"><Skeleton className="h-6 w-14 rounded-xs"/><Skeleton className="h-6 w-20 rounded-xs"/></div>
+            <div className="flex flex-nowrap gap-1.5 overflow-hidden"><Skeleton className="h-6 w-20 shrink-0 rounded-xs"/><Skeleton className="h-6 w-14 shrink-0 rounded-xs"/></div>
             <Skeleton className="h-3 w-full rounded-xs"/><Skeleton className="h-3 w-5/6 rounded-xs"/><Skeleton className="h-3 w-2/3 rounded-xs"/>
             <div className="mt-auto pt-1"><Skeleton className="h-11 w-28 max-w-full rounded-xs"/></div>
           </div>

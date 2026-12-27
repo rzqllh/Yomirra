@@ -181,12 +181,12 @@ export function EditorialSpotlight({
           data-testid="editorial-spotlight-slide"
           className="editorial-spotlight-slide relative grid w-full min-w-0 items-start gap-3 p-3 sm:p-4 lg:gap-4"
         >
-          <div
-            aria-hidden="true"
-            data-spotlight-slot="cover"
-            className="flex min-w-0 justify-center self-center"
-          >
-            <div className="ink-cover-box aspect-2/3 w-full max-w-44 overflow-hidden rounded-xl bg-surface-muted lg:max-w-60">
+          <div className="mx-auto flex w-full min-w-0 max-w-44 flex-col gap-2 self-start lg:max-w-60">
+            <div
+              aria-hidden="true"
+              data-spotlight-slot="cover"
+              className="ink-cover-box aspect-2/3 w-full overflow-hidden rounded-xl bg-surface-muted"
+            >
               <MangaCover
                 src={manga.coverUrl}
                 sourceId={sourceId}
@@ -197,30 +197,30 @@ export function EditorialSpotlight({
                 imageClassName="size-full object-cover"
               />
             </div>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 gap-y-0.5 text-xs font-semibold tracking-tight text-text-muted sm:text-sm" data-spotlight-slot="identity">
+              <span className="min-w-0 wrap-anywhere font-bold text-accent">{sourceName}</span>
+              {formatLabel && <span className="inline-flex min-w-0 items-baseline gap-1">
+                <span aria-hidden="true">|</span>
+                <span className="min-w-0 wrap-anywhere">{formatLabel}</span>
+              </span>}
+            </div>
           </div>
 
-          <div className="spotlight-copy relative flex min-w-0 flex-col gap-1.5 self-center sm:gap-3">
-            <ul className="spotlight-meta grid min-w-0 gap-1 text-xs font-semibold text-text-muted" data-spotlight-slot="metadata">
+          <div className="spotlight-copy relative flex min-w-0 flex-col gap-2 self-start sm:gap-3">
+            <Link href={href} className="group min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <h2 className="line-clamp-2 wrap-anywhere font-display text-base font-bold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">{manga.title}</h2>
+            </Link>
+            <ul className="spotlight-meta grid min-w-0 gap-2 text-xs font-semibold text-text-muted empty:hidden sm:text-sm" data-spotlight-slot="metadata">
               {(hasScore || chapterLabel) && <li className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
                 {hasScore && <span className="inline-flex shrink-0 items-center gap-1 rounded-xs bg-status-warning-bg px-2 py-1 font-bold text-semantic-warning"><Star size={13} weight="fill" aria-hidden="true"/><span className="sr-only">Nilai </span>{manga.score!.toFixed(1)}</span>}
                 {chapterLabel && <span className="min-w-0 wrap-anywhere font-bold text-text-primary">{chapterLabel}</span>}
               </li>}
-              <li className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-spotlight-slot="identity">
-                <span className="min-w-0 wrap-anywhere font-bold text-accent">{sourceName}</span>
-                {formatLabel && <>
-                  <span aria-hidden="true">|</span>
-                  <span className="min-w-0 wrap-anywhere">{formatLabel}</span>
-                </>}
-              </li>
               {genres.length > 0 && (
                 <li className="spotlight-genres" data-spotlight-slot="genres" tabIndex={0} aria-label="Genre komik">
-                  {genres.map((genre) => <span key={genre} className="spotlight-chip border border-ink-hairline">{genre}</span>)}
+                  {genres.map((genre) => <span key={genre} className="spotlight-chip border border-ink-primary text-text-primary">{genre}</span>)}
                 </li>
               )}
             </ul>
-            <Link href={href} className="group min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-              <h2 className="line-clamp-2 wrap-anywhere font-display text-base font-semibold leading-snug text-text-primary transition-colors group-hover:text-accent sm:text-xl lg:text-2xl">{manga.title}</h2>
-            </Link>
             <SpotlightSynopsis manga={manga} sourceId={sourceId} initialSynopsis={cleanedDescription}/>
             <div data-spotlight-slot="action" className="flex min-w-0 pt-1">
               <Link href={href} onClick={e=>spawnComicBurst(e)} className="ink-btn ink-btn-primary min-h-11 max-w-full rounded-xs whitespace-nowrap px-3 text-xs sm:text-sm">

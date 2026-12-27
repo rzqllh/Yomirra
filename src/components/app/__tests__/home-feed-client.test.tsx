@@ -527,9 +527,13 @@ describe("Yomirra Editorial Home Components", () => {
       expect(alpha()).toBeTruthy();
     }, 15_000);
 
-    it("supports horizontal swipes but ignores ordinary vertical scroll", () => {
-      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} />);
+    it("supports horizontal banner swipes but ignores ordinary vertical scroll and genre drags", () => {
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest.map(item=>({...item,genres:["Action","Fantasy","Adventure"]}))} />);
       const carousel = screen.getByTestId("spotlight-carousel");
+      const genreLane=carousel.querySelector('[data-spotlight-slot="genres"]')!;
+      fireEvent.touchStart(genreLane,{touches:[{clientX:220,clientY:100}]});
+      fireEvent.touchEnd(genreLane,{changedTouches:[{clientX:120,clientY:110}]});
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"})).toBeTruthy();
       fireEvent.touchStart(carousel, { touches: [{ clientX: 220, clientY: 100 }] });
       fireEvent.touchEnd(carousel, { changedTouches: [{ clientX: 120, clientY: 250 }] });
       expect(screen.getByRole("heading", { level: 2, name: "Featured Manga Alpha" })).toBeTruthy();

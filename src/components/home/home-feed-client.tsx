@@ -322,7 +322,8 @@ export function HomeFeedClient({
               onTouchStart={(event) => {
                 setTouching(true);
                 const touch = event.touches[0];
-                touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+                const inGenres = event.target instanceof Element && event.target.closest('[data-spotlight-slot="genres"]');
+                touchStart.current = touch && !inGenres ? { x: touch.clientX, y: touch.clientY } : null;
               }}
               onTouchEnd={(event) => {
                 setTouching(false);
