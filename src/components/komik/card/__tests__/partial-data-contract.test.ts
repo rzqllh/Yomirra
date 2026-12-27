@@ -23,7 +23,9 @@ describe("manga card partial-data contract", () => {
   it("keeps combined Popular source selection source-correct", () => {
     expect(source).not.toContain("opensSourcePicker");
     expect(source).toContain("onSelect={() => setIsSourceDialogOpen(true)}");
-    expect(source).toContain("alternatives={availableBindings}");
+    expect(source).not.toContain("alternatives={availableBindings}");
+    expect(source).toContain("verifiedSources={manga.verifiedCatalogIdentity?.refs.some");
+    expect(source).toContain("ref.sourceId === cardSourceId && ref.mangaId === cardMangaId");
     expect(source).toContain("triggerRef={menuTrigger}");
   });
 });

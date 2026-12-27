@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { readingProgress } from "./card/reading-progress";
 import { apiClient } from "@/shared/api-client";
 import { getAllSourceMetadata } from "@/shared/sources/source-registry";
 import { resolveQuickSearchScope } from "@/shared/sources/discovery-source-policy";
@@ -43,7 +42,7 @@ export function MangaSourceSelector({
   mangaId,
   title,
   isTemporaryFallback = false,
-  verifiedSources, open, onOpenChange, returnTo, triggerRef, alternatives = [],
+  verifiedSources, open, onOpenChange, returnTo, triggerRef,
 }: MangaSourceSelectorProps) {
   const [internalOpen, setInternalOpen] = React.useState(false);
   const isOpen = open ?? internalOpen;
@@ -183,22 +182,14 @@ export function MangaSourceSelector({
     if (!isWorkContentVisible({ ...linked, hideNsfw, explicitNsfwRefs })) return false;
     return true;
   }).map(ref => ({ ...ref, available: isCanonicalBindingAvailable(ref, disabledSources) }));
-  function latest(ref: CanonicalSourceIdentity) {
-    const ids = Object.values(history).filter(item => item.sourceId === ref.sourceId).map(item => item.mangaId);
-    return Object.values(history).filter(item => item.sourceId === ref.sourceId &&
-      areSameSourceMangaIds(ref.sourceId, item.mangaId, ref.mangaId, ids)).sort((a,b) => b.readAt - a.readAt)[0];
-  }
-  function progressLabel(ref: CanonicalSourceIdentity) {
-    const cursor = latest(ref);
-    if (!cursor) return null;
-    const { percent, series } = readingProgress(cursor);
-    return [cursor.chapterTitle, `${percent}% ${series ? "judul" : "chapter"}`].filter(Boolean).join(" · ");
-  }
-
-  const rows = [{ sourceId, mangaId }, ...linkedSources, ...alternatives].filter((ref, index, all) =>
+  const rows = [{ sourceId, mangaId }, ...linkedSources].filter((ref, index, all) =>
     all.findIndex(other => ref.sourceId === other.sourceId && ref.mangaId === other.mangaId) === index &&
     isCanonicalBindingAvailable(ref, disabledSources) &&
     isWorkContentVisible({ ...ref, hideNsfw, explicitNsfwRefs }));
+  // A per-work preference is selected only if it identifies one eligible row.
+  const preferredRows = rows.filter(ref => ref.sourceId === perTitlePref);
+  const checked = preferredRows.length === 1 ? preferredRows[0] :
+    rows.find(ref => ref.sourceId === sourceId && ref.mangaId === mangaId);
   function choose(event: React.MouseEvent<HTMLAnchorElement>, ref: CanonicalSourceIdentity) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     if (isLocalReadingOwnerInvalidated() || openedAt.current !== getReadingOwnerRevision() ||
@@ -208,7 +199,7 @@ export function MangaSourceSelector({
       setIsOpen(false);
       return;
     }
-    const verified = linkedSources.some(row => row.sourceId === ref.sourceId && row.mangaId === ref.mangaId);
+    const verified = rows.some(row => row.sourceId === ref.sourceId && row.mangaId === ref.mangaId);
     if (verified) {
       if (discovery?.workId && discovery.verified.length > 1 && discovery.verified.every(candidate =>
         verifiedGroup?.sourceBindings.some(row => row.sourceId === candidate.sourceId && row.mangaId === candidate.mangaId))) {
@@ -238,12 +229,10 @@ export function MangaSourceSelector({
         </DialogHeader>
         <div className="divide-y divide-border-subtle">
           {rows.map(ref => {
-            const current = ref.sourceId === sourceId && ref.mangaId === mangaId;
+            const current = ref.sourceId === checked?.sourceId && ref.mangaId === checked.mangaId;
             const name = getSourceMetadata(ref.sourceId)?.name ?? ref.sourceId;
-            const label = progressLabel(ref);
             const className = cn("flex min-h-12 w-full items-center justify-between gap-2 px-2 py-2 text-left text-sm hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent", current && "font-bold");
-            const content = <><span className="min-w-0 break-words">{name}
-              {label && <span className="block text-xs text-text-secondary">{label}</span>}</span>
+            const content = <><span className="min-w-0 break-words">{name}</span>
               {current && <Check aria-hidden="true" size={18} />}</>;
             const key = JSON.stringify([ref.sourceId, ref.mangaId]);
             return current

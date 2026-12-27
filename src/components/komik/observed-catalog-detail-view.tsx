@@ -8,6 +8,8 @@ import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/c
 import { inspectObservedCatalog, type ObservedCatalogDetail } from "@/shared/lib/observed-catalog";
 import { sourceReadScope } from "@/shared/sources/content-policy";
 import { useSettingsStore } from "@/shared/store/settings-store";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
+import { useDownloadStore } from "@/shared/store/download-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
@@ -23,6 +25,8 @@ export function ObservedCatalogDetailView({refs,returnTo}:{refs:CanonicalSourceI
   const router=useRouter();
   const scope=useSettingsStore(sourceReadScope);
   const preferences=useSettingsStore(s=>s.perTitleSourcePreferences);
+  const offline=useDeviceOffline();
+  const downloads=useDownloadStore(s=>s.downloads);
   const history=useHistoryStore(s=>s.items);
   const disabled=useSourcePreferencesStore(s=>s.disabledSources);
 
@@ -54,7 +58,7 @@ export function ObservedCatalogDetailView({refs,returnTo}:{refs:CanonicalSourceI
   const preferred=existingChoices.size===1?[...existingChoices][0]:undefined;
   const decision=result.verified && (lastRead.length>0 || existingChoices.size<2) ? resolveCanonicalResume({
     bindings:refs,preferredSourceId:preferred,lastRead,
-    disabledSourceIds:disabled,
+    disabledSourceIds:disabled,deviceOffline:offline,cachedSourceRefs:Object.values(downloads).filter(ref=>ref.status==="downloaded"),
     unavailableSourceIds:refs.filter(ref=>!result.visible.some(row=>row.sourceId===ref.sourceId && row.mangaId===ref.mangaId)).map(ref=>ref.sourceId),
   }):null;
   const resume=()=>{
@@ -79,7 +83,7 @@ export function ObservedCatalogDetailView({refs,returnTo}:{refs:CanonicalSourceI
         sourceId={primary.sourceId}
         mangaId={primary.mangaId}
         actions={<>
-          {decision?.action === "unavailable" ? <p role="status">Chapter terakhir belum tersedia. Riwayatmu tetap tersimpan.</p> :
+          {(decision?.action === "unavailable" || decision?.action === "offline") ? <p role="status">Chapter terakhir belum tersedia. Riwayatmu tetap tersimpan.</p> :
             <Button variant="primary" onClick={resume}>{decision?.action === "resume" && decision.chapterId ? "Lanjut baca" : "Lihat chapter"}</Button>}
           <MangaSourceSelector sourceId={primary.sourceId} mangaId={primary.mangaId} title={primary.detail.title}
             verifiedSources={result.verified ? refs : undefined} alternatives={result.visible} returnTo={returnTo} />

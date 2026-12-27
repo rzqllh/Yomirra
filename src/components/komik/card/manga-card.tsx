@@ -10,8 +10,6 @@ import {
   Trash,
   Eye,
   Stack,
-  GitMerge,
-  ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { useReducedMotion } from "motion/react";
 import { getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
@@ -34,8 +32,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { MangaSourceSelector } from "../manga-source-selector";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import type { MangaKey, ReadingStatus } from "@/shared/types/collection";
@@ -124,36 +122,30 @@ export function MangaCard({
   index,
   className,
 }: MangaCardProps) {
-  const renderIdentityMenuItems = (actions: WorkIdentityMenuActions) => (
-    <>
-      {actions.onOpenManageSources && (
-        <DropdownMenuItem
-          onClick={actions.onOpenManageSources}
-          className="flex items-center gap-2 cursor-pointer text-xs"
-        >
-          <Stack size={14} />
-          <span>Kelola sumber</span>
-        </DropdownMenuItem>
-      )}
-      {actions.onOpenMergePicker && (
-        <DropdownMenuItem
-          onClick={actions.onOpenMergePicker}
-          className="flex items-center gap-2 cursor-pointer text-xs"
-        >
-          <GitMerge size={14} />
-          <span>Gabungkan judul</span>
-        </DropdownMenuItem>
-      )}
-      {actions.canUndoMerge && actions.onUndoMerge && (
-        <DropdownMenuItem
-          onClick={actions.onUndoMerge}
-          className="flex items-center gap-2 cursor-pointer text-xs"
-        >
-          <ArrowCounterClockwise size={14} />
-          <span>Batalkan penggabungan</span>
-        </DropdownMenuItem>
-      )}
-    </>
+  const [managementOpen, setManagementOpen] = React.useState(false);
+  const launchManagementAction = (action: () => void) => {
+    setManagementOpen(false);
+    // Allow the current dialog to close before opening its task-specific sheet.
+    requestAnimationFrame(action);
+  };
+  const managementDialog = (title: string, extra?: React.ReactNode) => (
+    <Dialog open={managementOpen} onOpenChange={setManagementOpen}>
+      <DialogContent className="max-w-sm" onCloseAutoFocus={event => {
+        event.preventDefault();
+        menuTrigger.current?.focus({ preventScroll: true });
+      }}>
+        <DialogHeader className="pr-12">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{manga.title}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          {workIdentityActions?.onOpenManageSources && <Button variant="outline" onClick={() => launchManagementAction(workIdentityActions.onOpenManageSources!)}>Kelola sumber</Button>}
+          {workIdentityActions?.onOpenMergePicker && <Button variant="outline" onClick={() => launchManagementAction(workIdentityActions.onOpenMergePicker!)}>Gabungkan judul</Button>}
+          {workIdentityActions?.canUndoMerge && workIdentityActions.onUndoMerge && <Button variant="outline" onClick={() => launchManagementAction(workIdentityActions.onUndoMerge!)}>Batalkan penggabungan</Button>}
+          {extra}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
   const publicationStatus = normalizePublicationStatus(manga.status);
   const publicationStatusLabel = formatDisplayStatus(publicationStatus);
@@ -245,7 +237,8 @@ export function MangaCard({
   const picker = isSourceDialogOpen && (
     <MangaSourceSelector open onOpenChange={setIsSourceDialogOpen} triggerRef={menuTrigger}
       sourceId={cardSourceId} mangaId={cardMangaId} title={manga.title}
-      alternatives={availableBindings} returnTo={fullPath} />
+      verifiedSources={manga.verifiedCatalogIdentity?.refs.some(ref => ref.sourceId === cardSourceId && ref.mangaId === cardMangaId) ? manga.verifiedCatalogIdentity.refs : undefined}
+      returnTo={fullPath} />
   );
   const cardAriaLabel = allowCatalogNavigation ? `Lihat katalog ${manga.title}` : `Lihat ${manga.title}`;
 
@@ -271,6 +264,7 @@ export function MangaCard({
     const effChapterTitle = resolvedChapterTitle ?? (effChapterId ? "Chapter" : "Detail");
     const readerHref = resumeHref ?? (effChapterId ? getReaderHref(sourceId, manga.id, effChapterId, fullPath) : getMangaDetailHref(sourceId, manga.id, fullPath));
     const detailHref = canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
+    const unavailableResume = !readerHref.includes("/read/");
 
     const updateItem = progressUpdateItem;
 
@@ -391,7 +385,7 @@ export function MangaCard({
                 />
               </div>
             </div>
-            <Button asChild variant="primary" className="shrink-0 px-3 text-xs">
+            {unavailableResume ? <div className="flex min-w-0 flex-col gap-1 text-xs"><span role="status">Chapter terakhir belum tersedia.</span><Link href={detailHref} aria-label={`Lihat detail komik ${manga.title}`} className="text-accent underline min-h-11 inline-flex items-center">Lihat detail</Link></div> : <Button asChild variant="primary" className="shrink-0 px-3 text-xs">
               <Link
                 href={readerHref}
                 prefetch={false}
@@ -405,7 +399,7 @@ export function MangaCard({
                 <Play weight="fill" aria-hidden="true" />
                 Lanjut
               </Link>
-            </Button>
+            </Button>}
           </>
         }
       >
@@ -418,31 +412,16 @@ export function MangaCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
               {pickerItem}
-              {workIdentityActions && (
-                <>
-                  <DropdownMenuSeparator />
-                  {renderIdentityMenuItems(workIdentityActions)}
-                </>
-              )}
-              <DropdownMenuSeparator />
-              {deletionRefs.length > 1 && (
-                <DropdownMenuItem onClick={event => {
-                  event.stopPropagation();
-                  scheduleRemoval([{ sourceId, mangaId: manga.id }]);
-                }} className="min-h-11 text-xs text-semantic-error">
-                  Hapus riwayat sumber ini
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                onClick={handleDeleteHistory}
-                className="flex items-center gap-2 cursor-pointer text-xs text-semantic-error focus:bg-semantic-error/10 focus:text-semantic-error"
-              >
-                <Trash size={14} />
-                <span>{deletionRefs.length > 1 ? "Hapus riwayat semua sumber (" + deletionRefs.length + ")" : "Hapus dari riwayat"}</span>
-              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setManagementOpen(true)}>Kelola riwayat</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {managementDialog("Kelola riwayat", <>
+          {deletionRefs.length > 1 && <Button variant="outline" className="text-semantic-error" onClick={() => {setManagementOpen(false); scheduleRemoval([{sourceId,mangaId:manga.id}]);}}>Hapus riwayat sumber ini</Button>}
+          <Button variant="outline" className="text-semantic-error" onClick={event => {setManagementOpen(false); handleDeleteHistory(event);}}>
+            <Trash size={14} /> {deletionRefs.length > 1 ? "Hapus riwayat semua sumber (" + deletionRefs.length + ")" : "Hapus dari riwayat"}
+          </Button>
+        </>)}
         {picker}
       </MangaCardLayout>
     );
@@ -556,12 +535,13 @@ export function MangaCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
               {pickerItem}
-              {workIdentityActions && renderIdentityMenuItems(workIdentityActions)}
+              {workIdentityActions && <DropdownMenuItem onSelect={() => setManagementOpen(true)}>Kelola koleksi</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </>
       {picker}
+      {workIdentityActions && managementDialog("Kelola koleksi")}
     </MangaCardLayout>
   );
 }

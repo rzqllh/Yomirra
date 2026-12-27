@@ -18,6 +18,8 @@ import { useSourcePreferencesStore } from "@/shared/store/source-preferences-sto
 import { useLibraryStore } from "@/shared/store/library-store";
 import { collectExplicitNsfwRefs, resolveVerifiedWorkResume } from "@/shared/lib/work-resolution";
 import { readingProgress } from "./card/reading-progress";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
+import { useDownloadStore } from "@/shared/store/download-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { Button } from "@/components/ui/button";
 import { classifyContent } from "@/shared/sources/content-policy";
@@ -138,6 +140,8 @@ function MangaDetailContent({
   const readerReturnTo = backHref;
 
   const getLatestForManga = useHistoryStore((state) => state.getLatestForManga);
+  const offline = useDeviceOffline();
+  const downloads = useDownloadStore(state => state.downloads);
   const historyItems = useHistoryStore((state) => state.items); // keep subscription
   const chapters = useValidatedChapters(sourceId, mangaId, sourceChapters, detail, historyItems);
   const issues = useMemo(() => chapterIssues(mangaId, chapters ?? [], detail), [mangaId, chapters, detail]);
@@ -154,6 +158,7 @@ function MangaDetailContent({
   const saved = useLibraryStore(state => state.items);
   const decision = isMounted && group ? resolveVerifiedWorkResume({
     group, historyItems, disabledSources, hideNsfw, perTitlePrefs: {},
+    deviceOffline: offline, cachedSourceRefs: Object.values(downloads).filter(item=>item.status==="downloaded"),
     explicitNsfwRefs: collectExplicitNsfwRefs([...Object.values(saved), ...Object.values(historyItems)], showNonExplicit),
   }).decision : null;
   const cursor = decision?.action === "resume" && decision.chapterId
@@ -256,10 +261,10 @@ function MangaDetailContent({
   }, [continueChapterId, chapters, historyItem, sameSource, cursor]);
 
   const renderMainAction = () => {
-    if (decision?.action === "unavailable" || (sameSource && continueChapterId && !chapters?.some(ch => ch.id === continueChapterId && !ch.isLocked))) {
+    if (decision?.action === "unavailable" || decision?.action === "offline" || (!offline && sameSource && continueChapterId && !chapters?.some(ch => ch.id === continueChapterId && !ch.isLocked))) {
       return <p role="status">Chapter terakhir belum tersedia. Riwayatmu tetap tersimpan.</p>;
     }
-    if ((sameSource && chapterLoadError) || (!startChapterId && !continueChapterId)) {
+    if ((!offline && sameSource && chapterLoadError) || (!startChapterId && !continueChapterId) || (offline && !continueChapterId)) {
       return (
         <div className="w-full md:w-auto mt-2 md:mt-0">
           <Button disabled variant="outline" size="lg" className="w-full px-3 md:w-auto md:min-w-52">

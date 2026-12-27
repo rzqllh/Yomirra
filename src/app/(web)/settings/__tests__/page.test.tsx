@@ -210,20 +210,15 @@ describe("SettingsPage - Update Checker UI", () => {
 
   it("links each category to its panel and keeps the guide below the five sections", async () => {
     await renderWithMount();
-    const nav = screen.getByRole("navigation", { name: "Kategori pengaturan" });
-    expect(nav.classList.contains("sticky")).toBe(true);
-    expect(nav.classList.contains("top-(--settings-sticky-top)")).toBe(true);
-    expect(nav.querySelector('a[aria-current="location"]')?.getAttribute("href")).toBe("#akun");
-    expect(nav.className).toContain("lg:self-start");
+    expect(screen.queryByRole("navigation", { name: "Kategori pengaturan" })).toBeNull();
     const panels = [...document.querySelectorAll<HTMLElement>("[data-settings-content] > section[data-settings-section]")];
     expect(panels.map(panel => panel.querySelector("h2")?.textContent)).toEqual([
-      "1. Akun & Sinkronisasi",
-      "2. Tampilan & Gaya Komik",
-      "3. Pengalaman Membaca",
-      "4. Pembaruan & Konten",
-      "5. Penyimpanan & Zona Berbahaya",
+      "Akun & Sinkronisasi",
+      "Tampilan",
+      "Membaca",
+      "Pembaruan & Konten",
+      "Penyimpanan",
     ]);
-    expect([...nav.querySelectorAll("a")].map(link => link.hash)).toEqual(panels.map(panel => "#" + panel.id));
     expect(panels[1].querySelectorAll(".surface-choice[aria-pressed=true] svg")).toHaveLength(1);
     const picker = within(panels[2]).getByRole("group", { name: "Latar bacaan" });
     const preview = panels[2].querySelector(".settings-canvas-preview");

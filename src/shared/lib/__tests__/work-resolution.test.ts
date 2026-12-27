@@ -502,11 +502,17 @@ describe("work-resolution consolidation", () => {
       for (const cards of [
         projectHistory([{ ...legacy, isNsfw: true }, confirmed], options),
         projectHistory([legacy, confirmed], { ...options, readingStatusByManga: { "komiku-ii::901": "completed" } }),
-        projectHistory([legacy, confirmed], { ...options, disabledSourceIds: ["komiku-ii"] }),
       ]) {
         expect(cards).toHaveLength(1);
         expect(cards[0]?.resumeHref).toBe(expected);
       }
+      // An explicit disable prevents the exact latest cursor from opening;
+      // keep the still-available work visible, never rewind to the older source.
+      const disabled = projectHistory([legacy, confirmed], { ...options, disabledSourceIds: ["komiku-ii"] });
+      expect(disabled).toHaveLength(1);
+      expect(disabled[0]?.resumeHref).toBe(disabled[0]?.canonicalDetailHref);
+      const hidden = projectHistory([legacy, confirmed], { ...options, disabledSourceIds: ["komiku-ii", "shinigami"] });
+      expect(hidden).toHaveLength(0);
     });
 
     it.each(["current-saved-id", "retired-saved-id"])("excludes a completed saved work under %s", (savedId) => {
@@ -567,6 +573,21 @@ describe("work-resolution consolidation", () => {
       expect(cards[0]?.canonicalDetailHref).toBe(
         "/catalog/saved/shinigami%3A%3Areading-1"
       );
+    });
+
+    it("only resumes the exact latest downloaded chapter offline on Home", () => {
+      const latest: HistoryItem = {sourceId:"komiku",mangaId:"work",mangaTitle:"Work",
+        chapterId:"new",chapterTitle:"Chapter 2",readAt:2000};
+      const old = {...latest, chapterId:"old", chapterTitle:"Chapter 1", readAt:1000};
+      const options = {
+        rawHistoryItems:[latest], historyItemsMap:{latest,old},savedLibraryMap:{},
+        perTitlePrefs:{},readingStatusByManga:{},disabledSourceIds:[],hideNsfw:true,
+        nsfwStatus:"KNOWN" as const,nsfwSourceIds:new Set<string>(),deviceOffline:true,
+      };
+      const noCache = resolveContinueReadingWorks({...options,cachedSourceRefs:[old]});
+      expect(noCache[0]?.resumeHref).toBe(noCache[0]?.canonicalDetailHref);
+      const exact = resolveContinueReadingWorks({...options,cachedSourceRefs:[latest]});
+      expect(exact[0]?.resumeHref).toBe("/manga/komiku/work/read/new?returnTo=%2F");
     });
 
     it("resumes a newer reread below the highest milestone", () => {

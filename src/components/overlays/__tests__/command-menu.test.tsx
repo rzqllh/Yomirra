@@ -112,9 +112,10 @@ describe("Quick Search scope and dialog", () => {
     vi.spyOn(apiClient, "searchGlobal").mockResolvedValue({ resultsBySource: { a: { results: [], error: "Batas permintaan tercapai", errorCode: "RATE_LIMITED" } } });
     open();
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "work" } });
-    await screen.findByText("Batas permintaan tercapai");
+    await screen.findByText("Pencarian belum bisa dimuat. Coba lagi.");
+    expect(screen.queryByText("Batas permintaan tercapai")).toBeNull();
     expect(screen.queryByText("Tidak ada hasil di sumber Jelajah ini.")).toBeNull();
-    expect(screen.getByText(/memakai pilihan sumber Cari/)).toBeTruthy();
+    expect(screen.getByText(/dengan sumber Cari/)).toBeTruthy();
   });
 
   it("does not search a disabled Jelajah source and does not broaden the scope", async () => {
@@ -122,7 +123,7 @@ describe("Quick Search scope and dialog", () => {
     const search = vi.spyOn(apiClient, "searchGlobal").mockResolvedValue(response("b"));
     open();
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "work" } });
-    await screen.findByText(/Sumber Jelajah yang dipilih sedang tidak tersedia/);
+    await screen.findByText(/Sumber ini belum tersedia/);
     expect(search).not.toHaveBeenCalled();
   });
 

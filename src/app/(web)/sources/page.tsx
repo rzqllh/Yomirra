@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
 import { sourceCardObservation } from "@/shared/sources/health-evidence";
-import { HardDrives, ShieldWarning, WarningCircle } from "@phosphor-icons/react";
+import { HardDrives, ShieldWarning } from "@phosphor-icons/react";
 import { SourceListSkeleton } from "@/components/skeletons/source-list-skeleton";
 import { EmptyState } from "@/components/states/empty-state";
 import { SearchInput } from "@/components/ui/search-input";
@@ -126,27 +126,6 @@ export default function SourcesPage() {
       <Surface variant="base" className="min-h-screen">
         <PageContainer variant="management" hasMobileHeader>
           <DestinationHeader destination="sources" />
-
-          {/* Source Mental Model Guidance Banner */}
-          <div className="ink-notice-info flex flex-col justify-between gap-2.5 p-3.5 text-xs sm:flex-row sm:items-center">
-            <p className="font-medium leading-relaxed">
-              Sumber nonaktif tidak dipakai di Beranda, Jelajah, dan Populer. Kamu tetap bisa memilihnya secara manual saat mencari.
-            </p>
-          </div>
-
-          <aside
-            aria-labelledby="source-notice-title"
-            className="ink-notice-warn flex items-start gap-2.5 p-3.5 text-sm"
-          >
-            <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-            <div className="space-y-1">
-              <h2 id="source-notice-title" className="font-display font-extrabold">Pemberitahuan sumber</h2>
-              <ul className="space-y-1 text-xs leading-relaxed">
-                <li><strong>WestManga</strong> pernah menolak permintaan Yomirra. Jika katalog gagal dimuat, pilih sumber lain.</li>
-                <li><strong>MangaDex</strong> dapat menampilkan judul meski sampul atau chapter belum tersedia. Jika chapter gagal dibuka, cari judul yang sama di sumber lain.</li>
-              </ul>
-            </div>
-          </aside>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <SearchInput

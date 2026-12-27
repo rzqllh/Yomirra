@@ -13,6 +13,7 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
 import { useDownloadStore } from "@/shared/store/download-store";
 import { resolveCanonicalResume } from "@/shared/lib/canonical-resume";
 import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
@@ -59,17 +60,7 @@ export function ReadingTab({
   const libraryItems = useLibraryStore(state => state.items);
   const disabledSources = useSourcePreferencesStore(state => state.disabledSources);
   const downloads = useDownloadStore(state => state.downloads);
-  const [deviceOffline, setDeviceOffline] = React.useState(false);
-  React.useEffect(() => {
-    const check = () => setDeviceOffline(navigator.onLine === false);
-    check();
-    window.addEventListener("online", check);
-    window.addEventListener("offline", check);
-    return () => {
-      window.removeEventListener("online", check);
-      window.removeEventListener("offline", check);
-    };
-  }, []);
+  const deviceOffline = useDeviceOffline();
 
   const visibleHistory = React.useMemo(
     () =>

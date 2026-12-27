@@ -69,9 +69,10 @@ test("history removal offers a compact Undo at 320px", async ({ page }) => {
   const options = page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true });
   await expect(options).toBeVisible({ timeout: 15_000 });
   await options.click();
-  await expect(page.getByRole("menuitem", { name: "Hapus riwayat sumber ini", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", {name: "Kelola riwayat", exact:true}).click();
+  await expect(page.getByRole("button", { name: "Hapus riwayat sumber ini", exact: true })).toBeVisible();
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("menuitem", { name: "Hapus riwayat semua sumber (2)", exact: true }).click();
+  await page.getByRole("button", { name: "Hapus riwayat semua sumber (2)", exact: true }).click();
 
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Riwayat akan dihapus" });
   const undo = toast.getByRole("button", { name: "Urungkan", exact: true });
@@ -237,8 +238,9 @@ test("merged group hides merge CTA without eligible duplicates and renders opaqu
   await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Pilih sumber", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("menuitem", { name: "Gabungkan judul", exact: true })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Kelola sumber", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Kelola riwayat", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Gabungkan judul", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Kelola sumber", exact: true }).click();
 
   const overlay = page.locator(".work-identity-sheet-overlay");
   const sheet = page.locator(".work-identity-sheet");

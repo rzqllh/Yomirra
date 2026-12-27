@@ -20,6 +20,15 @@ import type { MangaUpdateItem } from "@/shared/types/update";
 import { useManualUpdateCheck } from "@/shared/hooks/use-manual-update-check";
 import { useUpdateGroups } from "@/shared/hooks/use-update-groups";
 import { useUpdateVisibility } from "@/shared/hooks/use-update-visibility";
+import { useVerifiedSourceGroup } from "@/shared/hooks/use-verified-source-group";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useDownloadStore } from "@/shared/store/download-store";
+import { resolveCanonicalResume } from "@/shared/lib/canonical-resume";
+import { canonicalSourceKey } from "@/shared/lib/canonical-identity";
+import { collectExplicitNsfwRefs, isWorkContentVisible, isCanonicalBindingAvailable, resolveSourceMetadata } from "@/shared/lib/work-resolution";
+import { useSettingsStore } from "@/shared/store/settings-store";
+import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { EmptyState } from "@/components/states/empty-state";
@@ -120,16 +129,37 @@ function getWeeklyChapter(update?: MangaUpdateItem, linkedSources?: SourceRef[])
 }
 
 export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen, showScheduleDay = false }: UpdateCardProps) {
-  const hasHistory = Boolean(historyItem?.chapterId);
+  const offline = useDeviceOffline();
+  const group = useVerifiedSourceGroup(item.sourceId, item.mangaId);
+  const history = useHistoryStore(state => state.items);
+  const disabled = useSourcePreferencesStore(state => state.disabledSources);
+  const downloads = useDownloadStore(state => state.downloads);
+  const saved = useLibraryStore(state => state.items);
+  const hideNsfw = useSettingsStore(state => state.hideNsfw);
+  const showNonExplicit = useSettingsStore(state => state.showNonExplicit);
+  const {status: nsfwStatus, ids: nsfwSourceIds} = useNsfwSourceIds();
+  const allBindings = group?.sourceBindings ?? [item];
+  const explicitNsfwRefs = collectExplicitNsfwRefs([...Object.values(history), ...Object.values(saved)], showNonExplicit);
+  const bindings = allBindings.filter(ref => isWorkContentVisible({ ...ref, hideNsfw, showNonExplicit, nsfwStatus, nsfwSourceIds, explicitNsfwRefs }));
+  const keys = new Set(allBindings.map(ref => canonicalSourceKey(ref.sourceId, ref.mangaId)));
+  const candidates = [...Object.values(history), ...(historyItem ? [historyItem] : [])].filter(ref =>
+    ref.chapterId && keys.has(canonicalSourceKey(ref.sourceId, ref.mangaId)));
+  const cache = Object.values(downloads).filter(ref => ref.status === "downloaded");
+  const unavailable = bindings.filter(ref => resolveSourceMetadata(ref.sourceId) && !isCanonicalBindingAvailable(ref,disabled)).map(ref => ref.sourceId);
+  const decision = resolveCanonicalResume({bindings, lastRead:candidates, disabledSourceIds:disabled, unavailableSourceIds:unavailable, deviceOffline:offline, cachedSourceRefs:cache});
+  const latestHistory = candidates.sort((a,b) => b.readAt-a.readAt || JSON.stringify([a.sourceId,a.mangaId,a.chapterId]).localeCompare(JSON.stringify([b.sourceId,b.mangaId,b.chapterId]),"en"))[0];
+  const currentHistory = latestHistory && bindings.some(ref => canonicalSourceKey(ref.sourceId, ref.mangaId) === canonicalSourceKey(latestHistory.sourceId, latestHistory.mangaId)) ? latestHistory : undefined;
+  const hasHistory = Boolean(latestHistory);
+  const unavailableResume = hasHistory && decision.action !== "resume";
   const detailHref = getMangaDetailHref(item.sourceId, item.mangaId, "/updates");
   const chapterSource = item.latestChapterSource === undefined ? item : item.latestChapterSource;
   let readerHref = detailHref;
-  if (historyItem?.chapterId) {
-    readerHref = getReaderHref(historyItem.sourceId, historyItem.mangaId, historyItem.chapterId, "/updates");
-  } else if (item.latestChapterId && chapterSource) {
+  if (hasHistory && decision.action === "resume" && decision.chapterId) {
+    readerHref = getReaderHref(decision.source.sourceId, decision.source.mangaId, decision.chapterId, "/updates");
+  } else if (!hasHistory && !offline && item.latestChapterId && chapterSource && !disabled.includes(chapterSource.sourceId)) {
     readerHref = getReaderHref(chapterSource.sourceId, chapterSource.mangaId, item.latestChapterId, "/updates");
   }
-  const actionLabel = hasHistory ? "Lanjut" : readerHref === detailHref ? "Detail" : "Rilis terbaru";
+  const actionLabel = unavailableResume ? "Detail" : hasHistory ? "Lanjut" : readerHref === detailHref ? "Detail" : "Rilis terbaru";
   const isUnread = Boolean(item.latestChapterId && !item.seenAt);
   const isWithin24h = item.detectedAt
     ? Date.now() - new Date(item.detectedAt).getTime() < 24 * 60 * 60 * 1000
@@ -140,8 +170,8 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen, sh
   const scheduleMeta = item.effectiveDay === -2
     ? dayName
     : `${item.releaseDay !== undefined ? "Jadwal" : "Estimasi"} · ${dayName}`;
-  const lastRead = historyItem?.chapterTitle?.trim() ||
-    (historyItem?.chapterNumber != null ? `Chapter ${historyItem.chapterNumber}` : undefined);
+  const lastRead = currentHistory?.chapterTitle?.trim() ||
+    (currentHistory?.chapterNumber != null ? `Chapter ${currentHistory.chapterNumber}` : undefined);
   const latest = item.latestChapterTitle?.trim() ||
     (item.latestChapterNumber != null ? `Chapter ${item.latestChapterNumber}` : undefined);
 
@@ -203,13 +233,14 @@ export function UpdateCard({ item, historyItem, onScheduleChange, onMarkSeen, sh
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button asChild variant="primary" className="min-w-0 flex-1 gap-1.5 px-3 text-xs">
+          {unavailableResume && <span role="status" className="text-xs text-text-muted">Chapter terakhir belum tersedia.</span>}
+          <Button asChild variant={unavailableResume ? "outline" : "primary"} className="min-w-0 flex-1 gap-1.5 px-3 text-xs">
             <Link
               href={readerHref}
               prefetch={false}
               aria-label={`${actionLabel} ${item.mangaTitle}`}
             >
-              {hasHistory ? <Play weight="fill" aria-hidden="true" /> : <BookOpen aria-hidden="true" />}
+              {hasHistory && !unavailableResume ? <Play weight="fill" aria-hidden="true" /> : <BookOpen aria-hidden="true" />}
               {actionLabel}
             </Link>
           </Button>

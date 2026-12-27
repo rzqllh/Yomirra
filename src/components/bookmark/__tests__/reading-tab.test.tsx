@@ -45,7 +45,9 @@ describe("ReadingTab", () => {
   it("does not resume a disabled provider even with a legacy cursor", () => {
     useSourcePreferencesStore.setState({ disabledSources: ["komiku"] });
     render(<ReadingTab groupedHistory={groupedHistory} pendingDeletions={new Set()} onRemoveHistory={vi.fn()} />);
-    expect(screen.getByRole("link", { name: /lanjut (?:baca|membaca) nano machine/i }).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
+    expect(screen.queryByRole("link", { name: /lanjut (?:baca|membaca) nano machine/i })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Chapter terakhir belum tersedia");
+    expect(screen.getByRole("link", {name: "Lihat detail komik Nano Machine"}).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
     fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
     expect(screen.queryByRole("menuitem", { name: "Buka detail komik" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Pilih sumber" }).getAttribute("href")).toBeNull();
@@ -80,6 +82,15 @@ describe("ReadingTab", () => {
     expect(continueLink.getAttribute("href")).toBe("/manga/komiku/nano-machine/read/chapter-12?returnTo=%2Fbookmark");
     expect(continueLink.querySelector("button")).toBeNull();
     expect(container.querySelector("a button, button a, a a")).toBeNull();
+  });
+
+  it("keeps destructive actions within the explicit history management dialog", async () => {
+    render(<ReadingTab groupedHistory={groupedHistory} pendingDeletions={new Set()} onRemoveHistory={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole("button", {name:"Opsi untuk Nano Machine"}), {key:"Enter"});
+    expect(screen.queryByRole("menuitem",{name:"Hapus dari riwayat"})).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem",{name:"Kelola riwayat"}));
+    expect(await screen.findByRole("dialog",{name:"Kelola riwayat"})).toBeDefined();
+    expect(screen.getByRole("button",{name:"Hapus dari riwayat"})).toBeDefined();
   });
 
   it("provides accessible options menu and continue actions", () => {

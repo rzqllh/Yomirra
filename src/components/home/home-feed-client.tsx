@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { useReducedMotion } from "motion/react";
 import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
+import { useDownloadStore } from "@/shared/store/download-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import {
@@ -65,6 +67,8 @@ export function HomeFeedClient({
   const [isMounted, setIsMounted] = React.useState(false);
   React.useEffect(() => setIsMounted(true), []);
 
+  const downloads = useDownloadStore(state => state.downloads);
+  const deviceOffline = useDeviceOffline();
   const identityOverlay = useLibraryIdentityStore(state => state.overlay);
   const storedHiddenFromHome = useSourcePreferencesStore(state => state.hiddenFromHomeSources);
   const historyItemsMap = useHistoryStore((state) => state.items);
@@ -106,9 +110,13 @@ export function HomeFeedClient({
       nsfwStatus,
       nsfwSourceIds,
       limit: 10,
+      deviceOffline,
+      cachedSourceRefs: Object.values(downloads).filter(item => item.status === "downloaded"),
     });
   }, [
     isMounted,
+    deviceOffline,
+    downloads,
     identityOverlay,
     historyItemsMap,
     getContinueReadingBySource,

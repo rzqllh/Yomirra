@@ -9,7 +9,6 @@ import { canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups, c
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
-import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { isWorkContentVisible, collectExplicitNsfwRefs, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
@@ -163,8 +162,7 @@ export function useBookmarkReading() {
     });
 
     return Object.values(groups)
-      .filter(group => group.chapters.some(item => !isSourceDisabled(item.sourceId) &&
-        dynamicSourceRegistry.get(item.sourceId)?.status !== "unavailable"))
+      .filter(group => [...group.chapters, ...(group.sourceBindings ?? [])].some(item => !isSourceDisabled(item.sourceId)))
       .filter((group) => !isOnHold(group.preferenceAliases ?? [], readingStatusByManga))
       .sort((a, b) => b.latestReadAt - a.latestReadAt);
   }, [isSourceDisabled, historyItems, komikuIIAliases, verifiedIndex, verifiedGroupByKey, preferenceAliasesByGroup, readingStatusByManga]);

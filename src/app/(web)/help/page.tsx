@@ -19,9 +19,9 @@ const topics = [
   },
   {
     title: "Judul yang sama muncul di beberapa sumber",
-    answer: "Satu komik bisa tersedia di beberapa sumber. Jika Yomirra mengenali hubungan antarsumber, kartu komik bisa menampilkan pilihan sumber. Jika belum, kamu mungkin melihat beberapa kartu untuk komik yang sama. Di Library, pilih Tinjau untuk membandingkan posisi baca dan menentukan sumber utama. Pilih Kelola sumber untuk mengganti pilihan atau memisahkan judul. Nomor chapter bisa berbeda di setiap sumber.",
+    answer: "Buka detail komik atau pilih sumber dari menu kartu. Jika judul yang sama masih terpisah, gunakan Kelola riwayat di Library. Chapter dan progres tiap sumber tetap tersimpan.",
     link: "/bookmark",
-    linkLabel: "Tinjau di Library",
+    linkLabel: "Buka Library",
   },
   {
     title: "Progres baca atau bookmark belum disinkronkan",

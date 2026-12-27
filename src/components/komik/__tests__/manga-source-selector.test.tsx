@@ -94,6 +94,17 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     expect(useSettingsStore.getState().perTitleSourcePreferences["saved-frieren-123"]).toBeUndefined();
   });
 
+  it("does not offer unverified observed alternatives", () => {
+    render(<MangaSourceSelector sourceId="komiku" mangaId="frieren-indo" title="Sousou no Frieren" alternatives={[{sourceId:"shinigami",mangaId:"other-work"}]} open />);
+    expect(screen.queryByText("Shinigami")).toBeNull();
+  });
+
+  it("uses the persisted preference as the checked row", () => {
+    useSettingsStore.setState({ perTitleSourcePreferences: {"saved-frieren-123":"mangadex"} });
+    render(<MangaSourceSelector sourceId="komiku" mangaId="frieren-indo" title="Sousou no Frieren" open />);
+    expect(screen.getByRole("button", { name:"MangaDex" }).getAttribute("aria-current")).toBe("true");
+  });
+
   it("discovers verified sources from the reverse direction", () => {
     render(<MangaSourceSelector sourceId="mangadex" mangaId="frieren-md" title="Sousou no Frieren" />);
     fireEvent.click(screen.getByText("MangaDex"));

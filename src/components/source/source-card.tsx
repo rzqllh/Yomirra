@@ -43,12 +43,12 @@ type ReaderHealth = {
 function getReaderHealth(status: string): ReaderHealth {
   if (status === "online") return { label: "Normal", variant: "success" }
   if (status === "slow") return { label: "Lambat", variant: "warning" }
-  if (status === "degraded") return { label: "Pemeriksaan tidak stabil", variant: "warning" }
+  if (status === "degraded") return { label: "Sedang bermasalah", variant: "warning" }
   if (status === "in-fix") return { label: "Dalam perbaikan", variant: "warning" }
   if (status === "in-dev") return { label: "Dalam pengembangan", variant: "muted" }
   if (status === "disabled") return { label: "Tidak aktif", variant: "warning" }
   if (status === "unknown") return { label: "Belum diperiksa", variant: "muted" }
-  return { label: "Pemeriksaan belum berhasil", variant: "warning" }
+  return { label: "Belum tersedia", variant: "warning" }
 }
 
 export function SourceCard({ source, onUpdate }: SourceCardProps) {
@@ -67,8 +67,8 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   const coveragePresentation = sourceCoveragePresentation(coverage, evidence?.readerFresh === true)
   const evidenceLabels = {
     Operational: { label: coveragePresentation.label, variant: "success" },
-    Degraded: { label: "Pemeriksaan tidak stabil", variant: "warning" },
-    Unavailable: { label: "Pemeriksaan belum berhasil", variant: "warning" },
+    Degraded: { label: "Sedang bermasalah", variant: "warning" },
+    Unavailable: { label: "Belum tersedia", variant: "warning" },
     "Cache-only": { label: "Status belum diperbarui", variant: "muted" },
     Stale: { label: "Status belum diperbarui", variant: "muted" },
     Unknown: { label: coveragePresentation.label, variant: "muted" },
@@ -226,9 +226,6 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
                   )}>
                     {isUnavailable ? "Sumber belum tersedia." : "Sumber sedang bermasalah. Coba lagi nanti."}
                   </p>
-                  {source.healthStats?.lastChecked && source.healthStats.lastChecked !== "Belum diperiksa" && (
-                    <p className="mt-1 text-xs text-text-muted">Diperiksa: {source.healthStats.lastChecked}</p>
-                  )}
                 </div>
                 <button
                   type="button"
@@ -255,18 +252,17 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
               onCheckedChange={() => {
                 toggleSource(source.id)
                 window.dispatchEvent(new Event("sources_updated"))
-                router.refresh()
               }}
               label={`Tampilkan ${source.name} di Jelajah`}
             />
             <div className="min-w-0">
               <p className="text-xs font-bold text-text-primary">
-                {source.maintenance ? "Dijeda" : !source.isEnabled ? "Dinonaktifkan pengelola" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
+                {source.maintenance ? "Dijeda" : !source.isEnabled ? "Nonaktif" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
               </p>
               <p className="truncate text-xs text-text-muted">
                 {!isPreferenceEnabled && DEFAULT_DISABLED_SOURCE_IDS.some(id => id === source.id)
-                  ? "Belum lulus uji baca lengkap"
-                  : "Pengaturan sumber untuk Jelajah"}
+                  ? "Belum tersedia untuk dibaca"
+                  : "Tampilkan di Jelajah"}
               </p>
             </div>
           </div>

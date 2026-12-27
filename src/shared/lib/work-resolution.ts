@@ -788,6 +788,8 @@ export interface ResolveContinueReadingWorksOptions {
   nsfwSourceIds: ReadonlySet<string>;
   limit?: number;
   identityOverlay?: LibraryIdentityOverlayView;
+  deviceOffline?: boolean;
+  cachedSourceRefs?: ReadonlyArray<CanonicalSourceIdentity & { chapterId?: string }>;
 }
 
 /**
@@ -806,6 +808,8 @@ export function resolveContinueReadingWorks({
   showNonExplicit = false,
   limit = 10,
   identityOverlay,
+  deviceOffline = false,
+  cachedSourceRefs = [],
 }: ResolveContinueReadingWorksOptions): ContinueReadingWorkCard[] {
   const explicitNsfwRefs = collectExplicitNsfwRefs([
     ...Object.values(savedLibraryMap),
@@ -815,10 +819,6 @@ export function resolveContinueReadingWorks({
   const isEligible = (item: HistoryItem) => {
     const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
     if (readingStatusByManga[mangaKey] === "completed") return false;
-    if (disabledSourceIds.includes(item.sourceId)) return false;
-
-    const source = resolveSourceMetadata(item.sourceId);
-    if (source?.status === "unavailable") return false;
     return isWorkContentVisible({
       sourceId: item.sourceId,
       mangaId: item.mangaId,
@@ -897,12 +897,13 @@ export function resolveContinueReadingWorks({
     seen.add(catalogKey);
 
     if (!group) {
-      cards.push({
-        ...item,
-        canonicalDetailHref: getCanonicalSavedDetailHref(
-          `${item.sourceId}::${item.mangaId}`
-        ),
+      if (disabledSourceIds.includes(item.sourceId)) continue;
+      const canonicalDetailHref = getCanonicalSavedDetailHref(`${item.sourceId}::${item.mangaId}`);
+      const decision = resolveCanonicalResume({
+        bindings: [item], lastRead: [item], disabledSourceIds, deviceOffline, cachedSourceRefs,
+        unavailableSourceIds: isCanonicalBindingAvailable(item, disabledSourceIds) ? [] : [item.sourceId],
       });
+      cards.push({...item, canonicalDetailHref, resumeHref: resolveCanonicalResumeHref(decision, canonicalDetailHref, "/")});
       continue;
     }
 
@@ -916,12 +917,14 @@ export function resolveContinueReadingWorks({
       nsfwSourceIds,
       explicitNsfwRefs,
       requireKnownSource: false,
+      deviceOffline,
+      cachedSourceRefs,
       historyAliasBinding: (cursor) => {
         const alias = eligibleAlias(cursor);
         if (alias && isEligible(cursor) && isEligible({ ...cursor, ...alias })) return alias;
       },
     });
-    if (resume.safeBindings.length === 0) continue;
+    if (!resume.safeBindings.some(ref => !disabledSourceIds.includes(ref.sourceId))) continue;
 
     const linkId =
       group.members[0].id ??
@@ -940,7 +943,7 @@ export function resolveContinueReadingWorks({
       ? { sourceId: selected.sourceId, mangaId: selected.mangaId, chapterId: "", readAt: item.readAt,
           mangaTitle: item.mangaTitle, sourceName: resolveSourceMetadata(selected.sourceId)?.name }
       : item;
-    const readingSources = resume.safeBindings.map(ref => ({ sourceId: ref.sourceId, mangaId: ref.mangaId, title: display.mangaTitle }));
+    const readingSources = resume.safeBindings.filter(ref => !disabledSourceIds.includes(ref.sourceId)).map(ref => ({ sourceId: ref.sourceId, mangaId: ref.mangaId, title: display.mangaTitle }));
     cards.push({ ...display, canonicalDetailHref, resumeHref, ...(readingSources.length > 1 ? { readingSources } : {}) });
   }
 

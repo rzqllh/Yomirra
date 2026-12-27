@@ -2,6 +2,8 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { UpdatesList } from '../updates-list';
 import { useUpdateStore } from '@/shared/store/update-store';
+import { useHistoryStore } from '@/shared/store/history-store';
+import { useSourcePreferencesStore } from '@/shared/store/source-preferences-store';
 import { useLibraryStore } from '@/shared/store/library-store';
 import { useUpdateChecker } from '@/shared/hooks/use-update-checker';
 import { getReadingOwnerRevision } from '@/shared/lib/local-data-owner';
@@ -70,6 +72,22 @@ describe('UpdatesList Component', () => {
     render(<UpdatesList initialDay="all" />);
     expect(screen.queryByText('Judul privat')).toBeNull();
     expect(screen.getByText(/Belum ada jadwal/i)).toBeTruthy();
+  });
+
+  it('resumes the newest verified alternate cursor, without rewinding when disabled', () => {
+    useSourcePreferencesStore.setState({disabledSources:[]});
+    const a={sourceId:"komiku",mangaId:"work-a"}, b={sourceId:"shinigami",mangaId:"work-b"};
+    const when="2026-11-23T12:00:00.000Z";
+    useLibraryStore.setState({items:{saved:{...a,id:"saved",title:"Karya",addedAt:when,updatedAt:when,status:"ONGOING",linkedSources:[{...b,addedAt:0,matchConfidence:"CONFIRMED"}]}}});
+    useHistoryStore.setState({items:{old:{...a,mangaTitle:"Karya",chapterId:"first",readAt:100},latest:{...b,mangaTitle:"Karya",chapterId:"last",readAt:200}}});
+    vi.mocked(useUpdateStore,{partial:true}).mockReturnValue({items:{},markAllAsSeen:mockMarkAllAsSeen});
+    const {rerender}=render(<UpdatesList initialDay="all"/>);
+    expect(screen.getByRole("link",{name:"Lanjut Karya"}).getAttribute("href")).toContain("/manga/shinigami/work-b/read/last");
+    act(()=>useSourcePreferencesStore.setState({disabledSources:["shinigami"]}));
+    rerender(<UpdatesList initialDay="all"/>);
+    expect(screen.queryByRole("link",{name:"Lanjut Karya"})).toBeNull();
+    expect(screen.getByText("Chapter terakhir belum tersedia.")).toBeDefined();
+    act(()=>{useHistoryStore.setState({items:{}});useSourcePreferencesStore.setState({disabledSources:[]});});
   });
 
   it('identifies today independently of the selected day and item counts', () => {

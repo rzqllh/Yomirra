@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useMotionValueEvent, useScroll } from "motion/react";
 import packageInfo from "../../../package.json";
 import {
   UserCircle,
@@ -56,11 +55,11 @@ import {
 } from "@/shared/lib/yomirra-storage";
 
 const categories = {
-  account: { id: "akun", title: "1. Akun & Sinkronisasi", label: "Akun" },
-  appearance: { id: "tampilan", title: "2. Tampilan & Gaya Komik", label: "Tampilan" },
-  reading: { id: "membaca", title: "3. Pengalaman Membaca", label: "Membaca" },
-  updates: { id: "pembaruan", title: "4. Pembaruan & Konten", label: "Pembaruan" },
-  storage: { id: "penyimpanan", title: "5. Penyimpanan & Zona Berbahaya", label: "Penyimpanan" },
+  account: { id: "akun", title: "Akun & Sinkronisasi", label: "Akun" },
+  appearance: { id: "tampilan", title: "Tampilan", label: "Tampilan" },
+  reading: { id: "membaca", title: "Membaca", label: "Membaca" },
+  updates: { id: "pembaruan", title: "Pembaruan & Konten", label: "Pembaruan" },
+  storage: { id: "penyimpanan", title: "Penyimpanan", label: "Penyimpanan" },
 };
 
 const syncLabels = {
@@ -71,62 +70,6 @@ const syncLabels = {
   failed: "Sinkronisasi gagal. Periksa halaman akun.",
   offline: "Perangkat sedang offline. Sinkronisasi tertunda.",
 };
-
-function SettingsNavigation() {
-  const navRef = React.useRef<HTMLElement>(null);
-  const [current, setCurrent] = React.useState(categories.account.id);
-  const { scrollY } = useScroll();
-  const syncSection = React.useCallback(() => {
-    const nav = navRef.current;
-    if (!nav || typeof window === "undefined") return;
-    const rect = nav.getBoundingClientRect();
-    if (rect.height === 0) return;
-    const isSidebar = getComputedStyle(nav).flexDirection === "column";
-    const threshold = (isSidebar ? rect.top : rect.bottom) + 20;
-    let id = categories.account.id;
-    for (const category of Object.values(categories)) {
-      const section = document.getElementById(category.id);
-      if (section && section.getBoundingClientRect().top <= threshold) id = category.id;
-    }
-    setCurrent(id);
-  }, []);
-  useMotionValueEvent(scrollY, "change", syncSection);
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const frame = requestAnimationFrame(syncSection);
-    window.addEventListener("resize", syncSection);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", syncSection);
-    };
-  }, [syncSection]);
-  React.useEffect(() => {
-    const nav = navRef.current;
-    const link = nav?.querySelector<HTMLAnchorElement>('a[aria-current="location"]');
-    if (!nav || !link || nav.scrollWidth <= nav.clientWidth) return;
-    nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
-  }, [current]);
-
-  return (
-    <nav
-      ref={navRef}
-      aria-label="Kategori pengaturan"
-      className="sticky top-(--settings-sticky-top) z-30 mx-auto flex w-full min-w-0 max-w-2xl shrink-0 gap-2 overflow-x-auto bg-surface-base px-1 py-2 lg:mx-0 lg:w-55 lg:flex-col lg:self-start lg:overflow-visible"
-    >
-      {Object.values(categories).map(({ id, label }, index) => (
-        <Link
-          key={id}
-          href={`#${id}`}
-          aria-current={current === id ? "location" : undefined}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:justify-start motion-safe:transition-colors ${current === id ? "ink-btn ink-btn-primary" : "border border-border-default bg-surface-raised text-text-secondary hover:bg-surface-hover hover:text-text-primary"}`}
-        >
-          <span aria-hidden="true" className="hidden font-mono text-xs lg:inline">0{index + 1}</span>
-          {label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
 
 export interface SettingsViewProps {
   isOverlay?: boolean;
@@ -301,9 +244,9 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
   };
 
   const settingsContent = (
-    <div className="settings-layout flex flex-col items-start justify-center gap-3 lg:flex-row lg:gap-6">
-      <SettingsNavigation />
-      <div data-settings-content className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-6 lg:mx-0">
+    <div className="settings-layout flex justify-center">
+
+      <div data-settings-content className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-6">
         <SettingsSection {...categories.account}>
           {user ? (
             <div className="flex flex-col gap-3 p-3">
@@ -727,7 +670,7 @@ export const SettingsView: React.FC<SettingsViewProps> = () => {
           />
 
           <div className="koma-inset settings-danger m-1 sm:m-3">
-            <h3 className="px-3 pt-3 text-sm font-extrabold text-danger-text">Zona Berbahaya</h3>
+            <h3 className="px-3 pt-3 text-sm font-extrabold text-danger-text">Hapus data</h3>
             <SettingsItem
               wrapOnMobile
               icon={<IconWrapper variant="danger"><DownloadSimple size={19} weight="regular" /></IconWrapper>}
