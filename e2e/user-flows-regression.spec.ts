@@ -54,8 +54,10 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
         const action=node.querySelector('[data-spotlight-slot="action"] a')!.getBoundingClientRect();
         const dots=node.closest('article')!.querySelector('[aria-label="Pilih sorotan"]')!;
         const buttons=Array.from(dots.querySelectorAll('button[aria-label^="Sorotan "]')).map(b=>b.getBoundingClientRect());
-        return {coverLeft:cover.right<=facts.left+1,identityBelow:cover.bottom<=identity.top+1&&identity.right<=facts.left+1,aligned:Math.abs(cover.top-title.top)<=2,order:title.bottom<=facts.top+1&&facts.bottom<=synopsis.getBoundingClientRect().top+1&&synopsis.getBoundingClientRect().bottom<=action.top+1,synopsisFits:synopsis.clientHeight<=3*parseFloat(getComputedStyle(synopsis).lineHeight)+1,actionTap:action.height>=44,dotsFit:dots.scrollWidth<=dots.clientWidth+1&&Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))<=1,documentFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1};
-      })).toEqual({coverLeft:true,identityBelow:true,aligned:true,order:true,synopsisFits:true,actionTap:true,dotsFit:true,documentFits:true});
+        const inset=cover.top-node.getBoundingClientRect().top;
+        const target=Math.min(48,Math.max(32,node.getBoundingClientRect().width*0.14));
+        return {balancedInset:Math.abs(inset-target)<=2,coverLeft:cover.right<=facts.left+1,identityBelow:cover.bottom<=identity.top+1&&identity.right<=facts.left+1,aligned:Math.abs(cover.top-title.top)<=2,order:title.bottom<=facts.top+1&&facts.bottom<=synopsis.getBoundingClientRect().top+1&&synopsis.getBoundingClientRect().bottom<=action.top+1,synopsisFits:synopsis.clientHeight<=3*parseFloat(getComputedStyle(synopsis).lineHeight)+1,actionTap:action.height>=44,dotsFit:dots.scrollWidth<=dots.clientWidth+1&&Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))<=1,documentFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1};
+      })).toEqual({balancedInset:true,coverLeft:true,identityBelow:true,aligned:true,order:true,synopsisFits:true,actionTap:true,dotsFit:true,documentFits:true});
       await carousel.screenshot({path:test.info().outputPath(`spotlight-${width}.png`),animations:"disabled"});
     }
     await page.setViewportSize({width:390,height:844});

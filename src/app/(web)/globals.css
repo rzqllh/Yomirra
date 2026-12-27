@@ -2506,9 +2506,10 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
   }
 }
 
-/* Spotlight: same editorial tokens, cover at left and compact facts first. */
+/* Spotlight: owner-approved cover/title alignment and balanced inset. */
 .editorial-spotlight-slide {
   grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr);
+  padding-block-start: clamp(2rem, 14%, 3rem);
 }
 .spotlight-genres {
   display: flex;
