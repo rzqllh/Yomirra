@@ -425,13 +425,78 @@ describe("Yomirra Editorial Home Components", () => {
       expect(screen.queryByText("SOROTAN TERBARU")).toBeNull();
     });
 
-    it("does not advance automatically when playback controls are absent", () => {
+    it("autoplays each spotlight after five seconds and loops without reloading", () => {
       vi.useFakeTimers();
       render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} />);
-      expect(screen.getByRole("heading", { level: 2, name: "Featured Manga Alpha" })).toBeTruthy();
-      act(() => vi.advanceTimersByTime(24_000));
-      expect(screen.getByRole("heading", { level: 2, name: "Featured Manga Alpha" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: /komik berikutnya|komik sebelumnya|jeda sorotan/i })).toBeNull();
+      const alpha=()=>screen.getByRole("heading", {level:2,name:"Featured Manga Alpha"});
+      const beta=()=>screen.getByRole("heading", {level:2,name:"Featured Manga Beta"});
+      expect(alpha()).toBeTruthy();
+      act(()=>vi.advanceTimersByTime(4999));expect(alpha()).toBeTruthy();
+      act(()=>vi.advanceTimersByTime(1));expect(beta()).toBeTruthy();
+      act(()=>vi.advanceTimersByTime(5000));expect(alpha()).toBeTruthy();
+      expect(screen.queryByRole("button",{name:/komik berikutnya|komik sebelumnya/i})).toBeNull();
+      expect(screen.getByRole("button",{name:"Jeda sorotan"})).toBeTruthy();
+    });
+
+    it("pauses autoplay on request and restarts with a full five-second dwell",()=>{
+      vi.useFakeTimers();
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest}/>);
+      const alpha=()=>screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"});
+      act(()=>vi.advanceTimersByTime(1000));
+      fireEvent.click(screen.getByRole("button",{name:"Jeda sorotan"}));
+      act(()=>vi.advanceTimersByTime(15000));expect(alpha()).toBeTruthy();
+      fireEvent.click(screen.getByRole("button",{name:"Putar sorotan"}));
+      act(()=>vi.advanceTimersByTime(4999));expect(alpha()).toBeTruthy();
+      act(()=>vi.advanceTimersByTime(1));expect(screen.getByRole("heading",{level:2,name:"Featured Manga Beta"})).toBeTruthy();
+    });
+
+    it("respects reduced motion and pauses while the carousel receives focus",()=>{
+      vi.useFakeTimers();
+      motionState.reduced=true;
+      const view=render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest}/>);
+      act(()=>vi.advanceTimersByTime(15000));
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"})).toBeTruthy();
+      view.unmount();motionState.reduced=false;
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest}/>);
+      const carousel=screen.getByTestId("spotlight-carousel");
+      fireEvent.focus(carousel);
+      act(()=>vi.advanceTimersByTime(15000));
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"})).toBeTruthy();
+      fireEvent.blur(carousel,{relatedTarget:null});
+      act(()=>vi.advanceTimersByTime(5000));
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Beta"})).toBeTruthy();
+    });
+
+    it("gives the manually selected banner a fresh five-second dwell",()=>{
+      vi.useFakeTimers();
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest}/>);
+      act(()=>vi.advanceTimersByTime(4000));
+      fireEvent.click(screen.getByRole("button",{name:"Sorotan 2 dari 2"}));
+      act(()=>vi.advanceTimersByTime(4999));
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Beta"})).toBeTruthy();
+      act(()=>vi.advanceTimersByTime(1));
+      expect(screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"})).toBeTruthy();
+    });
+
+    it("does not rotate an inactive browser tab",()=>{
+      vi.useFakeTimers();
+      const hidden=vi.spyOn(document,"hidden","get").mockReturnValue(false);
+      try {
+        render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest}/>);
+        hidden.mockReturnValue(true);
+        act(()=>document.dispatchEvent(new Event("visibilitychange")));
+        act(()=>vi.advanceTimersByTime(15000));
+        expect(screen.getByRole("heading",{level:2,name:"Featured Manga Alpha"})).toBeTruthy();
+        hidden.mockReturnValue(false);
+        act(()=>document.dispatchEvent(new Event("visibilitychange")));
+        act(()=>vi.advanceTimersByTime(5000));
+        expect(screen.getByRole("heading",{level:2,name:"Featured Manga Beta"})).toBeTruthy();
+      } finally {hidden.mockRestore();}
+    });
+
+    it("links the spotlight heading to the all-popular catalogue",()=>{
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest}/>);
+      expect(screen.getByRole("link",{name:"Lihat semua komik populer"}).getAttribute("href")).toBe("/popular");
     });
 
     it("cycles through carousel items with keyboard and accessible selectors", () => {

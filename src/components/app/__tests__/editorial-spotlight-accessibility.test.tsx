@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
@@ -74,6 +74,21 @@ describe("EditorialSpotlight accessibility", () => {
     expect(coverImage?.closest("a")).toBeNull();
     expect(coverImage?.className).not.toContain("group-hover:scale");
     expect(container.querySelector('[data-spotlight-slot="metadata"]')?.tagName).toBe("UL");
+  });
+
+  it("places real score, chapter and source/type/genre metadata before the title and synopsis",()=>{
+    const {container}=render(<EditorialSpotlight manga={{...manga,score:8.5,genres:["Action","Fantasy"]}} sourceId="source-a" sourceName="Source A"/>);
+    const meta=container.querySelector('[data-spotlight-slot="metadata"]')!;
+    const title=screen.getByRole("heading",{name:"Manga A"});
+    const synopsis=container.querySelector('[data-spotlight-slot="synopsis"]')!;
+    expect(meta.compareDocumentPosition(title)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(title.compareDocumentPosition(synopsis)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("8.5")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Chapter 18")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Source A")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Manhwa")).toBeTruthy();
+    expect(within(meta as HTMLElement).getByText("Action")).toBeTruthy();
+    expect(synopsis.className).toContain("line-clamp-3");
   });
 
   it("renders normalized synopsis when alternate fields like synopsis or summary are provided", () => {

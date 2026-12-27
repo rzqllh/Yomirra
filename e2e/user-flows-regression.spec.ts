@@ -25,6 +25,48 @@ async function waitForAppReady(page: Page) {
 }
 
 test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
+  test("spotlight matches reference hierarchy and autoplays without losing manual control", async ({page,baseURL})=>{
+    test.skip(process.env.E2E_PRODUCTION_BUILD!=="1"||!(process.env.CI==="true"||process.env.E2E_ISOLATED_REDIS==="1")||!process.env.REDIS_URL,"Requires isolated seeded catalog fixture");
+    test.setTimeout(90000);
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.setViewportSize({width:390,height:844});
+    await openHomeWithFeed(page,baseURL);
+    await waitForAppReady(page);
+    const carousel=page.getByTestId("spotlight-carousel");
+    await carousel.scrollIntoViewIfNeeded();
+    await expect(page.getByRole("link",{name:"Lihat semua komik populer"})).toHaveAttribute("href","/popular");
+    const pause=carousel.getByRole("button",{name:"Jeda sorotan"});
+    await pause.click();
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:844});
+      const slide=carousel.getByTestId("editorial-spotlight-slide");
+      await expect(slide.locator('[data-spotlight-slot="metadata"]')).toContainText("Action");
+      await expect.poll(()=>slide.evaluate(node=>{
+        const cover=node.querySelector('[data-spotlight-slot="cover"]')!.getBoundingClientRect();
+        const facts=node.querySelector('[data-spotlight-slot="metadata"]')!.getBoundingClientRect();
+        const title=node.querySelector('h2')!.getBoundingClientRect();
+        const synopsis=node.querySelector<HTMLElement>('[data-spotlight-slot="synopsis"]')!;
+        const action=node.querySelector('[data-spotlight-slot="action"] a')!.getBoundingClientRect();
+        const dots=node.closest('article')!.querySelector('[aria-label="Pilih sorotan"]')!;
+        const buttons=Array.from(dots.querySelectorAll('button')).map(b=>b.getBoundingClientRect());
+        return {coverLeft:cover.right<=facts.left+1,order:facts.bottom<=title.top+1&&title.bottom<=synopsis.getBoundingClientRect().top+1&&synopsis.getBoundingClientRect().bottom<=action.top+1,synopsisFits:synopsis.clientHeight<=3*parseFloat(getComputedStyle(synopsis).lineHeight)+1,actionTap:action.height>=44,dotsFit:dots.scrollWidth<=dots.clientWidth+1&&Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))<=1,documentFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1};
+      })).toEqual({coverLeft:true,order:true,synopsisFits:true,actionTap:true,dotsFit:true,documentFits:true});
+      await carousel.screenshot({path:test.info().outputPath(`spotlight-${width}.png`),animations:"disabled"});
+    }
+    await page.setViewportSize({width:390,height:844});
+    await carousel.scrollIntoViewIfNeeded();
+    const current=()=>carousel.locator('button[aria-current="true"]').getAttribute('aria-label');
+    const original=await current();
+    await carousel.getByRole("button",{name:"Putar sorotan"}).click();
+    await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
+    await page.mouse.move(0,0);
+    await expect.poll(current,{timeout:9000}).not.toBe(original);
+    await carousel.getByRole("button",{name:"Jeda sorotan"}).click();
+    const held=await current();
+    await page.waitForTimeout(5300);
+    expect(await current()).toBe(held);
+  });
+
   test("mobile grid keeps natural card heights, order and dock anchor", async ({ page, baseURL }) => {
     test.skip(process.env.E2E_PRODUCTION_BUILD !== "1" || !(process.env.CI === "true" || process.env.E2E_ISOLATED_REDIS === "1") || !process.env.REDIS_URL, "Requires isolated seeded catalog fixture");
     test.setTimeout(90_000);

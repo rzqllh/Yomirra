@@ -2506,6 +2506,30 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
   }
 }
 
+/* Spotlight: same editorial tokens, cover at left and compact facts first. */
+.editorial-spotlight-slide {
+  grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr);
+}
+.spotlight-chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
+}
+.spotlight-tags .spotlight-chip { display: block; flex: 0 1 auto; }
+.spotlight-tags .spotlight-chip:first-child { flex: 0 1 auto; min-width: 24px; }
+.spotlight-tags .spotlight-chip:not(:first-child) { flex: 0 0 auto; max-width: 38%; }
+@media (min-width: 640px) {
+  .spotlight-chip { font-size: 0.75rem; padding-inline: 9px; }
+}
+
 .home-spotlight-grid {
   display: grid;
   min-width: 0;
