@@ -153,6 +153,7 @@ function MangaDetailContent({
   const verifiedSources = [...(detail.mirrors?.filter(mirror => detail.canonicalId && mirror.canonicalId === detail.canonicalId && mirror.sourceId !== sourceId).map(mirror => ({ sourceId: mirror.sourceId, mangaId: mirror.sourceSlug })) ?? []), ...(detail.verifiedCatalogIdentity?.refs.some(ref => ref.sourceId === sourceId && ref.mangaId === mangaId) ? detail.verifiedCatalogIdentity.refs : [])];
   const group = useVerifiedSourceGroup(sourceId, mangaId, verifiedSources);
   const disabledSources = useSourcePreferencesStore(state => state.disabledSources);
+  const sourceDisabled = disabledSources.includes(sourceId);
   const hideNsfw = useSettingsStore(state => state.hideNsfw);
   const showNonExplicit = useSettingsStore(state => state.showNonExplicit);
   const saved = useLibraryStore(state => state.items);
@@ -261,6 +262,7 @@ function MangaDetailContent({
   }, [continueChapterId, chapters, historyItem, sameSource, cursor]);
 
   const renderMainAction = () => {
+    if (sourceDisabled && (!cursor || cursor.sourceId === sourceId)) return <p role="status">Sumber ini dinonaktifkan.</p>;
     if (decision?.action === "unavailable" || decision?.action === "offline" || (!offline && sameSource && continueChapterId && !chapters?.some(ch => ch.id === continueChapterId && !ch.isLocked))) {
       return <p role="status">Chapter terakhir belum tersedia. Riwayatmu tetap tersimpan.</p>;
     }
@@ -533,7 +535,7 @@ function MangaDetailContent({
               )}
             </div>
 
-            {chapterLoadError ? (
+            {sourceDisabled ? <p role="status" className="my-6 text-sm text-text-secondary">Sumber ini dinonaktifkan.</p> : chapterLoadError ? (
               <div role="status" className="koma-inset my-6 space-y-3 p-4">
                 <p className="text-sm leading-relaxed text-text-secondary">{chapterLoadError}</p>
                 <div className="flex flex-wrap items-center gap-2.5">

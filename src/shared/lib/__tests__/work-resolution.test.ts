@@ -494,6 +494,15 @@ describe("work-resolution consolidation", () => {
       expect(history).toEqual(before);
     });
 
+    it("uses only the persisted legacy ID to prove exact offline chapter availability", () => {
+      const legacy = { ...fixtureCursor("901", 4), savedTitleId: "retired-saved-id" };
+      const options = { savedLibraryMap: { current: savedFixture }, deviceOffline: true };
+      const exact = projectHistory([legacy], { ...options, cachedSourceRefs: [legacy] });
+      expect(exact[0]?.resumeHref).toBe("/manga/komiku-ii/901/read/chapter-4?returnTo=%2F");
+      const wrong = projectHistory([legacy], { ...options, cachedSourceRefs: [{ ...legacy, mangaId: "901::synthetic-work" }] });
+      expect(wrong[0]?.resumeHref).toBe(wrong[0]?.canonicalDetailHref);
+    });
+
     it("does not use an alias cursor that fails content, completion, or source eligibility", () => {
       const legacy = fixtureCursor("901", 4);
       const confirmed = { ...fixtureCursor("confirmed-work", 3), sourceId: "shinigami" };

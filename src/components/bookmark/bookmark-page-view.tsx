@@ -106,7 +106,7 @@ export function BookmarkPageView() {
 
         <div>
           {activeTab === "reading" && (
-            <details><summary className="min-h-11 cursor-pointer py-3 text-sm">Kelola riwayat</summary><ReadingCleanup groups={collection.visibleCatalogGroups} history={reading.groupedHistory} /></details>
+            <ReadingCleanup groups={collection.visibleCatalogGroups} history={reading.groupedHistory} />
           )}
           {activeTab === "reading" && (
             <ReadingTab

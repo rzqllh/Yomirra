@@ -123,6 +123,8 @@ export function MangaCard({
   className,
 }: MangaCardProps) {
   const [managementOpen, setManagementOpen] = React.useState(false);
+  const hasCollectionManagement = Boolean(workIdentityActions?.onOpenManageSources ||
+    workIdentityActions?.onOpenMergePicker || (workIdentityActions?.canUndoMerge && workIdentityActions.onUndoMerge));
   const launchManagementAction = (action: () => void) => {
     setManagementOpen(false);
     // Allow the current dialog to close before opening its task-specific sheet.
@@ -535,13 +537,13 @@ export function MangaCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
               {pickerItem}
-              {workIdentityActions && <DropdownMenuItem onSelect={() => setManagementOpen(true)}>Kelola koleksi</DropdownMenuItem>}
+              {hasCollectionManagement && <DropdownMenuItem onSelect={() => setManagementOpen(true)}>Kelola koleksi</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </>
       {picker}
-      {workIdentityActions && managementDialog("Kelola koleksi")}
+      {hasCollectionManagement && managementDialog("Kelola koleksi")}
     </MangaCardLayout>
   );
 }

@@ -40,6 +40,8 @@ export function ReadingCleanup({ groups = [], history }: CleanupProps) {
   }
 
   return (
+    <details>
+    <summary className="min-h-11 cursor-pointer py-3 text-sm">Kelola riwayat</summary>
     <section aria-label="Rapikan Lanjut Baca" className="mb-3 flex flex-wrap items-center gap-3 text-sm">
       <label className="flex items-center gap-2 text-text-secondary">
         Lama tidak dibaca
@@ -60,5 +62,6 @@ export function ReadingCleanup({ groups = [], history }: CleanupProps) {
         </>
       )}
     </section>
+    </details>
   );
 }

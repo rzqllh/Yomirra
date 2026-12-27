@@ -467,7 +467,7 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
   const positions = Object.values(historyItems).flatMap((item) => {
     const exact = referenceSet.has(canonicalSourceKey(item.sourceId, item.mangaId));
     const alias = exact ? undefined : historyAliasBinding?.(item);
-    if (!exact && (!alias || !referenceSet.has(canonicalSourceKey(alias.sourceId, alias.mangaId)))) return [];
+    if (!exact && (!alias || alias.sourceId !== item.sourceId || !referenceSet.has(canonicalSourceKey(alias.sourceId, alias.mangaId)))) return [];
     const cursor: VerifiedWorkResumePosition = {
       sourceId: item.sourceId,
       mangaId: item.mangaId,
@@ -478,15 +478,18 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
           ? item.readAt
           : new Date(String(item.readAt)).getTime() || 0,
     };
-    return [{ cursor, position: alias ? { ...cursor, ...alias } : cursor }];
+    return [{ cursor, alias }];
   });
 
-  const decision: VerifiedWorkResumeDecision = preference.conflict && !positions.some(({ position }) => position.chapterId)
+  // Verified aliases prove association, not a replacement reader/cache identity.
+  const cursorBindings = positions.flatMap(({ cursor, alias }) => alias && cursor.chapterId
+    ? [{ sourceId: cursor.sourceId, mangaId: cursor.mangaId }] : []);
+  const decision: VerifiedWorkResumeDecision = preference.conflict && !positions.some(({ cursor }) => cursor.chapterId)
     ? { action: "pick-source", reason: "preference-conflict" }
     : resolveCanonicalResume({
-        bindings: safeBindings,
+        bindings: [...safeBindings, ...cursorBindings],
         preferredSourceId: preference.sourceId,
-        lastRead: positions.map(({ position }) => position),
+        lastRead: positions.map(({ cursor }) => cursor),
         disabledSourceIds: disabledSources,
         unavailableSourceIds,
         deviceOffline,
@@ -520,11 +523,6 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
             ref.mangaId === decision.source.mangaId
         )));
 
-  const chosen = decision.action === "resume" && historyAliasBinding
-    ? positions.filter(({ position }) => position.sourceId === decision.source.sourceId && position.mangaId === decision.source.mangaId && position.chapterId === decision.chapterId)
-        .sort((a, b) => b.position.readAt - a.position.readAt)[0]
-    : undefined;
-
   return {
     safeBindings,
     availableBindings,
@@ -532,9 +530,7 @@ export function resolveVerifiedWorkResume<T extends CanonicalEvidenceEntry>({
     preferredSourceId: preference.sourceId,
     preferenceConflict: preference.conflict,
     lastRead: positions.map(({ cursor }) => cursor),
-    decision: decision.action === "resume" && chosen && chosen.position !== chosen.cursor
-      ? { ...decision, source: { sourceId: chosen.cursor.sourceId, mangaId: chosen.cursor.mangaId } }
-      : decision,
+    decision,
     canResume,
   };
 }

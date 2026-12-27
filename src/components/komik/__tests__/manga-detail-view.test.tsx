@@ -87,6 +87,19 @@ describe("MangaDetailView - Scroll Position Reset", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it("does not expose a reader link for a disabled direct source without history", () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["shinigami"] });
+    try {
+      const view = render(<MangaDetailView sourceId="shinigami" mangaId="disabled-fresh-work"
+        detail={{ contentRating: "safe", id: "disabled-fresh-work", title: "Disabled Work", genres: [], coverUrl: "", description: "", status: "ONGOING" }}
+        chapters={[{ id: "first", mangaId: "disabled-fresh-work", number: 1, title: "Chapter 1", date: "2026-12-01" }]} />);
+      expect(view.queryAllByRole("link").filter(link => link.getAttribute("href")?.includes("/read/"))).toHaveLength(0);
+      expect(view.getAllByText("Sumber ini dinonaktifkan.").length).toBeGreaterThan(0);
+    } finally {
+      useSourcePreferencesStore.setState({ disabledSources: [] });
+    }
+  });
+
   it("preserves a provider's chapter zero in the reading action label and identity", () => {
     const view = render(<MangaDetailView sourceId="mangadex" mangaId="zero-work"
       detail={{ contentRating: "safe", id: "zero-work", title: "Zero Work", coverUrl: "", description: "", genres: [], status: "COMPLETED" }}

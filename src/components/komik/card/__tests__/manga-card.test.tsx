@@ -185,6 +185,16 @@ describe("MangaCard", () => {
     expect(screen.getByRole("button", { name: "Opsi untuk Work" }).closest("a")).toBeNull();
   });
 
+  it("does not expose an empty collection management action", async () => {
+    render(<MangaCard sourceId="shinigami" manga={{ id:"one", title:"Single Work", coverUrl:"" }}
+      workIdentityActions={{ sourceBindingsCount:1, canUndoMerge:false }} />);
+    const trigger = screen.getByRole("button", {name:"Opsi untuk Single Work"});
+    fireEvent.keyDown(trigger, {key:"Enter"});
+    await screen.findByRole("menuitem", {name:"Pilih sumber"});
+    expect(screen.queryByRole("menuitem", {name:"Kelola koleksi"})).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("does not navigate to a disabled or missing canonical source", () => {
     render(
       <MangaCard
