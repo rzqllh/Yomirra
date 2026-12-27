@@ -113,7 +113,8 @@ jobs:
           pnpm exec playwright --version
       - run: pnpm build
       - run: pnpm exec playwright test --reporter=list
-        timeout-minutes: 20
+        # The two-browser production suite can exceed 20 minutes as coverage grows.
+        timeout-minutes: 25
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
