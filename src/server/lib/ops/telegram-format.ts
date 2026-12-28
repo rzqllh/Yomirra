@@ -54,6 +54,37 @@ function openTags(stack: readonly OpenTag[]): string {
   return stack.map((tag) => tag.open).join("");
 }
 
+const ATOMIC_HTML_TOKEN = /<[^>]+>|&[a-zA-Z0-9#]+;|[^<&]+|[<&]/g;
+
+function splitLongHtmlLine(line: string, maxLen: number): string[] {
+  const safeMax = Math.max(16, maxLen);
+  const tokens = line.match(ATOMIC_HTML_TOKEN) ?? [line];
+  const parts: string[] = [];
+  let buf = "";
+
+  for (const token of tokens) {
+    if (token.length > safeMax && !token.startsWith("<") && !token.startsWith("&")) {
+      if (buf) {
+        parts.push(buf);
+        buf = "";
+      }
+      for (let i = 0; i < token.length; i += safeMax) {
+        parts.push(token.slice(i, i + safeMax));
+      }
+      continue;
+    }
+    if (buf && buf.length + token.length > safeMax) {
+      parts.push(buf);
+      buf = token;
+    } else {
+      buf += token;
+    }
+  }
+
+  if (buf) parts.push(buf);
+  return parts;
+}
+
 function splitChunkUnits(html: string, maxLen: number): string[] {
   if (html.length <= maxLen) return [html];
   const segments = html.split("\n\n");
@@ -68,9 +99,7 @@ function splitChunkUnits(html: string, maxLen: number): string[] {
       if (line.length <= maxLen) {
         units.push(line);
       } else {
-        for (let i = 0; i < line.length; i += Math.max(1, maxLen - 64)) {
-          units.push(line.slice(i, i + Math.max(1, maxLen - 64)));
-        }
+        units.push(...splitLongHtmlLine(line, Math.max(16, maxLen - 64)));
       }
     }
   }

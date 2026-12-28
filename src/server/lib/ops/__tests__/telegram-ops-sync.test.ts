@@ -89,6 +89,7 @@ import { sendHealthDigest } from "../health-digest";
 import { formatDailyDigest, sendDailyDigest } from "../daily-digest";
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { probeAllSourcesHealth, probeSourceHealth } from "@/server/lib/sources/health/probe";
+import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import { POST } from "@/app/api/ops/telegram/webhook/route";
 
 function makeSnapshot(
@@ -131,6 +132,7 @@ describe("Telegram ops stack synchronization", () => {
     sentMessages.length = 0;
     mockSnapshots.clear();
     mockProbeResult.current = null;
+    vi.mocked(probeAllSourcesHealth).mockClear();
     process.env.YOMIRRA_UNIFIED_CATALOG_MODE = "shadow";
     process.env.YOMIRRA_MANGABAKA_METADATA = "permitted";
     process.env.YOMIRRA_TURSO_FREE_CONFIRMED = "yes";
@@ -170,9 +172,13 @@ describe("Telegram ops stack synchronization", () => {
   });
 
   it("reports incomplete and stale reader coverage in /issues and /errors", async () => {
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    for (const source of await getRuntimeSources()) {
+      mockSnapshots.set(source.id, makeSnapshot(source.id, { lastCheckedAt: twoHoursAgo }));
+    }
     mockSnapshots.set("shinigami", makeSnapshot("shinigami"));
     mockSnapshots.set("komiku", makeSnapshot("komiku", {
-      lastCheckedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+      lastCheckedAt: twoHoursAgo,
     }));
 
     for (const command of ["/status", "/issues", "/errors"]) {
@@ -184,9 +190,17 @@ describe("Telegram ops stack synchronization", () => {
     expect(status.message).toContain("🟢 Komiku · katalog saja");
     expect(issues.message).toContain("Tidak ada error aktif pada bukti probe yang masih berlaku");
     expect(issues.message).toMatch(/Bukti operasional belum lengkap [^\n]*Shinigami/);
-    expect(issues.message).toMatch(/Bukti probe kedaluwarsa [^\n]*Komiku/);
+    expect(issues.message).toMatch(/Bukti operasional belum lengkap [^\n]*Komiku/);
+    expect(issues.message).not.toContain("Bukti probe kedaluwarsa");
     expect(issues.message).not.toContain("berjalan normal");
     expect(errors).toEqual(issues);
+
+    await POST(makeWebhookRequest("/sources"));
+    expect(sentMessages.at(-1)?.message).toMatch(/Komiku[\s\S]*HEALTHY/);
+    await POST(makeWebhookRequest("/source komiku"));
+    expect(sentMessages.at(-1)?.message).toContain("Status: 🟢 HEALTHY");
+    expect(sentMessages.at(-1)?.message).not.toContain("(kedaluwarsa)");
+    expect(probeAllSourcesHealth).not.toHaveBeenCalled();
 
     mockSnapshots.set("shinigami", makeSnapshot("shinigami", {
       status: "BROKEN",
@@ -194,9 +208,10 @@ describe("Telegram ops stack synchronization", () => {
       lastFailureCode: "UPSTREAM_TIMEOUT",
     }));
     expect((await POST(makeWebhookRequest("/issues"))).status).toBe(200);
-    expect(sentMessages[3].message).toContain("Error aktif · 1");
-    expect(sentMessages[3].message).toContain("/recheck shinigami");
-    expect(sentMessages[3].message).toContain("Bukti probe kedaluwarsa");
+    const activeIssueMsg = sentMessages.at(-1)!.message;
+    expect(activeIssueMsg).toContain("Error aktif · 1");
+    expect(activeIssueMsg).toContain("/recheck shinigami");
+    expect(activeIssueMsg).not.toContain("Bukti probe kedaluwarsa");
   });
 
   it("formats health digest separating SFW vs NSFW, isolating NOT_CONFIGURED, and replacing 0/9 reader text on shallow probes", () => {
@@ -256,10 +271,14 @@ describe("Telegram ops stack synchronization", () => {
 
     await sendHealthDigest();
     expect(sentMessages).toHaveLength(1);
-    expect(sentMessages[0]?.message).toContain("<blockquote expandable>");
-    expect(sentMessages[0]?.message).toContain("*Stack:* Catalog `shadow`");
-    expect(sentMessages[0]?.message).toContain("*AI:* nonaktif");
-    expect(sentMessages[0]?.message).not.toContain(fixtureTursoJwt().split(".")[0]);
+    const healthMsg = sentMessages[0]!.message;
+    expect(healthMsg).toContain("<blockquote expandable>");
+    expect(healthMsg).toContain("<b>Stack:</b> Catalog <code>shadow</code>");
+    expect(healthMsg).toContain("<b>AI:</b> nonaktif");
+    expect(healthMsg).not.toContain("*Stack:*");
+    expect(healthMsg).not.toContain("*AI:*");
+    expect(healthMsg).not.toContain("`");
+    expect(healthMsg).not.toContain(fixtureTursoJwt().split(".")[0]);
 
     sentMessages.length = 0;
     await sendDailyDigest();
@@ -364,9 +383,12 @@ describe("Telegram ops stack synchronization", () => {
     );
 
     await POST(makeWebhookRequest("/health"));
-    expect(sentMessages.at(-1)?.message).toContain("Yomirra · Health");
-    expect(sentMessages.at(-1)?.message).toContain("*Stack:* Catalog `shadow`");
-    expect(sentMessages.at(-1)?.message).toContain("*AI:* nonaktif");
+    const healthReply = sentMessages.at(-1)!.message;
+    expect(healthReply).toContain("Yomirra · Health");
+    expect(healthReply).toContain("<b>Stack:</b> Catalog <code>shadow</code>");
+    expect(healthReply).toContain("<b>AI:</b> nonaktif");
+    expect(healthReply).not.toContain("*Stack:*");
+    expect(healthReply).not.toContain("`");
 
     await POST(makeWebhookRequest("/ops"));
     expect(sentMessages.at(-1)?.message).toContain("Yomirra · Stack & Kuota");

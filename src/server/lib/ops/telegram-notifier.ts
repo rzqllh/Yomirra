@@ -342,7 +342,7 @@ export async function sendTelegramMessage(
       const errorText = await response.text();
       logger.error("Failed to send Telegram alert", { status: response.status });
 
-      if (errorText.includes("can't parse entities")) {
+      if (response.status === 400 && errorText.includes("can't parse entities")) {
         const plainFallback = parseMode === "HTML" ? stripTelegramHtml(chunk) : chunk;
         const fallbackResponse = await fetch(
           `https://api.telegram.org/bot${botToken}/sendMessage`,

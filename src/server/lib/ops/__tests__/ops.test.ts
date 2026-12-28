@@ -371,6 +371,44 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
         })
       );
     });
+
+    it.each([500, 429])("does NOT trigger plain-text fallback on HTTP %s even if body mentions entity error", async (status) => {
+      const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, description: "can't parse entities" }), { status }),
+      );
+
+      const ok = await sendTelegramMessage("<b>Test</b>", {
+        severity: AlertSeverity.INFO,
+        parseMode: "HTML",
+      });
+
+      expect(ok).toBe(false);
+      expect(fetchSpy).toHaveBeenCalledOnce();
+    });
+
+    it("falls back to plain text on HTTP 400 entity parse error only for the failing chunk without resending chunk 1", async () => {
+      const sections = Array.from({ length: 10 }, (_, i) => `<b>Section ${i}</b>\n${"x".repeat(500)}`);
+      const longHtml = sections.join("\n\n");
+      const fetchSpy = vi
+        .spyOn(global, "fetch")
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: false, description: "Bad Request: can't parse entities" }), { status: 400 }),
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+      const ok = await sendTelegramMessage(longHtml, {
+        severity: AlertSeverity.INFO,
+        parseMode: "HTML",
+      });
+
+      expect(ok).toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      const thirdBody = JSON.parse(String((fetchSpy.mock.calls[2][1] as RequestInit).body));
+      expect(thirdBody.parse_mode).toBeUndefined();
+      expect(thirdBody.text).not.toContain("<b>");
+      expect(thirdBody.text).not.toContain("Section 0");
+    });
   });
 
   describe("Telegram Webhook Route (/api/ops/telegram/webhook)", () => {

@@ -51,7 +51,13 @@ jobs:
         run: |
           set -euo pipefail
           ACTUAL_START=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          SLOT_KEY="health-digest:${SCHEDULE_EXPR}:$(date -u +"%Y-%m-%dT%H")"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SLOT_KEY="manual:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          else
+            HOUR=$(date -u +%H)
+            BUCKET=$(( (10#$HOUR / 6) * 6 ))
+            printf -v SLOT_KEY "health:%s:slot-%02d" "$(date -u +%Y-%m-%d)" "$BUCKET"
+          fi
           STATUS=$(curl --max-time 60 -sS -o /dev/null -w "%{http_code}" -X POST \
             "https://www.yomirra.web.id/api/ops/cron/health-digest" \
             -H "Authorization: Bearer ${OPS_CRON_SECRET}" \
@@ -81,7 +87,11 @@ jobs:
         run: |
           set -euo pipefail
           ACTUAL_START=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          SLOT_KEY="daily-digest:${SCHEDULE_EXPR}:$(date -u +"%Y-%m-%d")"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SLOT_KEY="manual:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          else
+            SLOT_KEY="daily:$(date -u +%Y-%m-%d)"
+          fi
           STATUS=$(curl --max-time 60 -sS -o /dev/null -w "%{http_code}" -X POST \
             "https://www.yomirra.web.id/api/ops/cron/daily-digest" \
             -H "Authorization: Bearer ${OPS_CRON_SECRET}" \

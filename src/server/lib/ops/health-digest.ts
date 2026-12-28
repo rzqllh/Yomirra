@@ -9,7 +9,7 @@ import {
 } from "./telegram-notifier";
 import { formatWibTime, sourceDisplayLabel, type SourceMetadataMap } from "./message-format";
 import { escapeTelegramHtml } from "./telegram-format";
-import { collectOpsStackState, formatCompactStackLine } from "./ops-stack-state";
+import { collectOpsStackState, formatCompactStackHtml } from "./ops-stack-state";
 import { AlertSeverity } from "./severity";
 import { logger } from "@/shared/logger";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
@@ -97,7 +97,7 @@ export async function sendHealthDigest(decodeImage = true, manual = false): Prom
     const baseMessage = formatHealthDigestWithCoverage(activeIds, probedSnapshots, now, metadataById);
     const stack = await collectOpsStackState(now).catch(() => null);
     const message = stack
-      ? `${baseMessage}\n\n<blockquote expandable>${escapeTelegramHtml(formatCompactStackLine(stack))}</blockquote>`
+      ? `${baseMessage}\n\n<blockquote expandable>${formatCompactStackHtml(stack)}</blockquote>`
       : baseMessage;
     return await sendTelegramMessage(message, {
       severity: AlertSeverity.INFO,

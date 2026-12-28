@@ -55,4 +55,26 @@ describe("telegram-format HTML helpers", () => {
       expect(opens).toBe(closes);
     }
   });
+
+  it("splits an oversized single line without breaking HTML tags or &amp; entities", () => {
+    const repeated = "<b>Item</b> · <code>A &amp; B</code> · ";
+    const html = `<blockquote expandable>${repeated.repeat(30)}</blockquote>`;
+    const chunks = splitTelegramHtmlMessage(html, 260);
+    expect(chunks.length).toBeGreaterThan(2);
+
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeLessThanOrEqual(260);
+      // No half-open HTML tag or split entity
+      expect(chunk).not.toMatch(/<[^>]*$/);
+      expect(chunk).not.toMatch(/^[^<]*>/);
+      expect(chunk).not.toMatch(/&(?:amp|lt|gt|quot)?$/);
+      expect((chunk.match(/<b>/g) ?? []).length).toBe((chunk.match(/<\/b>/g) ?? []).length);
+      expect((chunk.match(/<code>/g) ?? []).length).toBe((chunk.match(/<\/code>/g) ?? []).length);
+      expect((chunk.match(/<blockquote(?:\s+expandable)?>/g) ?? []).length).toBe(
+        (chunk.match(/<\/blockquote>/g) ?? []).length,
+      );
+    }
+    expect(stripTelegramHtml(chunks.join(""))).toContain("Item");
+    expect(stripTelegramHtml(chunks.join(""))).toContain("A & B");
+  });
 });
