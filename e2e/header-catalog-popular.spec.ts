@@ -174,11 +174,22 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
           gap: heading.nextElementSibling!.getBoundingClientRect().top - rect.bottom,
           overflow: heading.scrollWidth - heading.clientWidth,
           frame: getComputedStyle(item).borderLeftWidth,
-          menuGap: (() => {
+          menuClear: (() => {
             const menu = item.querySelector('button[aria-label^="Opsi untuk"]');
+            const cover = item.querySelector('[data-card-slot="cover"]');
             const metadata = item.querySelector('[data-card-slot="release-metadata"]');
-            if (!menu || !metadata) return null;
-            return menu.getBoundingClientRect().left - Math.max(rect.right, metadata.getBoundingClientRect().right);
+            const bookmark = item.querySelector('button[aria-pressed][aria-label*="dari rak"],button[aria-pressed][aria-label*="ke rak"]');
+            if (!menu || !cover || !metadata) return false;
+            const m = menu.getBoundingClientRect();
+            const c = cover.getBoundingClientRect();
+            const overlaps = (a: DOMRect, b: DOMRect) =>
+              a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+            return m.width >= 43 && m.height >= 43 &&
+              m.left >= c.left - 1 && m.right <= c.right + 1 &&
+              m.top >= c.top - 1 && m.bottom <= c.bottom + 1 &&
+              !overlaps(m, rect) && !overlaps(m, metadata.getBoundingClientRect()) &&
+              (!bookmark || !overlaps(m, bookmark.getBoundingClientRect())) &&
+              Array.from(cover.querySelectorAll(".ink-caption")).every(stamp => !overlaps(m, stamp.getBoundingClientRect()));
           })(),
         };
       }));
@@ -189,8 +200,7 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
         expect(item.gap).toBeLessThanOrEqual(8);
         expect(item.frame).toBe("0px");
         if (!grid) {
-          expect(item.menuGap).not.toBeNull();
-          expect(item.menuGap!).toBeGreaterThanOrEqual(0);
+          expect(item.menuClear).toBe(true);
         }
       }
       if (grid) expect(geometry.every(item => item.lines === 2)).toBe(true);

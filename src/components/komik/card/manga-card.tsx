@@ -528,10 +528,10 @@ export function MangaCard({
       )}
 
       <>
-        <div className="absolute right-2 top-2 z-20 flex items-center justify-center">
+        <div className={cn("absolute z-20 flex items-center justify-center", isList ? cn("left-1", effectiveRank !== undefined ? "top-8" : "top-1") : "right-2 top-2")}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton ref={menuTrigger} type="button" variant={isList ? "ghost" : "surface"} aria-label={`Opsi untuk ${manga.title}`}>
+              <IconButton ref={menuTrigger} type="button" variant="surface" aria-label={`Opsi untuk ${manga.title}`}>
                 <DotsThreeVertical weight="bold" />
               </IconButton>
             </DropdownMenuTrigger>

@@ -90,7 +90,7 @@ export function MangaCardLayout({
             "font-display font-semibold", (grid || list) && "vt-title-hover",
             list && (title.length > 55 ? "text-sm sm:text-sm leading-tight" : "text-base sm:text-base leading-tight"),
             grid && title.length > 55 && "text-sm sm:text-sm",
-            !grid && hasMenu && (list ? "me-14" : "pr-10"), mangaCardInteraction.title
+            !grid && !list && hasMenu && "pr-10", mangaCardInteraction.title
           )}
           title={title}
         >
@@ -98,7 +98,7 @@ export function MangaCardLayout({
         </MangaCardTitle>
         {(grid || list) ? (
           <>
-            <div data-card-slot="release-metadata" className={cn("manga-card-release-meta empty:hidden", list && hasMenu && "me-14")}>
+            <div data-card-slot="release-metadata" className="manga-card-release-meta empty:hidden">
               {(metadata || (grid && format)) && <div data-card-slot="source" className="manga-card-release-source">
                 {metadata}
                 {grid && format && <MangaCardMeta className="shrink-0 text-text-muted leading-4">{format}</MangaCardMeta>}
