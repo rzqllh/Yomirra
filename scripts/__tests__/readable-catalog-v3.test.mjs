@@ -316,6 +316,14 @@ test("supports remote-only verification, active and inactive slot renewal, and t
   assert.equal(evalCalls.at(-1).lua, RENEW_READABLE_CATALOG_LUA);
   assert.ok(store.has(catalogFreshnessKey(snapA)));
 
+  // An incomplete observation is never a renewal; the failure must show why.
+  const priorEvalCount = evalCalls.length;
+  await assert.rejects(renewReadableCatalog(env, { slot: "B", readHeadroom: 20, maxChecks: 5 }, {
+    redis, transport: transportB, attest: async target => ({ ...await freshAttest(target), checkedAt: "invalid" }),
+    apply: applyIncrementalSyncBatch, plan: planIncrementalSync,
+  }), /Published reader evidence is incomplete.*attempted=1\/1.*failed=1.*outageFailures=0/);
+  assert.equal(evalCalls.length, priorEvalCount);
+
   // 4. Rejects inactive renewal conflict if pointer switched mid-flight.
   const staleSnapReceipt = encodeReadableCatalogFreshness({
     snapshot: snapB, digest: verifiedRemote.digest, createdAt: createdOld, verifiedAt: Date.now() - 10_000,

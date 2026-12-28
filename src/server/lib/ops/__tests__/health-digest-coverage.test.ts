@@ -26,6 +26,7 @@ describe("formatHealthDigestWithCoverage", () => {
       NOW
     );
     expect(message).toContain("0 dari 2 source berhasil diperiksa");
+    expect(message).toContain("Shinigami, Komikindo");
     expect(message).toContain("2 belum terukur");
     expect(message).toContain("Status belum dapat dipastikan");
     expect(message).not.toContain("Tidak ada tindakan");
@@ -43,6 +44,7 @@ describe("formatHealthDigestWithCoverage", () => {
     expect(message).toContain("1 dari 2 source diperiksa");
     expect(message).not.toContain("Tidak ada tindakan.");
     expect(message).toContain("1 dari 2 source belum terukur");
+    expect(message).toContain("Komikindo");
     expect(message).not.toContain("3 source diperiksa");
   });
 

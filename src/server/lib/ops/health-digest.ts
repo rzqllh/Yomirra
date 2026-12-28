@@ -7,7 +7,7 @@ import {
   formatRecoveryAlert,
   sendTelegramMessage,
 } from "./telegram-notifier";
-import { formatWibTime, type SourceMetadataMap } from "./message-format";
+import { formatWibTime, sourceDisplayLabel, type SourceMetadataMap } from "./message-format";
 import { collectOpsStackState, formatCompactStackLine } from "./ops-stack-state";
 import { AlertSeverity } from "./severity";
 import { logger } from "@/shared/logger";
@@ -35,15 +35,17 @@ export function formatHealthDigestWithCoverage(
   }
 
   const measured = Object.keys(completed).length;
-  const unmeasured = ids.length - measured;
+  const unmeasuredIds = ids.filter(id => !completed[id]);
+  const unmeasured = unmeasuredIds.length;
+  const missingLabels = unmeasuredIds.map(id => sourceDisplayLabel(id, metadataById)).join(", ");
 
   if (!measured) {
-    return `📊 *Yomirra · Health*\n${formatWibTime(timestamp)}\n\n0 dari ${ids.length} source berhasil diperiksa\n${unmeasured} belum terukur (probe gagal atau timeout). Status belum dapat dipastikan.`;
+    return `📊 *Yomirra · Health*\n${formatWibTime(timestamp)}\n\n0 dari ${ids.length} source berhasil diperiksa\n${unmeasured} belum terukur (probe gagal atau timeout). Status belum dapat dipastikan.\nBelum terukur: ${missingLabels}`;
   }
 
   const message = formatHealthDigest(completed, timestamp, ids.length, metadataById);
   return unmeasured
-    ? `${message}\n\n${unmeasured} dari ${ids.length} source belum terukur (probe gagal atau timeout).`
+    ? `${message}\n\n${unmeasured} dari ${ids.length} source belum terukur (probe gagal atau timeout).\nBelum terukur: ${missingLabels}`
     : message;
 }
 
