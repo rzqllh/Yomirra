@@ -131,6 +131,20 @@ describe("MangaCard", () => {
     expect(container.querySelector('[data-card-slot="release-time"]')).toBeNull();
   });
 
+  it("reserves the compact menu lane outside the clamped heading and metadata boxes", () => {
+    const title = "Sepulang dari Perjalanan Panjang, Aku Membuka Perpustakaan di Kota Lain";
+    const { container } = render(<MangaCard variant="list" sourceId="shinigami" allowDetailFetch={false} manga={{
+      id:"compact-title", title, coverUrl:"", latestChapter:"Chapter 49", contentRating:"safe",
+    }} />);
+    const heading = screen.getByRole("heading", {name:title});
+    expect(heading.getAttribute("title")).toBe(title);
+    expect(heading.className).toContain("line-clamp-2");
+    expect(heading.className).toContain("me-14");
+    expect(heading.className).not.toContain("pr-10");
+    expect(container.querySelector('[data-card-slot="release-metadata"]')?.className).toContain("me-14");
+    expect(screen.getByRole("button", {name:`Opsi untuk ${title}`})).toBeDefined();
+  });
+
   it.each(["grid", "compact"] as const)(
     "opens the only eligible source directly in %s view",
     (viewMode) => {

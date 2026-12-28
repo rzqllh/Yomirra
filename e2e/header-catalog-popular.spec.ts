@@ -174,6 +174,12 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
           gap: heading.nextElementSibling!.getBoundingClientRect().top - rect.bottom,
           overflow: heading.scrollWidth - heading.clientWidth,
           frame: getComputedStyle(item).borderLeftWidth,
+          menuGap: (() => {
+            const menu = item.querySelector('button[aria-label^="Opsi untuk"]');
+            const metadata = item.querySelector('[data-card-slot="release-metadata"]');
+            if (!menu || !metadata) return null;
+            return menu.getBoundingClientRect().left - Math.max(rect.right, metadata.getBoundingClientRect().right);
+          })(),
         };
       }));
       expect(geometry[0].lines).toBe(2);
@@ -182,6 +188,10 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
         expect(item.gap).toBeGreaterThanOrEqual(0);
         expect(item.gap).toBeLessThanOrEqual(8);
         expect(item.frame).toBe("0px");
+        if (!grid) {
+          expect(item.menuGap).not.toBeNull();
+          expect(item.menuGap!).toBeGreaterThanOrEqual(0);
+        }
       }
       if (grid) expect(geometry.every(item => item.lines === 2)).toBe(true);
       await expectNoHorizontalOverflow(page);
