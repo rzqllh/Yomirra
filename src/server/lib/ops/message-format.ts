@@ -99,10 +99,84 @@ export function formatWibDate(value: Date | string): string {
   }).format(date);
 }
 
+export function formatWibDateTime(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return `${formatWibDate(date)} · ${formatWibTime(date)}`;
+}
+
+export function formatProbeAge(timestamp: string, now: Date): string {
+  const parsed = Date.parse(timestamp);
+  if (!Number.isFinite(parsed)) return "belum diketahui";
+  const ms = Math.max(0, now.getTime() - parsed);
+  const totalMinutes = Math.floor(ms / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}j ${minutes}m lalu` : `${minutes}m lalu`;
+}
+
+export function getOpsCommitShort(): string {
+  const sha =
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+    process.env.GITHUB_SHA ||
+    "";
+  return /^[a-f0-9]{7,40}$/i.test(sha.trim()) ? sha.trim().slice(0, 7) : "local";
+}
+
+export type UpstreamPolicyCategory =
+  | "outage"
+  | "blocked"
+  | "route_changed"
+  | "not_configured"
+  | "other";
+
+/** Classifies upstream failure policy without suggesting challenge bypass or retry spam. */
+export function classifyUpstreamPolicy(
+  code?: SourceErrorCode,
+  httpStatus?: number,
+): UpstreamPolicyCategory {
+  if (code === "NOT_CONFIGURED" || code === "SOURCE_DISABLED") return "not_configured";
+  if (code === "UPSTREAM_BLOCKED" || code === "RATE_LIMITED" || httpStatus === 401 || httpStatus === 403 || httpStatus === 429) {
+    return "blocked";
+  }
+  if (code === "SOURCE_DOWN" || (typeof httpStatus === "number" && httpStatus >= 500 && httpStatus <= 599)) {
+    return "outage";
+  }
+  if (code === "ROUTE_CHANGED" || code === "DOMAIN_CHANGED") return "route_changed";
+  return "other";
+}
+
+export function stageDisplayLabel(stage?: SourceHealthStage): string {
+  switch (stage) {
+    case "transport":
+      return "transport";
+    case "health_sample":
+      return "health_sample";
+    case "popular":
+      return "popular";
+    case "search":
+      return "search";
+    case "detail":
+      return "detail";
+    case "chapters":
+      return "chapters";
+    case "pages":
+      return "pages";
+    case "cdn":
+      return "cdn";
+    default:
+      return "source";
+  }
+}
+
 export function impactForStage(stage?: SourceHealthStage): string {
   switch (stage) {
     case "transport":
       return "Sumber tidak bisa dihubungi.";
+    case "health_sample":
+    case "popular":
+      return "Daftar katalog populer gagal dimuat.";
     case "search":
       return "Pencarian dari sumber ini bisa gagal.";
     case "detail":
@@ -151,17 +225,17 @@ export function failureGuidance(
     case "RATE_LIMITED":
       return {
         cause: "Source sedang membatasi jumlah request.",
-        action: "Tunggu lalu recheck. Jangan ubah adapter sebelum ada error lain.",
+        action: "Tunda permintaan otomatis; jangan retry berulang.",
       };
     case "UPSTREAM_TIMEOUT":
       return {
         cause: "Server source merespons terlalu lambat atau sedang tidak stabil.",
-        action: "Recheck beberapa menit lagi sebelum investigasi adapter.",
+        action: "Pantau pada jadwal cron berikutnya.",
       };
     case "UPSTREAM_BLOCKED":
       return {
-        cause: "Request kemungkinan diblokir proteksi upstream.",
-        action: "Verifikasi izin akses atau endpoint resmi; jangan ulangi request yang ditolak.",
+        cause: "Request ditolak proteksi upstream (403/challenge).",
+        action: "Parkir sebagai akses terbatas; jangan bypass atau retry spam.",
       };
     case "IMAGE_CDN_FAILURE":
       return {
@@ -170,8 +244,8 @@ export function failureGuidance(
       };
     case "SOURCE_DOWN":
       return {
-        cause: "Server atau domain source sedang tidak bisa dijangkau.",
-        action: "Cek situs sumber dan domain aktif, lalu recheck.",
+        cause: "Server atau SSL origin source sedang bermasalah.",
+        action: "Tandai outage upstream; pantau sampai server pulih.",
       };
     case "NOT_CONFIGURED":
       return {
@@ -181,7 +255,7 @@ export function failureGuidance(
     default:
       return {
         cause: "Penyebab belum bisa dipastikan dari health probe.",
-        action: "Jalankan recheck dulu, lalu lihat stage dan detail error jika masih gagal.",
+        action: "Tunggu jadwal probe berikutnya atau cek log stage terkait.",
       };
   }
 }

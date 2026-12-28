@@ -50,7 +50,7 @@ export function toPublicSourceHealth(
       coverage: hasReaderPageEvidence(snapshot) ? "page-references" :
         snapshot.stage === "transport" ? "transport" :
         snapshot.stage === "chapters" ? "chapters" :
-        snapshot.stage === "detail" || snapshot.stage === "search" ? "catalog" : "unknown",
+        snapshot.stage === "detail" || snapshot.stage === "search" || snapshot.stage === "popular" || snapshot.stage === "health_sample" ? "catalog" : "unknown",
       checkedAt: snapshot.lastCheckedAt,
       sampleCount: rollingStats?.totalSamples ?? 1,
       p95Latency: rollingStats?.hasSufficientData ? rollingStats.p95Latency : undefined,

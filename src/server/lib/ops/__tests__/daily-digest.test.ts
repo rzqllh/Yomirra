@@ -17,7 +17,7 @@ function snapshot(
   return {
     sourceId,
     status,
-    stage: "search",
+    stage: "popular",
     lastCheckedAt,
     latencyMs,
     resolvedHost: "example.test",
@@ -27,11 +27,13 @@ function snapshot(
   };
 }
 
-describe("formatDailyDigest source accuracy", () => {
+describe("formatDailyDigest source accuracy (HTML & 3 dimensions)", () => {
   it("does not claim no active incidents when all observations are missing", () => {
     const message = formatDailyDigest(["shinigami", "komikindo"], {}, NOW);
-    expect(message).toContain("0 dari 2 source normal");
-    expect(message).toContain("2 belum terukur atau belum diperbarui");
+    expect(message).toContain("<b>Yomirra · Ringkasan Harian</b>");
+    expect(message).toContain("Freshness: <b>0/2</b> segar · 2 unknown");
+    expect(message).toContain("Katalog: <b>0/2</b> tersedia");
+    expect(message).toContain("Reader: <b>0/2</b> terdekode");
     expect(message).toContain("Status keseluruhan belum dapat dipastikan");
     expect(message).toContain("Belum ada latency terbaru yang terukur");
     expect(message).not.toContain("Tidak ada gangguan aktif");
@@ -48,24 +50,36 @@ describe("formatDailyDigest source accuracy", () => {
       },
       NOW
     );
-    expect(message).toContain("1 dari 3 source normal");
-    expect(message).toContain("1 perlu perhatian");
-    expect(message).toContain("1 belum terukur atau belum diperbarui");
-    expect(message).toContain("1 snapshot kedaluwarsa (>12 jam)");
-    expect(message).not.toContain("4 source normal");
+    expect(message).toContain("Katalog: <b>1/3</b> tersedia");
+    expect(message).toContain("<b>Perlu Perhatian (1)</b>");
+    expect(message).toContain("<b>Belum Terverifikasi (1)</b>");
+    expect(message).toContain("1 kedaluwarsa (&gt;12j)");
+    expect(message).not.toContain("4/4");
   });
 
   it("lists all outstanding sources and keeps expired evidence distinct from missing evidence", () => {
     const message = formatDailyDigest(["komikindo", "westmanga", "komiku", "shinigami"], {
-      komikindo: {...snapshot("komikindo", "BROKEN"), lastFailureCode: "ROUTE_CHANGED", lastFailureHttpStatus: 404},
+      komikindo: { ...snapshot("komikindo", "BROKEN"), lastFailureCode: "ROUTE_CHANGED", lastFailureHttpStatus: 404 },
       westmanga: snapshot("westmanga", "HEALTHY", "2026-11-20T02:00:00.000Z"),
       shinigami: snapshot("shinigami"),
     }, NOW);
-    expect(message).toContain("Kedaluwarsa: WestManga");
+    expect(message).toContain("Kedaluwarsa (&gt;12 jam): WestManga");
     expect(message).toContain("HTTP 404");
     expect(message).toContain("Belum terukur: Komiku");
     expect(message).toContain("1 source perlu dicek");
-    expect(message).toContain("2 source perlu probe terbaru");
+    expect(message).toContain("2 source menunggu jadwal probe terbaru");
+  });
+
+  it("separates restricted (blocked) sources from attention outages without retry spam guidance", () => {
+    const message = formatDailyDigest(["komiknesia", "westmanga", "komiku"], {
+      komiknesia: { ...snapshot("komiknesia", "BROKEN"), lastFailureCode: "SOURCE_DOWN", lastFailureHttpStatus: 525 },
+      westmanga: { ...snapshot("westmanga", "BROKEN"), lastFailureCode: "UPSTREAM_BLOCKED", lastFailureHttpStatus: 403 },
+      komiku: { ...snapshot("komiku", "BROKEN"), lastFailureCode: "UPSTREAM_BLOCKED", lastFailureHttpStatus: 403 },
+    }, NOW);
+    expect(message).toContain("<b>Perlu Perhatian (1)</b>");
+    expect(message).toContain("<b>Akses Terbatas (2)</b>");
+    expect(message).toContain("jangan bypass atau retry spam");
+    expect(message).toContain("HTTP 525");
   });
 
   it("treats UNKNOWN and future-dated samples as unmeasured", () => {
@@ -77,9 +91,9 @@ describe("formatDailyDigest source accuracy", () => {
       },
       NOW
     );
-    expect(message).toContain("0 dari 2 source normal");
-    expect(message).toContain("2 belum terukur atau belum diperbarui");
-    expect(message).not.toContain("snapshot kedaluwarsa");
+    expect(message).toContain("Freshness: <b>0/2</b> segar · 2 unknown");
+    expect(message).toContain("Katalog: <b>0/2</b> tersedia");
+    expect(message).not.toContain("kedaluwarsa (&gt;12j)");
     expect(message).not.toContain("Tidak ada gangguan aktif");
   });
 
@@ -92,23 +106,24 @@ describe("formatDailyDigest source accuracy", () => {
       },
       NOW
     );
-    expect(message).toContain("2 dari 2 source normal");
+    expect(message).toContain("Katalog: <b>2/2</b> tersedia");
+    expect(message).toContain("Reader: <b>0/2</b> terdekode");
     expect(message).toContain("Tidak ada gangguan aktif pada pemeriksaan terbaru");
-    expect(message).not.toContain("belum terukur");
+    expect(message).not.toContain("Belum Terverifikasi");
   });
 
   it("reports reader evidence separately from successful catalogue probes", () => {
-    const message = formatDailyDigest(["shinigami","mangadex"], {
-      shinigami: {...snapshot("shinigami"),metadata:{probeType:"lightweight"}},
-      mangadex: {...snapshot("mangadex"),stage:"pages",metadata:{probeType:"deep",sampleChapterId:"fixture"}},
-    },NOW);
-    expect(message).toContain("Referensi halaman terverifikasi: 1/2 source");
-    expect(message).toContain("Probe katalog bukan uji baca lengkap");
+    const message = formatDailyDigest(["shinigami", "mangadex"], {
+      shinigami: { ...snapshot("shinigami"), metadata: { probeType: "lightweight" } },
+      mangadex: { ...snapshot("mangadex"), stage: "pages", metadata: { probeType: "deep", sampleChapterId: "fixture" } },
+    }, NOW);
+    expect(message).toContain("Katalog: <b>2/2</b> tersedia");
+    expect(message).toContain("Reader: <b>0/2</b> terdekode · 1 ref halaman");
   });
 
   it("handles an empty active source registry without claiming full health", () => {
     const message = formatDailyDigest([], { shinigami: snapshot("shinigami") }, NOW);
-    expect(message).toContain("0 dari 0 source normal");
+    expect(message).toContain("Katalog: <b>0/0</b> tersedia");
     expect(message).toContain("Belum ada source aktif yang terdaftar");
     expect(message).not.toContain("Tidak ada gangguan aktif");
   });

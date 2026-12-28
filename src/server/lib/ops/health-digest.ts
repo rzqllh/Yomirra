@@ -8,6 +8,7 @@ import {
   sendTelegramMessage,
 } from "./telegram-notifier";
 import { formatWibTime, sourceDisplayLabel, type SourceMetadataMap } from "./message-format";
+import { escapeTelegramHtml } from "./telegram-format";
 import { collectOpsStackState, formatCompactStackLine } from "./ops-stack-state";
 import { AlertSeverity } from "./severity";
 import { logger } from "@/shared/logger";
@@ -23,7 +24,7 @@ export function formatHealthDigestWithCoverage(
 ): string {
   const ids = [...new Set(activeSourceIds.map((id) => id.toLowerCase().trim()).filter(Boolean))];
   if (!ids.length) {
-    return `📊 *Yomirra · Health*\n${formatWibTime(timestamp)}\n\nBelum ada source aktif yang terdaftar.`;
+    return `<b>Yomirra · Health</b>\n${escapeTelegramHtml(formatWibTime(timestamp))}\n\nBelum ada source aktif yang terdaftar.`;
   }
 
   const completed: Record<string, SourceHealthSnapshot> = Object.create(null);
@@ -37,10 +38,10 @@ export function formatHealthDigestWithCoverage(
   const measured = Object.keys(completed).length;
   const unmeasuredIds = ids.filter(id => !completed[id]);
   const unmeasured = unmeasuredIds.length;
-  const missingLabels = unmeasuredIds.map(id => sourceDisplayLabel(id, metadataById)).join(", ");
+  const missingLabels = escapeTelegramHtml(unmeasuredIds.map(id => sourceDisplayLabel(id, metadataById)).join(", "));
 
   if (!measured) {
-    return `📊 *Yomirra · Health*\n${formatWibTime(timestamp)}\n\n0 dari ${ids.length} source berhasil diperiksa\n${unmeasured} belum terukur (probe gagal atau timeout). Status belum dapat dipastikan.\nBelum terukur: ${missingLabels}`;
+    return `<b>Yomirra · Health</b>\n${escapeTelegramHtml(formatWibTime(timestamp))}\n\n0 dari ${ids.length} source berhasil diperiksa\n${unmeasured} belum terukur (probe gagal atau timeout). Status belum dapat dipastikan.\nBelum terukur: ${missingLabels}`;
   }
 
   const message = formatHealthDigest(completed, timestamp, ids.length, metadataById);
@@ -95,8 +96,14 @@ export async function sendHealthDigest(decodeImage = true, manual = false): Prom
     const now = new Date();
     const baseMessage = formatHealthDigestWithCoverage(activeIds, probedSnapshots, now, metadataById);
     const stack = await collectOpsStackState(now).catch(() => null);
-    const message = stack ? `${baseMessage}\n\n${formatCompactStackLine(stack)}` : baseMessage;
-    return await sendTelegramMessage(message, { severity: AlertSeverity.INFO, ...(manual ? { isManualTest: true } : {}) });
+    const message = stack
+      ? `${baseMessage}\n\n<blockquote expandable>${escapeTelegramHtml(formatCompactStackLine(stack))}</blockquote>`
+      : baseMessage;
+    return await sendTelegramMessage(message, {
+      severity: AlertSeverity.INFO,
+      parseMode: "HTML",
+      ...(manual ? { isManualTest: true } : {}),
+    });
   } catch (error: unknown) {
     logger.error("Failed to generate and send health digest", {
       error: error instanceof Error ? error.message : String(error),

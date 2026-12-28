@@ -73,7 +73,7 @@ export class SourceError extends Error {
     } else if (observedStatus === 401 || observedStatus === 403) {
       code = "UPSTREAM_BLOCKED";
     } else if (observedStatus === 404) {
-      code = stage === "search" ? "ROUTE_CHANGED"
+      code = stage === "search" || stage === "popular" || stage === "health_sample" ? "ROUTE_CHANGED"
         : stage === "detail" || stage === "chapters" || stage === "pages"
           ? "CONTENT_NOT_FOUND" : "SOURCE_DOWN";
     } else if (observedStatus !== undefined && observedStatus >= 500 && observedStatus <= 599) {
@@ -107,7 +107,7 @@ export class SourceError extends Error {
       msg.includes("not found") ||
       msg.includes("route_changed")
     ) {
-      code = stage === "search" ? "ROUTE_CHANGED"
+      code = stage === "search" || stage === "popular" || stage === "health_sample" ? "ROUTE_CHANGED"
         : stage === "detail" || stage === "chapters" || stage === "pages"
           ? "CONTENT_NOT_FOUND" : "SOURCE_DOWN";
     } else if (

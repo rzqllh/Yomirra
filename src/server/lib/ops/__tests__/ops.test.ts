@@ -118,7 +118,7 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
       expect(text).toContain("Yomirra · Health");
       expect(text).toContain("2 source diperiksa");
       expect(text).toContain("1 normal · 1 perlu perhatian");
-      expect(text).toContain("`ROUTE_CHANGED`");
+      expect(text).toContain("<code>ROUTE_CHANGED</code>");
       expect(text).toContain("Cek route adapter pada stage search.");
 
       // Privacy check: no user queries or user emails
@@ -602,12 +602,17 @@ describe("Phase 4 — Telegram Ops Runtime V1 Unit Tests", () => {
       const overview = await buildOperationsOverview(now);
 
       expect(overview.hasStale).toBe(true);
-      expect(overview.text).toContain("1/9 sehat · 2 bermasalah · 6 kedaluwarsa · 1 belum dikonfigurasi");
-      expect(overview.text).toContain("*SEHAT (1)*\n🟢 Shinigami");
-      expect(overview.text).toContain("🔴 WestManga · Diblokir upstream (HTTP 403) · 2j 54m lalu");
-      expect(overview.text).toContain("🔴 Komikindo · Server sumber down (HTTP 525) · 2j 54m lalu");
-      expect(overview.text).toContain("🟡 Komiku · Sehat terakhir · 2j 54m lalu");
-      expect(overview.text).toContain("*BELUM DIKONFIGURASI (1)*\n⚪ Doujindesu · Belum dikonfigurasi");
+      expect(overview.text).toContain("Freshness: <b>4/9</b> segar · 5 unknown");
+      expect(overview.text).toContain("Katalog: <b>2/9</b> tersedia");
+      expect(overview.text).toContain("Reader: <b>0/9</b> terverifikasi");
+      expect(overview.text).toContain("<b>Normal (2)</b>");
+      expect(overview.text).toContain("🟢 Shinigami · katalog saja");
+      expect(overview.text).toContain("🟢 Komiku · katalog saja");
+      expect(overview.text).toContain("<b>Akses Terbatas (1)</b>");
+      expect(overview.text).toContain("🟠 WestManga · <code>search</code> · Diblokir upstream (HTTP 403) · 2j 54m lalu");
+      expect(overview.text).toContain("<b>Perlu Perhatian (1)</b>");
+      expect(overview.text).toContain("🔴 Komikindo · <code>search</code> · Outage upstream (HTTP 525) · 2j 54m lalu");
+      expect(overview.text).toContain("<b>Belum Dikonfigurasi (1)</b>\n⚪ Doujindesu · Belum dikonfigurasi");
       expect(overview.text).not.toContain("0 masalah aktif");
       expect(overview.text).not.toContain("UPSTREAM_BLOCKED");
       expect(overview.text).not.toContain("Meter billing");

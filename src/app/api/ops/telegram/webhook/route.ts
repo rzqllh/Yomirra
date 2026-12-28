@@ -131,7 +131,7 @@ export async function POST(req: Request) {
             }
           }).catch(() => false);
         }
-        await sendCommandReply(overview.text, { severity: AlertSeverity.INFO });
+        await sendCommandReply(overview.text, { severity: AlertSeverity.INFO, parseMode: "HTML" });
         break;
       }
 

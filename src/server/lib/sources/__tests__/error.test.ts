@@ -142,4 +142,14 @@ describe("SourceError and Error Normalization", () => {
     const blocked = Object.assign(new Error("Access denied: Cloudflare 525"), { status: 403 });
     expect(SourceError.classify(blocked, "westmanga", "search").code).toBe("UPSTREAM_BLOCKED");
   });
+
+  it.each([
+    ["popular", "ROUTE_CHANGED"],
+    ["health_sample", "ROUTE_CHANGED"],
+    ["search", "ROUTE_CHANGED"],
+    ["detail", "CONTENT_NOT_FOUND"],
+  ] as const)("classifies HTTP 404 on stage %s as %s", (stage, expected) => {
+    const err = Object.assign(new Error("HTTP 404 Not Found"), { status: 404 });
+    expect(SourceError.classify(err, "komikindo", stage).code).toBe(expected);
+  });
 });

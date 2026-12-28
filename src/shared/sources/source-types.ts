@@ -212,6 +212,8 @@ export type SourceErrorCode =
 
 export type SourceHealthStage =
   | "transport"
+  | "health_sample"
+  | "popular"
   | "search"
   | "detail"
   | "chapters"
