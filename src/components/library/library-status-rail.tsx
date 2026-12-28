@@ -10,6 +10,7 @@ export interface LibraryStatusRailProps {
   sort: string;
   onTabChange: (newSort: string) => void;
   dynamicSorts: { id: string; name: string }[];
+  formats?: readonly { id: string; label: string; count: number }[];
   selectedFormats: string[];
   onPageReset: () => void;
 }
@@ -25,10 +26,14 @@ export function LibraryStatusRail({
   sort,
   onTabChange,
   dynamicSorts,
+  formats,
   selectedFormats,
   onPageReset,
 }: LibraryStatusRailProps) {
   const filterStore = useLibraryFilterStore();
+  const options = formats?.length ? [FORMAT_OPTIONS[0], ...formats.map(format => ({
+    id: format.id, label: `${format.label} (${format.count})`,
+  }))] : FORMAT_OPTIONS;
 
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -46,7 +51,7 @@ export function LibraryStatusRail({
       </div>
 
       <ChipRail bleed={false} className="min-w-0 flex-1 p-1.5">
-        {FORMAT_OPTIONS.map(fmt => {
+        {options.map(fmt => {
           const isSelected =
             fmt.id === ""
               ? selectedFormats.length === 0
@@ -60,7 +65,7 @@ export function LibraryStatusRail({
                 if (fmt.id === "") {
                   filterStore.setFilters({ selectedFormats: [] });
                 } else {
-                  filterStore.setFilters({ selectedFormats: [fmt.id] });
+                  filterStore.setFilters({ selectedFormats: isSelected ? selectedFormats.filter(id => id !== fmt.id) : [...selectedFormats, fmt.id] });
                 }
               }}
               selected={isSelected}

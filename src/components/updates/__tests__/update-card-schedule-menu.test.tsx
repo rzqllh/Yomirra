@@ -43,7 +43,7 @@ describe("UpdateCard schedule menu", () => {
     expect(trigger.className).toContain("min-h-11");
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByRole("link", { name: /Mulai baca Judul Satu/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Detail Judul Satu/ })).toBeTruthy();
   });
 
   it("shows the estimate as metadata only when asked (the Semua tab)", () => {

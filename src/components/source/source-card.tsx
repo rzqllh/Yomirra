@@ -43,12 +43,12 @@ type ReaderHealth = {
 function getReaderHealth(status: string): ReaderHealth {
   if (status === "online") return { label: "Normal", variant: "success" }
   if (status === "slow") return { label: "Lambat", variant: "warning" }
-  if (status === "degraded") return { label: "Pemeriksaan tidak stabil", variant: "warning" }
+  if (status === "degraded") return { label: "Sedang bermasalah", variant: "warning" }
   if (status === "in-fix") return { label: "Dalam perbaikan", variant: "warning" }
   if (status === "in-dev") return { label: "Dalam pengembangan", variant: "muted" }
-  if (status === "disabled") return { label: "Nonaktif oleh pengelola", variant: "warning" }
+  if (status === "disabled") return { label: "Tidak aktif", variant: "warning" }
   if (status === "unknown") return { label: "Belum diperiksa", variant: "muted" }
-  return { label: "Pemeriksaan belum berhasil", variant: "warning" }
+  return { label: "Belum tersedia", variant: "warning" }
 }
 
 export function SourceCard({ source, onUpdate }: SourceCardProps) {
@@ -67,13 +67,13 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
   const coveragePresentation = sourceCoveragePresentation(coverage, evidence?.readerFresh === true)
   const evidenceLabels = {
     Operational: { label: coveragePresentation.label, variant: "success" },
-    Degraded: { label: "Pemeriksaan tidak stabil", variant: "warning" },
-    Unavailable: { label: "Pemeriksaan belum berhasil", variant: "warning" },
-    "Cache-only": { label: "Data pemeriksaan dari cache", variant: "muted" },
-    Stale: { label: "Pemeriksaan kedaluwarsa", variant: "muted" },
+    Degraded: { label: "Sedang bermasalah", variant: "warning" },
+    Unavailable: { label: "Belum tersedia", variant: "warning" },
+    "Cache-only": { label: "Status belum diperbarui", variant: "muted" },
+    Stale: { label: "Status belum diperbarui", variant: "muted" },
     Unknown: { label: coveragePresentation.label, variant: "muted" },
-    "Not configured": { label: "Belum dikonfigurasi", variant: "muted" },
-    Disabled: { label: "Nonaktif oleh pengelola", variant: "warning" },
+    "Not configured": { label: "Belum tersedia", variant: "muted" },
+    Disabled: { label: "Tidak aktif", variant: "warning" },
   } as const
   const readerHealth = effectiveStatus === "disabled" || effectiveStatus === "in-fix" || effectiveStatus === "in-dev" || !evidence
     ? getReaderHealth(effectiveStatus)
@@ -200,18 +200,21 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
               )}
             </div>
 
-            {source.healthStats && (source.healthStats.latency !== "-" || source.healthStats.uptime !== "-") ? (
-              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-text-muted">
+            {source.healthStats && (coverageLabel || hasHealthAlert || isUnavailable || source.healthStats.latency !== "-" || source.healthStats.uptime !== "-") ? (
+              <details className="mt-2 text-xs text-text-muted">
+                <summary className="min-h-11 cursor-pointer py-3">Rincian koneksi</summary>
+                {coverageLabel && <p>{coverageLabel}</p>}
+                {(hasHealthAlert || isUnavailable) && <p className="wrap-anywhere">{source.maintenance?.reason || source.healthStats.message}</p>}
+                <div className="flex flex-wrap gap-2">
                 {source.healthStats.latency !== "-" && (
                   <span>Latensi: {source.healthStats.latency}</span>
                 )}
                 {source.healthStats.uptime !== "-" && (
-                  <span>Probe (24 jam): {source.healthStats.uptime}</span>
+                  <span>Ketersediaan (24 jam): {source.healthStats.uptime}</span>
                 )}
-              </div>
+                </div>
+              </details>
             ) : null}
-
-            {coverageLabel && <p className="mt-2 text-xs leading-relaxed text-text-secondary">{coverageLabel}</p>}
 
             {isUnavailable || hasHealthAlert ? (
               <div role="status" className="mt-2.5 flex items-start justify-between gap-2">
@@ -221,13 +224,8 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
                     isUnavailable || ["offline", "unavailable"].includes(effectiveStatus)
                       ? "text-semantic-error" : "text-text-secondary"
                   )}>
-                    {source.maintenance?.reason || source.healthStats?.message || (isUnavailable
-                      ? "Sumber sedang dibatasi pengelola."
-                      : "Pemeriksaan gagal, tetapi sumber mungkin masih bisa dibaca.")}
+                    {isUnavailable ? "Sumber belum tersedia." : "Sumber sedang bermasalah. Coba lagi nanti."}
                   </p>
-                  {source.healthStats?.lastChecked && source.healthStats.lastChecked !== "Belum diperiksa" && (
-                    <p className="mt-1 text-xs text-text-muted">Diperiksa: {source.healthStats.lastChecked}</p>
-                  )}
                 </div>
                 <button
                   type="button"
@@ -254,18 +252,17 @@ export function SourceCard({ source, onUpdate }: SourceCardProps) {
               onCheckedChange={() => {
                 toggleSource(source.id)
                 window.dispatchEvent(new Event("sources_updated"))
-                router.refresh()
               }}
               label={`Tampilkan ${source.name} di Jelajah`}
             />
             <div className="min-w-0">
               <p className="text-xs font-bold text-text-primary">
-                {source.maintenance ? "Dijeda" : !source.isEnabled ? "Dinonaktifkan pengelola" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
+                {source.maintenance ? "Dijeda" : !source.isEnabled ? "Nonaktif" : effectiveStatus === "in-fix" ? "Dalam perbaikan" : isUnavailable ? "Belum tersedia" : isPreferenceEnabled ? "Aktif" : "Nonaktif"}
               </p>
               <p className="truncate text-xs text-text-muted">
                 {!isPreferenceEnabled && DEFAULT_DISABLED_SOURCE_IDS.some(id => id === source.id)
-                  ? "Belum lulus uji baca lengkap"
-                  : "Pengaturan sumber untuk Jelajah"}
+                  ? "Belum tersedia untuk dibaca"
+                  : "Tampilkan di Jelajah"}
               </p>
             </div>
           </div>

@@ -89,7 +89,10 @@ export function VibeSearch({ initialQuery, onKeyword, visible = true }: {
           </Button>
         </div>
         {selected?.length === 0 && (
-          <p role="status" className="text-xs text-text-secondary">Pilih sumber di mode Judul untuk mulai mencari.</p>
+          <Button type="button" variant="outline" onClick={() =>
+            useSearchFilterStore.setState({ hasCustomizedSources: false, selectedSources: null })}>
+            Gunakan semua sumber aktif
+          </Button>
         )}
       </CatalogControls>
       {busy && <p role="status" className="text-sm text-text-secondary">Mencocokkan suasana…</p>}
@@ -100,13 +103,13 @@ export function VibeSearch({ initialQuery, onKeyword, visible = true }: {
       )}
       {items?.length === 0 && !busy && (
         <EmptyState showThoughtDots={false} icon={<Sparkle size={36} />} title="Belum ada kecocokan di katalog"
-          description="Tidak ada bukti yang cukup untuk preferensi ini. Coba kurangi satu genre atau ubah tema."
+          description="Coba kurangi satu genre atau ubah tema."
           action={<Button variant="outline" onClick={() => onKeyword(query, false)}>Cari dengan kata kunci</Button>} />
       )}
       {items && items.length > 0 && (
         <section aria-label="Hasil pencarian vibe" className="space-y-3">
-          <h2 aria-live="polite" className="text-sm font-bold text-text-primary">{results.items.length} hasil berdasarkan metadata katalog</h2>
-          {response?.ok && response.method === "catalog" && <p className="text-xs text-text-secondary">Pencocokan langsung dari metadata katalog.</p>}
+          <h2 aria-live="polite" className="text-sm font-bold text-text-primary">{results.items.length} komik yang mungkin cocok</h2>
+          {response?.ok && response.method === "catalog" && <p className="text-xs text-text-secondary">Hasil berdasarkan genre dan sinopsis.</p>}
           {results.notice}
           <MangaGrid viewMode={viewMode}>
             {results.items.map((item) => results.protect(item,
@@ -115,7 +118,7 @@ export function VibeSearch({ initialQuery, onKeyword, visible = true }: {
                   allowDetailFetch={false} explicitSearchSourceIds={selected ?? undefined}
                   variant={viewMode === "compact" ? "list" : "grid"} />
                 {item.match && <p className="px-1 text-xs leading-relaxed text-text-secondary">
-                  <span className="font-semibold text-text-primary">{item.match.partial ? "Cocok sebagian" : item.match.matched.length ? "Preferensi terkonfirmasi di metadata" : "Sesuai penyaringan katalog"}</span>
+                  <span className="font-semibold text-text-primary">{item.match.partial ? "Cocok sebagian" : item.match.matched.length ? "Sesuai pilihanmu" : "Sesuai filter"}</span>
                   {item.match.matched.length > 0 && ` · ${item.match.matched.join(", ")}`}
                   {item.match.missing.length > 0 && <span className="block">Belum terkonfirmasi: {item.match.missing.join(", ")}</span>}
                 </p>}

@@ -30,6 +30,9 @@ async function seed(page: Page) {
     localStorage.setItem("yomirra-collections", JSON.stringify({ version: 1, state: { readingStatusByManga: statuses } }));
   });
   await page.goto("/bookmark");
+  const disclosure = page.getByText("Kelola riwayat", { exact: true });
+  await expect(disclosure).toBeVisible();
+  await disclosure.click();
   const panel = page.getByRole("region", { name: "Rapikan Lanjut Baca" });
   await expect(panel).toContainText("lebih dari 60 hari", { timeout: 40_000 });
   return panel;
@@ -67,11 +70,13 @@ test("threshold and confirmed hold persist on reload", async ({ page }) => {
   await expect(panel.getByRole("button")).toHaveCount(0);
   await days.selectOption("90");
   await page.reload();
+  await page.getByText("Kelola riwayat", { exact: true }).click();
   await expect(days).toHaveValue("90", { timeout: 25_000 });
   await panel.getByRole("button", { name: "Tunda 1 bacaan" }).press("Enter");
   await expect(page.getByText("3 bacaan aktif")).toBeVisible();
   await page.reload();
   await expect(page.getByText("3 bacaan aktif")).toBeVisible({ timeout: 25_000 });
   expect((await statuses(page))["shinigami::work-1"]).toBe("on-hold");
+  await page.getByText("Kelola riwayat", { exact: true }).click();
   await expect(panel.getByRole("button")).toHaveCount(0);
 });

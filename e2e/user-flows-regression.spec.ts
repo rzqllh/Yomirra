@@ -198,7 +198,7 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     await expect.poll(() => recent.evaluate(el => Array.from(el.querySelectorAll('[data-manga-card]')).every(card => card.getAnimations().length === 0))).toBe(true);
   });
 
-  test("2. Returning reader state: displays continue reading card with milestone data", async ({ page, baseURL }) => {
+  test("2. Returning reader state: displays continue reading card with latest cursor, not highest milestone", async ({ page, baseURL }) => {
     // This fixture uses a safe title from a provider now disabled by default.
     // Opt in for this test only; do not change user defaults.
     await page.context().addCookies([{
@@ -258,10 +258,11 @@ test.describe("Yomirra Interactive User Flows & Behavior Regression", () => {
     const shelf = page.locator("#continue-reading-section");
     await expect(shelf).toBeVisible();
     await expect(shelf.getByRole("heading", { name: "Solo Leveling", exact: true })).toBeVisible();
-    await expect(shelf.getByText("Chapter 100")).toBeVisible();
-    const continueLink = shelf.getByRole("link", { name: "Lanjut baca Solo Leveling, Chapter 100", exact: true });
+    await expect(shelf.getByText("Chapter 12")).toBeVisible();
+    await expect(shelf.getByText("Chapter 100")).toHaveCount(0);
+    const continueLink = shelf.getByRole("link", { name: "Lanjut baca Solo Leveling, Chapter 12", exact: true });
     await expect(continueLink).toBeVisible();
-    await expect(continueLink).toHaveAttribute("href", /\/manga\/komiku\/solo-leveling\/read\/ch-100(?:\?|$)/);
+    await expect(continueLink).toHaveAttribute("href", /\/manga\/komiku\/solo-leveling\/read\/ch-12(?:\?|$)/);
     await expect(page.getByRole("complementary", { name: "Info Library" })).toHaveCount(0);
     await expect(page.locator("#spotlight-section")).toBeVisible();
 

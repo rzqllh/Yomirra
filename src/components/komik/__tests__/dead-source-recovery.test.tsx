@@ -44,7 +44,7 @@ describe("DeadSourceRecovery Component", () => {
     render(<DeadSourceRecovery sourceId="komikindo" mangaId="solo-leveling" />);
 
     expect(screen.getByText(/Komikindo tidak tersedia/i)).toBeDefined();
-    expect(screen.getByRole("button", { name: /Cari Sumber Alternatif/i })).toBeDefined();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("displays known title from library", () => {
@@ -114,10 +114,10 @@ describe("DeadSourceRecovery Component", () => {
 
     render(<DeadSourceRecovery sourceId="komikindo" mangaId="solo-leveling" />);
 
-    const switchBtn = screen.getByRole("button", { name: /Buka di Komiku/i });
+    const switchBtn = screen.getByRole("button", { name: /Pilih sumber/i });
     expect(switchBtn).toBeDefined();
 
-    // Click quick switch
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(switchBtn);
 
     // Original primary source must survive alternative navigation.
@@ -125,7 +125,8 @@ describe("DeadSourceRecovery Component", () => {
     expect(updated?.primarySourceId).toBe("komikindo");
     expect(updated?.primaryMangaId).toBe("solo-leveling");
     // Verify redirection
-    expect(mockPush).toHaveBeenCalledWith("/manga/komiku/solo-alt");
+    expect(screen.getByRole("link", {name: /Komiku/}).getAttribute("href")).toBe("/manga/komiku/solo-alt");
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
 

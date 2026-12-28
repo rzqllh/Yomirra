@@ -1,72 +1,49 @@
 import { setCompactViewport, test, expect } from "./fixtures";
-import { warmMirror, withReader } from "./reader-fixture";
+import { withReader } from "./reader-fixture";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 
-test("toolbar switches directly to the decimal chapter by keyboard", async ({ page, baseURL }) => {
-  await setCompactViewport(page);
-  await withReader(page, baseURL, { mode: "paged", mirrors: [13, 12.5, 12] }, async (main, mirror) => {
-    await warmMirror(page, mirror.id);
-    let lookups = 0;
-    await page.route("**/api/sources/kiryuu/manga/*/chapters*", route => {
-      lookups++;
-      return route.continue();
+for (const mirrors of [[13, 12.5, 12], [13, 12]]) {
+  test(`reader routes to detail without guessing a chapter from ${mirrors.join(", ")}`, async ({ page, baseURL }) => {
+    await setCompactViewport(page);
+    await withReader(page, baseURL, { mode: mirrors.length === 3 ? "paged" : "vertical", mirrors, stubRelated: true }, async (main, mirror) => {
+      let lookups = 0;
+      await page.route("**/api/sources/kiryuu/manga/*/chapters*", route => {
+        lookups++;
+        return route.fulfill({json:{data:[]}});
+      });
+      await page.route("**/api/sources/search?**", route => route.fulfill({json:{data:{resultsBySource:{}}}}));
+      await page.route("**/api/library/mappings", route => route.fulfill({json:{data:[
+        {sourceId: main.sourceId, mangaId:main.id, canonicalId:"fixture"},
+        {sourceId: mirror.sourceId, mangaId:mirror.id, canonicalId:"fixture"},
+      ]}}));
+      await page.goto(main.path());
+      const trigger = page.getByRole("button", {name:"Lihat sumber di detail komik"});
+      await expect(trigger).toBeVisible({timeout:30000});
+      await trigger.press("Enter");
+      await expect(page).toHaveURL(url => url.pathname === main.path().split("/read/")[0], {timeout:30000});
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const source = page.getByRole("button", {name:/Pilih sumber/}).first();
+      await source.press("Enter");
+      const dialog = page.getByRole("dialog", {name:"Pilih sumber"});
+      await expect(dialog.getByRole("link", {name:/Kiryuu/})).toHaveAttribute("href", new RegExp("/manga/kiryuu/" + mirror.id + "(?:$|[?])"));
+      await page.keyboard.press("Escape");
+      await expect(source).toBeFocused();
+      expect(lookups).toBe(0);
     });
-    await page.goto(main.path());
-    const trigger = page.getByRole("button", { name: "Pindah sumber" });
-    await expect(trigger).toBeVisible({ timeout: 30_000 });
-    await trigger.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Pindah sumber" });
-    const kiryuu = dialog.getByRole("button", { name: /Kiryuu/ });
-    await expect(kiryuu).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(trigger).toBeFocused();
-    await trigger.press("Space");
-    expect(lookups).toBe(0);
-    await kiryuu.press("Enter");
-    await expect(page).toHaveURL(url => url.pathname === mirror.path(1), { timeout: 35_000 });
-    await expect(page.locator("header").getByText("Chapter 12.5", { exact: true })).toBeVisible();
-    expect(lookups).toBe(1);
   });
-});
+}
 
-test("retry a failed lookup and warn before the nearest earlier chapter", async ({ page, baseURL }) => {
-  await withReader(page, baseURL, { mode: "vertical", mirrors: [13, 12] }, async (main, mirror) => {
-    await warmMirror(page, mirror.id);
-    await page.route("**/api/sources/kiryuu/manga/*/chapters*", route => route.fulfill({ json: { data: [] } }), { times: 1 });
-    await page.goto(main.path());
-    await page.getByRole("button", { name: "Pindah sumber" }).press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Pindah sumber" });
-    const kiryuu = dialog.getByRole("button", { name: /Kiryuu/ });
-    await kiryuu.press("Enter");
-    await expect(dialog.getByRole("alert")).toContainText("belum tersedia");
-    await expect(page).toHaveURL(url => url.pathname === main.path());
-    await kiryuu.press("Enter");
-    await expect(page.getByText("Chapter 12.5 tidak tersedia. Membuka chapter 12.")).toBeVisible({ timeout: 25_000 });
-    await expect(page).toHaveURL(url => url.pathname === mirror.path(1), { timeout: 25_000 });
-  });
-});
-
-test("failed images open the same selector and dismissal cancels switching", async ({ page, baseURL }) => {
-  await withReader(page, baseURL, { mode: "paged" }, async main => {
+test("failed images offer recovery through detail without launching a picker", async ({ page, baseURL }) => {
+  await withReader(page, baseURL, { mode: "paged", stubRelated: true }, async main => {
     await page.route("**/api/proxy/image?**", route => route.fulfill({ status: 404 }));
     await page.route("https://example.test/**", route => route.fulfill({ status: 404 }));
     await page.goto(main.path());
     const recovery = page.getByRole("button", { name: "Baca dari sumber lain" }).first();
     await expect(recovery).toBeVisible({ timeout: 55_000 });
     await recovery.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Pindah sumber" });
-    let release!: () => void;
-    const pending = new Promise<void>(resolve => { release = resolve; });
-    await page.route("**/api/sources/kiryuu/manga/*/chapters*", async route => { await pending; await route.continue(); });
-    const choice = dialog.getByRole("button", { name: /Kiryuu/ });
-    await choice.press("Enter");
-    await expect(choice).toBeDisabled();
-    await page.keyboard.press("Escape");
-    release();
-    await expect(dialog).toHaveCount(0);
-    await expect(recovery).toBeFocused();
-    await expect(page).toHaveURL(url => url.pathname === main.path());
+    await expect(page).toHaveURL(url => url.pathname === main.path().split("/read/")[0]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });
 

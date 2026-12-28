@@ -42,11 +42,15 @@ async function openDetail(page: Page, path: string) {
   return main;
 }
 
-test("Sumber shows separate notices for WestManga and MangaDex", async ({ page }) => {
+test("Sumber reports unavailable providers on their own cards without redundant notices", async ({ page }) => {
   await openDetail(page, "/sources");
-  const notice = page.getByRole("complementary", { name: "Pemberitahuan sumber" });
-  await expect(notice.getByRole("listitem").filter({ hasText: /WestManga.*pilih sumber lain/ })).toBeVisible();
-  await expect(notice.getByRole("listitem").filter({ hasText: /MangaDex.*cari judul yang sama/ })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Pemberitahuan sumber" })).toHaveCount(0);
+  for (const name of ["WestManga", "MangaDex"]) {
+    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
+    await expect(card).toContainText("Belum tersedia untuk dibaca");
+    await expect(card.getByRole("checkbox", { name: `Tampilkan ${name} di Jelajah` })).not.toBeChecked();
+    await expect(card.getByRole("button", { name: "Buka Jelajah" })).toHaveCount(0);
+  }
 });
 
 async function expectHeading(page: Page, name: string) {

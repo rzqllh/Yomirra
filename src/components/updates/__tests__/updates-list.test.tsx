@@ -2,6 +2,8 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { UpdatesList } from '../updates-list';
 import { useUpdateStore } from '@/shared/store/update-store';
+import { useHistoryStore } from '@/shared/store/history-store';
+import { useSourcePreferencesStore } from '@/shared/store/source-preferences-store';
 import { useLibraryStore } from '@/shared/store/library-store';
 import { useUpdateChecker } from '@/shared/hooks/use-update-checker';
 import { getReadingOwnerRevision } from '@/shared/lib/local-data-owner';
@@ -70,6 +72,22 @@ describe('UpdatesList Component', () => {
     render(<UpdatesList initialDay="all" />);
     expect(screen.queryByText('Judul privat')).toBeNull();
     expect(screen.getByText(/Belum ada jadwal/i)).toBeTruthy();
+  });
+
+  it('resumes the newest verified alternate cursor, without rewinding when disabled', () => {
+    useSourcePreferencesStore.setState({disabledSources:[]});
+    const a={sourceId:"komiku",mangaId:"work-a"}, b={sourceId:"shinigami",mangaId:"work-b"};
+    const when="2026-11-23T12:00:00.000Z";
+    useLibraryStore.setState({items:{saved:{...a,id:"saved",title:"Karya",addedAt:when,updatedAt:when,status:"ONGOING",linkedSources:[{...b,addedAt:0,matchConfidence:"CONFIRMED"}]}}});
+    useHistoryStore.setState({items:{old:{...a,mangaTitle:"Karya",chapterId:"first",readAt:100},latest:{...b,mangaTitle:"Karya",chapterId:"last",readAt:200}}});
+    vi.mocked(useUpdateStore,{partial:true}).mockReturnValue({items:{},markAllAsSeen:mockMarkAllAsSeen});
+    const {rerender}=render(<UpdatesList initialDay="all"/>);
+    expect(screen.getByRole("link",{name:"Lanjut Karya"}).getAttribute("href")).toContain("/manga/shinigami/work-b/read/last");
+    act(()=>useSourcePreferencesStore.setState({disabledSources:["shinigami"]}));
+    rerender(<UpdatesList initialDay="all"/>);
+    expect(screen.queryByRole("link",{name:"Lanjut Karya"})).toBeNull();
+    expect(screen.getByText("Chapter terakhir belum tersedia.")).toBeDefined();
+    act(()=>{useHistoryStore.setState({items:{}});useSourcePreferencesStore.setState({disabledSources:[]});});
   });
 
   it('identifies today independently of the selected day and item counts', () => {
@@ -205,7 +223,7 @@ describe('UpdatesList Component', () => {
 
     render(<UpdatesList initialDay="all" />);
 
-    expect(screen.getByRole('link', { name: 'Mulai baca Saved title' }).getAttribute('href')).toContain('/read/current-chapter?');
+    expect(screen.getByRole('link', { name: 'Rilis terbaru Saved title' }).getAttribute('href')).toContain('/read/current-chapter?');
     expect(screen.getByText('1 komik gagal diperiksa')).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Lihat detail Saved title' }));
     expect(markAsSeenById).toHaveBeenCalledWith(recordKey);
@@ -264,7 +282,7 @@ describe('UpdatesList Component', () => {
 
     render(<UpdatesList initialDay="all" />);
 
-    expect(screen.getByRole('link', { name: 'Mulai baca Omniscient Reader' }).getAttribute('href'))
+    expect(screen.getByRole('link', { name: 'Rilis terbaru Omniscient Reader' }).getAttribute('href'))
       .toBe('/manga/healthy-alt/alt-manga-2/read/alt-ch-55?returnTo=%2Fupdates');
   });
 
@@ -303,7 +321,7 @@ describe('UpdatesList Component', () => {
     });
     rerender(<UpdatesList initialDay="all" />);
 
-    expect(screen.getByRole('link', { name: 'Mulai baca Saved title' }).getAttribute('href'))
+    expect(screen.getByRole('link', { name: 'Rilis terbaru Saved title' }).getAttribute('href'))
       .toBe('/manga/sourceA/manga1/read/last-known-chapter?returnTo=%2Fupdates');
     expect(screen.getByText('Chapter Twelve')).toBeTruthy();
     expect(Boolean(screen.queryByText('1 komik gagal diperiksa'))).toBe(showError);
@@ -323,7 +341,7 @@ describe('UpdatesList Component', () => {
     render(<UpdatesList initialDay="all" />);
 
     expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Mulai baca Saved title' }).getAttribute('href'))
+    expect(screen.getByRole('link', { name: 'Rilis terbaru Saved title' }).getAttribute('href'))
       .toBe('/manga/sourceA/manga1/read/new-chapter?returnTo=%2Fupdates');
   });
 
@@ -373,7 +391,7 @@ describe('UpdatesList Component', () => {
     expect(titleLink?.getAttribute('href')).toMatch(/\/manga\/sourceA\/manga1\?returnTo=%2Fupdates/);
     
     // Adaptive CTA button must point to reader with returnTo
-    const readButtons = screen.getAllByRole('link', { name: /mulai baca|lanjut baca/i });
+    const readButtons = screen.getAllByRole('link', { name: /rilis terbaru|lanjut baca/i });
     expect(readButtons.length).toBeGreaterThan(0);
     expect(readButtons[0].getAttribute('href')).toMatch(/\/read\/chap1\?returnTo=%2Fupdates/);
   });
@@ -394,7 +412,7 @@ describe('UpdatesList Component', () => {
 
     const { container } = render(<UpdatesList initialDay="all" />);
     const scheduleButton = screen.getByRole('button', { name: /jadwal rilis untuk title 1/i });
-    const readLink = screen.getByRole('link', { name: /mulai baca title 1/i });
+    const readLink = screen.getByRole('link', { name: /rilis terbaru title 1/i });
 
     expect(container.querySelector('article')).not.toBeNull();
     expect(scheduleButton.className).toContain('min-h-11');

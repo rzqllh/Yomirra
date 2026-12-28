@@ -29,8 +29,6 @@ import {
   PaginationLink,
   PaginationNext,
   PaginationPrevious,
-  PaginationNext10,
-  PaginationPrevious10,
   PaginationEllipsis
 } from "@/components/ui/pagination";
 import { cn } from "@/shared/utils/cn";
@@ -189,12 +187,6 @@ export function LibraryResults({
     <div className="mt-12 py-4">
       <Pagination>
         <PaginationContent className="gap-1 sm:gap-2">
-          <PaginationItem className="hidden sm:block">
-            <PaginationPrevious10
-              onClick={() => setPage(p => Math.max(1, p - 10))}
-              disabled={page <= 10}
-            />
-          </PaginationItem>
           <PaginationItem>
             <PaginationPrevious
               onClick={() => setPage(p => Math.max(1, p - 1))}
@@ -229,21 +221,10 @@ export function LibraryResults({
             </PaginationItem>
           )}
 
-          {hasNextPage && (
-            <PaginationItem className="hidden sm:block">
-              <PaginationEllipsis />
-            </PaginationItem>
-          )}
 
           <PaginationItem>
             <PaginationNext
               onClick={() => setPage(p => p + 1)}
-              disabled={!hasNextPage}
-            />
-          </PaginationItem>
-          <PaginationItem className="hidden sm:block">
-            <PaginationNext10
-              onClick={() => setPage(p => p + 10)}
               disabled={!hasNextPage}
             />
           </PaginationItem>

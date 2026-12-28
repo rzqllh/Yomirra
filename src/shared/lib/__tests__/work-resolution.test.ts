@@ -446,8 +446,8 @@ describe("work-resolution consolidation", () => {
         identityOverlay: { clusters: { pair: cluster } },
       });
       expect(cards).toHaveLength(1);
-      expect(cards[0]).toMatchObject(primary);
-      expect(cards[0].resumeHref).toBe("/manga/komiku/second/read/chapter-1?returnTo=%2F");
+      expect(cards[0]).toMatchObject(newer);
+      expect(cards[0].resumeHref).toBe("/manga/shinigami/first/read/chapter-54?returnTo=%2F");
       expect(projectHistory(history)).toHaveLength(2);
     });
 
@@ -494,6 +494,15 @@ describe("work-resolution consolidation", () => {
       expect(history).toEqual(before);
     });
 
+    it("uses only the persisted legacy ID to prove exact offline chapter availability", () => {
+      const legacy = { ...fixtureCursor("901", 4), savedTitleId: "retired-saved-id" };
+      const options = { savedLibraryMap: { current: savedFixture }, deviceOffline: true };
+      const exact = projectHistory([legacy], { ...options, cachedSourceRefs: [legacy] });
+      expect(exact[0]?.resumeHref).toBe("/manga/komiku-ii/901/read/chapter-4?returnTo=%2F");
+      const wrong = projectHistory([legacy], { ...options, cachedSourceRefs: [{ ...legacy, mangaId: "901::synthetic-work" }] });
+      expect(wrong[0]?.resumeHref).toBe(wrong[0]?.canonicalDetailHref);
+    });
+
     it("does not use an alias cursor that fails content, completion, or source eligibility", () => {
       const legacy = fixtureCursor("901", 4);
       const confirmed = { ...fixtureCursor("confirmed-work", 3), sourceId: "shinigami" };
@@ -502,11 +511,17 @@ describe("work-resolution consolidation", () => {
       for (const cards of [
         projectHistory([{ ...legacy, isNsfw: true }, confirmed], options),
         projectHistory([legacy, confirmed], { ...options, readingStatusByManga: { "komiku-ii::901": "completed" } }),
-        projectHistory([legacy, confirmed], { ...options, disabledSourceIds: ["komiku-ii"] }),
       ]) {
         expect(cards).toHaveLength(1);
         expect(cards[0]?.resumeHref).toBe(expected);
       }
+      // An explicit disable prevents the exact latest cursor from opening;
+      // keep the still-available work visible, never rewind to the older source.
+      const disabled = projectHistory([legacy, confirmed], { ...options, disabledSourceIds: ["komiku-ii"] });
+      expect(disabled).toHaveLength(1);
+      expect(disabled[0]?.resumeHref).toBe(disabled[0]?.canonicalDetailHref);
+      const hidden = projectHistory([legacy, confirmed], { ...options, disabledSourceIds: ["komiku-ii", "shinigami"] });
+      expect(hidden).toHaveLength(0);
     });
 
     it.each(["current-saved-id", "retired-saved-id"])("excludes a completed saved work under %s", (savedId) => {
@@ -569,7 +584,22 @@ describe("work-resolution consolidation", () => {
       );
     });
 
-    it("keeps chooseReadingMilestone cursor in resumeHref instead of a newer lower-chapter cursor in historyItemsMap", () => {
+    it("only resumes the exact latest downloaded chapter offline on Home", () => {
+      const latest: HistoryItem = {sourceId:"komiku",mangaId:"work",mangaTitle:"Work",
+        chapterId:"new",chapterTitle:"Chapter 2",readAt:2000};
+      const old = {...latest, chapterId:"old", chapterTitle:"Chapter 1", readAt:1000};
+      const options = {
+        rawHistoryItems:[latest], historyItemsMap:{latest,old},savedLibraryMap:{},
+        perTitlePrefs:{},readingStatusByManga:{},disabledSourceIds:[],hideNsfw:true,
+        nsfwStatus:"KNOWN" as const,nsfwSourceIds:new Set<string>(),deviceOffline:true,
+      };
+      const noCache = resolveContinueReadingWorks({...options,cachedSourceRefs:[old]});
+      expect(noCache[0]?.resumeHref).toBe(noCache[0]?.canonicalDetailHref);
+      const exact = resolveContinueReadingWorks({...options,cachedSourceRefs:[latest]});
+      expect(exact[0]?.resumeHref).toBe("/manga/komiku/work/read/new?returnTo=%2F");
+    });
+
+    it("resumes a newer reread below the highest milestone", () => {
       const ch100: HistoryItem = {
         sourceId: "komiku",
         mangaId: "solo-leveling",
@@ -607,9 +637,9 @@ describe("work-resolution consolidation", () => {
       });
 
       expect(cards).toHaveLength(1);
-      expect(cards[0]?.chapterId).toBe("ch-100");
+      expect(cards[0]?.chapterId).toBe("ch-12");
       expect(cards[0]?.resumeHref).toBe(
-        "/manga/komiku/solo-leveling/read/ch-100?returnTo=%2F"
+        "/manga/komiku/solo-leveling/read/ch-12?returnTo=%2F"
       );
     });
   });

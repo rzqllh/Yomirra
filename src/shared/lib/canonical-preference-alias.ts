@@ -5,6 +5,7 @@ import {
 
 export interface AliasPreferenceConflict {
   canonicalId: string;
+  title?: string;
   guestSourceId: string;
   cloudSourceId: string;
   choices: string[];
@@ -70,7 +71,10 @@ export function planVerifiedAliasPreferenceMerge(
       if (decided && choices.includes(decided)) {
         resolved[canonicalId] = decided;
       } else {
+        const member = groups.find(group => canonicalGroupPreferenceKey(group) === canonicalId)?.members
+          .find(item => "title" in item && typeof item.title === "string");
         conflicts.push({
+          ...(member && "title" in member && typeof member.title === "string" ? { title: member.title } : {}),
           canonicalId,
           guestSourceId: guestValues[0] ?? choices[0],
           cloudSourceId: cloudValues[0] ?? choices[1],

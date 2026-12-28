@@ -186,7 +186,7 @@ test("catalog and saved title navigation restore their original entries", async 
     await page.getByRole("link", { name: `Lihat katalog ${manga.title}` }).click();
     const savedPath = "/catalog/saved/saved-return-fixture";
     await expect(page).toHaveURL(savedPath);
-    await page.getByRole("link", { name: "Buka", exact: true }).click();
+    await page.getByRole("button", { name: "Buka komik", exact: true }).click();
     await expect(page).toHaveURL(url => url.pathname === `/manga/mangadex/${manga.id}` &&
       url.searchParams.get("returnTo") === savedPath);
     await page.setViewportSize({ width: 320, height: 568 });

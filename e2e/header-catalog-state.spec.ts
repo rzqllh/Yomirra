@@ -73,6 +73,9 @@ test("empty Updates offers one keyboard-operable refresh and a catalog link", as
 test("Updates disables desktop refresh during a keyboard-triggered scan and recovers offline", async ({ page, context }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await seedLibrary(page);
+  // Explicit opt-in for this isolated reader fixture; do not override user defaults.
+  await page.addInitScript(() => localStorage.setItem("yomirra-source-preferences", JSON.stringify({version:2,state:{disabledSources:[],hiddenFromHomeSources:[]}})));
+  await context.addCookies([{ name:"yomirra-disabled-sources", value:encodeURIComponent("[]"), url:process.env.BASE_URL || "http://localhost:3000" }]);
 
   let releaseResponse!: () => void;
   const responseGate = new Promise<void>(resolve => { releaseResponse = resolve; });
@@ -107,7 +110,7 @@ test("Updates disables desktop refresh during a keyboard-triggered scan and reco
     await expect(lane.getByRole("button", { name: "Memperbarui…", exact: true })).toBeDisabled();
     releaseResponse();
     await expect(refresh).toBeEnabled();
-    await expect(lane.getByRole("link", { name: /mulai baca Komik Fixture Fase Satu/i }))
+    await expect(lane.getByRole("link", { name: "Rilis terbaru Komik Fixture Fase Satu", exact: true }))
       .toHaveAttribute("href", /\/read\/fixture-chapter(?:\?|$)/);
     expect(chapterRequests).toBe(1);
     const scanError = lane.getByText("1 komik gagal diperiksa", { exact: true });
@@ -116,6 +119,8 @@ test("Updates disables desktop refresh during a keyboard-triggered scan and reco
     await page.unroute(chaptersUrl);
     await context.setOffline(true);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
+    await expect(lane.getByRole("link", {name:"Rilis terbaru Komik Fixture Fase Satu", exact:true})).toHaveCount(0);
+    await expect(lane.getByRole("link", {name:"Detail Komik Fixture Fase Satu", exact:true})).toHaveAttribute("href", /\/manga\/mangadex\/phase-one-work(?:\?|$)/);
     const offlineFailure = page.waitForEvent("requestfailed", request => chaptersUrl(new URL(request.url())));
     await refresh.press("Enter");
     await offlineFailure;

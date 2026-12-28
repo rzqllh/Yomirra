@@ -83,18 +83,11 @@ describe("CanonicalSavedDetailView", () => {
   it("starts the contextual finder for an unavailable saved source", () => {
     useSourcePreferencesStore.setState({ disabledSources: [item.sourceId, "komiku"] });
     render(<CanonicalSavedDetailView savedTitleId="saved-title" />);
-    expect(screen.queryByRole("button", { name: "Pilih sumber" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: "Lanjut baca" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Cari alternatif" }));
-
-    expect(useAlternateSource).toHaveBeenCalledWith(expect.objectContaining({
-      sourceId: item.sourceId,
-      mangaId: item.mangaId,
-      knownTitle: item.title,
-      knownAuthor: undefined,
-      blockedSourceIds: new Set(),
-    }));
-    expect(openAndSearch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", {name: /Pilih sumber/}));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.queryByRole("link", {name: "Komiku"})).toBeNull();
   });
 
   it("offers a verified alternate without opening it or changing the primary source", () => {
@@ -106,9 +99,9 @@ describe("CanonicalSavedDetailView", () => {
     useSourcePreferencesStore.setState({ disabledSources: [item.sourceId] });
     render(<CanonicalSavedDetailView savedTitleId={item.id} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Pilih sumber" }));
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Sumber bacaan" }));
-    expect(screen.getByRole("link", { name: "Buka" }).getAttribute("href")).toContain("/manga/mangadex/verified");
+    fireEvent.click(screen.getByRole("button", { name: /Pilih sumber/ }));
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    expect(screen.getByRole("link", { name: "MangaDex" }).getAttribute("href")).toContain("/manga/mangadex/verified");
     expect(screen.queryByRole("button", { name: "Cari alternatif" })).toBeNull();
     expect(push).not.toHaveBeenCalled();
     expect(useSettingsStore.getState().perTitleSourcePreferences[item.id]).toBe(item.sourceId);
@@ -119,9 +112,7 @@ describe("CanonicalSavedDetailView", () => {
     render(<CanonicalSavedDetailView savedTitleId="shinigami::current-id" />);
 
     const expectedHref = "/manga/shinigami/current-id?returnTo=%2Fcatalog%2Fsaved%2Fshinigami%253A%253Acurrent-id";
-    expect(screen.getAllByRole("link", { name: "Buka" }).map(link => link.getAttribute("href")))
-      .toContain(expectedHref);
-
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Buka komik" }));
     expect(beginNavigationIntent).toHaveBeenCalledWith(expectedHref);
     expect(push).toHaveBeenCalledWith(expectedHref);
@@ -134,7 +125,7 @@ describe("CanonicalSavedDetailView", () => {
       expect(screen.getByRole("link", { name: "Buka unduhan" }).getAttribute("href")).toBe("/downloads");
       expect(screen.getByRole("status").textContent).toBe("Perangkat sedang offline.");
       expect(screen.queryByRole("button", { name: "Cari alternatif" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Pilih sumber" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Pilih sumber/ })).toBeNull();
     } finally {
       online.mockRestore();
     }
@@ -147,15 +138,12 @@ describe("CanonicalSavedDetailView", () => {
     } });
     render(<CanonicalSavedDetailView savedTitleId={item.id} />);
 
-    expect(screen.getByRole("button", { name: "Pilih sumber" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pilih sumber/ })).toBeTruthy();
     expect(screen.queryByText(/Sumber utama:/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Lanjut baca" })).toBeNull();
-    const choices = screen.getAllByRole("button", { name: "Jadikan utama" });
-    expect(choices).toHaveLength(2);
-
-    fireEvent.click(choices[0]);
-    expect(screen.getByText(/Sumber utama:/)).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Jadikan utama" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", {name: /Pilih sumber/}));
+    fireEvent.click(screen.getByRole("link", {name: "Komiku"}));
+    expect(useSettingsStore.getState().perTitleSourcePreferences[item.id]).toBe("komiku");
     expect(push).not.toHaveBeenCalled();
   });
 

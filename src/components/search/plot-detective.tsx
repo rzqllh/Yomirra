@@ -73,14 +73,17 @@ export function PlotDetective({ onTitle, visible = true }: { onTitle: () => void
           Cari kemungkinan judul
         </Button>
         {selected?.length === 0 && (
-          <p role="status" className="text-xs text-text-secondary">Pilih sumber di mode Judul untuk mulai mencari.</p>
+          <Button type="button" variant="outline" onClick={() =>
+            useSearchFilterStore.setState({ hasCustomizedSources: false, selectedSources: null })}>
+            Gunakan semua sumber aktif
+          </Button>
         )}
       </CatalogControls>
       {busy && <p role="status" className="text-sm text-text-secondary">Mencocokkan petunjuk dengan komik…</p>}
       {result && !result.ok && (
         <div className="space-y-3">
           <p role="status" className="text-sm text-text-secondary">
-            Belum bisa memeriksa katalog dari petunjuk ini. Coba lagi, atau tambahkan nama tokoh dan kejadian yang unik.
+            Coba lagi atau tambahkan nama tokoh dan kejadian yang khas.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => input.current?.focus()}>Tambah petunjuk</Button>
@@ -103,7 +106,7 @@ export function PlotDetective({ onTitle, visible = true }: { onTitle: () => void
                   <MangaCard variant="list" manga={hit.manga} sourceId={hit.sourceId}
                     allowDetailFetch={false} explicitSearchSourceIds={selected ?? undefined} />
                   <p className="text-sm text-text-secondary">
-                    <span className="font-bold">{evidence === "catalog" ? "Petunjuk cocok di metadata" : "Judul tersedia; cerita belum terverifikasi"}</span>{evidence === "catalog" && reason && " · " + reason}
+                    <span className="font-bold">{evidence === "catalog" ? "Ada petunjuk yang cocok" : "Ceritanya belum bisa dipastikan"}</span>{evidence === "catalog" && reason && " · " + reason}
                   </p>
                   {aliases.length > 0 && (
                     <p className="wrap-anywhere text-xs text-text-muted">Judul lain · {aliases.join(" · ")}</p>

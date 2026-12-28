@@ -1,4 +1,5 @@
 import React from "react";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { render, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MangaDetailView } from "../manga-detail-view";
@@ -84,6 +85,19 @@ describe("MangaDetailView - Scroll Position Reset", () => {
     expect(searchLinks[0].getAttribute("href")).toBe("/search?q=Test%20Manga");
     fireEvent.click(view.getAllByRole("button", { name: "Muat ulang chapter" })[0]);
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not expose a reader link for a disabled direct source without history", () => {
+    useSourcePreferencesStore.setState({ disabledSources: ["shinigami"] });
+    try {
+      const view = render(<MangaDetailView sourceId="shinigami" mangaId="disabled-fresh-work"
+        detail={{ contentRating: "safe", id: "disabled-fresh-work", title: "Disabled Work", genres: [], coverUrl: "", description: "", status: "ONGOING" }}
+        chapters={[{ id: "first", mangaId: "disabled-fresh-work", number: 1, title: "Chapter 1", date: "2026-12-01" }]} />);
+      expect(view.queryAllByRole("link").filter(link => link.getAttribute("href")?.includes("/read/"))).toHaveLength(0);
+      expect(view.getAllByText("Sumber ini dinonaktifkan.").length).toBeGreaterThan(0);
+    } finally {
+      useSourcePreferencesStore.setState({ disabledSources: [] });
+    }
   });
 
   it("preserves a provider's chapter zero in the reading action label and identity", () => {
@@ -281,6 +295,7 @@ describe("MangaDetailView - Scroll Position Reset", () => {
   });
 
   it("lists all available canonical mirrors with links to other sources", () => {
+    useSourcePreferencesStore.setState({ disabledSources: [] });
     const verifiedAt = "2026-12-19T00:00:00.000Z";
     const view = render(
       <MangaDetailView
@@ -322,8 +337,10 @@ describe("MangaDetailView - Scroll Position Reset", () => {
       />,
     );
 
-    expect(view.getAllByTestId("canonical-mirrors").length).toBeGreaterThan(0);
-    const mirrorLinks = view.getAllByRole("link", { name: /Baca Solo Leveling di Komikindo/i });
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.click(view.getAllByRole("button", {name: /Pilih sumber/})[0]);
+    expect(view.getByRole("dialog")).toBeTruthy();
+    const mirrorLinks = view.getAllByRole("link", { name: /Komikindo/i });
     expect(mirrorLinks.length).toBeGreaterThan(0);
     expect(mirrorLinks[0]?.getAttribute("href")).toBe("/manga/komikindo/solo-leveling-id");
     expect(view.getAllByText("Shinigami").length).toBeGreaterThan(0);

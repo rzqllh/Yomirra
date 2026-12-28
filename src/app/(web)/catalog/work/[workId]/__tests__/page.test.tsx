@@ -148,7 +148,13 @@ describe("/catalog/work/[workId] page", () => {
     const stream = await renderToReadableStream(view);
     const reader = stream.getReader();
     const decoder = new TextDecoder();
-    const shell = decoder.decode((await reader.read()).value, { stream: true });
+    // React can split the initial shell across multiple stream chunks.
+    let shell = "";
+    while (!shell.includes("</main>")) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      shell += decoder.decode(chunk.value, { stream: true });
+    }
     related.resolve(relatedResult);
     let rest = "";
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
@@ -166,9 +172,9 @@ describe("/catalog/work/[workId] page", () => {
       pageSize: 1,
     });
     expect(detail.getByRole("heading", { name: "Nano Machine" })).toBeTruthy();
-    expect(detail.getByText("Sinopsis belum tersedia dari sumber terverifikasi.")).toBeTruthy();
+    expect(detail.getByText("Sinopsis belum tersedia.")).toBeTruthy();
     expect(detail.getByText("Genre: Action · Martial Arts")).toBeTruthy();
-    expect(detail.getByRole("link", { name: /Shinigami/ })).toBeTruthy();
+    expect(detail.getByRole("button", { name: /Pilih sumber, Shinigami/ })).toBeTruthy();
     expect(detail.queryByText("Komiku II")).toBeNull();
     expect(detail.queryByText("NSFW Source")).toBeNull();
     expect(shell).not.toContain("Related work fixture");

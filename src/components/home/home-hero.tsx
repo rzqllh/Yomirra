@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { MagnifyingGlass, Fire, Compass, BookmarkSimple } from "@phosphor-icons/react";
+import { MagnifyingGlass, Fire, Compass } from "@phosphor-icons/react";
 import { usePlatformShortcut } from "@/shared/hooks/use-platform-shortcut";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { isQuerySettled, useBootStore } from "@/shared/store/boot-store";
@@ -180,7 +180,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
       )
     : sessionCovers;
 
-  // Returning Reader: Minimal, compact global search with contextual quick-links
+  // Returning readers can open search without leaving the shelf.
   if (isReturning) {
     return (
       <section
@@ -215,7 +215,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                 aria-label={searchAriaLabel}
                 disabled={!mounted}
                 onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-                className="ink-input-wrap group w-full cursor-pointer select-none px-3 text-left"
+                className="ink-btn ink-btn-secondary flex min-h-11 w-full items-center gap-2 px-3 text-left"
               >
                 <MagnifyingGlass
                   size={18}
@@ -223,7 +223,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
-                  Cari judul di Jelajah…
+                  Cari komik
                 </span>
                 <kbd className="ink-kbd hidden sm:inline-flex">
                   {searchShortcut}
@@ -231,24 +231,6 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
               </button>
             </div>
 
-            {/* Contextual navigation pills for returning readers */}
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-text-muted">
-              <span className="text-xs font-semibold text-text-muted">Navigasi cepat</span>
-              <Link
-                href="/popular"
-                className="ink-btn ink-btn-secondary ink-btn-sm"
-              >
-                <Fire size={16} className="text-text-secondary" aria-hidden="true" />
-                Populer
-              </Link>
-              <Link
-                href="/bookmark"
-                className="ink-btn ink-btn-secondary ink-btn-sm"
-              >
-                <BookmarkSimple size={16} aria-hidden="true" />
-                Library
-              </Link>
-            </div>
           </div>
         </div>
       </section>
@@ -339,7 +321,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                 aria-label={searchAriaLabel}
                 disabled={!mounted}
                 onClick={() => window.dispatchEvent(new CustomEvent("open-command-menu"))}
-                className="ink-input-wrap group w-full cursor-pointer select-none px-3 text-left"
+                className="ink-btn ink-btn-secondary flex min-h-11 w-full items-center gap-2 px-3 text-left"
               >
                 <MagnifyingGlass
                   size={18}
@@ -347,7 +329,7 @@ export function HomeHero({ className, candidates = EMPTY_CANDIDATES, loadingFall
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 select-none truncate bg-transparent text-xs font-medium text-text-muted sm:text-sm">
-                  Cari judul di Jelajah…
+                  Cari komik
                 </span>
                 <kbd className="ink-kbd hidden sm:inline-flex">
                   {searchShortcut}

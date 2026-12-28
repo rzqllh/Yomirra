@@ -9,7 +9,6 @@ import { canonicalSourceKey, groupVerifiedCatalogEntries, indexVerifiedGroups, c
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useNsfwSourceIds } from "@/shared/hooks/use-nsfw-source-ids";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
-import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { isWorkContentVisible, collectExplicitNsfwRefs, indexKomikuIIHistoryAliases } from "@/shared/lib/work-resolution";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useCollectionStore } from "@/shared/store/collection-store";
@@ -40,9 +39,6 @@ export function useBookmarkReading() {
   let historyItems = rawHistoryItems.filter((item) => {
     const mangaKey = `${item.sourceId}::${item.mangaId}` as MangaKey;
     if (readingStatusByManga[mangaKey] === "completed") return false;
-    if (isSourceDisabled(item.sourceId)) return false;
-    const source = dynamicSourceRegistry.get(item.sourceId);
-    if (source && source.status === "unavailable") return false;
     return true;
   });
 
@@ -166,9 +162,10 @@ export function useBookmarkReading() {
     });
 
     return Object.values(groups)
+      .filter(group => [...group.chapters, ...(group.sourceBindings ?? [])].some(item => !isSourceDisabled(item.sourceId)))
       .filter((group) => !isOnHold(group.preferenceAliases ?? [], readingStatusByManga))
       .sort((a, b) => b.latestReadAt - a.latestReadAt);
-  }, [historyItems, komikuIIAliases, verifiedIndex, verifiedGroupByKey, preferenceAliasesByGroup, readingStatusByManga]);
+  }, [isSourceDisabled, historyItems, komikuIIAliases, verifiedIndex, verifiedGroupByKey, preferenceAliasesByGroup, readingStatusByManga]);
 
   // Undo / delete state
   const [pendingDeletions, setPendingDeletions] = React.useState<Set<string>>(new Set());

@@ -6,7 +6,6 @@ import { Clock, Compass, MagnifyingGlass } from "@phosphor-icons/react";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
-import { MangaSourceSelector } from "@/components/komik/manga-source-selector";
 import { HistoryCard } from "@/components/komik/card/history-card";
 import { getLibraryHref, getSearchHref, getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
 import { useSettingsStore } from "@/shared/store/settings-store";
@@ -14,6 +13,8 @@ import { useLibraryStore } from "@/shared/store/library-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
 import { getSourceMetadata } from "@/shared/sources/source-registry";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
+import { useDownloadStore } from "@/shared/store/download-store";
 import { resolveCanonicalResume } from "@/shared/lib/canonical-resume";
 import { canonicalSourceKey, type CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import { areSameSourceMangaIds } from "@/shared/lib/source-identity";
@@ -52,24 +53,14 @@ export function ReadingTab({
   onRemoveHistory,
   identityActions,
 }: ReadingTabProps) {
-  const [sourcePicker, setSourcePicker] = React.useState<{ sourceId: string; mangaId: string; title: string; review?: () => void } | null>(null);
   const [managingWork, setManagingWork] = React.useState<ManagedWorkTarget | null>(null);
   const [mergingWork, setMergingWork] = React.useState<MergeSourceTarget | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
   const perTitlePrefs = useSettingsStore(state => state.perTitleSourcePreferences);
   const libraryItems = useLibraryStore(state => state.items);
   const disabledSources = useSourcePreferencesStore(state => state.disabledSources);
-  const [deviceOffline, setDeviceOffline] = React.useState(false);
-  React.useEffect(() => {
-    const check = () => setDeviceOffline(navigator.onLine === false);
-    check();
-    window.addEventListener("online", check);
-    window.addEventListener("offline", check);
-    return () => {
-      window.removeEventListener("online", check);
-      window.removeEventListener("offline", check);
-    };
-  }, []);
+  const downloads = useDownloadStore(state => state.downloads);
+  const deviceOffline = useDeviceOffline();
 
   const visibleHistory = React.useMemo(
     () =>
@@ -138,11 +129,14 @@ export function ReadingTab({
       </div>
 
       {identityActions && identityActions.duplicateSuggestions.length > 0 && (
-        <DuplicateReviewBanner
+        <details>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Kelola judul yang mirip</summary>
+          <DuplicateReviewBanner
           suggestions={identityActions.duplicateSuggestions}
           onMerge={(s, primary) => void identityActions.handleMergeSuggestion(s, primary)}
           onMarkNotSame={(s) => void identityActions.handleRejectSuggestion(s)}
         />
+        </details>
       )}
 
       {filteredHistory.length === 0 ? (
@@ -209,9 +203,9 @@ export function ReadingTab({
             const staleSources = bindings.filter(ref => {
               const source = dynamicSourceRegistry.get(ref.sourceId) ?? getSourceMetadata(ref.sourceId);
               return !source || source.isEnabled === false || source.isInstalled === false ||
-                Boolean(source.maintenance) || source.status === "in-dev" || source.status === "in-fix";
+                Boolean(source.maintenance) || source.status === "unavailable" || source.status === "in-dev" || source.status === "in-fix";
             }).map(ref => ref.sourceId);
-            const decision = hasPreferenceConflict
+            const decision = hasPreferenceConflict && !positions.some(ch => ch.chapterId)
               ? { action: "pick-source" as const, reason: "preference-conflict" as const }
               : resolveCanonicalResume({
               bindings,
@@ -219,6 +213,7 @@ export function ReadingTab({
               disabledSourceIds: disabledSources,
               unavailableSourceIds: staleSources,
               deviceOffline,
+              cachedSourceRefs: deviceOffline ? Object.values(downloads).filter(item => item.status === "downloaded") : [],
               lastRead: positions.filter(ch => ch.chapterId),
             });
             // Fail closed to canonical detail/picker if source cannot be chosen
@@ -293,7 +288,6 @@ export function ReadingTab({
             const workIdentityActions = identityActions
               ? {
                   sourceBindingsCount: bindings.length,
-                  onOpenSourcePicker: () => setSourcePicker({ sourceId: item.sourceId, mangaId: item.mangaId, title: group.mangaTitle, review: canOpenMergePicker ? () => setMergingWork({ title: group.mangaTitle, sourceBindings: bindings, preferredPrimary: { sourceId: item.sourceId, mangaId: item.mangaId }, canonicalWorkId }) : undefined }),
                   canUndoMerge: identityActions.canUndoMerge,
                   onOpenManageSources: bindings.length > 1 ? () =>
                     setManagingWork({
@@ -364,7 +358,6 @@ export function ReadingTab({
         </div>
       )}
 
-      {sourcePicker && <MangaSourceSelector {...sourcePicker} open onOpenChange={open => { if (!open) setSourcePicker(null); }} returnTo="/bookmark" onReviewCandidates={sourcePicker.review} />}
       {identityActions && (
         <WorkIdentitySheets
           managingWork={managingWork}

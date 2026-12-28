@@ -25,15 +25,15 @@ const CHAPTER_TEMPLATES: ReportTemplate[] = [
   { icon: Shuffle, label: "Urutan halaman acak", type: "chapter_error" },
   { icon: LinkSimple, label: "Chapter tidak sesuai", type: "chapter_error" },
   { icon: ChatText, label: "Teks atau dialog tidak terbaca", type: "chapter_error" },
-  { icon: PencilSimple, label: "Lainnya...", type: "other" },
+  { icon: PencilSimple, label: "Masalah lain", type: "other" },
 ];
 
 const SOURCE_TEMPLATES: ReportTemplate[] = [
   { icon: WifiSlash, label: "Sumber tidak bisa diakses", type: "source_broken" },
   { icon: Books, label: "Komik tidak ditemukan", type: "source_broken" },
   { icon: ArrowsClockwise, label: "Pembaruan chapter terlambat", type: "source_broken" },
-  { icon: WarningCircle, label: "Konten gagal ditampilkan / parser bermasalah", type: "source_broken" },
-  { icon: PencilSimple, label: "Lainnya...", type: "other" },
+  { icon: WarningCircle, label: "Isi komik tidak muncul", type: "source_broken" },
+  { icon: PencilSimple, label: "Masalah lain", type: "other" },
 ];
 
 // ─── Props ─────────────────────────────────────────────────────────────────

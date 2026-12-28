@@ -101,14 +101,12 @@ describe("Wave 3 Unified Library UX & Binding Alignment", () => {
       />
     );
 
-    // Primary is set to Komiku -> displayed badge, chapter, % chapter, AND Lanjut href must all belong to Komiku!
-    expect(screen.getByText(/Komiku · \+1 sumber/i)).toBeDefined();
-    expect(screen.getByText("Chapter 12")).toBeDefined();
-    expect(screen.getByText("25% chapter")).toBeDefined();
-    expect(screen.queryByText("Chapter 20")).toBeNull();
-
+    expect(screen.getByText(/Shinigami · \+1 sumber/i)).toBeDefined();
+    expect(screen.getByText("Chapter 20")).toBeDefined();
+    expect(screen.getByText("50% chapter")).toBeDefined();
+    expect(screen.queryByText("Chapter 12")).toBeNull();
     const resumeLink = screen.getByRole("link", { name: /lanjut (?:baca|membaca) solo leveling/i });
-    expect(resumeLink.getAttribute("href")).toBe("/manga/komiku/solo-k/read/k-ch-12?returnTo=%2Fbookmark");
+    expect(resumeLink.getAttribute("href")).toBe("/manga/shinigami/solo-s/read/s-ch-20?returnTo=%2Fbookmark");
   });
 
   it("allows a manual merge to override the latest source before committing", () => {

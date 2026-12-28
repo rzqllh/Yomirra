@@ -12,6 +12,14 @@ import { formatDisplayFormat, formatDisplayStatus } from "@/shared/lib/comic-dis
 import { getReaderHref, getSafeMangaDetailBackHref } from "@/shared/lib/routes";
 import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
 import { MangaActions } from "@/components/komik/manga-actions";
+import { useVerifiedSourceGroup } from "@/shared/hooks/use-verified-source-group";
+import { useSettingsStore } from "@/shared/store/settings-store";
+import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useLibraryStore } from "@/shared/store/library-store";
+import { collectExplicitNsfwRefs, resolveVerifiedWorkResume } from "@/shared/lib/work-resolution";
+import { readingProgress } from "./card/reading-progress";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
+import { useDownloadStore } from "@/shared/store/download-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { Button } from "@/components/ui/button";
 import { classifyContent } from "@/shared/sources/content-policy";
@@ -23,7 +31,6 @@ import { MangaCollectionButton } from "@/components/komik/manga-collection-butto
 import { PageHeader } from "@/components/chrome/header";
 import { MangaHeaderActions } from "./manga-header-actions";
 import { MangaSourceSelector } from "./manga-source-selector";
-import { CanonicalMirrorList } from "./canonical-mirror-list";
 import { ReaderRadarBadges } from "./reader-radar-badges";
 import { Star } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -46,7 +53,6 @@ import type { MangaDetail, Chapter } from "@/shared/types/source";
 import { mangaUpdatesReferenceHref, type MangaUpdatesReference } from "@/shared/lib/manga-updates-reference";
 import {
   resolveChapterAnchorIndex,
-  resolveContinueChapterId,
 } from "@/shared/lib/chapter-continuity";
 
 const CHAPTER_ITEM_ESTIMATED_SIZE = 70;
@@ -134,16 +140,33 @@ function MangaDetailContent({
   const readerReturnTo = backHref;
 
   const getLatestForManga = useHistoryStore((state) => state.getLatestForManga);
-  const getHighestMilestoneForManga = useHistoryStore((state) => state.getHighestMilestoneForManga);
+  const offline = useDeviceOffline();
+  const downloads = useDownloadStore(state => state.downloads);
   const historyItems = useHistoryStore((state) => state.items); // keep subscription
   const chapters = useValidatedChapters(sourceId, mangaId, sourceChapters, detail, historyItems);
   const issues = useMemo(() => chapterIssues(mangaId, chapters ?? [], detail), [mangaId, chapters, detail]);
   const savedTags = detail.vibeTags
     ? [...new Set([...detail.vibeTags, ...detail.genres.filter(tag => isShortForm(tag))])]
     : detail.genres;
-  const highestMilestone = isMounted ? getHighestMilestoneForManga(sourceId, mangaId) : undefined;
   const latestRead = isMounted ? getLatestForManga(sourceId, mangaId) : undefined;
-  const historyItem = highestMilestone || latestRead;
+  const historyItem = latestRead?.sourceId === sourceId && latestRead.mangaId === mangaId ? latestRead : undefined;
+  const verifiedSources = [...(detail.mirrors?.filter(mirror => detail.canonicalId && mirror.canonicalId === detail.canonicalId && mirror.sourceId !== sourceId).map(mirror => ({ sourceId: mirror.sourceId, mangaId: mirror.sourceSlug })) ?? []), ...(detail.verifiedCatalogIdentity?.refs.some(ref => ref.sourceId === sourceId && ref.mangaId === mangaId) ? detail.verifiedCatalogIdentity.refs : [])];
+  const group = useVerifiedSourceGroup(sourceId, mangaId, verifiedSources);
+  const disabledSources = useSourcePreferencesStore(state => state.disabledSources);
+  const sourceDisabled = disabledSources.includes(sourceId);
+  const hideNsfw = useSettingsStore(state => state.hideNsfw);
+  const showNonExplicit = useSettingsStore(state => state.showNonExplicit);
+  const saved = useLibraryStore(state => state.items);
+  const decision = isMounted && group ? resolveVerifiedWorkResume({
+    group, historyItems, disabledSources, hideNsfw, perTitlePrefs: {},
+    deviceOffline: offline, cachedSourceRefs: Object.values(downloads).filter(item=>item.status==="downloaded"),
+    explicitNsfwRefs: collectExplicitNsfwRefs([...Object.values(saved), ...Object.values(historyItems)], showNonExplicit),
+  }).decision : null;
+  const cursor = decision?.action === "resume" && decision.chapterId
+    ? Object.values(historyItems).find(row => row.sourceId === decision.source.sourceId &&
+        row.mangaId === decision.source.mangaId && row.chapterId === decision.chapterId)
+    : historyItem;
+  const sameSource = !cursor || (cursor.sourceId === sourceId && cursor.mangaId === mangaId);
 
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
@@ -221,24 +244,29 @@ function MangaDetailContent({
   ]);
 
   const coverUrl = detail.coverUrl;
-  const firstChapter = chapters?.[chapters.length - 1];
+  const firstChapter = chapters?.findLast(chapter => !chapter.isLocked);
 
-  const showContinue = !!historyItem;
-  const continueChapterId = resolveContinueChapterId(chapters, historyItem);
+  const showContinue = !!cursor;
+  const continueChapterId = cursor?.chapterId;
   const startChapterId = firstChapter?.id;
 
   const continueChapterLabel = useMemo(() => {
     if (!continueChapterId) return "";
+    if (!sameSource) return cursor?.chapterTitle || "Chapter";
     const match = chapters?.find(c => c.id === continueChapterId);
     if (match) return match.title || `Chapter ${match.number}`;
     if (historyItem?.chapterId === continueChapterId && historyItem?.chapterTitle) {
       return historyItem.chapterTitle;
     }
     return "Chapter";
-  }, [continueChapterId, chapters, historyItem]);
+  }, [continueChapterId, chapters, historyItem, sameSource, cursor]);
 
   const renderMainAction = () => {
-    if (chapterLoadError || (!startChapterId && !continueChapterId)) {
+    if (sourceDisabled && (!cursor || cursor.sourceId === sourceId)) return <p role="status">Sumber ini dinonaktifkan.</p>;
+    if (decision?.action === "unavailable" || decision?.action === "offline" || (!offline && sameSource && continueChapterId && !chapters?.some(ch => ch.id === continueChapterId && !ch.isLocked))) {
+      return <p role="status">Chapter terakhir belum tersedia. Riwayatmu tetap tersimpan.</p>;
+    }
+    if ((!offline && sameSource && chapterLoadError) || (!startChapterId && !continueChapterId) || (offline && !continueChapterId)) {
       return (
         <div className="w-full md:w-auto mt-2 md:mt-0">
           <Button disabled variant="outline" size="lg" className="w-full px-3 md:w-auto md:min-w-52">
@@ -254,11 +282,9 @@ function MangaDetailContent({
     const companionLabel = isContinue
       ? continueChapterLabel.replace('Chapter', 'Ch.')
       : (firstChapter ? (firstChapter.title?.startsWith('Ch') ? firstChapter.title : `Chapter ${firstChapter.number ?? 1}`) : "Chapter 1");
-    const progressLabel = isContinue && historyItem?.progressPercent && historyItem.progressPercent > 0
-      ? `${Math.round(historyItem.progressPercent)}%`
-      : null;
-
-    const targetHref = getReaderHref(sourceId, mangaId, targetChapterId, readerReturnTo);
+    const position = isContinue && cursor ? readingProgress(cursor) : null;
+    const progressLabel = position?.percent ? `${position.percent}% ${position.series ? "judul" : "chapter"}` : null;
+    const targetHref = getReaderHref(cursor?.sourceId ?? sourceId, cursor?.mangaId ?? mangaId, targetChapterId, readerReturnTo);
 
     return (
       <div className="w-full md:w-auto mt-2 md:mt-0">
@@ -302,9 +328,8 @@ function MangaDetailContent({
           </span>
         )}
         {displayStatus && <span className="ink-caption">{displayStatus}</span>}
-        <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} verifiedSources={[...(detail.mirrors?.filter(mirror => detail.canonicalId && mirror.canonicalId === detail.canonicalId && mirror.sourceId !== sourceId).map(mirror => ({ sourceId: mirror.sourceId, mangaId: mirror.sourceSlug })) ?? []), ...(detail.verifiedCatalogIdentity?.refs.some(ref => ref.sourceId === sourceId && ref.mangaId === mangaId) ? detail.verifiedCatalogIdentity.refs : [])]} />
+        <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} verifiedSources={verifiedSources} />
       </div>
-      <CanonicalMirrorList sourceId={sourceId} mangaId={mangaId} mirrors={detail.mirrors} />
     </>
   );
 
@@ -510,7 +535,7 @@ function MangaDetailContent({
               )}
             </div>
 
-            {chapterLoadError ? (
+            {sourceDisabled ? <p role="status" className="my-6 text-sm text-text-secondary">Sumber ini dinonaktifkan.</p> : chapterLoadError ? (
               <div role="status" className="koma-inset my-6 space-y-3 p-4">
                 <p className="text-sm leading-relaxed text-text-secondary">{chapterLoadError}</p>
                 <div className="flex flex-wrap items-center gap-2.5">

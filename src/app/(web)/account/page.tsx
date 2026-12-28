@@ -235,12 +235,8 @@ export default function AccountPage() {
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-surface-raised/50 border border-border-subtle/40 text-xs text-text-secondary">
-                Tersinkron: bookmark, riwayat baca, koleksi, dan preferensi yang didukung.
-              </div>
-
-              {/* Q127: Honest Cloud Sync Diagnostics Breakdown */}
-              <div className="space-y-2.5 pt-1 border-t border-border-subtle/50 text-xs">
+              <details className="space-y-2.5 border-t border-border-subtle pt-1 text-xs">
+                <summary className="min-h-11 cursor-pointer py-3 font-bold">Rincian sinkronisasi</summary>
                 {/* Domain: Library */}
                 <div className="flex items-center justify-between py-1">
                   <span className="text-text-muted">Library &amp; Koleksi</span>
@@ -310,7 +306,7 @@ export default function AccountPage() {
                     <span>Kesalahan sinkronisasi terakhir: {lastSyncError}</span>
                   </div>
                 )}
-              </div>
+              </details>
 
               <Button
                 variant="secondary"

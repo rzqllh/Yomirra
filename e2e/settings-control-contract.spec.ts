@@ -1,7 +1,7 @@
 import { test, expect } from "./fixtures";
 
 for (const [width, height] of [[375, 812], [390, 844]] as const) {
-  test(`category anchors and compact dock stay in the viewport at ${width}px`, async ({ page }) => {
+  test(`direct settings groups and compact dock stay in the viewport at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(() => {
       localStorage.setItem("theme", "light");
@@ -10,17 +10,10 @@ for (const [width, height] of [[375, 812], [390, 844]] as const) {
     await page.goto("/settings");
     await expect(page.locator('[data-hydrated="true"]')).toBeVisible();
     await expect(page.getByTestId("splash-screen")).toHaveCount(0);
-    const nav = page.getByRole("navigation", { name: "Kategori pengaturan" });
-    const reading = nav.getByRole("link", { name: "Membaca" });
+    await expect(page.getByRole("navigation", { name: "Kategori pengaturan" })).toHaveCount(0);
     const dock = page.getByRole("navigation", { name: "Navigasi utama" });
     await expect(dock).toBeVisible();
-    await reading.click();
-    await expect(reading).toHaveAttribute("aria-current", "location");
-    await expect(reading).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => nav.evaluate(element => {
-      const section = document.querySelector("#membaca")!.getBoundingClientRect();
-      return Math.round(section.top - element.getBoundingClientRect().bottom);
-    })).toBeGreaterThanOrEqual(0);
+    await page.locator("#membaca h2").scrollIntoViewIfNeeded();
     await expect(page.locator("#membaca h2")).toBeInViewport();
     await expect(dock).toHaveAttribute("data-compact", "true");
     // A drawer transition can establish a containing block for fixed children.
@@ -45,10 +38,10 @@ for (const [width, height] of [[375, 812], [390, 844]] as const) {
     await expect(page).toHaveURL(/\/search(?:\?.*)?$/, { timeout: 30000 });
     await expect(page.getByRole("textbox", { name: "Cari komik" })).toBeVisible({ timeout: 15000 });
     await page.goBack();
-    await expect(nav).toBeVisible({ timeout: 30000 });
-    await expect(page).toHaveURL(/\/settings#membaca$/);
+    await expect(page.locator("#membaca h2")).toBeVisible({ timeout: 30000 });
+    await expect(page).toHaveURL(/\/settings$/);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(nav.getByRole("link", { name: "Penyimpanan" })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#penyimpanan")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }

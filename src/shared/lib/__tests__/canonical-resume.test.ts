@@ -5,13 +5,19 @@ const bindings = [{ sourceId: "shinigami", mangaId: "shini-id" }, { sourceId: "a
 const lastRead = [{ sourceId: "asurascans", mangaId: "asura-id", chapterId: "chapter-99", readAt: 100 }];
 
 describe("canonical smart resume", () => {
-  it("respects explicit preferred source even if another source was read more recently", () => {
-    expect(resolveCanonicalResume({ bindings, preferredSourceId: "shinigami", lastRead })).toEqual({
-      action: "resume", source: bindings[0], chapterId: undefined, reason: "preferred",
-    });
+  it("prioritizes a recent reread over the preferred source and higher chapter", () => {
+    const previous = { ...bindings[0], chapterId: "150", readAt: 30 };
+    const options = { bindings, preferredSourceId: "shinigami", lastRead: [previous, ...lastRead] };
+    expect(resolveCanonicalResume(options)).toEqual({ action: "resume", source: bindings[1], chapterId: "chapter-99", reason: "last-read" });
+    expect(resolveCanonicalResume({ ...options, disabledSourceIds: ["asurascans"] }).action).toBe("unavailable");
+    expect(resolveCanonicalResume({ ...options, unavailableSourceIds: ["asurascans"] }).action).toBe("unavailable");
+    expect(resolveCanonicalResume({ ...options, deviceOffline: true, cachedSourceRefs: bindings }).action).toBe("offline");
+    expect(resolveCanonicalResume({ ...options, deviceOffline: true, cachedSourceRefs: lastRead }).action).toBe("resume");
+    const tie = [{ ...previous, readAt: 100 }, ...lastRead];
+    expect(resolveCanonicalResume({ bindings, lastRead: tie })).toEqual(resolveCanonicalResume({ bindings, lastRead: [...tie].reverse() }));
   });
   it("never silently switches away from unavailable preferred source", () => {
-    expect(resolveCanonicalResume({ bindings, preferredSourceId: "shinigami", unavailableSourceIds: ["shinigami"], lastRead })).toEqual({
+    expect(resolveCanonicalResume({ bindings, preferredSourceId: "shinigami", unavailableSourceIds: ["shinigami"] })).toEqual({
       action: "pick-source", reason: "preferred-unavailable",
     });
   });
@@ -21,7 +27,7 @@ describe("canonical smart resume", () => {
     });
   });
   it("does not treat device offline as a broken source or switch to cached alternative", () => {
-    expect(resolveCanonicalResume({ bindings, preferredSourceId: "shinigami", deviceOffline: true, cachedSourceRefs: [bindings[1]], lastRead })).toEqual({
+    expect(resolveCanonicalResume({ bindings, preferredSourceId: "shinigami", deviceOffline: true, cachedSourceRefs: [bindings[1]] })).toEqual({
       action: "offline", reason: "no-cached-preferred",
     });
   });
@@ -49,7 +55,7 @@ describe("canonical smart resume", () => {
     });
   });
   it("does not translate chapter IDs between sources", () => {
-    expect(resolveCanonicalResume({ bindings, preferredSourceId: "shinigami", lastRead })).not.toHaveProperty("chapterId", "chapter-99");
+    expect(resolveCanonicalResume({ bindings, preferredSourceId: "shinigami", lastRead })).toMatchObject({source: bindings[1], chapterId: "chapter-99"});
   });
   it("shows picker if multiple eligible bindings remain", () => {
     expect(resolveCanonicalResume({ bindings })).toEqual({ action: "pick-source", reason: "multiple-sources" });

@@ -90,7 +90,7 @@ export function MangaCardLayout({
             "font-display font-semibold", (grid || list) && "vt-title-hover",
             list && (title.length > 55 ? "text-sm sm:text-sm leading-tight" : "text-base sm:text-base leading-tight"),
             grid && title.length > 55 && "text-sm sm:text-sm",
-            !grid && hasMenu && "pr-10", mangaCardInteraction.title
+            !grid && !list && hasMenu && "pr-10", mangaCardInteraction.title
           )}
           title={title}
         >

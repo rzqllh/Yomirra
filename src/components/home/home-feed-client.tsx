@@ -1,8 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { useReducedMotion } from "motion/react";
 import { useLibraryIdentityStore } from "@/shared/store/library-identity-store";
+import { useDeviceOffline } from "@/shared/hooks/use-device-offline";
+import { useDownloadStore } from "@/shared/store/download-store";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import {
@@ -59,9 +62,13 @@ export function HomeFeedClient({
   catalogState,
   loadingFallback = false,
 }: HomeFeedClientProps) {
+  const router = useRouter();
+  const [pending, retry] = React.useTransition();
   const [isMounted, setIsMounted] = React.useState(false);
   React.useEffect(() => setIsMounted(true), []);
 
+  const downloads = useDownloadStore(state => state.downloads);
+  const deviceOffline = useDeviceOffline();
   const identityOverlay = useLibraryIdentityStore(state => state.overlay);
   const storedHiddenFromHome = useSourcePreferencesStore(state => state.hiddenFromHomeSources);
   const historyItemsMap = useHistoryStore((state) => state.items);
@@ -103,9 +110,13 @@ export function HomeFeedClient({
       nsfwStatus,
       nsfwSourceIds,
       limit: 10,
+      deviceOffline,
+      cachedSourceRefs: Object.values(downloads).filter(item => item.status === "downloaded"),
     });
   }, [
     isMounted,
+    deviceOffline,
+    downloads,
     identityOverlay,
     historyItemsMap,
     getContinueReadingBySource,
@@ -273,9 +284,9 @@ export function HomeFeedClient({
       {/* Catalog problems surface right under the hero, never below the feed. */}
       {catalogState && <section role="status" className="koma-inset p-3">
         <h2 className="text-sm font-semibold text-text-primary">{catalogState === "unavailable" ? "Sumber bacaan belum bisa dimuat" : catalogState === "partial" ? "Sebagian sumber belum bisa dimuat" : "Belum ada hasil dari sumber aktif"}</h2>
-        <p className="mt-0.5 text-xs text-text-secondary">{catalogState === "empty" ? "Sumber sudah merespons, tetapi belum ada komik yang sesuai. Kamu tetap bisa mencari judul atau memeriksa pilihan sumber." : "Ada permintaan katalog yang gagal. Pencarian cepat, Library, dan riwayat di perangkat tetap tersedia."}</p>
+        <p className="mt-0.5 text-xs text-text-secondary">{catalogState === "empty" ? "Sumber sudah merespons, tetapi belum ada komik yang sesuai. Kamu tetap bisa mencari judul atau memeriksa pilihan sumber." : "Kamu masih bisa mencari komik dan membuka Library."}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
-          <Button type="button" variant="secondary" onClick={() => window.location.reload()}>Coba lagi</Button>
+          <Button type="button" variant="secondary" disabled={pending} onClick={() => retry(() => router.refresh())}>{pending ? "Memuat…" : "Coba lagi"}</Button>
           <Link href="/sources" className="ink-btn ink-btn-ghost min-h-11 text-xs">Kelola sumber</Link>
         </div>
       </section>}
@@ -376,7 +387,7 @@ export function HomeFeedClient({
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
               <ViewModeToggle />
               <Link
-                href="/library"
+                href="/library?sort=latest"
                 aria-label="Lihat semua"
                 className="group inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-xs font-bold text-accent hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent min-[375px]:px-1.5"
               >

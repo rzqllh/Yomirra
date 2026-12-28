@@ -37,9 +37,10 @@ vi.mock("motion/react", async (importOriginal) => {
   };
 });
 
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
-  useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), back: vi.fn(), refresh }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -681,6 +682,14 @@ describe("Yomirra Editorial Home Components", () => {
       ).toBeTruthy();
     });
 
+    it("retries only the route data without remounting the feed", () => {
+      render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} catalogState="partial" />);
+      const retry = screen.getByRole("button", {name: "Coba lagi"});
+      fireEvent.click(retry);
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", {name: "Coba lagi"})).toBe(retry);
+    });
+
     it("recomputes history items when history store items update, but stays stable without changes", () => {
       const { rerender } = render(
         <HomeFeedClient
@@ -784,7 +793,7 @@ describe("Yomirra Editorial Home Components", () => {
       expect(within(recentSection).getAllByRole("article")).toHaveLength(6);
       expect(within(recentSection).queryByText("Update Judul 7")).toBeNull();
       expect(within(recentSection).queryByText(/Sinopsis panjang/)).toBeNull();
-      expect(within(recentSection).getByRole("link", { name: /Lihat semua/i }).getAttribute("href")).toBe("/library");
+      expect(within(recentSection).getByRole("link", { name: /Lihat semua/i }).getAttribute("href")).toBe("/library?sort=latest");
     });
 
     it("labels healthy empty feeds without calling them unreachable", () => {

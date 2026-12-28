@@ -223,6 +223,8 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
         value={preferences.toolbarBehavior}
         onChange={(val) => handleUpdate({ toolbarBehavior: val })}
       />
+      <details>
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold">Pengaturan lanjutan</summary>
       <ReaderSettingsOption
         icon={<Lightning size={18} className="text-accent" />}
         title="Gambar berikutnya"
@@ -230,6 +232,7 @@ export function ReaderSettingsDrawer({ isOpen, onClose, sourceId, mangaId }: Rea
         value={preferences.preloadIntensity}
         onChange={(val) => handleUpdate({ preloadIntensity: val })}
       />
+      </details>
       <div className="flex items-center justify-between gap-3 border-t border-border-default pt-2">
         <label htmlFor="show-page-progress" className="text-sm font-bold">Tampilkan progres baca</label>
         <ToggleSwitch
