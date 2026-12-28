@@ -161,7 +161,7 @@ export function failureGuidance(
     case "UPSTREAM_BLOCKED":
       return {
         cause: "Request kemungkinan diblokir proteksi upstream.",
-        action: "Cek status upstream, header request, dan proteksi akses source.",
+        action: "Verifikasi izin akses atau endpoint resmi; jangan ulangi request yang ditolak.",
       };
     case "IMAGE_CDN_FAILURE":
       return {

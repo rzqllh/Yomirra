@@ -122,6 +122,22 @@ describe("SourceError and Error Normalization", () => {
     expect(SourceError.classify(text525, "komiknesia", "search").code).toBe("SOURCE_DOWN");
   });
 
+  it.each([
+    [502, "HTTP 502 Cloudflare Bad Gateway", "SOURCE_DOWN"],
+    [503, "HTTP 503 Cloudflare unavailable", "SOURCE_DOWN"],
+    [404, "HTTP 404 Cloudflare response", "ROUTE_CHANGED"],
+    [403, "HTTP 403 Forbidden for item 429", "UPSTREAM_BLOCKED"],
+  ])("uses the observed HTTP status %s over incidental response text", (status, message, code) => {
+    const error = Object.assign(new Error(message), { status });
+    const classified = SourceError.classify(error, "fixture", "search");
+    expect(classified.code).toBe(code);
+    expect(classified.upstreamHttpStatus).toBe(status);
+  });
+
+  it("classifies a textual HTTP 502 response as unavailable rather than blocked", () => {
+    expect(SourceError.classify(new Error("HTTP 502 Cloudflare Bad Gateway"), "fixture", "search").code).toBe("SOURCE_DOWN");
+  });
+
   it("keeps an actual 403 blocked even if its error text mentions a Cloudflare 525", () => {
     const blocked = Object.assign(new Error("Access denied: Cloudflare 525"), { status: 403 });
     expect(SourceError.classify(blocked, "westmanga", "search").code).toBe("UPSTREAM_BLOCKED");

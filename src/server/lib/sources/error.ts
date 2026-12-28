@@ -58,13 +58,27 @@ export class SourceError extends Error {
     }
 
     // Check status code if present on error object
-    if (typeof err === "object" && err !== null && "status" in err && typeof (err as any).status === "number") {
-      statusCode = (err as any).status;
-    } else if (typeof err === "object" && err !== null && "statusCode" in err && typeof (err as any).statusCode === "number") {
-      statusCode = (err as any).statusCode;
+    if (typeof err === "object" && err !== null && "status" in err && typeof err.status === "number") {
+      statusCode = err.status;
+    } else if (typeof err === "object" && err !== null && "statusCode" in err && typeof err.statusCode === "number") {
+      statusCode = err.statusCode;
     }
 
-    if (msg.includes("source_disabled")) {
+    // A concrete HTTP response takes precedence over incidental numbers or
+    // service branding in the message. Keep inferred statuses out of statusCode.
+    const reportedStatus = /\bhttp(?: error| status)?\s+([45]\d{2})\b/i.exec(msg)?.[1];
+    const observedStatus = statusCode ?? (reportedStatus ? Number(reportedStatus) : undefined);
+    if (observedStatus === 429) {
+      code = "RATE_LIMITED";
+    } else if (observedStatus === 401 || observedStatus === 403) {
+      code = "UPSTREAM_BLOCKED";
+    } else if (observedStatus === 404) {
+      code = stage === "search" ? "ROUTE_CHANGED"
+        : stage === "detail" || stage === "chapters" || stage === "pages"
+          ? "CONTENT_NOT_FOUND" : "SOURCE_DOWN";
+    } else if (observedStatus !== undefined && observedStatus >= 500 && observedStatus <= 599) {
+      code = "SOURCE_DOWN";
+    } else if (msg.includes("source_disabled")) {
       code = "SOURCE_DISABLED";
     } else if (
       msg.includes("not_configured") ||
@@ -75,15 +89,13 @@ export class SourceError extends Error {
       code = "NOT_CONFIGURED";
     } else if (/^source .+ not found$/.test(msg)) {
       code = "SOURCE_DOWN";
-    } else if (statusCode === 429 || msg.includes("429") || msg.includes("rate limit") || msg.includes("too many requests")) {
+    } else if (msg.includes("429") || msg.includes("rate limit") || msg.includes("too many requests")) {
       code = "RATE_LIMITED";
     } else if (
-      (statusCode !== undefined && statusCode >= 520 && statusCode <= 526) ||
-      (statusCode === undefined && (/\b(?:cloudflare|http(?: error)?)\s+52[0-6]\b/.test(msg) || msg.includes("ssl handshake")))
+      /\b(?:cloudflare|http(?: error)?)\s+52[0-6]\b/.test(msg) || msg.includes("ssl handshake")
     ) {
       code = "SOURCE_DOWN";
     } else if (
-      statusCode === 403 ||
       msg.includes("403") ||
       msg.includes("cloudflare") ||
       msg.includes("access denied") ||
@@ -91,7 +103,6 @@ export class SourceError extends Error {
     ) {
       code = "UPSTREAM_BLOCKED";
     } else if (
-      statusCode === 404 ||
       msg.includes("404") ||
       msg.includes("not found") ||
       msg.includes("route_changed")
@@ -113,8 +124,7 @@ export class SourceError extends Error {
       msg.includes("enotfound") ||
       msg.includes("fetch failed") ||
       msg.includes("dns error") ||
-      msg.includes("cert_has_expired") ||
-      (statusCode !== undefined && statusCode >= 500)
+      msg.includes("cert_has_expired")
     ) {
       code = "SOURCE_DOWN";
     } else if (msg.includes("decrypt") || msg.includes("cipher") || msg.includes("aes-256")) {

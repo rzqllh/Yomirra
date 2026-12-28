@@ -502,14 +502,17 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
       blocked++;
     },
   });
-  if (failed !== blocked || attempted !== current.sampled) throw new Error("Published reader evidence is incomplete");
+  const incompleteEvidence = () => new Error(
+    `Published reader evidence is incomplete (slot=${slotLabel}; attempted=${attempted}/${current.sampled}; failed=${failed}; outageFailures=${blocked})`,
+  );
+  if (failed !== blocked || attempted !== current.sampled) throw incompleteEvidence();
   // One failed chapter disqualifies the whole source, including earlier successes.
   const readable = outages.size ? observed.map(entry => ({
     ...entry,
     bindings: entry.bindings.filter(binding => !outages.has(binding.sourceId)),
     chapters: entry.chapters.filter(chapter => !outages.has(chapter.sourceId)),
   })).filter(entry => entry.bindings.length) : observed;
-  if (!readable.length) throw new Error("Published reader evidence is incomplete");
+  if (!readable.length) throw incompleteEvidence();
   const scope = outages.size ? {
     verifiedSources: [...new Set(readable.flatMap(entry => entry.bindings.map(binding => binding.sourceId)))].sort(),
     excludedSources: [...outages.keys()].sort(),

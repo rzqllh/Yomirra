@@ -55,6 +55,19 @@ describe("formatDailyDigest source accuracy", () => {
     expect(message).not.toContain("4 source normal");
   });
 
+  it("lists all outstanding sources and keeps expired evidence distinct from missing evidence", () => {
+    const message = formatDailyDigest(["komikindo", "westmanga", "komiku", "shinigami"], {
+      komikindo: {...snapshot("komikindo", "BROKEN"), lastFailureCode: "ROUTE_CHANGED", lastFailureHttpStatus: 404},
+      westmanga: snapshot("westmanga", "HEALTHY", "2026-11-20T02:00:00.000Z"),
+      shinigami: snapshot("shinigami"),
+    }, NOW);
+    expect(message).toContain("Kedaluwarsa: WestManga");
+    expect(message).toContain("HTTP 404");
+    expect(message).toContain("Belum terukur: Komiku");
+    expect(message).toContain("1 source perlu dicek");
+    expect(message).toContain("2 source perlu probe terbaru");
+  });
+
   it("treats UNKNOWN and future-dated samples as unmeasured", () => {
     const message = formatDailyDigest(
       ["shinigami", "komikindo"],
@@ -66,6 +79,7 @@ describe("formatDailyDigest source accuracy", () => {
     );
     expect(message).toContain("0 dari 2 source normal");
     expect(message).toContain("2 belum terukur atau belum diperbarui");
+    expect(message).not.toContain("snapshot kedaluwarsa");
     expect(message).not.toContain("Tidak ada gangguan aktif");
   });
 

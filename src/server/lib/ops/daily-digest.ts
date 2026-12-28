@@ -33,26 +33,33 @@ export function formatDailyDigest(
   const now = timestamp.getTime();
   const freshEntries: Array<[string, SourceHealthSnapshot]> = [];
   const notConfiguredEntries: Array<[string, SourceHealthSnapshot]> = [];
-  let expiredCount = 0;
+  const expiredIds: string[] = [];
+  const unmeasuredIds: string[] = [];
 
   for (const id of ids) {
     const snapshot = snapshots[id];
-    if (!snapshot || snapshot.sourceId !== id) continue;
+    if (!snapshot || snapshot.sourceId !== id) {
+      unmeasuredIds.push(id);
+      continue;
+    }
 
     const checkedAt = Date.parse(snapshot.lastCheckedAt);
-    if (
-      !Number.isFinite(checkedAt) ||
-      checkedAt > now ||
-      now - checkedAt > MAX_SNAPSHOT_AGE_MS
-    ) {
-      expiredCount++;
+    if (!Number.isFinite(checkedAt) || checkedAt > now) {
+      unmeasuredIds.push(id);
+      continue;
+    }
+    if (now - checkedAt > MAX_SNAPSHOT_AGE_MS) {
+      expiredIds.push(id);
       continue;
     }
     if (isNotConfiguredSnapshot(snapshot)) {
       notConfiguredEntries.push([id, snapshot]);
       continue;
     }
-    if (!snapshot.status || snapshot.status === "UNKNOWN") continue;
+    if (!snapshot.status || snapshot.status === "UNKNOWN") {
+      unmeasuredIds.push(id);
+      continue;
+    }
     freshEntries.push([id, snapshot]);
   }
 
@@ -63,7 +70,8 @@ export function formatDailyDigest(
   );
   const notConfiguredSorted = sortEntriesSfwFirst(notConfiguredEntries, metadataById);
   const configuredCount = Math.max(0, ids.length - notConfiguredSorted.length);
-  const unmeasuredCount = Math.max(0, configuredCount - freshEntries.length);
+  const unmeasuredCount = unmeasuredIds.length + expiredIds.length;
+  const labels = (sourceIds: string[]) => sourceIds.map(id => sourceDisplayLabel(id, metadataById)).join(", ");
 
   const latencies = freshEntries
     .map(([, snapshot]) => snapshot.latencyMs)
@@ -113,13 +121,19 @@ export function formatDailyDigest(
     message += `Belum dikonfigurasi (non-alert): ${notConfiguredSorted.map(([id]) => sourceDisplayLabel(id, metadataById)).join(", ")}\n`;
   }
   if (unmeasuredCount) message += `${unmeasuredCount} belum terukur atau belum diperbarui\n`;
-  if (expiredCount) message += `${expiredCount} snapshot kedaluwarsa (>12 jam)\n`;
+  if (unmeasuredIds.length) message += `Belum terukur: ${labels(unmeasuredIds)}\n`;
+  if (expiredIds.length) {
+    message += `${expiredIds.length} snapshot kedaluwarsa (>12 jam)\n`;
+    message += `Kedaluwarsa: ${labels(expiredIds)}\n`;
+  }
 
   if (unhealthy.length) {
     message += "\n*Perlu perhatian*\n";
     for (const [sourceId, snapshot] of unhealthy) {
       const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
-      message += `${statusIcon(snapshot.status)} ${sourceDisplayLabel(sourceId, metadataById)} · ${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`\n`;
+      const http = snapshot.lastFailureHttpStatus;
+      const httpLabel = typeof http === "number" && Number.isInteger(http) && http >= 400 && http <= 599 ? ` · HTTP ${http}` : "";
+      message += `${statusIcon(snapshot.status)} ${sourceDisplayLabel(sourceId, metadataById)} · ${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\`${httpLabel}\n`;
       if (snapshot.status === "DEGRADED" && snapshot.lastFailureCode) {
         message += `Probe gagal ${snapshot.consecutiveFailures}/3 kali; reader masih bisa dicoba.\n`;
       }
@@ -136,13 +150,10 @@ export function formatDailyDigest(
   }
 
   message += "\n*Tindakan terbuka*\n";
-  message += unhealthy.length
-    ? `${unhealthy.length} source perlu dicek`
-    : unmeasuredCount
-      ? `${unmeasuredCount} source perlu probe terbaru.`
-      : ids.length
-        ? "Tidak ada."
-        : "Periksa konfigurasi source aktif.";
+  const actions: string[] = [];
+  if (unhealthy.length) actions.push(`${unhealthy.length} source perlu dicek`);
+  if (unmeasuredCount) actions.push(`${unmeasuredCount} source perlu probe terbaru.`);
+  message += actions.length ? actions.join("\n") : ids.length ? "Tidak ada." : "Periksa konfigurasi source aktif.";
 
   return message;
 }

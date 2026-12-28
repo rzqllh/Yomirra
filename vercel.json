@@ -15,7 +15,8 @@
       "fix/source-transport-error-classification-20261225": false,
       "fix/mobile-flow-and-dock": false,
       "fix/spotlight-layout-autoplay-20261227": false,
-      "fix/library-all-source-picker-20261227": false
+      "fix/library-all-source-picker-20261227": false,
+      "fix/source-health-evidence-20261228": false
     }
   }
 }
