@@ -117,3 +117,24 @@ it("rejects opaque, malformed, and non-ro credentials on both non-namespaced slo
   }
   expect(state.get).not.toHaveBeenCalled();
 });
+
+it("logs a structured warning without throwing when Redis pointer lookup fails", async () => {
+  const { logger } = await import("@/shared/logger");
+  const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  vi.stubEnv("YOMIRRA_TURSO_FREE_CONFIRMED", "yes");
+  vi.stubEnv("YOMIRRA_TURSO_POINTER_ENABLED", "yes");
+  vi.stubEnv("YOMIRRA_TURSO_URL", "libsql://primary.example.turso.io");
+  vi.stubEnv("YOMIRRA_TURSO_READ_TOKEN", primaryToken);
+  vi.stubEnv("YOMIRRA_TURSO_SNAPSHOT", primary);
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_URL", "libsql://standby.example.turso.io");
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_READ_TOKEN", primaryToken);
+  vi.stubEnv("YOMIRRA_TURSO_STANDBY_SNAPSHOT", "b".repeat(64));
+  state.get.mockRejectedValueOnce(new Error("ECONNRESET"));
+
+  expect(await currentTursoCatalog()).toBeNull();
+  expect(warnSpy).toHaveBeenCalledWith(
+    "Failed to read Turso catalog pointer from Redis",
+    expect.objectContaining({ error: "ECONNRESET" }),
+  );
+  warnSpy.mockRestore();
+});

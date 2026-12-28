@@ -108,9 +108,10 @@ export function getSourceCacheKey(source: SourceMetadata & Pick<MangaSource, "ca
     const fingerprint = crypto.createHash("sha256").update(raw).digest("hex").substring(0, 12);
     return `source:dynamic:${fingerprint}:${source.id}:${operation}:${params}`;
   }
-  // Migrated adapters can otherwise reuse pages and referers from a retired host for seven days.
-  if (source.baseUrl && ["kiryuu", "komikindo", "westmanga"].includes(source.id)) {
-    const originKey = crypto.createHash("sha256").update(source.baseUrl).digest("hex").slice(0, 12);
+  // Hash origin for every built-in source so domain changes never reuse stale pages/referers across hosts.
+  if (source.baseUrl) {
+    const normalizedOrigin = source.baseUrl.trim().replace(/\/+$/, "");
+    const originKey = crypto.createHash("sha256").update(normalizedOrigin).digest("hex").slice(0, 12);
     return `source:${source.id}:${operation}:${originKey}:${params}`;
   }
   return `source:${source.id}:${operation}:${params}`;
