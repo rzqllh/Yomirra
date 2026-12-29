@@ -100,6 +100,26 @@ describe("Header Search Morphing & Sticky Interaction Contract", () => {
   });
 
   describe("PageHeader (Mobile)", () => {
+    it("recomputes detail title visibility after a breakpoint resize without waiting for an observer entry", () => {
+      vi.stubGlobal("innerWidth", 1024);
+      const desktop = document.createElement("div");
+      desktop.id = "manga-detail-title-desktop";
+      const mobile = document.createElement("div");
+      mobile.id = "manga-detail-title-mobile";
+      document.body.append(desktop, mobile);
+      vi.spyOn(desktop, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -80, 300, 40));
+      vi.spyOn(mobile, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 40));
+      render(<PageHeader title="Detail fixture" mode="detail" detailTitleAnchorId={mobile.id} actions={null} />);
+      triggerIntersection(desktop, false, -80);
+      const title = within(screen.getByRole("banner")).getByText("Detail fixture");
+      expect(title.closest("[aria-hidden=true]")).toBeNull();
+      act(() => {
+        vi.stubGlobal("innerWidth", 320);
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(title.closest("[aria-hidden=true]")).not.toBeNull();
+    });
+
     it("renders default title when hero search anchor is intersecting or before scroll", () => {
       const anchor = document.createElement("div");
       anchor.id = "home-hero-search";

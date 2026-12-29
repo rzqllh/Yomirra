@@ -69,3 +69,45 @@ test("a single long image resumes inside the first row after decode", async ({ p
     await checkPosition(page, 1, 0.46);
   });
 });
+
+test("an interrupted page keeps the confirmed panel and saved title through retry and reload", async ({ page, baseURL }) => {
+  let interrupt!: () => void;
+  const release = new Promise<void>(resolve => { interrupt = resolve; });
+  await withReader(page, baseURL, { format: "manhwa", pages: 12, interruptImage: { page: 5, release } }, async main => {
+    await page.route("**/api/library/mappings", route => route.fulfill({ json: { data: [] } }));
+    await page.goto("/api/health");
+    await page.evaluate(({ sourceId, mangaId }) => {
+      const saved = { id: "saved", sourceId, mangaId, title: "Komik uji shinigami", isBookmarked: true,
+        addedAt: "2026-01-01", updatedAt: "2026-01-01", isNsfw: false };
+      localStorage.setItem("yomirra-library", JSON.stringify({ state: { items: { saved } }, version: 1 }));
+    }, { sourceId: main.sourceId, mangaId: main.id });
+    const row = (n: number) => page.locator(`.reader-page-container[data-page-index="${n}"]`);
+    try {
+      await page.goto(main.path(), { waitUntil: "domcontentloaded" });
+      await readAt(page, 4, 0.73);
+      const cursor = { sourceId: main.sourceId, mangaId: main.id, chapterId: main.chapters[0].id,
+        pageIndex: 4, offsetRatio: (await stored(page))!.offsetRatio };
+      await page.context().setOffline(true);
+      await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+      interrupt();
+      await expect(row(5)).toContainText("Koneksi terputus");
+      await expect(row(4)).toHaveAttribute("data-load-state", "decoded");
+      expect(await stored(page)).toMatchObject(cursor);
+      await expect(row(5).getByRole("button", { name: "Coba lagi" })).toBeVisible();
+      // Reconnecting starts the retry automatically.
+      const retried = page.waitForRequest(request =>
+        decodeURIComponent(request.url()).includes(`/${main.chapters[0].id}/4.png`), { timeout: 8_000 });
+      await page.context().setOffline(false);
+      await retried;
+      for (const n of [4, 5, 6]) await expect(row(n)).toHaveAttribute("data-load-state", "decoded");
+      expect(await stored(page)).toMatchObject(cursor);
+      await page.reload();
+      await checkPosition(page, 4, 0.73);
+      expect(await stored(page)).toMatchObject(cursor);
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("yomirra-library")!).state.items.saved);
+      expect(saved).toMatchObject({ mangaId: main.id, sourceId: main.sourceId, isBookmarked: true });
+    } finally {
+      interrupt();
+    }
+  });
+});

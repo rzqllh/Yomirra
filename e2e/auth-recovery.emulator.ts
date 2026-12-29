@@ -90,7 +90,7 @@ async function expectScope(page: Page, owner: string | null, ids: string[], hist
     owner: localStorage.getItem(ownerKey),
     ids: Object.keys(JSON.parse(localStorage.getItem("yomirra-library") ?? "{}").state?.items ?? {}).sort(),
   }), { ownerKey })).toEqual({ owner, ids: [...ids].sort() });
-  await expect(page.getByText(`(${ids.length} buku, ${historyCount} riwayat)`, { exact: false })).toBeVisible();
+  await expect(page.getByText(`(${ids.length} komik, ${historyCount} riwayat)`, { exact: false })).toBeVisible();
 }
 
 async function applyMerge(page: Page, cloudLibraryCount: number, replace = false) {
@@ -201,7 +201,7 @@ test("guest, account switching and reconnect preserve isolated reading scopes", 
     await expect(tab.getByRole("heading", { name: "Akun berubah di tab lain" })).toBeVisible();
     await expect(tab.getByRole("button", { name: "Masuk dengan Google" })).toHaveCount(0);
     await expect(tab.getByText(accountA.email, { exact: true })).toHaveCount(0);
-    await expect(tab.getByText("(2 buku, 0 riwayat)", { exact: false })).toHaveCount(0);
+    await expect(tab.getByText("(2 komik, 0 riwayat)", { exact: false })).toHaveCount(0);
     await tab.reload({ waitUntil: "domcontentloaded" });
     await expectScope(tab, null, [guest]);
 
@@ -349,4 +349,73 @@ test("guest, account switching and reconnect preserve isolated reading scopes", 
     const cloudAfter = await Promise.all(accounts.map((account) => readCloud(request, account)));
     expect(cloudAfter).toEqual(cloudBefore);
   });
+});
+
+test("independent devices reconcile a newer panel and recover after SDK session loss", async ({ baseURL, browser, page, request }) => {
+  expect(baseURL).toBe(app);
+  const account = await createAccount(request, "device");
+  const device = await browser.newContext({ baseURL: app, serviceWorkers: "block" });
+  const other = await device.newPage();
+  const cursor = (tab: Page) => tab.evaluate(() => Object.values(
+    JSON.parse(localStorage.getItem("yomirra-history") ?? "{}").state?.items ?? {}));
+  const read = (tab: Page, index: number) => tab.evaluate(({ id, index }) =>
+    (window as unknown as { __recoveryRead(id: string, index: number): Promise<void> }).__recoveryRead(id, index),
+    { id: account.id, index });
+  const expected = (pageIndex: number) => [expect.objectContaining({
+    sourceId: "mangadex", mangaId: account.id, chapterId: "chapter", pageIndex,
+  })];
+  const sync = async (tab: Page) => {
+    await tab.getByRole("button", { name: "Sinkronkan sekarang" }).click();
+    await expect(tab.getByText("Sinkronisasi selesai", { exact: true }).first()).toBeVisible();
+  };
+  try {
+    for (const tab of [page, other]) {
+      await tab.context().route("**/*", route => {
+        const url = new URL(route.request().url());
+        if (url.origin === firestore || url.origin === auth) return route.continue();
+        if (url.origin === app && (url.pathname === "/account" || url.pathname.startsWith("/_next/"))) return route.continue();
+        return route.abort();
+      });
+      await tab.addInitScript(() => localStorage.setItem("yomirra-onboarding",
+        JSON.stringify({ state: { hasCompletedOnboarding: true }, version: 0 })));
+      await tab.goto("/account", { waitUntil: "domcontentloaded", timeout: 100_000 });
+      await expect(tab.getByRole("button", { name: "Masuk dengan Google" })).toBeVisible({ timeout: 40_000 });
+      await signIn(tab, account);
+      await expect(tab.getByText(account.email, { exact: true })).toBeVisible();
+      await expectScope(tab, account.uid, [account.id]);
+    }
+    await read(page, 2);
+    await sync(page);
+    await page.context().setOffline(true);
+    await expect(page.getByRole("heading", { name: "Kamu sedang offline" })).toBeVisible();
+    await read(other, 7);
+    await sync(other);
+    await expect.poll(async () => (await readCloud(request, account)).history).toMatchObject([
+      { fields: { pageIndex: { integerValue: "7" } } },
+    ]);
+    expect(await cursor(page)).toEqual(expected(2));
+    await page.context().setOffline(false);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
+    // The offline fallback unmounted Account; reconnect must recover automatically.
+    await expect(page.getByRole("button", { name: "Sinkronkan sekarang" })).toBeEnabled();
+    await expect.poll(() => cursor(page), { timeout: 30_000 }).toEqual(expected(7));
+    for (const tab of [page, other]) {
+      await expect.poll(() => cursor(tab)).toEqual(expected(7));
+      await expectScope(tab, account.uid, [account.id], 1);
+    }
+    await page.evaluate(() => (window as unknown as { __recoverySessionLost(): Promise<void> }).__recoverySessionLost());
+    await expect(page.getByRole("button", { name: "Masuk dengan Google" })).toBeVisible();
+    await expect(page.getByText(account.email, { exact: true })).toHaveCount(0);
+    await expectScope(page, null, []);
+    expect(await cursor(page)).toEqual([]);
+    await expectScope(other, account.uid, [account.id], 1);
+    await signIn(page, account);
+    await expectScope(page, account.uid, [account.id], 1);
+    expect(await cursor(page)).toEqual(expected(7));
+    const snapshot = await readCloud(request, account);
+    expect(snapshot.history).toHaveLength(1);
+    expect(snapshot.libraryV2).toHaveLength(1);
+  } finally {
+    await device.close();
+  }
 });

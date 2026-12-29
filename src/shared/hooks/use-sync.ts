@@ -524,6 +524,8 @@ export function useSync(options: { autoSync: boolean; listenRealtime?: boolean }
       );
     };
 
+    // The online event can fire while the offline fallback has unmounted this hook.
+    useSyncDiagnosticsStore.getState().setNetworkOnline(window.navigator.onLine);
     attemptSync();
     const handleOnline = () => {
       useSyncDiagnosticsStore.getState().setNetworkOnline(true);
