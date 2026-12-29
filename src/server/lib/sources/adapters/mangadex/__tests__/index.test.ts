@@ -288,5 +288,44 @@ describe("MangaDex Retry Hardening & Retry-After Parser", () => {
       expect(dohCalls).toBe(2);
       expect(pinnedCalls).toBe(2);
     });
+
+    it("routes /at-home/server to the stricter bucket, sends current User-Agent, and throws typed SourceError on non-429 errors", async () => {
+      const { MANGADEX_USER_AGENT } = await import("../index");
+      const { mangadexManifest } = await import("../../../manifests/mangadex");
+      expect(MANGADEX_USER_AGENT).toBe("Yomirra/2.3.1 (https://github.com/rzqllh/Yomirra)");
+      expect(mangadexManifest.rateLimitRpm).toBe(60);
+      expect(mangadexManifest.endpointRateLimitRpm).toEqual({ atHome: 40 });
+      expect(mangadexManifest.urlPatterns.chapters).toBe("/manga/{id}/feed");
+      expect(mangadexManifest.urlPatterns.pages).toBe("/at-home/server/{id}");
+      expect(mangadexManifest.quirks).toEqual(
+        expect.arrayContaining(["ephemeral-page-urls", "no-egress-relay", "removal-registry"]),
+      );
+
+      const defaultAcquire = vi.fn(async () => undefined);
+      const atHomeAcquire = vi.fn(async () => undefined);
+      let seenUa: string | null = null;
+      const transport = createMangaDexTransport({
+        normalFetch: async (_url, init) => {
+          seenUa = new Headers(init?.headers).get("user-agent");
+          return new Response("Bad Gateway", { status: 502, statusText: "Bad Gateway" });
+        },
+        now: () => 0,
+      });
+      const fetchMangaDex = createMdFetch({
+        transport,
+        acquire: defaultAcquire,
+        acquireAtHome: atHomeAcquire,
+      });
+
+      await expect(fetchMangaDex("/at-home/server/ch-123")).rejects.toMatchObject({
+        name: "SourceError",
+        sourceId: "mangadex",
+        stage: "pages",
+        statusCode: 502,
+      });
+      expect(atHomeAcquire).toHaveBeenCalledOnce();
+      expect(defaultAcquire).not.toHaveBeenCalled();
+      expect(seenUa).toBe(MANGADEX_USER_AGENT);
+    });
   });
 });

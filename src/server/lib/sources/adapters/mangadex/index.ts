@@ -22,7 +22,7 @@ import {
   normalizeChapter,
 } from "./normalizer";
 import { getMangaDexFilters } from "./tag-cache";
-import { acquireToken, type AcquireTokenOptions } from "./throttle";
+import { acquireAtHomeToken, acquireToken, type AcquireTokenOptions } from "./throttle";
 import { createMangaDexTransport } from "./transport";
 import { assertMangaDexReadingAllowed, mangaDexReadingScope } from "./reading-policy";
 
@@ -31,6 +31,7 @@ import { SourceError } from "@/server/lib/sources/error";
 import { mangadexManifest } from "../../manifests/mangadex";
 
 const API_BASE = mangadexManifest.apiBaseUrl;
+export const MANGADEX_USER_AGENT = "Yomirra/2.3.1 (https://github.com/rzqllh/Yomirra)";
 const PAGE_SIZE = 24;
 const CHAPTERS_LIMIT = 500;
 
@@ -59,18 +60,22 @@ type MangaDexTransport = ReturnType<typeof createMangaDexTransport>;
 interface MdFetchDependencies {
   transport?: MangaDexTransport;
   acquire?: (options?: AcquireTokenOptions) => Promise<void>;
+  acquireAtHome?: (options?: AcquireTokenOptions) => Promise<void>;
 }
 
-/** Throttled fetch wrapper for MangaDex API with bounded 429 retry. */
+/** Throttled fetch wrapper for MangaDex API with bounded 429 retry and stricter `/at-home/server` bucket. */
 export function createMdFetch(dependencies: MdFetchDependencies = {}) {
   const transport = dependencies.transport ?? createMangaDexTransport();
-  const acquire = dependencies.acquire ?? acquireToken;
+  const acquireDefault = dependencies.acquire ?? acquireToken;
+  const acquireAtHome = dependencies.acquireAtHome ?? dependencies.acquire ?? acquireAtHomeToken;
 
   return async function mdFetch<T>(
     path: string,
     params?: Record<string, string | string[]>,
     init?: RequestInit
   ): Promise<T> {
+    const isAtHome = path.startsWith("/at-home/server/");
+    const acquire = isAtHome ? acquireAtHome : acquireDefault;
     const url = new URL(`${API_BASE}${path}`);
     if (params) {
       for (const [key, val] of Object.entries(params)) {
@@ -87,7 +92,7 @@ export function createMdFetch(dependencies: MdFetchDependencies = {}) {
       ...init,
       headers: {
         Accept: "application/json",
-        "User-Agent": "Yomirra/1.0.0 (https://github.com/rzqllh/Yomirra)",
+        "User-Agent": MANGADEX_USER_AGENT,
         ...(init?.headers || {}),
       },
     };
@@ -123,9 +128,12 @@ export function createMdFetch(dependencies: MdFetchDependencies = {}) {
     }
 
     if (!result.response.ok) {
-      throw new Error(
-        `MangaDex API error ${result.response.status}: ${result.response.statusText}`
+      const stage = isAtHome || path.startsWith("/chapter/") ? "pages" : path.includes("/feed") ? "chapters" : "detail";
+      const err = Object.assign(
+        new Error(`MangaDex API error ${result.response.status}: ${result.response.statusText}`),
+        { status: result.response.status },
       );
+      throw SourceError.classify(err, "mangadex", stage);
     }
 
     return result.response.json() as Promise<T>;
@@ -161,6 +169,8 @@ export class MangaDexSource implements MangaSource {
     multiLanguage: true,
     ephemeralPageUrls: true,
     directParentVerification: true,
+    disableEgressRelay: true,
+    removalRegistry: true,
     filterSupport: {
       genres: "native",
       excludeGenres: "native",

@@ -44,3 +44,10 @@ Skema mewajibkan `id`, `name`, `baseUrl`, dan `version`. Periksa juga `lang`, `n
 - Bedakan hasil katalog, daftar chapter, referensi halaman, dan gambar yang benar-benar dapat dimuat. Hapus informasi pribadi dari contoh respons.
 
 Jalankan `pnpm exec vitest run source-registry-public-contract dynamic-source-registry` beserta tes adapter yang diubah. Catat pengujian langsung secara terpisah dan lakukan hanya dengan otorisasi. [Panduan pengujian](TESTING.md) · [Lisensi dan atribusi](REFERENCE_LICENSING_REVIEW.md)
+
+## Sumber API-first baru (tanpa hardcode di core)
+
+1. Deklarasikan perilaku khusus di [manifest](../src/shared/sources/source-manifest.ts) melalui `quirks` (`ephemeral-page-urls`, `no-egress-relay`, `removal-registry`) dan `endpointRateLimitRpm` bila endpoint halaman lebih ketat daripada katalog.
+2. Untuk respons JSON standar, gunakan ulang scaffold adapter API JSON yang sudah tersedia sebelum membuat adapter baru.
+3. Cocokkan flag capability (`disableEgressRelay`, `removalRegistry`, `ephemeralPageUrls`, `directParentVerification`) antara adapter dan registri sumber bersama. Jangan menambah pengecekan ID sumber tertentu di lapisan akses konten atau probe gambar.
+4. Lempar `SourceError.classify(...)` untuk respons HTTP non-ok agar kegagalan tercatat dengan kode dan stage yang akurat.

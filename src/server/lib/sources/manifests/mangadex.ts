@@ -10,6 +10,9 @@ export const mangadexManifest = {
   upstreamDomain: "api.mangadex.org",
   allowedHosts: ["api.mangadex.org"],
   rateLimitRpm: 60,
+  endpointRateLimitRpm: {
+    atHome: 40,
+  },
   transport: "rest-json",
   healthCheckUrl: "https://api.mangadex.org/manga?limit=1",
   headers: {
@@ -20,9 +23,9 @@ export const mangadexManifest = {
     latest: "/manga",
     search: "/manga",
     detail: "/manga/{id}",
-    chapters: "/chapter",
-    pages: "/at-home/{id}",
+    chapters: "/manga/{id}/feed",
+    pages: "/at-home/server/{id}",
   },
   selectors: {},
-  quirks: ["ephemeral-page-urls"],
+  quirks: ["ephemeral-page-urls", "no-egress-relay", "removal-registry"],
 } satisfies SourceManifestInput;

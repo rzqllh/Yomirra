@@ -116,11 +116,11 @@ export async function loadSourceDetail(source: MangaSource, mangaId: string, opt
 
 export async function loadSourceChapters(source: MangaSource, mangaId: string, options: SourceReadOptions = {}) {
   assertSourceAccess(source, options);
-  const isMangaDex = source.id === "mangadex";
-  const key = contentCacheKey(source, isMangaDex ? "chapters-attributed-v1" : "chapters", mangaId, options);
+  const usesRemovalRegistry = getSourceCapabilities(source).removalRegistry;
+  const key = contentCacheKey(source, usesRemovalRegistry ? "chapters-attributed-v1" : "chapters", mangaId, options);
   const chapters = await withCache(key,
     () => loadSourceUpstream(source.id, "chapters", key, () => source.getChapters(mangaId, options), source.cacheFingerprint), CACHE_TTL.CHAPTERS);
-  if (!isMangaDex) return chapters;
+  if (!usesRemovalRegistry) return chapters;
   const policy = await getMangaDexRemovalRegistry();
   return chapters.filter(chapter => !isMangaDexReadingRemoved(policy,
     mangaDexReadingScope(mangaId, chapter.id, chapter.scanlationGroupIds)));
@@ -156,14 +156,13 @@ export async function loadReadableSourcePages(source: MangaSource, mangaId: stri
 export async function loadSourcePages(source: MangaSource, mangaId: string, chapterId: string, options: SourceReadOptions = {}) {
   assertSourceAccess(source, options);
   // Ephemeral chapter page URLs expire; never revive them from stale-on-error cache.
-  const { ephemeralPageUrls } = getSourceCapabilities(source);
-  const isMangaDex = source.id === "mangadex";
-  const key = contentCacheKey(source, isMangaDex ? "pages-attributed-v1" : "pages", JSON.stringify([mangaId, chapterId]), options);
+  const { ephemeralPageUrls, removalRegistry: usesRemovalRegistry } = getSourceCapabilities(source);
+  const key = contentCacheKey(source, usesRemovalRegistry ? "pages-attributed-v1" : "pages", JSON.stringify([mangaId, chapterId]), options);
   const result = await withCache(key,
     () => loadSourceUpstream(source.id, "pages", key, () => source.getPages(chapterId, { ...options, mangaId }), source.cacheFingerprint),
     ephemeralPageUrls ? 300 : CACHE_TTL.PAGES,
     { allowStaleOnError: !ephemeralPageUrls });
-  if (isMangaDex) {
+  if (usesRemovalRegistry) {
     await assertMangaDexReadingAllowed(mangaDexReadingScope(mangaId, chapterId,
       result.attribution?.scanlationGroups.map(group => group.id)));
   }

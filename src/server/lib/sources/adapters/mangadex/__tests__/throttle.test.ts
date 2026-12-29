@@ -54,4 +54,29 @@ describe("MangaDex throttle cancellation", () => {
       message: "MangaDex rate limit deadline exceeded",
     });
   });
+
+  it("enforces conservative 40 RPM burst/refill for /at-home/server independently of default bucket", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    vi.resetModules();
+    const { acquireAtHomeToken, acquireToken } = await import("../throttle");
+
+    // Exhaust at-home burst (2 tokens)
+    await Promise.all([acquireAtHomeToken(), acquireAtHomeToken()]);
+    let thirdResolved = false;
+    const third = acquireAtHomeToken().then(() => { thirdResolved = true; });
+
+    // Default catalog bucket still has tokens immediately
+    await expect(acquireToken()).resolves.toBeUndefined();
+    expect(thirdResolved).toBe(false);
+
+    // Not yet refilled before 1500ms
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(thirdResolved).toBe(false);
+
+    // Refills 1 token at 1500ms (40 RPM)
+    await vi.advanceTimersByTimeAsync(1);
+    await third;
+    expect(thirdResolved).toBe(true);
+  });
 });

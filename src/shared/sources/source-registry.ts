@@ -131,6 +131,8 @@ export const sourceRegistry: SourceMetadata[] = [
       multiLanguage: true,
       ephemeralPageUrls: true,
       directParentVerification: true,
+      disableEgressRelay: true,
+      removalRegistry: true,
       filterSupport: {
         genres: "native",
         excludeGenres: "native",

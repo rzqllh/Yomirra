@@ -26,6 +26,8 @@ export interface SourceCapabilities {
   filterSupport?: SourceFilterSupport;
   ephemeralPageUrls?: boolean;
   directParentVerification?: boolean;
+  disableEgressRelay?: boolean;
+  removalRegistry?: boolean;
 }
 
 export interface ResolvedSourceCapabilities {
@@ -43,6 +45,8 @@ export interface ResolvedSourceCapabilities {
   filterSupport: SourceFilterSupport;
   ephemeralPageUrls: boolean;
   directParentVerification: boolean;
+  disableEgressRelay: boolean;
+  removalRegistry: boolean;
 }
 
 export const DEFAULT_FILTER_SUPPORT: Readonly<SourceFilterSupport> = Object.freeze({
@@ -69,6 +73,8 @@ export const DEFAULT_CAPABILITIES: Readonly<ResolvedSourceCapabilities> = Object
   filterSupport: DEFAULT_FILTER_SUPPORT,
   ephemeralPageUrls: false,
   directParentVerification: false,
+  disableEgressRelay: false,
+  removalRegistry: false,
 });
 
 // Fallback filter support profiles for legacy adapter instances that keep
@@ -191,6 +197,8 @@ export function getSourceCapabilities(
     filterSupport: resolveFilterSupport(source, filters),
     ephemeralPageUrls: Boolean(caps?.ephemeralPageUrls),
     directParentVerification: Boolean(caps?.directParentVerification),
+    disableEgressRelay: Boolean(caps?.disableEgressRelay),
+    removalRegistry: Boolean(caps?.removalRegistry),
   };
 }
 

@@ -9,7 +9,9 @@ export const SOURCE_MANIFEST_QUIRKS = [
   "encrypted-api",
   "ephemeral-page-urls",
   "mixed-adult-catalog",
+  "no-egress-relay",
   "referer-required",
+  "removal-registry",
   "separate-catalog-host",
 ] as const;
 
@@ -43,6 +45,8 @@ export const SourceManifestSchema = z.object({
   /** Hosts the adapter HTTP client may talk to for this source. */
   allowedHosts: z.array(z.string().min(3)).min(1),
   rateLimitRpm: z.number().int().min(1).max(600),
+  /** Optional stricter per-endpoint RPM caps (e.g. `{ atHome: 40 }`). */
+  endpointRateLimitRpm: z.record(z.string(), z.number().int().min(1).max(600)).optional(),
   transport: z.enum(["html", "rest-json", "encrypted-json"]),
   healthCheckUrl: z.string().url(),
   headers: z.record(z.string(), z.string()).default({}),
