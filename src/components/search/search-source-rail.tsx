@@ -29,7 +29,7 @@ export function SearchSourceRail({
             : activeSelectedSources.length === 0 ? "Pilih sumber" : `${activeSelectedSources.length} dipilih`}
         </span>
       </div>
-      <ChipRail bleed={false} className="snap-x px-0.5 pt-1 pb-2 md:flex-wrap md:overflow-visible md:touch-auto md:snap-none"
+      <ChipRail bleed={false} className="px-0.5 pt-1 pb-2 md:flex-wrap md:overflow-visible md:touch-auto"
       >
         {searchableSources.map((source) => {
           const isSelected = selected.has(source.id);
@@ -42,7 +42,7 @@ export function SearchSourceRail({
               onClick={() => onToggleSource(source.id)}
               selected={isSelected}
               variant={isSelected ? "accent-subtle" : "default"}
-              className="min-h-11 snap-start px-3 text-xs"
+              className="min-h-11 px-3 text-xs"
               label={
                 <>
                   {isSelected && <CheckCircle weight="fill" size={18} aria-hidden="true" />}

@@ -45,7 +45,7 @@ export function LibraryCollectionRail({
       <h3 className="text-xs font-bold text-text-muted mb-3 px-1">
         Koleksi
       </h3>
-      <ChipRail className="snap-x snap-mandatory">
+      <ChipRail>
         <FilterChip
           onClick={() => {
             onPageReset();
@@ -53,7 +53,7 @@ export function LibraryCollectionRail({
           }}
           selected={selectedCollections.length === 0}
           variant={selectedCollections.length === 0 ? "accent-solid" : "default"}
-          className="shrink-0 h-9 px-4 text-xs snap-start"
+          className="shrink-0 min-h-11 px-4 text-xs"
           label={
             <>
               Semua
@@ -81,7 +81,7 @@ export function LibraryCollectionRail({
               }}
               selected={isSelected}
               variant={isSelected ? "accent-solid" : "default"}
-              className="shrink-0 h-9 px-4 text-xs snap-start"
+              className="shrink-0 min-h-11 px-4 text-xs"
               label={
                 <>
                   {c.name}

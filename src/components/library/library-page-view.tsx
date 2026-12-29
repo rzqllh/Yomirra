@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { PageContainer, PageToolbar } from "@/components/ui/layout";
+import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { Surface } from "@/components/ui/surface";
 import { CatalogControls } from "@/components/ui/catalog-controls";
 import { LibrarySkeleton } from "@/components/skeletons/library-skeleton";
@@ -50,7 +51,12 @@ export function LibraryPageView() {
     <Surface variant="base" className="w-full">
       <PageContainer hasMobileHeader>
         <DestinationHeader destination="library" />
-        <StandardCatalog catalog={catalog} />
+        <PullToRefresh
+          disabled={catalog.isDisabled || catalog.isLoading || catalog.isFetching || catalog.catalogState === "unsupported"}
+          onRefresh={async () => { await catalog.refetch({ cancelRefetch: false }); }}
+        >
+          <StandardCatalog catalog={catalog} />
+        </PullToRefresh>
       </PageContainer>
     </Surface>
   );

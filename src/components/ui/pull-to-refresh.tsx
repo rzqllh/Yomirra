@@ -3,12 +3,12 @@
 import * as React from "react";
 import { motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { ArrowDown, ArrowsClockwise } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
 import { cn } from "@/shared/utils/cn";
 
 interface PullToRefreshProps {
   children: React.ReactNode;
-  onRefresh?: () => Promise<void> | void;
+  onRefresh: () => Promise<void> | void;
+  disabled?: boolean;
 }
 
 const THRESHOLD = 80;
@@ -16,7 +16,7 @@ const MAX_PULL = 150;
 const GESTURE_SLOP = 10;
 const EDGE_SWIPE_ZONE = 24;
 
-export function PullToRefresh({ children, onRefresh }: PullToRefreshProps) {
+export function PullToRefresh({ children, onRefresh, disabled = false }: PullToRefreshProps) {
   const [isPulling, setIsPulling] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const refreshingRef = React.useRef(false);
@@ -24,16 +24,9 @@ export function PullToRefresh({ children, onRefresh }: PullToRefreshProps) {
   const reducedMotion = useReducedMotion();
   const pullDistance = useSpring(0, { stiffness: 300, damping: 25, bounce: 0 });
   const rotation = useTransform(pullDistance, [0, THRESHOLD], [0, 180], { clamp: true });
-  const router = useRouter();
-  const routerRef = React.useRef(router);
-
   React.useEffect(() => {
     refreshActionRef.current = onRefresh;
   }, [onRefresh]);
-
-  React.useEffect(() => {
-    routerRef.current = router;
-  }, [router]);
 
   React.useEffect(() => {
     let tracking = false;
@@ -51,13 +44,13 @@ export function PullToRefresh({ children, onRefresh }: PullToRefreshProps) {
     };
 
     const handleTouchStart = (event: TouchEvent) => {
-      if (refreshingRef.current || event.touches.length !== 1 || window.scrollY > 0) {
-        tracking = false;
+      if (disabled || refreshingRef.current || event.touches.length !== 1 || window.scrollY > 0) {
+        resetGesture();
         return;
       }
 
       const target = event.target;
-      if (target instanceof Element && target.closest('[role="dialog"], [data-vaul-drawer], [data-pull-refresh-ignore]')) {
+      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], [data-vaul-drawer], [data-pull-refresh-ignore], nav, header')) {
         tracking = false;
         return;
       }
@@ -87,7 +80,11 @@ export function PullToRefresh({ children, onRefresh }: PullToRefreshProps) {
     };
 
     const handleTouchMove = (event: TouchEvent) => {
-      if (!tracking || refreshingRef.current || event.touches.length !== 1) return;
+      if (!tracking || refreshingRef.current) return;
+      if (event.touches.length !== 1 || !event.cancelable) {
+        resetGesture();
+        return;
+      }
 
       const touch = event.touches[0];
       const deltaX = touch.clientX - startX;
@@ -108,7 +105,7 @@ export function PullToRefresh({ children, onRefresh }: PullToRefreshProps) {
         setIsPulling(true);
       }
       distance = Math.min(deltaY * 0.4, MAX_PULL);
-      if (event.cancelable) event.preventDefault();
+      event.preventDefault();
       pullDistance.set(reducedMotion ? 0 : distance);
     };
 
@@ -124,13 +121,7 @@ export function PullToRefresh({ children, onRefresh }: PullToRefreshProps) {
 
       void (async () => {
         try {
-          if (refreshActionRef.current) {
-            await refreshActionRef.current();
-          } else {
-            routerRef.current.refresh();
-            // Next.js router.refresh() does not return a completion promise.
-            await new Promise<void>((resolve) => window.setTimeout(resolve, 350));
-          }
+          await refreshActionRef.current();
         } catch (error) {
           console.error("Pull-to-refresh failed", error);
         } finally {
@@ -141,24 +132,30 @@ export function PullToRefresh({ children, onRefresh }: PullToRefreshProps) {
       })();
     };
 
+    if (disabled) {
+      resetGesture();
+      return;
+    }
+    window.addEventListener("popstate", resetGesture);
     window.addEventListener("touchstart", handleTouchStart, { passive: true });
     window.addEventListener("touchmove", handleTouchMove, { passive: false });
     window.addEventListener("touchend", handleTouchEnd);
     window.addEventListener("touchcancel", resetGesture);
 
     return () => {
+      window.removeEventListener("popstate", resetGesture);
       window.removeEventListener("touchstart", handleTouchStart);
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("touchend", handleTouchEnd);
       window.removeEventListener("touchcancel", resetGesture);
     };
-  }, [pullDistance, reducedMotion]);
+  }, [disabled, pullDistance, reducedMotion]);
 
   return (
     <>
       <motion.div
-        className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-banner)] flex justify-center"
-        style={{ y: pullDistance }}
+        className="pointer-events-none fixed inset-x-0 top-[var(--safe-top)] z-[var(--z-banner)] flex justify-center"
+        style={{ y: reducedMotion ? 60 : pullDistance }}
       >
         <div
           className={cn(

@@ -255,6 +255,7 @@ export function FilterDrawerShell({
 
           {/* Smooth scrollable filter options */}
           <div
+            data-vaul-no-drag
             className="px-4 sm:px-6 py-3 min-w-0 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] touch-pan-y relative z-0"
             style={{ WebkitOverflowScrolling: "touch" }}
           >

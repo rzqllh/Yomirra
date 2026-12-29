@@ -529,3 +529,54 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     }
   });
 }
+
+test("Jelajah refreshes only the visible query and keeps the filter sheet isolated", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return route.abort();
+    if (url.pathname.startsWith("/api/sources/") &&
+        !/^\/api\/sources\/(health|nsfw-ids|search|[^/]+\/(filters|popular|latest|search))$/.test(url.pathname)) {
+      return route.fulfill({ json: { data: [] } });
+    }
+    return route.fallback();
+  });
+  await openCatalog(page);
+  const path = page.url();
+  let requests = 0;
+  page.on("request", request => {
+    if (/^\/api\/sources\/komiku\/(popular|latest|search)$/.test(new URL(request.url()).pathname)) requests++;
+  });
+  const title = page.getByRole("heading", { name: "Catalog komiku", exact: true });
+  const pull = async (target: typeof title, x: number) => target.evaluate((element, x) => {
+    for (const [type, y] of [["touchstart", 80], ["touchmove", 340], ["touchend", 340]] as const) {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "touches", { value: type === "touchend" ? [] : [{ clientX: x, clientY: y }] });
+      element.dispatchEvent(event);
+    }
+  }, x);
+  const trigger = page.getByRole("button", { name: /Saring bacaan/i });
+  expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await pull(title, 12);
+  if (page.viewportSize()!.width < 1024) {
+    await trigger.click();
+    const drawer = page.getByRole("dialog", { name: "Saring Bacaan" });
+    await expect(drawer).toBeVisible();
+    const apply = drawer.getByRole("button", { name: "Tampilkan Komik" });
+    await expect(apply).toBeInViewport();
+    await pull(apply, 130);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+  expect(requests).toBe(0);
+  await page.evaluate(() => window.scrollTo({top: 0, behavior: "instant"}));
+  await pull(title, 130);
+  await expect.poll(() => requests).toBe(1);
+  await expect(page.getByText("Memuat ulang halaman…")).toHaveCount(0);
+  await expect(title).toBeVisible();
+  await expect(page).toHaveURL(path);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("catalog.png"), animations: "disabled" });
+  expect(requests).toBe(1);
+});
