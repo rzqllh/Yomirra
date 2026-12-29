@@ -29,10 +29,38 @@ const validId = (id) => typeof id === "string" && id.length > 0 && id.length <= 
   !/[\\\x00-\x20\x7f]/.test(id) && id.split("/").every((part) => part && part !== "." && part !== "..");
 const normalizeDate = (value) => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 
+const OUTAGE_EXCLUSION_CODES = new Set([
+  "UPSTREAM_BLOCKED",
+  "SOURCE_DOWN",
+  "ROUTE_CHANGED",
+  "NOT_CONFIGURED",
+]);
+const MAX_DIAGNOSTIC_FAILURES = 25;
+const SAFE_CODE_RE = /^[A-Z0-9_]{1,40}$/;
+const SAFE_STAGE_RE = /^[a-z0-9_]{1,32}$/;
+
+function safeFailureCode(error) {
+  return typeof error?.code === "string" && SAFE_CODE_RE.test(error.code)
+    ? error.code
+    : "UNEXPECTED_ERROR";
+}
+
+function safeFailureStage(error) {
+  return typeof error?.stage === "string" && SAFE_STAGE_RE.test(error.stage)
+    ? error.stage
+    : "unknown";
+}
+
 export async function collectReadableWorks(candidates, { attest, maxChecks, onSourceOutage = undefined }) {
   if (!Number.isSafeInteger(maxChecks) || maxChecks < 1) throw new Error("Positive --max-checks is required");
   const accepted = new Map();
   const seenBindings = new Map();
+  const failures = [];
+  const recordFailure = (sourceId, code, stage, chapterId) => {
+    if (failures.length < MAX_DIAGNOSTIC_FAILURES) {
+      failures.push({ sourceId, code, stage, chapterId });
+    }
+  };
   let attempted = 0;
   let failed = 0;
 
@@ -65,9 +93,11 @@ export async function collectReadableWorks(candidates, { attest, maxChecks, onSo
         try {
           result = await attest(target, AbortSignal.timeout(18_000), candidate);
         } catch (error) {
-          if ((error?.code === "UPSTREAM_BLOCKED" || error?.code === "SOURCE_DOWN") &&
+          const code = safeFailureCode(error);
+          recordFailure(sourceId, code, safeFailureStage(error), target.chapterId);
+          if (OUTAGE_EXCLUSION_CODES.has(code) &&
               (error.sourceId === undefined || error.sourceId === sourceId)) {
-            onSourceOutage?.(sourceId, error.code);
+            onSourceOutage?.(sourceId, code);
           }
           failed++;
           continue;
@@ -76,6 +106,12 @@ export async function collectReadableWorks(candidates, { attest, maxChecks, onSo
         const age = Date.now() - Date.parse(checkedAt);
         if (result?.sourceId !== sourceId || result.mangaId !== mangaId || result.chapterId !== target.chapterId ||
             !result.title?.trim() || !checkedAt || age < 0 || age > EVIDENCE_MAX_AGE_MS) {
+          const code = result == null
+            ? "ATTEST_NULL"
+            : (result.sourceId !== sourceId || result.mangaId !== mangaId || result.chapterId !== target.chapterId)
+              ? "PARENT_MISMATCH"
+              : "INVALID_EVIDENCE";
+          recordFailure(sourceId, code, "attest", target.chapterId);
           failed++;
           continue;
         }
@@ -142,7 +178,7 @@ export async function collectReadableWorks(candidates, { attest, maxChecks, onSo
       taxonomyTerms: [...terms.values()],
     };
   });
-  return { readable, attempted, failed };
+  return { readable, attempted, failed, failures };
 }
 
 function sqliteTransport(db) {
@@ -495,7 +531,7 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
   const candidates = await loadRenewalTuples(targetSlot, options, upstream, current.sampled);
   const outages = new Map();
   let blocked = 0;
-  const { readable: observed, failed, attempted } = await collectReadableWorks(candidates.values(), {
+  const { readable: observed, failed, attempted, failures } = await collectReadableWorks(candidates.values(), {
     attest, maxChecks: options.maxChecks,
     onSourceOutage(sourceId, code) {
       outages.set(sourceId, code);
@@ -503,7 +539,7 @@ export async function renewReadableCatalog(env, options, { redis, transport, att
     },
   });
   const incompleteEvidence = () => new Error(
-    `Published reader evidence is incomplete (slot=${slotLabel}; attempted=${attempted}/${current.sampled}; failed=${failed}; outageFailures=${blocked})`,
+    `Published reader evidence is incomplete (slot=${slotLabel}; attempted=${attempted}/${current.sampled}; failed=${failed}; outageFailures=${blocked}; failures=${JSON.stringify(failures)})`,
   );
   if (failed !== blocked || attempted !== current.sampled) throw incompleteEvidence();
   // One failed chapter disqualifies the whole source, including earlier successes.

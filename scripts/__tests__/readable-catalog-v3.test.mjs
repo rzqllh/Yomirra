@@ -321,7 +321,7 @@ test("supports remote-only verification, active and inactive slot renewal, and t
   await assert.rejects(renewReadableCatalog(env, { slot: "B", readHeadroom: 20, maxChecks: 5 }, {
     redis, transport: transportB, attest: async target => ({ ...await freshAttest(target), checkedAt: "invalid" }),
     apply: applyIncrementalSyncBatch, plan: planIncrementalSync,
-  }), /Published reader evidence is incomplete.*attempted=1\/1.*failed=1.*outageFailures=0/);
+  }), /Published reader evidence is incomplete.*attempted=1\/1.*failed=1.*outageFailures=0.*INVALID_EVIDENCE/);
   assert.equal(evalCalls.length, priorEvalCount);
 
   // 4. Rejects inactive renewal conflict if pointer switched mid-flight.
@@ -340,4 +340,91 @@ test("supports remote-only verification, active and inactive slot renewal, and t
   // 5. Remote-only verification rejects tampered content_rating.
   dbA.exec("UPDATE works SET content_rating = 'suggestive'");
   await assert.rejects(verifyReadableSnapshot(slotA, { readHeadroom: 20 }, transportA, { allowExpiredOriginal: true }), /non-base readable projection/);
+});
+
+test("excludes ROUTE_CHANGED and NOT_CONFIGURED sources without aborting healthy ones, while keeping null/decode/timeout hard-fail with structured diagnostics", async () => {
+  const candidates = [
+    {
+      work: { workId: "w-1", provider: "healthy" },
+      bindings: [{ sourceId: "healthy", sourceMangaId: "m-1", confidence: "CONFIRMED", isAvailable: true }],
+      chapters: [{ sourceId: "healthy", sourceChapterId: "c-1" }],
+    },
+    {
+      work: { workId: "w-2", provider: "route-bad" },
+      bindings: [{ sourceId: "route-bad", sourceMangaId: "m-2", confidence: "CONFIRMED", isAvailable: true }],
+      chapters: [{ sourceId: "route-bad", sourceChapterId: "c-2" }],
+    },
+    {
+      work: { workId: "w-3", provider: "unconf" },
+      bindings: [{ sourceId: "unconf", sourceMangaId: "m-3", confidence: "CONFIRMED", isAvailable: true }],
+      chapters: [{ sourceId: "unconf", sourceChapterId: "c-3" }],
+    },
+  ];
+  const outages = new Map();
+  let blocked = 0;
+  const res = await collectReadableWorks(candidates, {
+    maxChecks: 10,
+    onSourceOutage(sourceId, code) {
+      outages.set(sourceId, code);
+      blocked++;
+    },
+    attest: async (target) => {
+      if (target.sourceId === "route-bad") {
+        throw Object.assign(new Error("HTTP 404"), { code: "ROUTE_CHANGED", stage: "popular", sourceId: "route-bad" });
+      }
+      if (target.sourceId === "unconf") {
+        throw Object.assign(new Error("missing secret"), { code: "NOT_CONFIGURED", stage: "pages", sourceId: "unconf" });
+      }
+      return {
+        ...target,
+        title: "Healthy Title",
+        language: "id",
+        chapterNumber: 1,
+        chapterLabel: "Ch 1",
+        publishedAt: new Date().toISOString(),
+        checkedAt: new Date().toISOString(),
+      };
+    },
+  });
+  assert.equal(res.readable.length, 1);
+  assert.equal(res.readable[0].bindings[0].sourceId, "healthy");
+  assert.equal(res.failed, 2);
+  assert.equal(blocked, 2);
+  assert.deepEqual(Object.fromEntries(outages), {
+    "route-bad": "ROUTE_CHANGED",
+    unconf: "NOT_CONFIGURED",
+  });
+  assert.deepEqual(res.failures, [
+    { sourceId: "route-bad", code: "ROUTE_CHANGED", stage: "popular", chapterId: "c-2" },
+    { sourceId: "unconf", code: "NOT_CONFIGURED", stage: "pages", chapterId: "c-3" },
+  ]);
+
+  // Hard-fail cases must NOT call onSourceOutage and must report sourceId/code/stage/chapterId.
+  for (const [label, impl, expectedCode] of [
+    ["null attest", async () => null, "ATTEST_NULL"],
+    ["decode failure", async () => { throw Object.assign(new Error("bad img"), { code: "PARSER_BROKEN", stage: "pages" }); }, "PARSER_BROKEN"],
+    ["timeout", async () => { throw Object.assign(new Error("timed out"), { code: "UPSTREAM_TIMEOUT", stage: "chapters" }); }, "UPSTREAM_TIMEOUT"],
+  ]) {
+    let outageCalls = 0;
+    const hardFail = await collectReadableWorks(
+      [
+        {
+          work: { workId: `w-${expectedCode}`, provider: "src-hard" },
+          bindings: [{ sourceId: "src-hard", sourceMangaId: "m-x", confidence: "CONFIRMED", isAvailable: true }],
+          chapters: [{ sourceId: "src-hard", sourceChapterId: "c-x" }],
+        },
+      ],
+      {
+        maxChecks: 5,
+        onSourceOutage() { outageCalls++; },
+        attest: impl,
+      },
+    );
+    assert.equal(outageCalls, 0, `${label} must stay hard-fail`);
+    assert.equal(hardFail.failed, 1);
+    assert.equal(hardFail.failures.length, 1);
+    assert.equal(hardFail.failures[0].sourceId, "src-hard");
+    assert.equal(hardFail.failures[0].code, expectedCode);
+    assert.equal(hardFail.failures[0].chapterId, "c-x");
+  }
 });
