@@ -1,6 +1,7 @@
 import Redis from "ioredis";
 import { test, expect } from "./fixtures";
 import { redisKeyNamespace } from "../src/server/lib/cache/redis-key-scope";
+import { getSourceCacheKey } from "../src/server/lib/cache/source-cache-key";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
 import { sourceRegistry } from "../src/shared/sources/source-registry";
 
@@ -32,11 +33,11 @@ test("catalog and saved title navigation restore their original entries", async 
   const query = "catalog-return-search";
   const preferredLanguages = ["id", "en", "zz-XD"];
   const scope = sourceContentCacheScope({ preferredLanguages, dataSaver: true });
-  const detailKey = `source:${source.id}:manga:${scope}:${manga.id}`;
-  const chaptersKey = `source:${source.id}:chapters-attributed-v1:${scope}:${manga.id}`;
+  const detailKey = getSourceCacheKey(source, "manga", `${scope}:${manga.id}`);
+  const chaptersKey = getSourceCacheKey(source, "chapters-attributed-v1", `${scope}:${manga.id}`);
   const chapterIds = ["chapter-two", "chapter-one"];
   const pagesKey = (chapterId: string) =>
-    `source:${source.id}:pages-attributed-v1:${scope}:${JSON.stringify([manga.id, chapterId])}`;
+    getSourceCacheKey(source, "pages-attributed-v1", `${scope}:${JSON.stringify([manga.id, chapterId])}`);
   const removalsKey = "mangadex:reader-removals:v1";
   const redis = new Redis(redisUrl!, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1, connectTimeout: 2000 });
   let filteredRequests = 0;

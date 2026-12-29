@@ -9,8 +9,8 @@ let running = false;
 
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "private, no-store" };
-  if (!isCronAuthorized(request)) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401, headers });
-  if (running) return Response.json({ ok: false, error: "Batch already running" }, { status: 409, headers });
+  if (!isCronAuthorized(request)) return Response.json({ error: "Unauthorized" }, { status: 401, headers });
+  if (running) return Response.json({ error: "Batch already running" }, { status: 409, headers });
 
   running = true;
   try {
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     return Response.json(payload, { headers });
   } catch {
     logger.error("Enrichment queue unavailable");
-    return Response.json({ ok: false, error: "Queue unavailable" }, { status: 503, headers });
+    return Response.json({ error: "Queue unavailable" }, { status: 503, headers });
   } finally {
     running = false;
   }

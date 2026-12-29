@@ -46,6 +46,7 @@ it("rejects unauthenticated watchdog calls before looking up sources", async () 
     const response = await GET(new Request(url, { headers: { authorization } }));
     expect(response.status).toBe(401);
     expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(await response.json()).toEqual({ error: "Unauthorized" });
   }
   expect(getRuntimeSources).not.toHaveBeenCalled();
 });

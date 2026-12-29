@@ -2,7 +2,9 @@ import {test,expect} from "./fixtures";
 import Redis from "ioredis";
 import {randomUUID} from "node:crypto";
 import {redisKeyNamespace} from "../src/server/lib/cache/redis-key-scope";
+import {getSourceCacheKey} from "../src/server/lib/cache/source-cache-key";
 import {sourceContentCacheScope} from "../src/shared/sources/content-policy";
+import {sourceRegistry} from "../src/shared/sources/source-registry";
 
 test.use({serviceWorkers:"block",reducedMotion:"reduce"});
 // Reader acceptance must pass on the first attempt, not hide a WebKit race.
@@ -48,7 +50,8 @@ for(const [background,appTheme,width,mode,paletteTransition] of [
     const pages={chapterId:chapter,attribution:{sourceName:"MangaDex",sourceUrl:"https://mangadex.org/chapter/"+chapter,scanlationGroups:[]},pages:Array.from({length:mode==="vertical"?8:4},(_,index)=>({index:index+1,url:"https://example.test/fixture-"+index+".png",width:80,height:120}))};
     const nextPages={...pages,chapterId:after,attribution:{...pages.attribution,sourceUrl:"https://mangadex.org/chapter/"+after}};
     const scope=sourceContentCacheScope();
-    const key=(op:string,params:string)=>"source:mangadex:"+op+":"+scope+":"+params;
+    const mangadexSource=sourceRegistry.find((item)=>item.id==="mangadex")!;
+    const key=(op:string,params:string)=>getSourceCacheKey(mangadexSource,op,`${scope}:${params}`);
     const fixtures=[
       [key("manga",id),detail],
       [key("chapters-attributed-v1",id),entries],

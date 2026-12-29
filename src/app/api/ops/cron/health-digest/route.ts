@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 // The watchdog must never trigger provider probes or send a digest.
 export async function GET(req: Request) {
   const headers = { "Cache-Control": "private, no-store" };
-  if (!isOpsCronAuthorized(req)) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401, headers });
+  if (!isOpsCronAuthorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
   const sources = await getRuntimeSources();
   const ids = sources.filter(source => isDiscoverySourceSystemEligible(source) && !source.isNsfw)
     .map(source => source.id.toLowerCase().trim());
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (!isOpsCronAuthorized(req)) {
     logger.warn("Unauthorized attempt to trigger ops health digest cron");
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const outcome = await runWithCronSlot(
@@ -40,5 +40,5 @@ export async function POST(req: Request) {
   if (outcome.ok) {
     return NextResponse.json({ ok: true, success: true, timestamp: new Date().toISOString() });
   }
-  return NextResponse.json({ ok: false, error: "Failed to send digest or unconfigured" }, { status: 500 });
+  return NextResponse.json({ error: "Failed to send digest or unconfigured" }, { status: 500 });
 }

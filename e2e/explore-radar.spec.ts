@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { test, expect } from "./fixtures";
 import { withIsolatedRedis } from "./isolated-redis";
 import { prepareTitleSearch, searchFixtureHit } from "./search-fixture";
+import { getSourceCacheKey } from "../src/server/lib/cache/source-cache-key";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
+import { sourceRegistry } from "../src/shared/sources/source-registry";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 // A cold Next dev server compiles the catalog, API and detail routes separately.
@@ -45,10 +47,11 @@ test("stored radar filters intersect through the retained API and detail renders
     }
     const expiresAt = Date.now() + 240_000;
     const scope = sourceContentCacheScope();
-    await seed("source:" + sourceId + ":manga:" + scope + ":" + ids[0], { expiresAt, data: {
+    const radarSource = sourceRegistry.find((item) => item.id === sourceId)!;
+    await seed(getSourceCacheKey(radarSource, "manga", `${scope}:${ids[0]}`), { expiresAt, data: {
       id: ids[0], title: "Radar Moon", coverUrl: "", contentRating: "safe", description: "Plain", genres: [], status: "ONGOING",
     } });
-    await seed("source:" + sourceId + ":chapters:" + scope + ":" + ids[0], { expiresAt, data: [] });
+    await seed(getSourceCacheKey(radarSource, "chapters", `${scope}:${ids[0]}`), { expiresAt, data: [] });
     await page.context().addCookies([{ name: "yomirra-source-languages", value: "id,en", url: baseURL! }]);
     const radar = await page.request.get("/api/explore/radar?source=" + sourceId);
     expect(await radar.json()).toMatchObject({ data: { total: 3 } });

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   if (!isOpsCronAuthorized(req)) {
     logger.warn("Unauthorized attempt to trigger daily digest cron");
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const outcome = await runWithCronSlot(
@@ -25,5 +25,5 @@ export async function POST(req: Request) {
   if (outcome.ok) {
     return NextResponse.json({ ok: true, success: true, timestamp: new Date().toISOString() });
   }
-  return NextResponse.json({ ok: false, error: "Failed to send daily digest or unconfigured" }, { status: 500 });
+  return NextResponse.json({ error: "Failed to send daily digest or unconfigured" }, { status: 500 });
 }
