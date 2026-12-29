@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLibraryCatalog } from "../use-library-catalog";
 import { apiClient } from "@/shared/api-client";
 import { useLibraryFilterStore } from "@/shared/store/library-filter-store";
+import { useSettingsStore } from "@/shared/store/settings-store";
 import type { SourceMetadata } from "@/shared/sources/source-types";
 import { DEFAULT_CAPABILITIES } from "@/shared/sources/source-capabilities";
 
@@ -82,6 +83,34 @@ describe("useLibraryCatalog deferred search submission", () => {
   });
 
   afterEach(() => queryClient.clear());
+
+  it.each([
+    ["active", false, "smooth"],
+    ["calm", false, "instant"],
+    ["active", true, "instant"],
+  ] as const)("scrolls on page change with motion=%s and reduced-motion=%s", async (mode, prefersReduced, behavior) => {
+    const previousMotion = useSettingsStore.getState().motionMode;
+    useSettingsStore.setState({ motionMode: mode });
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)" && prefersReduced,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })));
+    try {
+      const catalog = mountCatalog();
+      await waitFor(() => expect(apiClient.getSources).toHaveBeenCalled());
+      expect(scroll).not.toHaveBeenCalled();
+      act(() => catalog.result.current.setPage(2));
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior });
+      catalog.unmount();
+    } finally {
+      scroll.mockRestore();
+      vi.unstubAllGlobals();
+      useSettingsStore.setState({ motionMode: previousMotion });
+    }
+  });
 
   it("clears the persisted Jelajah query even when navigation unmounts before deferred input settles", async () => {
     useLibraryFilterStore.setState({ query: "old search" });

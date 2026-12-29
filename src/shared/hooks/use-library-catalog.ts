@@ -992,7 +992,9 @@ export function useLibraryCatalog() {
   React.useEffect(() => {
     if (previousPageRef.current === page) return;
     previousPageRef.current = page;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const reduceMotion = useSettingsStore.getState().motionMode === "calm" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
   }, [page]);
 
   const totalLibraryCount = Object.keys(libraryItems).length;
