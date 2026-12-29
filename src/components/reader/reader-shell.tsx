@@ -515,7 +515,7 @@ export function ReaderShell({
                     aria-label="Chapter sebelumnya"
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
                     className={cn(
-                      "yomirra-chrome-control reader-chrome-control flex size-11 items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-colors motion-reduce:transition-none shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                      "yomirra-chrome-control reader-chrome-control flex size-[var(--dock-target)] items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-colors motion-reduce:transition-none shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                       !prevChapterId && "cursor-not-allowed"
                     )}
                     disabled={!prevChapterId}
@@ -533,7 +533,7 @@ export function ReaderShell({
                   <motion.button
                     aria-expanded={isChapterDrawerOpen}
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
-                    className="reader-chrome-control reader-chapter-control min-w-0 flex-1 h-11 rounded-full text-xs font-semibold transition-colors px-2.5 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="reader-chrome-control reader-chapter-control min-w-0 flex-1 h-[var(--dock-target)] rounded-full text-xs font-semibold transition-colors px-2.5 flex items-center justify-center gap-1.5 cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
                       toast.dismiss?.(bookmarkToastId);
@@ -549,7 +549,7 @@ export function ReaderShell({
                     aria-describedby={nextWarning ? warningId : undefined}
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
                     className={cn(
-                      "yomirra-chrome-control reader-chrome-control flex size-11 items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-colors motion-reduce:transition-none shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                      "yomirra-chrome-control reader-chrome-control flex size-[var(--dock-target)] items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-colors motion-reduce:transition-none shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                       !nextChapterId && "cursor-not-allowed"
                     )}
                     disabled={!nextChapterId}
@@ -575,7 +575,7 @@ export function ReaderShell({
                     aria-label="Pengaturan pembaca"
                     aria-expanded={isDrawerOpen || (isDesktopPanelOpen && isDesktop)}
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
-                    className="yomirra-chrome-control reader-chrome-control flex size-11 items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-colors motion-reduce:transition-none shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="yomirra-chrome-control reader-chrome-control flex size-[var(--dock-target)] items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-hover/80 transition-colors motion-reduce:transition-none shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (isDesktop) {

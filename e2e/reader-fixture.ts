@@ -1,3 +1,4 @@
+import type { Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { getSourceCacheKey } from "../src/server/lib/cache/source-cache-key";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
@@ -33,6 +34,7 @@ interface ReaderFixture {
   stubRelated?: boolean;
   mirrors?: number[];
   pages?: number;
+  interruptImage?: { page: number; release: Promise<void> };
   pageCounts?: number[];
   malformedTitle?: boolean;
 }
@@ -83,8 +85,20 @@ export async function withReader(page: Page, baseURL: string | undefined, option
       }));
     }, options.mode);
     await page.route("**/api/sources/nsfw-ids", route => route.fulfill({ json: { data: [] } }));
-    await page.route("**/api/proxy/image?**", route => route.fulfill({ contentType: "image/png", body: image }));
-    await page.route("https://example.test/**", route => route.fulfill({ contentType: "image/png", body: image }));
+    let pending = options.interruptImage;
+    const serveImage = async (route: Route) => {
+      const url = new URL(route.request().url());
+      const original = url.searchParams.get("url") ?? url.href;
+      if (pending && original.includes(`/${main.chapters[0].id}/${pending.page - 1}.png`)) {
+        const { release } = pending;
+        pending = undefined;
+        await release;
+        return route.abort("internetdisconnected");
+      }
+      await route.fulfill({ contentType: "image/png", body: image });
+    };
+    await page.route("**/api/proxy/image?**", serveImage);
+    await page.route("https://example.test/**", serveImage);
     await page.route("**/api/sources/health**", route => route.fulfill({ json: { data: {} } }));
     const ai: string[] = [];
     if (options.stubRelated) {

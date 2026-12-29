@@ -194,6 +194,26 @@ describe("useSync cloud correctness", () => {
     }
   });
 
+  it("restores online diagnostics after remount when the online event was missed", async () => {
+    const network = vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      useSyncDiagnosticsStore.getState().setNetworkOnline(false);
+      const offlineHook = renderHook(() => useSync({ autoSync: true, listenRealtime: false }));
+      offlineHook.unmount();
+      network.mockReturnValue(true);
+      act(() => window.dispatchEvent(new Event("online")));
+
+      const { result } = renderHook(() => useSync({ autoSync: true, listenRealtime: false }));
+      await waitFor(() => expect(retryPendingHistoryWrites).toHaveBeenCalledWith("user-a", expect.any(Function)));
+      await waitFor(() => expect(result.current.isSyncing).toBe(false));
+      expect(useSyncDiagnosticsStore.getState().networkOnline).toBe(true);
+      expect(mocks.writes).toEqual([]);
+    } finally {
+      network.mockRestore();
+      useSyncDiagnosticsStore.getState().setNetworkOnline(true);
+    }
+  });
+
   it("retries a failed automatic full sync after a bounded delay", async () => {
     let attempts = 0;
     mocks.firestore.getDocsFromServer.mockImplementation(async (reference: { path: string }) => {

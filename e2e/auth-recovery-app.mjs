@@ -24,14 +24,24 @@ export default function recoveryLoader(source) {
       }
       const { connectAuthEmulator, signInWithEmailAndPassword } = await import("firebase/auth");
       if (!authInstance.emulatorConfig) connectAuthEmulator(authInstance, ${JSON.stringify(authOrigin)});
-      Object.assign(window, { __recoverySignIn: (email: string, password: string) =>
+      Object.assign(window, {
+        // Simulate auth loss at the SDK boundary without invoking the application logout handler.
+        __recoverySessionLost: () => authInstance!.signOut(),
+        __recoveryRead: async (mangaId: string, pageIndex: number) => {
+          const { useHistoryStore } = await import("@/shared/store/history-store");
+          useHistoryStore.getState().upsertHistory({
+            sourceId: "mangadex", mangaId, mangaTitle: mangaId, chapterId: "chapter",
+            pageIndex, totalPages: 12, readAt: Date.now(),
+          });
+        },
+        __recoverySignIn: (email: string, password: string) =>
         signInWithEmailAndPassword(authInstance!, email, password).then(() => undefined) });`
     ).replace(firestoreInit, `
       const { connectFirestoreEmulator } = await import("firebase/firestore");
       if (!isInitialized) connectFirestoreEmulator(dbInstance!, "127.0.0.1", 8080);
       ${firestoreInit}`);
   }
-  return source.replace('import { Plus_Jakarta_Sans } from "next/font/google";', 'const Plus_Jakarta_Sans = (_options: unknown) => ({ variable: "" });');
+  return source.replace('import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";', 'const Inter = () => ({ variable: "" }), JetBrains_Mono = Inter, Plus_Jakarta_Sans = Inter;');
 }
 
 export const config = {

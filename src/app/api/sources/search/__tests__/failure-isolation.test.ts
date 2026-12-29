@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
+import { searchSchema } from "@/server/lib/validation/api";
 import { GET } from "../route";
 import { sourceManager } from "@/server/lib/sources/source-manager";
 
@@ -23,6 +24,25 @@ vi.mock("@/server/lib/security/rate-limit", () => ({
 describe("Global Search Failure Isolation", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("distinguishes the single-source 100-code-point limit from global search", async () => {
+    const search = vi.fn().mockResolvedValue({ mangas: [], hasNextPage: false });
+    vi.spyOn(sourceManager, "getSource").mockResolvedValue({
+      id: "shinigami", isEnabled: true, isInstalled: true, isNsfw: false,
+      capabilities: { search: true }, search,
+    } as unknown as Awaited<ReturnType<typeof sourceManager.getSource>>);
+    const term = "東京🌙" + "a".repeat(97);
+    expect(Array.from(term)).toHaveLength(100);
+    for (const q of [term, term + "z", "   "]) {
+      const parsed = searchSchema.safeParse({ q });
+      expect(parsed.success).toBe(Array.from(q).length <= 100);
+      if (parsed.success) expect(parsed.data.q).toBe(q);
+      const params = new URLSearchParams({ q, sources: "shinigami" });
+      const response = await GET(new NextRequest("http://localhost/api/sources/search?" + params));
+      expect(response.status).toBe(200);
+      expect(search.mock.calls.at(-1)?.[0]).toBe(q);
+    }
   });
 
   it("returns 200 with partial results and failure metadata when 1 source fails and others succeed", async () => {
