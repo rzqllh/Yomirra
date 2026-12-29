@@ -112,4 +112,50 @@ describe("PullToRefresh gesture continuity", () => {
     expect(move.defaultPrevented).toBe(false);
     expect(onRefresh).not.toHaveBeenCalled();
   });
+
+  it("cancels a pending pull when a second finger joins", () => {
+    const refresh = vi.fn();
+    render(<PullToRefresh onRefresh={refresh}><div /></PullToRefresh>);
+    sendTouch("touchstart", 100, 100);
+    sendTouch("touchmove", 100, 360);
+    const pinch = new Event("touchmove", { bubbles: true });
+    Object.defineProperty(pinch, "touches", { value: [{}, {}] });
+    act(() => { window.dispatchEvent(pinch); });
+    sendTouch("touchend", 100, 360);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("leaves a focused text field and its selection gestures alone", () => {
+    const refresh = vi.fn();
+    const { getByRole } = render(<PullToRefresh onRefresh={refresh}><input /></PullToRefresh>);
+    const input = getByRole("textbox");
+    input.focus();
+    sendTouch("touchstart", 100, 100, input);
+    expect(sendTouch("touchmove", 100, 380, input).defaultPrevented).toBe(false);
+    sendTouch("touchend", 100, 380, input);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not consume a pull inside a scrollable panel", () => {
+    const refresh = vi.fn();
+    const { getByText } = render(
+      <PullToRefresh onRefresh={refresh}><div style={{ overflowY: "auto" }}>Nested list</div></PullToRefresh>
+    );
+    const panel = getByText("Nested list");
+    Object.defineProperties(panel, { scrollHeight: { value: 700 }, clientHeight: { value: 300 } });
+    sendTouch("touchstart", 120, 80, panel);
+    expect(sendTouch("touchmove", 120, 380, panel).defaultPrevented).toBe(false);
+    sendTouch("touchend", 120, 380, panel);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("abandons a pull on native history traversal", () => {
+    const refresh = vi.fn();
+    render(<PullToRefresh onRefresh={refresh}><div /></PullToRefresh>);
+    sendTouch("touchstart", 120, 80);
+    sendTouch("touchmove", 120, 380);
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    sendTouch("touchend", 120, 380);
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

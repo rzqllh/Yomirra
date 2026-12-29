@@ -125,7 +125,7 @@ export function PopularPageView({ feeds: rawFeeds, mal }: PopularPageViewProps) 
             <ViewModeToggle />
           </div>
           {feeds.length > 0 && (
-            <ChipRail bleed={false} className="snap-x px-1 pt-1 pb-2 sm:flex-wrap sm:overflow-visible sm:touch-auto" role="group" aria-label="Filter sumber komik">
+            <ChipRail bleed={false} className="px-1 pt-1 pb-2 sm:flex-wrap sm:overflow-visible sm:touch-auto" role="group" aria-label="Filter sumber komik">
               <FilterChip
                 label={`Semua Sumber (${aggregated.length})`}
                 selected={!selectedFeed}

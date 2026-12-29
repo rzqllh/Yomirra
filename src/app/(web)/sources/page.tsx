@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api-client";
 import { sourceQueryOptions } from "@/shared/sources/source-query-options";
 import { sourceCardObservation } from "@/shared/sources/health-evidence";
-import { HardDrives, ShieldWarning } from "@phosphor-icons/react";
+import { HardDrives, ShieldWarning, ArrowsClockwise } from "@phosphor-icons/react";
 import { SourceListSkeleton } from "@/components/skeletons/source-list-skeleton";
 import { EmptyState } from "@/components/states/empty-state";
 import { SearchInput } from "@/components/ui/search-input";
@@ -15,7 +15,6 @@ import { PageContainer } from "@/components/ui/layout";
 import { Surface } from "@/components/ui/surface";
 import { DestinationHeader } from "@/components/chrome/header";
 import { dynamicSourceRegistry } from "@/shared/sources/dynamic-source-registry";
-import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { useMounted } from "@/shared/hooks/use-mounted";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useAuth } from "@/shared/hooks/use-auth";
@@ -64,8 +63,8 @@ export default function SourcesPage() {
 
   const handleRefresh = async () => {
     await Promise.all([
-      refetchSources(),
-      refetchHealth()
+      refetchSources({ cancelRefetch: false }),
+      refetchHealth({ cancelRefetch: false })
     ]);
   };
 
@@ -122,79 +121,83 @@ export default function SourcesPage() {
   }, [allSources, filter, hideNsfw, isMounted, disabledSourceIds]);
 
   return (
-    <PullToRefresh onRefresh={handleRefresh}>
-      <Surface variant="base" className="min-h-screen">
-        <PageContainer variant="management" hasMobileHeader>
-          <DestinationHeader destination="sources" />
+    <Surface variant="base" className="min-h-screen">
+      <PageContainer variant="management" hasMobileHeader>
+        <DestinationHeader destination="sources" />
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex w-full max-w-md items-center gap-2">
             <SearchInput
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Cari sumber…"
-              containerClassName="max-w-md w-full"
+              containerClassName="min-w-0 flex-1"
             />
-            {isMounted && !hideNsfw && nsfwCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setHideNsfw(true);
-                  setNonExplicitPreference(false);
-                }}
-                className={cn(
-                  "ink-btn ink-btn-sm shrink-0 self-start sm:self-auto",
-                  hideNsfw ? "ink-btn-secondary" : "ink-btn-hazard"
-                )}
-                title="Kembali ke tampilan standar"
-              >
-                <ShieldWarning size={16} weight="regular" />
-                <span>Kembali ke tampilan standar</span>
-              </button>
-            ) : null}
+            <button type="button" onClick={handleRefresh} aria-label="Muat ulang sumber"
+              className="ink-btn ink-btn-secondary size-11 shrink-0 p-0">
+              <ArrowsClockwise size={18} aria-hidden="true" />
+            </button>
           </div>
+          {isMounted && !hideNsfw && nsfwCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setHideNsfw(true);
+                setNonExplicitPreference(false);
+              }}
+              className={cn(
+                "ink-btn ink-btn-sm shrink-0 self-start sm:self-auto",
+                hideNsfw ? "ink-btn-secondary" : "ink-btn-hazard"
+              )}
+              title="Kembali ke tampilan standar"
+            >
+              <ShieldWarning size={16} weight="regular" />
+              <span>Kembali ke tampilan standar</span>
+            </button>
+          ) : null}
+        </div>
 
-          {isMounted && user && <PrivateBetaPanel key={user.uid} user={user} />}
+        {isMounted && user && <PrivateBetaPanel key={user.uid} user={user} />}
 
-          {!isMounted || isLoading ? (
-            <SourceListSkeleton />
-          ) : isError ? (
-            <EmptyState
-              variant="compact"
-              icon={<HardDrives size={36} className="text-danger-text" weight="duotone" />}
-              title="Sumber gagal dimuat"
-              description="Daftar sumber belum bisa dimuat."
-              action={<button className="ink-btn min-h-11" onClick={() => void refetchSources()}>Coba lagi</button>}
-            />
-          ) : filteredSources.length === 0 ? (
-            <EmptyState
-              variant="compact"
-              icon={<HardDrives size={36} weight="duotone" />}
-              title="Tidak ada sumber yang cocok"
-              description="Coba kata kunci lain."
-            />
-          ) : (
-            <div className="space-y-6 pb-4">
-              {filteredSources.some(s => isSourceActiveForDisplay(s, disabledSourceIds)) && (
+        {!isMounted || isLoading ? (
+          <SourceListSkeleton />
+        ) : isError ? (
+          <EmptyState
+            variant="compact"
+            icon={<HardDrives size={36} className="text-danger-text" weight="duotone" />}
+            title="Sumber gagal dimuat"
+            description="Daftar sumber belum bisa dimuat."
+            action={<button className="ink-btn min-h-11" onClick={() => void refetchSources()}>Coba lagi</button>}
+          />
+        ) : filteredSources.length === 0 ? (
+          <EmptyState
+            variant="compact"
+            icon={<HardDrives size={36} weight="duotone" />}
+            title="Tidak ada sumber yang cocok"
+            description="Coba kata kunci lain."
+          />
+        ) : (
+          <div className="space-y-6 pb-4">
+            {filteredSources.some(s => isSourceActiveForDisplay(s, disabledSourceIds)) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {filteredSources.filter(s => isSourceActiveForDisplay(s, disabledSourceIds)).map(source => (
+                  <SourceCard key={source.id} source={source} onUpdate={loadLocalSources} />
+                ))}
+              </div>
+            )}
+            {filteredSources.some(s => !isSourceActiveForDisplay(s, disabledSourceIds)) && (
+              <section className="pt-2" aria-label="Sumber nonaktif">
+                <h3 className="ink-caption mb-4">Nonaktif</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {filteredSources.filter(s => isSourceActiveForDisplay(s, disabledSourceIds)).map(source => (
+                  {filteredSources.filter(s => !isSourceActiveForDisplay(s, disabledSourceIds)).map(source => (
                     <SourceCard key={source.id} source={source} onUpdate={loadLocalSources} />
                   ))}
                 </div>
-              )}
-              {filteredSources.some(s => !isSourceActiveForDisplay(s, disabledSourceIds)) && (
-                <section className="pt-2" aria-label="Sumber nonaktif">
-                  <h3 className="ink-caption mb-4">Nonaktif</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {filteredSources.filter(s => !isSourceActiveForDisplay(s, disabledSourceIds)).map(source => (
-                      <SourceCard key={source.id} source={source} onUpdate={loadLocalSources} />
-                    ))}
-                  </div>
-                </section>
-              )}
-            </div>
-          )}
-        </PageContainer>
-      </Surface>
-    </PullToRefresh>
+              </section>
+            )}
+          </div>
+        )}
+      </PageContainer>
+    </Surface>
   );
 }

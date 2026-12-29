@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LibraryPageView } from "../library-page-view";
+
+const refetch = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
@@ -25,7 +27,7 @@ vi.mock("@/shared/hooks/use-library-catalog", () => ({
     isLoading: false,
     isError: false,
     isFetching: false,
-    refetch: vi.fn(),
+    refetch,
     mangas: [],
     viewMode: "grid",
     libraryItems: {},
@@ -110,5 +112,24 @@ describe("LibraryPageView hierarchy", () => {
     expect(screen.getByTestId("library-toolbar")).toBeTruthy();
     expect(screen.getByTestId("library-status-rail")).toBeTruthy();
     expect(screen.getByTestId("library-results")).toBeTruthy();
+  });
+
+  it("pulls the current catalog once until its query settles", async () => {
+    let release!: () => void;
+    refetch.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve; }));
+    render(<LibraryPageView />);
+    const target = screen.getByTestId("library-results");
+    const pull = () => {
+      fireEvent.touchStart(target, { touches: [{ clientX: 120, clientY: 70 }] });
+      fireEvent.touchMove(target, { touches: [{ clientX: 120, clientY: 340 }] });
+      fireEvent.touchEnd(target);
+    };
+    pull();
+    pull();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+    await act(async () => release());
+    await act(async () => pull());
+    expect(refetch).toHaveBeenCalledTimes(2);
   });
 });
