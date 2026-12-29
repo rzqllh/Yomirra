@@ -19,12 +19,13 @@ vi.mock("../redis", () => ({
   },
 }));
 
-it.each(["kiryuu", "komikindo", "westmanga"])("isolates %s reader cache by upstream URL", (id) => {
+it.each(["kiryuu", "komikindo", "westmanga", "shinigami", "mangadex"])("isolates %s reader cache by upstream URL", (id) => {
   const source = getSourceMetadata(id)!;
   const current = getSourceCacheKey(source, "pages", "work:c");
+  expect(current).toMatch(new RegExp(`^source:${id}:pages:[a-f0-9]{12}:work:c$`));
   expect(current).not.toBe(`source:${id}:pages:work:c`);
+  expect(current).toBe(getSourceCacheKey({ ...source, baseUrl: `${source.baseUrl}/` }, "pages", "work:c"));
   expect(current).not.toBe(getSourceCacheKey({ ...source, baseUrl: "https://previous.example" }, "pages", "work:c"));
-  expect(getSourceCacheKey(getSourceMetadata("shinigami")!, "pages", "work:c")).toBe("source:shinigami:pages:work:c");
 });
 
 describe("Cache: withCache", () => {

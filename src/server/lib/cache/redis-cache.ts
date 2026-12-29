@@ -9,8 +9,6 @@ export const CACHE_TTL = {
   PAGES: 60 * 60 * 24 * 7, // 7 days
 };
 
-import crypto from "node:crypto";
-import type { MangaSource, SourceMetadata } from "@/shared/sources/source-types";
 
 interface CacheEntry<T> {
   data: T;
@@ -98,23 +96,7 @@ function readNear<T>(key: string): { data: T } | null {
   }
 }
 
-
-export function getSourceCacheKey(source: SourceMetadata & Pick<MangaSource, "cacheFingerprint">, operation: string, params: string): string {
-  if (source.cacheFingerprint) {
-    return `source:dynamic:v2:${source.cacheFingerprint}:${operation}:${params}`;
-  }
-  if (source.isDynamic) {
-    const raw = `${source.id}:${source.version || "0.0.0"}:${source.baseUrl || ""}`;
-    const fingerprint = crypto.createHash("sha256").update(raw).digest("hex").substring(0, 12);
-    return `source:dynamic:${fingerprint}:${source.id}:${operation}:${params}`;
-  }
-  // Migrated adapters can otherwise reuse pages and referers from a retired host for seven days.
-  if (source.baseUrl && ["kiryuu", "komikindo", "westmanga"].includes(source.id)) {
-    const originKey = crypto.createHash("sha256").update(source.baseUrl).digest("hex").slice(0, 12);
-    return `source:${source.id}:${operation}:${originKey}:${params}`;
-  }
-  return `source:${source.id}:${operation}:${params}`;
-}
+export { getSourceCacheKey } from "./source-cache-key";
 
 export async function withCache<T>(
   key: string,

@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
-import { KIRYUU_ORIGIN } from "../src/shared/sources/source-origins";
+import { randomUUID } from "node:crypto";
+import { getSourceCacheKey } from "../src/server/lib/cache/source-cache-key";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
+import { sourceRegistry } from "../src/shared/sources/source-registry";
 import { expect, type Page } from "./fixtures";
 import { withIsolatedRedis } from "./isolated-redis";
 
@@ -49,8 +50,8 @@ export async function withReader(page: Page, baseURL: string | undefined, option
     const keys = [];
     const expiresAt = Date.now() + 240_000;
     for (const { sourceId, id, chapters } of [main, mirror]) {
-      const origin = sourceId === "kiryuu" ? createHash("sha256").update(KIRYUU_ORIGIN).digest("hex").slice(0, 12) + ":" : "";
-      const key = (op: string, params: string) => "source:" + sourceId + ":" + op + ":" + origin + sourceContentCacheScope() + ":" + params;
+      const source = sourceRegistry.find(item => item.id === sourceId)!;
+      const key = (op: string, params: string) => getSourceCacheKey(source, op, `${sourceContentCacheScope()}:${params}`);
       const title = "Komik uji " + sourceId;
       const mapping = prefix + "mapping:" + sourceId + ":" + id;
       keys.push(mapping);

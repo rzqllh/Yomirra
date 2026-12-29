@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./fixtures";
 import Redis from "ioredis";
 import { redisKeyNamespace } from "../src/server/lib/cache/redis-key-scope";
+import { getSourceCacheKey } from "../src/server/lib/cache/source-cache-key";
 import { sourceRegistry } from "../src/shared/sources/source-registry";
 import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
 
@@ -163,7 +164,8 @@ test("Populer Katalog lengkap opens source detail and mobile back goes to Sumber
   await health.dispose();
   const preferredLanguages = ["en", "id", "zz-XA"];
   const scope = sourceContentCacheScope({ preferredLanguages, dataSaver: true });
-  const key = `source:${source.id}:popular:${scope}:1`;
+  const registrySource = sourceRegistry.find(item => item.id === source.id)!;
+  const key = getSourceCacheKey(registrySource, "popular", `${scope}:1`);
   const redis = new Redis(redisUrl!, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1, connectTimeout: 2000 });
   try {
     await redis.setex(key, 120, JSON.stringify({

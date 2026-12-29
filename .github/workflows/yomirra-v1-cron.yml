@@ -18,10 +18,18 @@ on:
           - micro-shelves
           - both
 
+permissions:
+  contents: read
+
+concurrency:
+  group: yomirra-v1-cron-${{ github.event.schedule || inputs.job_type || github.event_name }}
+  cancel-in-progress: false
+
 jobs:
   trigger-v1-cron:
     name: Trigger Yomirra V1 Cron Endpoint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
@@ -38,12 +46,18 @@ jobs:
           github.event_name == 'workflow_dispatch' && (inputs.job_type == 'enrich-batch' || inputs.job_type == 'both')
         run: |
           set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SLOT_KEY="manual:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          else
+            SLOT_KEY="enrich:$(date -u +%Y-%m-%d)"
+          fi
           BODY_FILE=$(mktemp)
           trap 'rm -f "$BODY_FILE"' EXIT
-          STATUS=$(curl -sS -o "$BODY_FILE" -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/cron/enrich-batch" \
+          STATUS=$(curl --max-time 180 -sS -o "$BODY_FILE" -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/cron/enrich-batch" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "X-Ops-Schedule-Slot: ${SLOT_KEY}" \
             -H "Content-Type: application/json")
-          echo "enrich-batch HTTP Status: $STATUS"
+          echo "enrich-batch HTTP Status: $STATUS (slot: ${SLOT_KEY})"
           if [ "$STATUS" -ne 200 ]; then
             echo "Failed to trigger enrich-batch (HTTP $STATUS)"
             exit 1
@@ -53,6 +67,8 @@ jobs:
             const payload = JSON.parse(readFileSync(process.argv[1], "utf8"));
             const d = payload.data ?? payload;
             console.log(JSON.stringify({
+              skipped: d.skipped ?? false,
+              reason: d.reason,
               selected: d.selected,
               enriched: d.enriched,
               cached: d.cached,
@@ -68,12 +84,18 @@ jobs:
           github.event_name == 'workflow_dispatch' && (inputs.job_type == 'micro-shelves' || inputs.job_type == 'both')
         run: |
           set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SLOT_KEY="manual:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          else
+            SLOT_KEY="micro-shelves:$(date -u +%G-W%V)"
+          fi
           BODY_FILE=$(mktemp)
           trap 'rm -f "$BODY_FILE"' EXIT
-          STATUS=$(curl -sS -o "$BODY_FILE" -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/cron/micro-shelves" \
+          STATUS=$(curl --max-time 180 -sS -o "$BODY_FILE" -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/cron/micro-shelves" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "X-Ops-Schedule-Slot: ${SLOT_KEY}" \
             -H "Content-Type: application/json")
-          echo "micro-shelves HTTP Status: $STATUS"
+          echo "micro-shelves HTTP Status: $STATUS (slot: ${SLOT_KEY})"
           if [ "$STATUS" -ne 200 ]; then
             echo "Failed to trigger micro-shelves (HTTP $STATUS)"
             exit 1
@@ -83,9 +105,10 @@ jobs:
             const payload = JSON.parse(readFileSync(process.argv[1], "utf8"));
             const d = payload.data ?? payload;
             console.log(JSON.stringify({
+              skipped: d.skipped ?? false,
+              reason: d.reason,
               attempts: d.attempts,
               cached: d.cached,
               published: d.published,
-              reason: d.reason,
             }));
           ' "$BODY_FILE"

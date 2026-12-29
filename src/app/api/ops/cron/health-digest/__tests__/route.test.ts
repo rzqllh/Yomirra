@@ -46,6 +46,7 @@ it("rejects unauthenticated watchdog calls before looking up sources", async () 
     const response = await GET(new Request(url, { headers: { authorization } }));
     expect(response.status).toBe(401);
     expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(await response.json()).toEqual({ error: "Unauthorized" });
   }
   expect(getRuntimeSources).not.toHaveBeenCalled();
 });
@@ -84,7 +85,7 @@ it("deduplicates duplicate POST requests with the same X-Ops-Schedule-Slot and a
   };
   const first = await POST(new Request(url, { method: "POST", headers }));
   expect(first.status).toBe(200);
-  expect(await first.json()).toMatchObject({ success: true });
+  expect(await first.json()).toMatchObject({ ok: true, success: true });
   expect(sendHealthDigest).toHaveBeenCalledTimes(1);
 
   const duplicate = await POST(new Request(url, { method: "POST", headers }));
@@ -107,6 +108,6 @@ it("deduplicates duplicate POST requests with the same X-Ops-Schedule-Slot and a
     }),
   );
   expect(manual.status).toBe(200);
-  expect(await manual.json()).toMatchObject({ success: true });
+  expect(await manual.json()).toMatchObject({ ok: true, success: true });
   expect(sendHealthDigest).toHaveBeenCalledTimes(2);
 });

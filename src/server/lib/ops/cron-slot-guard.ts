@@ -43,7 +43,7 @@ export type CronSlotResult =
  * - Releases the token-owned lock when work fails/throws so legitimate retries can run.
  */
 export async function runWithCronSlot(
-  jobName: "health-digest" | "daily-digest",
+  jobName: "health-digest" | "daily-digest" | "enrich-batch" | "micro-shelves",
   rawSlot: string | null | undefined,
   work: () => Promise<boolean>,
 ): Promise<CronSlotResult> {

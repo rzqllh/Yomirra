@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {ensureRedisReady,isRedisConfigured,isRedisCommandAllowed,redis} from "@/server/lib/cache/redis";
+import {logger} from "@/shared/logger";
 import {catalogSlots,selectCatalogSlot,resolveCatalogPointerKey,type CatalogSlot} from "./catalog-slots.mjs";
 
 let observed:{key:string;until:number;slot:CatalogSlot|null}|undefined;
@@ -22,7 +23,12 @@ export async function currentTursoCatalog():Promise<CatalogSlot|null>{
     try{
       if(typeof ensureRedisReady==="function")await ensureRedisReady();
       slot=selectCatalogSlot(slots,await redis.get(pointerKey));
-    }catch{}
+    }catch(error){
+      logger.warn("Failed to read Turso catalog pointer from Redis",{
+        pointerKey,
+        error:error instanceof Error?error.message:String(error),
+      });
+    }
     observed={key,until:Date.now()+(slot?30000:5000),slot};
     return slot;
   })();

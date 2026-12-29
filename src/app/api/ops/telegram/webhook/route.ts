@@ -211,7 +211,8 @@ export async function POST(req: Request) {
 
         const meta = (await getRuntimeSource(sourceId)) ?? getSourceMetadata(sourceId);
         if (!meta) {
-          await sendCommandReply(`Source \`${sourceId}\` tidak ditemukan di registry.`, {
+          const safeSourceId = sourceId.replace(/[`\\_\*\[\]\r\n]/g, "").slice(0, 64) || "unknown";
+          await sendCommandReply(`Source \`${safeSourceId}\` tidak ditemukan di registry.`, {
             severity: AlertSeverity.WARNING,
           });
           break;
