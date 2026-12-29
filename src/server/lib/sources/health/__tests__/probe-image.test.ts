@@ -31,5 +31,12 @@ it("keeps an upstream denial visible and never forwards credentials in a referer
   await expect(decodeProbeImage(page, "westmanga")).rejects.toMatchObject({ code: "UPSTREAM_BLOCKED", stage: "pages" });
   expect(safeFetch).toHaveBeenCalledExactlyOnceWith(page.url, expect.objectContaining({
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+    relay: { enabled: true, sourceId: "westmanga" },
+  }));
+
+  vi.mocked(safeFetch).mockClear().mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await expect(decodeProbeImage(page, "mangadex")).rejects.toMatchObject({ code: "UPSTREAM_BLOCKED", stage: "pages" });
+  expect(safeFetch).toHaveBeenCalledExactlyOnceWith(page.url, expect.objectContaining({
+    relay: undefined,
   }));
 });

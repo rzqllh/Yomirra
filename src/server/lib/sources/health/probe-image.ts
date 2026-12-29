@@ -4,6 +4,7 @@ import type { PageItem } from "@/shared/sources/source-types";
 import { safeFetch } from "@/server/lib/security/outbound-policy";
 import { MAX_IMAGE_SIZE, readerImageHeaders } from "@/server/lib/reader-image-request";
 import { SourceError } from "../error";
+import { sourceManifestRegistry } from "../manifest-registry";
 
 export async function decodeProbeImage(
   page: PageItem,
@@ -11,10 +12,11 @@ export async function decodeProbeImage(
   batchSignal?: AbortSignal,
 ): Promise<void> {
   const signal = AbortSignal.any([AbortSignal.timeout(6000), ...(batchSignal ? [batchSignal] : [])]);
+  const disableRelay = sourceManifestRegistry.get(sourceId)?.quirks.includes("no-egress-relay") ?? false;
   const response = await safeFetch(page.url.trim(), {
     headers: readerImageHeaders(page.referer),
     allowedOrigins: [new URL(page.url).origin],
-    relay: sourceId !== "mangadex" ? { enabled: true, sourceId } : undefined,
+    relay: !disableRelay ? { enabled: true, sourceId } : undefined,
     signal,
     maxSize: MAX_IMAGE_SIZE,
     maxRedirects: 2,
