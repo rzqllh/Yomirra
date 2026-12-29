@@ -197,8 +197,12 @@ test("catalog and saved title navigation restore their original entries", async 
     const author = page.getByText("Penulis: Kelompok Penulis dan Ilustrator Perpustakaan Kota", { exact: true }).filter({ visible: true });
     await expect(author).toBeVisible();
     expect(await author.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await expect(page.getByText(manga.title, { exact: true }).filter({ visible: true })).toHaveCount(1);
-    const compactTitle = page.getByRole("main").locator("header").getByText(manga.title, { exact: true });
+    // Next's visually hidden route announcer echoes the title outside main.
+    // Count the rendered detail titles; retain both the unique H1 and sticky-header checks.
+    const main = page.getByRole("main");
+    await expect(detailTitle).toHaveCount(1);
+    await expect(main.getByText(manga.title, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    const compactTitle = main.locator("header").getByText(manga.title, { exact: true });
     await expect(compactTitle).toBeHidden();
     await expect(read).toBeInViewport({ ratio: 1 });
     const dock = page.getByRole("navigation", { name: "Navigasi utama" });
