@@ -8,8 +8,14 @@ export async function withIsolatedRedis(
 ) {
   const url = process.env.REDIS_URL;
   const local = ["localhost", "127.0.0.1"];
+  const redis = url ? new URL(url) : undefined;
+  // The explicit opt-in is still mandatory. Only the disposable Actions service
+  // may use the non-loopback service alias; never accept a remote Redis host.
+  const ciService = process.env.CI === "true" && process.env.E2E_PRODUCTION_BUILD === "1"
+    && redis?.hostname === "redis" && redis.protocol === "redis:" && redis.port === "6379"
+    && !redis.username && !redis.password && (redis.pathname === "" || redis.pathname === "/");
   test.skip(process.env.E2E_ISOLATED_REDIS !== "1" || !baseURL || !local.includes(new URL(baseURL).hostname)
-    || !url || !local.includes(new URL(url).hostname), "Requires isolated local Redis and a local app server");
+    || !redis || (!local.includes(redis.hostname) && !ciService), "Requires isolated Redis and a local app server");
   const client = new Redis(url!, { keyPrefix: redisKeyNamespace, maxRetriesPerRequest: 1, connectTimeout: 2000 });
   const created: string[] = [];
   try {

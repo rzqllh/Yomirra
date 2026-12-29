@@ -106,22 +106,24 @@ export function PageHeader({
       return
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768
-        const anchor = isDesktop ? desktopAnchor : mobileAnchor
-        const entry = entries.find(({ target }) => target === anchor)
-        if (!entry) return
-        const { height, bottom } = entry.boundingClientRect
-        setDetailTitleVisible(!entry.isIntersecting && height > 0 && bottom <= 56)
-      },
-      {
-        threshold: 0,
-        rootMargin: "-56px 0px 0px 0px",
-      }
-    )
+    // A breakpoint can switch the active title before WebKit reports an intersection.
+    // Use the current geometry, not a queued entry from the previous layout.
+    const updateTitle = () => {
+      const anchor = window.innerWidth >= 768 ? desktopAnchor : mobileAnchor
+      const rect = anchor?.getBoundingClientRect()
+      setDetailTitleVisible(Boolean(rect && rect.height > 0 && rect.bottom <= 56))
+    }
+    const observer = new IntersectionObserver(updateTitle, {
+      threshold: 0,
+      rootMargin: "-56px 0px 0px 0px",
+    })
     anchors.forEach((a) => observer.observe(a))
-    return () => observer.disconnect()
+    window.addEventListener("resize", updateTitle)
+    updateTitle()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", updateTitle)
+    }
   }, [detailTitleAnchorId, mode])
 
   const handleBack = () => {
