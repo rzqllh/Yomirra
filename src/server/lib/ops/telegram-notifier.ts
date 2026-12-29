@@ -18,6 +18,8 @@ import {
   type SourceMetadataMap,
 } from "./message-format";
 
+import { splitTelegramHtmlMessage, stripTelegramHtml, TELEGRAM_MAX_MESSAGE_LENGTH } from "./telegram-format";
+
 export interface TelegramMessageOptions {
   severity: AlertSeverity;
   sourceId?: string;
@@ -25,6 +27,7 @@ export interface TelegramMessageOptions {
   stage?: string;
   fingerprint?: string;
   isManualTest?: boolean;
+  parseMode?: "Markdown" | "HTML";
 }
 
 const FAST_ESCALATION_EVENTS = new Set([
@@ -87,68 +90,82 @@ export function formatHealthDigest(
   const healthyCount = healthy.length;
   const unmeasuredCount = unmeasured.length + missingCount;
   const configuredCount = Math.max(0, entries.length - notConfigured.length);
-
-  let text = `📊 *Yomirra · Health*\n${formatWibTime(timestamp)}\n\n`;
-  text += missingCount
-    ? `${entries.length} dari ${entries.length + missingCount} source diperiksa\n`
-    : `${entries.length} source diperiksa\n`;
-
-  if (unhealthy.length > 0) {
-    text += `${healthyCount} normal · ${unhealthy.length} perlu perhatian`;
-    if (notConfigured.length > 0) text += ` · ${notConfigured.length} belum dikonfigurasi`;
-    if (unmeasuredCount > 0) text += ` · ${unmeasuredCount} belum diperiksa`;
-    text += "\n";
-  } else if (unmeasuredCount > 0 && healthyCount > 0) {
-    text += `${healthyCount} normal`;
-    if (notConfigured.length > 0) text += ` · ${notConfigured.length} belum dikonfigurasi`;
-    text += ` · ${unmeasuredCount} belum diperiksa\n`;
-  } else if (unmeasuredCount > 0 && healthyCount === 0) {
-    text += `${unmeasuredCount} source belum diperiksa (menunggu probe)\n`;
-  } else if (notConfigured.length > 0) {
-    text += `${healthyCount}/${configuredCount} source terkonfigurasi normal · ${notConfigured.length} belum dikonfigurasi\n`;
-  } else {
-    text += `${healthyCount}/${entries.length} source normal\n`;
-  }
-
   const readerEvidenceCount = healthy.filter(([, snapshot]) => hasReaderPageEvidence(snapshot)).length;
-  text += `${formatProbeCoverageSummary(entries, healthy, readerEvidenceCount, entries.length + missingCount, metadataById)}\n`;
   const decoded = healthy.filter(([, snapshot]) => hasReaderImageEvidence(snapshot)).length;
-  if (decoded) text += `Gambar reader terdekode di server: ${decoded} sumber (satu sampel per sumber).\n`;
+
+  const esc = (v: string) =>
+    v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+  const sections: string[] = [];
+  sections.push(`<b>Yomirra · Health</b>\n${esc(formatWibTime(timestamp))}`);
+
+  const summaryLines = [
+    missingCount
+      ? `${entries.length} dari ${entries.length + missingCount} source diperiksa`
+      : `${entries.length} source diperiksa`,
+  ];
+  if (unhealthy.length > 0) {
+    let line = `${healthyCount} normal · ${unhealthy.length} perlu perhatian`;
+    if (notConfigured.length > 0) line += ` · ${notConfigured.length} belum dikonfigurasi`;
+    if (unmeasuredCount > 0) line += ` · ${unmeasuredCount} belum diperiksa`;
+    summaryLines.push(line);
+  } else if (unmeasuredCount > 0 && healthyCount > 0) {
+    let line = `${healthyCount} normal`;
+    if (notConfigured.length > 0) line += ` · ${notConfigured.length} belum dikonfigurasi`;
+    line += ` · ${unmeasuredCount} belum diperiksa`;
+    summaryLines.push(line);
+  } else if (unmeasuredCount > 0 && healthyCount === 0) {
+    summaryLines.push(`${unmeasuredCount} source belum diperiksa (menunggu probe)`);
+  } else if (notConfigured.length > 0) {
+    summaryLines.push(`${healthyCount}/${configuredCount} source terkonfigurasi normal · ${notConfigured.length} belum dikonfigurasi`);
+  } else {
+    summaryLines.push(`${healthyCount}/${entries.length} source normal`);
+  }
+  summaryLines.push(esc(formatProbeCoverageSummary(entries, healthy, readerEvidenceCount, entries.length + missingCount, metadataById)));
+  if (decoded) {
+    summaryLines.push(`Gambar reader terdekode di server: ${decoded} sumber (satu sampel per sumber).`);
+  }
+  sections.push(summaryLines.join("\n"));
 
   if (unhealthy.length) {
-    text += "\n*Perlu perhatian*\n";
-    for (const [sourceId, snapshot] of unhealthy) {
+    const lines = unhealthy.map(([sourceId, snapshot]) => {
       const guidance = failureGuidance(snapshot.lastFailureCode, snapshot.stage);
       const nsfwBadge = isSourceNsfw(sourceId, metadataById) ? " [NSFW]" : "";
-      text += `${statusIcon(snapshot.status)} *${sourceDisplayName(sourceId)}*${nsfwBadge}\n`;
-      text += `${snapshot.stage || "source"} · \`${snapshot.lastFailureCode || snapshot.status}\` · ${formatLatency(snapshot.latencyMs)}\n`;
-      if (snapshot.status === "DEGRADED" && snapshot.lastFailureCode) {
-        text += `Peringatan probe (${snapshot.consecutiveFailures}/3), reader belum tentu terganggu.\n`;
-      }
-      text += `→ ${guidance.action}\n\n`;
-    }
+      const code = esc(snapshot.lastFailureCode || snapshot.status);
+      const stage = esc(snapshot.stage || "source");
+      const warn = snapshot.status === "DEGRADED" && snapshot.lastFailureCode
+        ? `\nPeringatan probe (${snapshot.consecutiveFailures}/3), reader belum tentu terganggu.`
+        : "";
+      return `${statusIcon(snapshot.status)} <b>${esc(sourceDisplayName(sourceId))}</b>${nsfwBadge}\n${stage} · <code>${code}</code> · ${esc(formatLatency(snapshot.latencyMs))}${warn}\n→ ${esc(guidance.action)}`;
+    });
+    sections.push(`<b>Perlu perhatian</b>\n${lines.join("\n\n")}`);
   }
 
   if (slow.length) {
-    text += "*Lambat*\n";
-    for (const [sourceId, snapshot] of slow) {
-      text += `🟠 ${sourceDisplayLabel(sourceId, metadataById)} · ${formatLatency(snapshot.latencyMs)}\n`;
-    }
-    text += "\n";
+    const lines = slow.map(
+      ([sourceId, snapshot]) => `🟠 ${esc(sourceDisplayLabel(sourceId, metadataById))} · ${esc(formatLatency(snapshot.latencyMs))}`,
+    );
+    sections.push(`<b>Lambat</b>\n${lines.join("\n")}`);
   }
 
   if (notConfigured.length > 0) {
-    text += `⚪ Belum dikonfigurasi (non-alert): ${notConfigured.map(([id]) => sourceDisplayLabel(id, metadataById)).join(", ")}\n`;
+    sections.push(
+      `⚪ Belum dikonfigurasi (non-alert): ${notConfigured.map(([id]) => esc(sourceDisplayLabel(id, metadataById))).join(", ")}`,
+    );
   }
 
   if (!unhealthy.length && !slow.length) {
-    if (averageLatency) text += `Rata-rata ${formatLatency(averageLatency)}\n`;
-    text += unmeasuredCount > 0
-      ? "Source yang terukur berjalan normal, tetapi status keseluruhan belum dapat dipastikan."
-      : "Tidak ada tindakan.";
+    const tail: string[] = [];
+    if (averageLatency) tail.push(`Rata-rata ${esc(formatLatency(averageLatency))}`);
+    tail.push(
+      unmeasuredCount > 0
+        ? "Source yang terukur berjalan normal, tetapi status keseluruhan belum dapat dipastikan."
+        : "Tidak ada tindakan.",
+    );
+    sections.push(tail.join("\n"));
   }
 
-  return text.trim();
+  return sections.join("\n\n").trim();
 }
 
 export function formatCriticalAlert(snapshot: SourceHealthSnapshot): string {
@@ -300,7 +317,13 @@ export async function sendTelegramMessage(
     return true;
   }
 
-  try {
+  const parseMode = options.parseMode ?? "Markdown";
+  const chunks =
+    parseMode === "HTML"
+      ? splitTelegramHtmlMessage(text, TELEGRAM_MAX_MESSAGE_LENGTH)
+      : [text];
+
+  async function postTelegramChunk(chunk: string): Promise<boolean> {
     const response = await fetch(
       `https://api.telegram.org/bot${botToken}/sendMessage`,
       {
@@ -309,8 +332,8 @@ export async function sendTelegramMessage(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: chatId,
-          text,
-          parse_mode: "Markdown",
+          text: chunk,
+          parse_mode: parseMode,
         }),
       }
     );
@@ -319,7 +342,8 @@ export async function sendTelegramMessage(
       const errorText = await response.text();
       logger.error("Failed to send Telegram alert", { status: response.status });
 
-      if (errorText.includes("can't parse entities")) {
+      if (response.status === 400 && errorText.includes("can't parse entities")) {
+        const plainFallback = parseMode === "HTML" ? stripTelegramHtml(chunk) : chunk;
         const fallbackResponse = await fetch(
           `https://api.telegram.org/bot${botToken}/sendMessage`,
           {
@@ -328,14 +352,14 @@ export async function sendTelegramMessage(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               chat_id: chatId,
-              text,
+              text: plainFallback,
             }),
           }
         );
 
         if (fallbackResponse.ok) {
           logger.info("Successfully delivered Telegram alert via plain-text fallback");
-          return await finishDelivery();
+          return true;
         }
         void fallbackResponse.body?.cancel().catch(() => undefined);
         logger.error("Failed to send Telegram alert plain-text fallback", {
@@ -346,6 +370,14 @@ export async function sendTelegramMessage(
       return false;
     }
 
+    return true;
+  }
+
+  try {
+    for (const chunk of chunks) {
+      const ok = await postTelegramChunk(chunk);
+      if (!ok) return false;
+    }
     return await finishDelivery();
   } catch {
     // Do not log fetch exception messages which may include the bot URL.

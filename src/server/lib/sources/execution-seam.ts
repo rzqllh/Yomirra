@@ -101,7 +101,11 @@ export function mapSourceExecutionError(
   return sourceErrorResponse(
     error,
     sourceId,
-    stage === "transport" || stage === "cdn" ? "detail" : stage
+    stage === "transport" || stage === "cdn"
+      ? "detail"
+      : stage === "popular" || stage === "health_sample"
+        ? "search"
+        : stage
   );
 }
 

@@ -8,6 +8,8 @@ import { readerCoverage } from "@/server/lib/sources/health/health-evidence";
 import { getRuntimeSources } from "@/server/lib/sources/runtime-sources";
 import { isDiscoverySourceSystemEligible } from "@/shared/sources/discovery-source-policy";
 
+import { CRON_SLOT_HEADER, runWithCronSlot } from "@/server/lib/ops/cron-slot-guard";
+
 export const dynamic = "force-dynamic";
 
 function authorized(req: Request) {
@@ -33,9 +35,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const success = await sendHealthDigest();
+  const outcome = await runWithCronSlot(
+    "health-digest",
+    req.headers.get(CRON_SLOT_HEADER),
+    () => sendHealthDigest(),
+  );
 
-  if (success) {
+  if (outcome.skipped) {
+    return NextResponse.json({ ok: true, skipped: true, reason: outcome.reason, slot: outcome.slot });
+  }
+
+  if (outcome.ok) {
     return NextResponse.json({ success: true, timestamp: new Date().toISOString() });
   } else {
     return NextResponse.json({ error: "Failed to send digest or unconfigured" }, { status: 500 });

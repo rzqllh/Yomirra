@@ -2,10 +2,13 @@ import type { SourceHealthSnapshot } from "./types";
 import type { OperationalStatus, SourceHealthEvidence } from "@/shared/sources/health-evidence";
 
 // The background listing cache is refreshed on demand every 15 minutes.
-// The scheduled operations digest runs every six hours.
+// Scheduled ops digests run every six hours; keep reporting windows distinct from cache TTL.
 export const LISTING_FRESHNESS_MS = 15 * 60 * 1000;
-const READER_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const OPS_READER_FRESHNESS_MS = 2 * READER_INTERVAL_MS;
+export const OPS_CRON_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const OPS_FRESHNESS_WINDOW_MS = OPS_CRON_INTERVAL_MS + 2 * 60 * 60 * 1000; // 6h cadence + 2h drift buffer
+export const OPS_DAILY_FRESHNESS_MS = 2 * OPS_CRON_INTERVAL_MS; // 12h for daily digest
+const READER_INTERVAL_MS = OPS_CRON_INTERVAL_MS;
+const OPS_READER_FRESHNESS_MS = OPS_DAILY_FRESHNESS_MS;
 
 export function isRecentEvidence(timestamp: string | undefined, windowMs: number, now = Date.now()): boolean {
   const age = now - Date.parse(timestamp ?? "");

@@ -5,6 +5,8 @@ const base:SourceHealthSnapshot={sourceId:"fixture",status:"HEALTHY",stage:"sear
 describe("public source coverage",()=>{
   it("distinguishes catalog, transport and chapter list from page references",()=>{
     expect(toPublicSourceHealth(base).coverage).toBe("catalog");
+    expect(toPublicSourceHealth({...base,stage:"popular"}).coverage).toBe("catalog");
+    expect(toPublicSourceHealth({...base,stage:"health_sample"}).coverage).toBe("catalog");
     expect(toPublicSourceHealth({...base,stage:"transport"}).coverage).toBe("transport");
     expect(toPublicSourceHealth({...base,stage:"chapters"}).coverage).toBe("chapters");
     expect(toPublicSourceHealth({...base,stage:"pages"}).coverage).toBe("unknown");

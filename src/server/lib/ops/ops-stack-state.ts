@@ -353,6 +353,27 @@ export function formatCompactStackLine(stack: OpsStackSnapshot): string {
   );
 }
 
+/** HTML variant of formatCompactStackLine for Telegram HTML parse_mode (no literal Markdown). */
+export function formatCompactStackHtml(stack: OpsStackSnapshot): string {
+  const esc = (v: string) =>
+    String(v).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const adm =
+    stack.catalog.admissionUsed === null
+      ? `?/${stack.catalog.admissionCap}`
+      : `${stack.catalog.admissionUsed}/${stack.catalog.admissionCap}`;
+  const aiState = stack.ai.enabled ? "aktif" : "nonaktif";
+  const neurons = stack.ai.neuronsUsed === null ? "?" : stack.ai.neuronsUsed.toFixed(2);
+  const circuit =
+    stack.ai.circuitState === "open"
+      ? `open ${stack.ai.circuitRemainingSec}s`
+      : stack.ai.circuitState;
+
+  return (
+    `<b>Stack:</b> Catalog <code>${esc(stack.catalog.mode)}</code> (${esc(formatCompactCatalogTopology(stack.catalog))} · ptr <code>${esc(formatCompactPointer(stack.catalog))}</code> · adm ${esc(adm)})\n` +
+    `<b>AI:</b> ${esc(aiState)} · Profil: <code>${esc(stack.ai.modelId)}</code> (${esc(stack.ai.provider)}) (${esc(neurons)}/${stack.ai.dailyBudget} Neurons · circuit ${esc(circuit)})`
+  );
+}
+
 export function formatStackQuotaSection(stack: OpsStackSnapshot): string {
   const admText =
     stack.catalog.admissionUsed === null

@@ -2,7 +2,7 @@ name: Yomirra Ops Scheduled Runtime
 
 on:
   schedule:
-    # Health report every 6 hours: 00:17, 06:17, 12:17, 18:17 UTC (07:17, 13:17, 19:17, 01:17 WIB)
+    # Health report every 6 hours (off-peak minute): 00:17, 06:17, 12:17, 18:17 UTC (07:17, 13:17, 19:17, 01:17 WIB)
     - cron: "17 */6 * * *"
     # Daily technical digest at 00:37 UTC (07:37 WIB)
     - cron: "37 0 * * *"
@@ -18,37 +18,95 @@ on:
           - daily-digest
           - both
 
+permissions:
+  contents: read
+
+concurrency:
+  group: yomirra-ops-${{ github.event.schedule || inputs.job_type || 'manual' }}
+  cancel-in-progress: false
+
 jobs:
   trigger-ops:
     name: Trigger Yomirra Ops Endpoint
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
+      - name: Verify OPS_CRON_SECRET is configured
+        env:
+          OPS_CRON_SECRET: ${{ secrets.OPS_CRON_SECRET }}
+        run: |
+          if [ -z "$OPS_CRON_SECRET" ]; then
+            echo "OPS_CRON_SECRET secret is missing or empty"
+            exit 1
+          fi
+
       - name: Health Digest Trigger
         if: |
-          github.event_name == 'schedule' && github.event.schedule == '17 */6 * * *' ||
-          github.event_name == 'workflow_dispatch' && (inputs.job_type == 'health-digest' || inputs.job_type == 'both')
+          (github.event_name == 'schedule' && github.event.schedule == '17 */6 * * *') ||
+          (github.event_name == 'workflow_dispatch' && (inputs.job_type == 'health-digest' || inputs.job_type == 'both'))
+        env:
+          OPS_CRON_SECRET: ${{ secrets.OPS_CRON_SECRET }}
+          SCHEDULE_EXPR: ${{ github.event.schedule || 'manual' }}
         run: |
-          echo "Triggering Yomirra 6-Hour Health Digest..."
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/ops/cron/health-digest" \
-            -H "Authorization: Bearer ${{ secrets.OPS_CRON_SECRET }}" \
-            -H "Content-Type: application/json")
-          echo "Response HTTP Status: $STATUS"
+          set -euo pipefail
+          ACTUAL_START=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SLOT_KEY="manual:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          else
+            HOUR=$(date -u +%H)
+            BUCKET=$(( (10#$HOUR / 6) * 6 ))
+            printf -v SLOT_KEY "health:%s:slot-%02d" "$(date -u +%Y-%m-%d)" "$BUCKET"
+          fi
+          STATUS=$(curl --max-time 60 -sS -o /dev/null -w "%{http_code}" -X POST \
+            "https://www.yomirra.web.id/api/ops/cron/health-digest" \
+            -H "Authorization: Bearer ${OPS_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -H "X-Ops-Schedule-Slot: ${SLOT_KEY}" || echo "000")
+          {
+            echo "### Health Digest Run"
+            echo "- Scheduled cron: \`${SCHEDULE_EXPR}\`"
+            echo "- Slot key: \`${SLOT_KEY}\`"
+            echo "- Actual start (UTC): \`${ACTUAL_START}\`"
+            echo "- Default branch SHA: \`${GITHUB_SHA}\`"
+            echo "- HTTP status: \`${STATUS}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "health-digest slot=${SLOT_KEY} start=${ACTUAL_START} sha=${GITHUB_SHA} status=${STATUS}"
           if [ "$STATUS" -ne 200 ]; then
-            echo "Failed to trigger health digest (HTTP $STATUS)"
+            echo "Failed to trigger health digest (HTTP $STATUS); not retrying aggressively."
             exit 1
           fi
 
       - name: Daily Digest Trigger
         if: |
-          github.event_name == 'schedule' && github.event.schedule == '37 0 * * *' ||
-          github.event_name == 'workflow_dispatch' && (inputs.job_type == 'daily-digest' || inputs.job_type == 'both')
+          (github.event_name == 'schedule' && github.event.schedule == '37 0 * * *') ||
+          (github.event_name == 'workflow_dispatch' && (inputs.job_type == 'daily-digest' || inputs.job_type == 'both'))
+        env:
+          OPS_CRON_SECRET: ${{ secrets.OPS_CRON_SECRET }}
+          SCHEDULE_EXPR: ${{ github.event.schedule || 'manual' }}
         run: |
-          echo "Triggering Yomirra Daily Digest..."
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://www.yomirra.web.id/api/ops/cron/daily-digest" \
-            -H "Authorization: Bearer ${{ secrets.OPS_CRON_SECRET }}" \
-            -H "Content-Type: application/json")
-          echo "Response HTTP Status: $STATUS"
+          set -euo pipefail
+          ACTUAL_START=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SLOT_KEY="manual:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          else
+            SLOT_KEY="daily:$(date -u +%Y-%m-%d)"
+          fi
+          STATUS=$(curl --max-time 60 -sS -o /dev/null -w "%{http_code}" -X POST \
+            "https://www.yomirra.web.id/api/ops/cron/daily-digest" \
+            -H "Authorization: Bearer ${OPS_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -H "X-Ops-Schedule-Slot: ${SLOT_KEY}" || echo "000")
+          {
+            echo "### Daily Digest Run"
+            echo "- Scheduled cron: \`${SCHEDULE_EXPR}\`"
+            echo "- Slot key: \`${SLOT_KEY}\`"
+            echo "- Actual start (UTC): \`${ACTUAL_START}\`"
+            echo "- Default branch SHA: \`${GITHUB_SHA}\`"
+            echo "- HTTP status: \`${STATUS}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "daily-digest slot=${SLOT_KEY} start=${ACTUAL_START} sha=${GITHUB_SHA} status=${STATUS}"
           if [ "$STATUS" -ne 200 ]; then
-            echo "Failed to trigger daily digest (HTTP $STATUS)"
+            echo "Failed to trigger daily digest (HTTP $STATUS); not retrying aggressively."
             exit 1
           fi

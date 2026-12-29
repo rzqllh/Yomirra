@@ -32,7 +32,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
     const snapshot = await probeSourceHealth("komiku-ii");
 
     expect(snapshot.status).toBe("HEALTHY");
-    expect(snapshot.stage).toBe("search");
+    expect(snapshot.stage).toBe("popular");
     expect(snapshot.consecutiveFailures).toBe(0);
     expect(snapshot.metadata?.totalParsed).toBe(1);
     expect(mockAdapter.getPopular).toHaveBeenCalledWith(1);
@@ -55,7 +55,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
     const snapshot = await probeSourceHealth("komikindo");
 
     expect(snapshot.status).toBe("HEALTHY");
-    expect(snapshot.stage).toBe("search");
+    expect(snapshot.stage).toBe("popular");
     expect(snapshot.metadata?.totalParsed).toBe(2);
     expect(snapshot.resolvedHost).toBe("https://komikindo.sh");
     expect(await domainResolver.getCachedDomain("komikindo", "frontend")).toMatchObject({ currentHost: snapshot.resolvedHost });
@@ -103,6 +103,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
     } as any);
     const result = await probeSourceHealth("shinigami");
     expect(result.status).toBe("HEALTHY");
+    expect(result.stage).toBe("health_sample");
     expect(getHealthSample).toHaveBeenCalledOnce();
     expect(getPopular).not.toHaveBeenCalled();
   });
@@ -131,7 +132,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
 
     expect(snapshot.status).toBe("DEGRADED");
     expect(snapshot.lastFailureCode).toBe("UPSTREAM_TIMEOUT");
-    expect(snapshot.stage).toBe("search");
+    expect(snapshot.stage).toBe("popular");
   });
 
   it("detects 403 or Cloudflare challenge as UPSTREAM_BLOCKED", async () => {
@@ -148,7 +149,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
 
     expect(snapshot.status).toBe("DEGRADED");
     expect(snapshot.lastFailureCode).toBe("UPSTREAM_BLOCKED");
-    expect(snapshot).toMatchObject({ stage: "search", lastFailureHttpStatus: 403 });
+    expect(snapshot).toMatchObject({ stage: "popular", lastFailureHttpStatus: 403 });
   });
 
   it("detects HTTP 429 as RATE_LIMITED", async () => {
@@ -182,7 +183,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
 
     expect(snapshot.status).toBe("DEGRADED");
     expect(snapshot.lastFailureCode).toBe("PARSER_BROKEN");
-    expect(snapshot.stage).toBe("search");
+    expect(snapshot.stage).toBe("popular");
   });
 
   it("detects Komikindo ROUTE_CHANGED incident (404 on listing/search)", async () => {
@@ -199,7 +200,7 @@ describe("Functional Health Probe (probeSourceHealth)", () => {
 
     expect(snapshot.status).toBe("DEGRADED");
     expect(snapshot.lastFailureCode).toBe("ROUTE_CHANGED");
-    expect(snapshot.stage).toBe("search");
+    expect(snapshot.stage).toBe("popular");
   });
 
   it("detects KomikNesia decrypt failure as DECRYPT_FAILURE", async () => {

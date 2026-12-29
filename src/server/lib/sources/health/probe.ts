@@ -62,12 +62,13 @@ export async function probeSourceHealth(
     const role = SOURCE_DOMAINS[normalizedId]?.api ? "api" : "frontend";
     resolvedHost = role === "api" ? await domainResolver.resolveDomain(normalizedId, role) : (adapter.baseUrl ?? "");
     checkDeadline();
-    stage = "search";
     const sample = options.deep && readOptions ? readerSamples.get(normalizedId) : undefined;
+    const useHealthSample = !sample && !options.deep && Boolean(adapter.getHealthSample);
+    stage = sample ? "search" : useHealthSample ? "health_sample" : "popular";
     const listing = sample
       ? await adapter.search(sample.query, 1, undefined, readOptions)
-      : !options.deep && adapter.getHealthSample
-        ? await adapter.getHealthSample()
+      : useHealthSample
+        ? await adapter.getHealthSample!()
         : readOptions ? await adapter.getPopular(1, readOptions) : await adapter.getPopular(1);
     checkDeadline();
 
@@ -77,7 +78,7 @@ export async function probeSourceHealth(
         {
           code: "PARSER_BROKEN",
           sourceId: normalizedId,
-          stage: "search",
+          stage,
         }
       );
     }

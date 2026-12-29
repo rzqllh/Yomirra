@@ -12,7 +12,7 @@ import { getRuntimeSource, getRuntimeSources } from "@/server/lib/sources/runtim
 import { sourceHealthStore } from "@/server/lib/sources/health/health-store";
 import { probeSourceHealth } from "@/server/lib/sources/health/probe";
 import { hasReaderImageEvidence, hasReaderPageEvidence } from "@/server/lib/sources/health/probe-coverage";
-import { describeHealthEvidence } from "@/server/lib/sources/health/health-evidence";
+import { describeHealthEvidence, OPS_FRESHNESS_WINDOW_MS } from "@/server/lib/sources/health/health-evidence";
 import type { SourceHealthSnapshot } from "@/server/lib/sources/health/types";
 import { notifySourceHealthTransition, sendHealthDigest } from "@/server/lib/ops/health-digest";
 import { collectOpsStackState, formatOpsStackReport, formatStackQuotaSection } from "@/server/lib/ops/ops-stack-state";
@@ -38,7 +38,7 @@ function isFreshOpsSnapshot(
   snapshot: SourceHealthSnapshot | null | undefined,
   nowMs = Date.now()
 ): snapshot is SourceHealthSnapshot {
-  return Boolean(snapshot && describeHealthEvidence(snapshot, nowMs).listingFresh);
+  return Boolean(snapshot && describeHealthEvidence(snapshot, nowMs, OPS_FRESHNESS_WINDOW_MS).listingFresh);
 }
 
 export async function POST(req: Request) {
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
             }
           }).catch(() => false);
         }
-        await sendCommandReply(overview.text, { severity: AlertSeverity.INFO });
+        await sendCommandReply(overview.text, { severity: AlertSeverity.INFO, parseMode: "HTML" });
         break;
       }
 
@@ -173,7 +173,7 @@ export async function POST(req: Request) {
             const snapshot = isFreshOpsSnapshot(rawSnapshot, nowMs) ? rawSnapshot : undefined;
             const notConfigured = isNotConfiguredSnapshot(snapshot);
             const status = notConfigured ? "UNKNOWN · NOT_CONFIGURED" : snapshot?.status || "UNKNOWN";
-            const evidence = describeHealthEvidence(rawSnapshot, nowMs);
+            const evidence = describeHealthEvidence(rawSnapshot, nowMs, OPS_FRESHNESS_WINDOW_MS);
             const rolling = await sourceHealthStore.getRollingStats(source.id);
 
             section += `${statusIcon(snapshot?.status || "UNKNOWN")} *${source.name}* (\`${source.id}\`) · ${status}`;
@@ -222,7 +222,7 @@ export async function POST(req: Request) {
         const rolling = await sourceHealthStore.getRollingStats(sourceId);
         const status = snapshot?.status || "UNKNOWN";
         const notConfigured = isNotConfiguredSnapshot(snapshot);
-        const evidence = describeHealthEvidence(rawSnapshot);
+        const evidence = describeHealthEvidence(rawSnapshot, Date.now(), OPS_FRESHNESS_WINDOW_MS);
         const nsfwTag = meta.isNsfw ? " [NSFW]" : "";
 
         let message = `🔎 *${meta.name}${nsfwTag}* (\`${meta.id}\`)\n\n`;
@@ -280,7 +280,7 @@ export async function POST(req: Request) {
         };
         for (const sourceId of sourceIds) {
           const snap = snapshots[sourceId];
-          const { status } = describeHealthEvidence(snap, nowMs);
+          const { status } = describeHealthEvidence(snap, nowMs, OPS_FRESHNESS_WINDOW_MS);
           if (status === "Degraded" || status === "Unavailable") {
             if (snap) activeErrors.push([sourceId, snap]);
             continue;
