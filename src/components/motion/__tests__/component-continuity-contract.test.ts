@@ -25,11 +25,16 @@ describe("component continuity contracts", () => {
       "utf-8"
     );
 
-    expect(catalogHook).toMatch(
-      /window\.scrollTo\(\{ top: 0, behavior: "smooth" \}\);\s*\}, \[page\]\);/
+    const pageScrollEffect = catalogHook.match(
+      /const previousPageRef = React\.useRef\(page\);\s*React\.useEffect\(\(\) => \{([\s\S]*?)\}, \[([^\]]*)\]\);/
     );
-    expect(catalogHook).not.toMatch(
-      /window\.scrollTo[\s\S]{0,160}\[page,\s*listingViewMode\]/
+
+    expect(pageScrollEffect?.[2]).toBe("page");
+    expect(pageScrollEffect?.[1]).toMatch(
+      /if \(previousPageRef\.current === page\) return;\s*previousPageRef\.current = page;/
+    );
+    expect(pageScrollEffect?.[1]).toContain(
+      'window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });'
     );
   });
 
