@@ -50,9 +50,9 @@ describe("ReadingTab", () => {
     expect(screen.getByRole("link", {name: "Lihat detail komik Nano Machine"}).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
     fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
     expect(screen.queryByRole("menuitem", { name: "Buka detail komik" })).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "Pilih sumber" }).getAttribute("href")).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Pilih sumber" })).toBeNull();
   });
-  it("opens one shared source picker and preserves the detail route for a disabled source", async () => {
+  it("keeps the source picker out of history management for a disabled source", () => {
     useSourcePreferencesStore.setState({ disabledSources: ["komiku"] });
     const identityActions: ReturnType<typeof useLibraryIdentityActions> = {
       overlay: createEmptyLibraryIdentityOverlay(), duplicateSuggestions: [], canUndoMerge: false,
@@ -63,9 +63,9 @@ describe("ReadingTab", () => {
     render(<ReadingTab groupedHistory={groupedHistory} pendingDeletions={new Set()} onRemoveHistory={vi.fn()} identityActions={identityActions} />);
     fireEvent.keyDown(screen.getByRole("button", { name: "Opsi untuk Nano Machine" }), { key: "Enter" });
     expect(screen.queryByRole("menuitem", { name: "Lanjutkan membaca" })).toBeNull();
-    expect(screen.getAllByRole("menuitem", { name: "Pilih sumber" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Pilih sumber" }));
-    expect(await screen.findByRole("dialog", { name: "Pilih sumber" })).toBeDefined();
+    expect(screen.queryByRole("menuitem", { name: "Pilih sumber" })).toBeNull();
+    expect(screen.getByRole("link", {name: "Buka detail komik Nano Machine"}).getAttribute("href")).toBe("/catalog/saved/komiku%3A%3Anano-machine");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("renders the continue navigation without nested interactive elements", () => {
     const { container } = render(
@@ -80,6 +80,7 @@ describe("ReadingTab", () => {
       name: /lanjut (?:baca|membaca) nano machine/i,
     });
     expect(continueLink.getAttribute("href")).toBe("/manga/komiku/nano-machine/read/chapter-12?returnTo=%2Fbookmark");
+    expect(screen.getByRole("link",{name:"Buka detail komik Nano Machine"}).getAttribute("href")).toBe("/manga/komiku/nano-machine?returnTo=%2Fbookmark");
     expect(continueLink.querySelector("button")).toBeNull();
     expect(container.querySelector("a button, button a, a a")).toBeNull();
   });

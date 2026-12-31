@@ -53,6 +53,7 @@ const formatFacetCount = new Intl.NumberFormat("id-ID");
 
 export interface UnifiedFilterDrawerProps {
   context: "search" | "library";
+  initialSection?: "Genre" | "Status Rilis";
   activeSourceId?: string;
   searchQuery?: string;
   onResetRouteIntent?: () => void;
@@ -98,6 +99,7 @@ function GenreMode({
 
 export function UnifiedFilterDrawer({
   context,
+  initialSection,
   activeSourceId = "",
   searchQuery = "",
   onResetRouteIntent,
@@ -556,6 +558,7 @@ export function UnifiedFilterDrawer({
   return (
     <FilterDrawerShell
       desktopPortalId={`${context}-filter-panel`}
+      initialSection={initialSection}
       title="Saring Bacaan"
       description="Pilih urutan, tipe, status rilis, dan genre komik."
       activeCount={activeCount}

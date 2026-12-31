@@ -121,6 +121,8 @@ jobs:
         run: |
           pnpm exec playwright test e2e/mobile-recovery.spec.ts e2e/reader-resume.spec.ts e2e/update-badges.spec.ts e2e/catalog-detail-return.spec.ts --retries=0
           node -e 'const {stats}=require("./artifacts/ios27-safari/test-results.json"); if(stats.expected !== 18 || stats.skipped || stats.unexpected || stats.flaky) { console.error(stats); process.exit(1); }'
+          pnpm exec playwright test e2e/canonical-dedupe-library-history.spec.ts -g "History cover opens full source detail|Home dedupes history|reading-first source dialog" --retries=0
+          node -e 'const {stats}=require("./artifacts/ios27-safari/test-results.json"); if(stats.expected !== 6 || stats.skipped || stats.unexpected || stats.flaky) { console.error(stats); process.exit(1); }'
         timeout-minutes: 12
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

@@ -634,6 +634,14 @@ describe("Yomirra Editorial Home Components", () => {
     });
   });
 
+  it("keeps discovery available with real links even when the feed is empty", () => {
+    render(<HomeFeedClient unifiedPopular={[]} unifiedLatest={[]} />);
+    const panel = screen.getByRole("region", { name: "Temukan bacaan berikutnya" });
+    expect(within(panel).getByRole("link", { name: "Genre" }).getAttribute("href")).toBe("/library?discover=genre");
+    expect(within(panel).getByRole("link", { name: "Status rilis" }).getAttribute("href")).toBe("/library?discover=status");
+    expect(within(panel).getByRole("link", { name: "Peringkat" }).getAttribute("href")).toBe("/popular");
+  });
+
   describe("Continue Reading Shelf", () => {
     it("puts Continue Reading before discovery for returning readers", () => {
       render(<HomeFeedClient unifiedPopular={samplePopular} unifiedLatest={sampleLatest} />);

@@ -9,6 +9,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { apiClient } from "@/shared/api-client";
 
+const discoveryRoute = vi.hoisted(() => ({ value: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(discoveryRoute.value) }));
+
 vi.mock("@/shared/api-client", () => ({
   apiClient: {
     getSources: vi.fn(),
@@ -48,6 +51,7 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
   );
 
   beforeEach(() => {
+    discoveryRoute.value = "";
     queryClient.clear();
     vi.clearAllMocks();
     useSearchFilterStore.getState().resetFilters();
@@ -132,6 +136,13 @@ describe("LibraryFilterDrawer (Slice 2.3)", () => {
     expect(await screen.findByRole("button", { name: "English", pressed: true })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: /^Reset filter/i }));
     expect(store.getState().selectedLanguages).toEqual([]);
+  });
+
+  it("opens the relevant filter drawer from a Home discovery route", async () => {
+    discoveryRoute.value = "discover=status";
+    render(<LibraryFilterDrawer activeSourceId="testSrc" />, { wrapper });
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Status Rilis")).toBeTruthy());
   });
 
   it("updates store when local collection filter is applied", async () => {

@@ -21,7 +21,7 @@ interface FilterSectionProps {
 
 export function FilterSection({ title, layout = "wrap", className, children }: FilterSectionProps) {
   return (
-    <div className={cn("min-w-0 max-w-full", className)}>
+    <div data-filter-section={title} className={cn("min-w-0 max-w-full", className)}>
       <h3 className="text-xs font-semibold text-text-muted mb-2.5">{title}</h3>
       <div
         className={cn(
@@ -56,6 +56,7 @@ interface FilterDrawerShellProps {
   /** Override the default trigger button. When provided, `activeCount` badge is consumer's responsibility. */
   trigger?: React.ReactNode;
   desktopPortalId?: string;
+  initialSection?: "Genre" | "Status Rilis";
   /** Filter section content */
   children: React.ReactNode;
 }
@@ -70,6 +71,7 @@ export function FilterDrawerShell({
   applyLabel = "Tampilkan Komik",
   trigger,
   desktopPortalId,
+  initialSection,
   children,
 }: FilterDrawerShellProps) {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -100,6 +102,38 @@ export function FilterDrawerShell({
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, [desktopPortalId]);
+  const initialSectionHandled = React.useRef<string | undefined>(undefined);
+  const onOpenRef = React.useRef(onOpen);
+  React.useEffect(() => { onOpenRef.current = onOpen; }, [onOpen]);
+  React.useEffect(() => {
+    if (!initialSection) { initialSectionHandled.current = undefined; return; }
+    if (initialSectionHandled.current === initialSection) return;
+    const frame = window.requestAnimationFrame(() => {
+      initialSectionHandled.current = initialSection;
+      onOpenRef.current?.();
+      setIsOpen(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [desktopTarget, initialSection]);
+  React.useEffect(() => {
+    if (!isOpen || !initialSection) return;
+    let observer: MutationObserver | undefined;
+    const locate = () => {
+      const section = document.querySelector<HTMLElement>(`[data-filter-section="${initialSection}"]`);
+      if (!section) return false;
+      section.scrollIntoView?.({ block: "start", behavior: "instant" });
+      observer?.disconnect();
+      return true;
+    };
+    const frame = window.requestAnimationFrame(() => {
+      if (!locate() && typeof MutationObserver !== "undefined") {
+        observer = new MutationObserver(locate);
+        observer.observe(document.body, { childList: true, subtree: true });
+      }
+    });
+    const timer = window.setTimeout(() => observer?.disconnect(), 3000);
+    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); observer?.disconnect(); };
+  }, [isOpen, initialSection]);
   const reducedMotion = useReducedMotion();
   const [viewportBounds, setViewportBounds] = React.useState<DrawerViewportBounds | null>(null);
 

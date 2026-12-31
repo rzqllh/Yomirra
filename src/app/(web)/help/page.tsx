@@ -19,7 +19,7 @@ const topics = [
   },
   {
     title: "Judul yang sama muncul di beberapa sumber",
-    answer: "Buka detail komik atau pilih sumber dari menu kartu. Jika judul yang sama masih terpisah, gunakan Kelola riwayat di Library. Chapter dan progres tiap sumber tetap tersimpan.",
+    answer: "Buka detail komik, lalu ketuk nama sumber untuk memilih sumber lain. Jika judul yang sama masih terpisah, gunakan Kelola riwayat di Library. Chapter dan progres tiap sumber tetap tersimpan.",
     link: "/bookmark",
     linkLabel: "Buka Library",
   },

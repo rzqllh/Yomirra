@@ -4,6 +4,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MangaSourceSelector } from "../manga-source-selector";
 import { useSettingsStore } from "@/shared/store/settings-store";
 import { useSourcePreferencesStore } from "@/shared/store/source-preferences-store";
+import { useHistoryStore } from "@/shared/store/history-store";
 import { useLibraryStore } from "@/shared/store/library-store";
 import { bindLocalReadingOwner } from "@/shared/lib/local-data-owner";
 import { apiClient } from "@/shared/api-client";
@@ -22,6 +23,7 @@ vi.mock("@/shared/lib/notify", () => ({
 describe("MangaSourceSelector (Phase 6 UI)", () => {
   beforeEach(() => {
     useSourcePreferencesStore.setState({ disabledSources: [] });
+    useHistoryStore.setState({ items: {} });
     useSettingsStore.setState({
       perTitleSourcePreferences: {},
     });
@@ -99,10 +101,24 @@ describe("MangaSourceSelector (Phase 6 UI)", () => {
     expect(screen.queryByText("Shinigami")).toBeNull();
   });
 
-  it("uses the persisted preference as the checked row", () => {
+  it("checks the displayed source rather than an unrelated stored preference", () => {
     useSettingsStore.setState({ perTitleSourcePreferences: {"saved-frieren-123":"mangadex"} });
     render(<MangaSourceSelector sourceId="komiku" mangaId="frieren-indo" title="Sousou no Frieren" open />);
-    expect(screen.getByRole("button", { name:"MangaDex" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("button", { name:"Komiku" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("link", { name:"MangaDex" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("only displays a cursor belonging to its exact source and title", () => {
+    useHistoryStore.setState({ items: {
+      older: { sourceId: "komiku", mangaId: "frieren-indo", mangaTitle: "Sousou no Frieren", chapterId: "a", chapterTitle: "Chapter 3", readAt: 1 },
+      latest: { sourceId: "komiku", mangaId: "frieren-indo", mangaTitle: "Sousou no Frieren", chapterId: "b", chapterTitle: "Chapter 8", readAt: 2 },
+      other: { sourceId: "mangadex", mangaId: "different", mangaTitle: "Other", chapterId: "c", chapterTitle: "Chapter 99", readAt: 3 },
+    } });
+    render(<MangaSourceSelector sourceId="komiku" mangaId="frieren-indo" title="Sousou no Frieren" open />);
+    const descriptionId = screen.getByRole("button", { name: "Komiku" }).getAttribute("aria-describedby");
+    expect(descriptionId && document.getElementById(descriptionId)?.textContent).toBe("Terakhir: Chapter 8");
+    expect(screen.getByRole("link", { name: "MangaDex" }).getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText("Terakhir: Chapter 99")).toBeNull();
   });
 
   it("discovers verified sources from the reverse direction", () => {

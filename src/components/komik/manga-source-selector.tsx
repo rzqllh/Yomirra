@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button";
 import { useHistoryStore } from "@/shared/store/history-store";
 import { useVerifiedSourceGroup } from "@/shared/hooks/use-verified-source-group";
+import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
 import { getMangaDetailHref } from "@/shared/lib/routes";
 import type { CanonicalSourceIdentity } from "@/shared/lib/canonical-identity";
 import { areSameSourceMangaIds } from "@/shared/lib/source-identity";
@@ -35,6 +36,7 @@ interface MangaSourceSelectorProps {
   returnTo?: string;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
   alternatives?: readonly CanonicalSourceIdentity[];
+  replaceDetail?: boolean;
 }
 
 export function MangaSourceSelector({
@@ -42,7 +44,7 @@ export function MangaSourceSelector({
   mangaId,
   title,
   isTemporaryFallback = false,
-  verifiedSources, open, onOpenChange, returnTo, triggerRef,
+  verifiedSources, open, onOpenChange, returnTo, triggerRef, replaceDetail = false,
 }: MangaSourceSelectorProps) {
   const [internalOpen, setInternalOpen] = React.useState(false);
   const isOpen = open ?? internalOpen;
@@ -75,6 +77,7 @@ export function MangaSourceSelector({
     preferenceAliases.map(key => prefs[key]).find(Boolean);
   const setPerTitleSourcePreference = useSettingsStore((state) => state.setPerTitleSourcePreference);
   const button = React.useRef<HTMLButtonElement>(null);
+  const cursorDescriptionPrefix = React.useId();
   const disabledSources = useSourcePreferencesStore((state) => state.disabledSources);
 
   React.useEffect(() => {
@@ -186,10 +189,8 @@ export function MangaSourceSelector({
     all.findIndex(other => ref.sourceId === other.sourceId && ref.mangaId === other.mangaId) === index &&
     isCanonicalBindingAvailable(ref, disabledSources) &&
     isWorkContentVisible({ ...ref, hideNsfw, explicitNsfwRefs }));
-  // A per-work preference is selected only if it identifies one eligible row.
-  const preferredRows = rows.filter(ref => ref.sourceId === perTitlePref);
-  const checked = preferredRows.length === 1 ? preferredRows[0] :
-    rows.find(ref => ref.sourceId === sourceId && ref.mangaId === mangaId);
+  // The checkmark identifies the source actually shown, not a stored preference.
+  const checked = rows.find(ref => ref.sourceId === sourceId && ref.mangaId === mangaId);
   function choose(event: React.MouseEvent<HTMLAnchorElement>, ref: CanonicalSourceIdentity) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     if (isLocalReadingOwnerInvalidated() || openedAt.current !== getReadingOwnerRevision() ||
@@ -207,6 +208,7 @@ export function MangaSourceSelector({
       }
       if (ref.sourceId !== perTitlePref || !prefs[titleKey]) setPerTitleSourcePreference(titleKey, ref.sourceId);
     }
+    if (replaceDetail) beginNavigationIntent(getMangaDetailHref(ref.sourceId, ref.mangaId, returnTo), "replace");
     setIsOpen(false);
   }
 
@@ -228,16 +230,24 @@ export function MangaSourceSelector({
           <DialogDescription className="break-words">{title}</DialogDescription>
         </DialogHeader>
         <div className="divide-y divide-border-subtle">
-          {rows.map(ref => {
+          {rows.map((ref, index) => {
             const current = ref.sourceId === checked?.sourceId && ref.mangaId === checked.mangaId;
             const name = getSourceMetadata(ref.sourceId)?.name ?? ref.sourceId;
             const className = cn("flex min-h-12 w-full items-center justify-between gap-2 px-2 py-2 text-left text-sm hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent", current && "font-bold");
-            const content = <><span className="min-w-0 break-words">{name}</span>
+            const cursor = Object.values(history).filter(item =>
+              item.sourceId === ref.sourceId && item.mangaId === ref.mangaId && item.chapterId
+            ).sort((a, b) => b.readAt - a.readAt)[0];
+            const chapter = cursor?.chapterTitle?.trim() || (cursor?.chapterNumber != null && Number.isFinite(cursor.chapterNumber)
+              ? `Chapter ${cursor.chapterNumber}` : undefined);
+            const cursorDescriptionId = chapter ? `${cursorDescriptionPrefix}-${index}` : undefined;
+            const content = <><span className="min-w-0 break-words">{name}
+              {chapter && <span id={cursorDescriptionId} className="mt-0.5 block text-xs font-normal text-text-secondary">Terakhir: {chapter}</span>}
+            </span>
               {current && <Check aria-hidden="true" size={18} />}</>;
             const key = JSON.stringify([ref.sourceId, ref.mangaId]);
             return current
-              ? <button key={key} type="button" className={className} aria-current="true" onClick={() => setIsOpen(false)}>{content}</button>
-              : <Link key={key} className={className} prefetch={false} href={getMangaDetailHref(ref.sourceId, ref.mangaId, returnTo)}
+              ? <button key={key} type="button" className={className} aria-label={name} aria-describedby={cursorDescriptionId} aria-current="true" onClick={() => setIsOpen(false)}>{content}</button>
+              : <Link key={key} className={className} aria-label={name} aria-describedby={cursorDescriptionId} replace={replaceDetail} prefetch={false} href={getMangaDetailHref(ref.sourceId, ref.mangaId, returnTo)}
                   onClick={event => choose(event, ref)}>{content}</Link>;
           })}
         </div>

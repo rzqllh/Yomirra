@@ -180,17 +180,14 @@ test("Populer merges matched source cards and fits both tabs in landscape and de
             const cover = item.querySelector('[data-card-slot="cover"]');
             const metadata = item.querySelector('[data-card-slot="release-metadata"]');
             const bookmark = item.querySelector('button[aria-pressed][aria-label*="dari rak"],button[aria-pressed][aria-label*="ke rak"]');
-            if (!menu || !cover || !metadata) return false;
-            const m = menu.getBoundingClientRect();
+            if (menu || !cover || !metadata || !bookmark) return false;
+            const b = bookmark.getBoundingClientRect();
             const c = cover.getBoundingClientRect();
             const overlaps = (a: DOMRect, b: DOMRect) =>
               a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-            return m.width >= 43 && m.height >= 43 &&
-              m.left >= c.left - 1 && m.right <= c.right + 1 &&
-              m.top >= c.top - 1 && m.bottom <= c.bottom + 1 &&
-              !overlaps(m, rect) && !overlaps(m, metadata.getBoundingClientRect()) &&
-              (!bookmark || !overlaps(m, bookmark.getBoundingClientRect())) &&
-              Array.from(cover.querySelectorAll(".ink-caption")).every(stamp => !overlaps(m, stamp.getBoundingClientRect()));
+            return b.width >= 43 && b.height >= 43 &&
+              b.left >= c.left - 1 && b.right <= c.right + 8 &&
+              !overlaps(b, rect) && !overlaps(b, metadata.getBoundingClientRect());
           })(),
         };
       }));

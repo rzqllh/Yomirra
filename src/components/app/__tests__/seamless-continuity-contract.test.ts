@@ -78,7 +78,11 @@ describe("Seamless Continuity Contracts (WS5)", () => {
       expect(chapterRow).not.toMatch(/<Link[\s\S]*?replace[\s\S]*?aria-label/);
       expect(chapterRow).toContain("beginNavigationIntent(readerHref)");
 
-      expect(detailView).not.toMatch(/<Link[\s\S]*?replace[\s\S]*?aria-label/);
+      // Scope to the reading CTA. Switching the selected source deliberately replaces
+      // a detail entry, not the history entry that launched the reader.
+      const readingLink = detailView.match(/<Link\s+href=\{targetHref\}[\s\S]*?aria-label=\{/u)?.[0];
+      expect(readingLink).toBeDefined();
+      expect(readingLink).not.toMatch(/\breplace(?:\s|=|$)/u);
       expect(detailView).toContain("beginNavigationIntent(targetHref)");
     });
 

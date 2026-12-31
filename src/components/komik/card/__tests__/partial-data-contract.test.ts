@@ -20,12 +20,17 @@ describe("manga card partial-data contract", () => {
     expect(source).toContain('data-card-slot="badges"');
   });
 
-  it("keeps combined Popular source selection source-correct", () => {
+  it("keeps combined Popular navigation source-correct and reserves source selection for detail", () => {
+    const detail = fs.readFileSync(path.resolve(cardDir, "../manga-detail-view.tsx"), "utf-8");
     expect(source).not.toContain("opensSourcePicker");
-    expect(source).toContain("onSelect={() => setIsSourceDialogOpen(true)}");
+    expect(source).not.toContain("setIsSourceDialogOpen");
+    expect(source).not.toContain("<MangaSourceSelector");
     expect(source).not.toContain("alternatives={availableBindings}");
-    expect(source).toContain("verifiedSources={manga.verifiedCatalogIdentity?.refs.some");
-    expect(source).toContain("ref.sourceId === cardSourceId && ref.mangaId === cardMangaId");
-    expect(source).toContain("triggerRef={menuTrigger}");
+    expect(source).toContain("resolveMangaCardWork({");
+    expect(source).toContain("href: navigationHref");
+    expect(source).toContain("sourceId={cardSourceId}");
+    expect(detail).toContain("detail.verifiedCatalogIdentity?.refs.some(ref => ref.sourceId === sourceId && ref.mangaId === mangaId)");
+    expect(detail).toContain("<MangaSourceSelector sourceId={sourceId} mangaId={mangaId}");
+    expect(detail).toContain("verifiedSources={verifiedSources}");
   });
 });
