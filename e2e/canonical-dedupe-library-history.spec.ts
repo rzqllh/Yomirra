@@ -248,7 +248,7 @@ test("History cover opens full source detail but Lanjut honors the last cursor",
 
 test("Home dedupes history, opens full detail, and restores the shelf position", async ({ page, baseURL }) => {
   await withReadingDetail(page, baseURL, async () => {
-    await page.setViewportSize({ width: 390, height: 780 });
+    await page.setViewportSize({ width: 390, height: 568 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15000 });
     // Extend the local history without touching any provider. Reload hydrates five cards;
@@ -278,10 +278,17 @@ test("Home dedupes history, opens full detail, and restores the shelf position",
     const rail = shelf.locator("[data-home-reading-rail]");
     await catalog.scrollIntoViewIfNeeded();
     await expect.poll(() => rail.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    // Exercise a real, non-zero vertical offset, not a vacuous return to the top.
+    await page.evaluate(() => window.scrollTo({ top: 80, behavior: "instant" }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     const previous = await rail.evaluate(element => ({ left: element.scrollLeft, top: window.scrollY }));
-    // Record the real navigation-time snapshot; Playwright can scroll before dispatching click.
+    const capturedSnapshots: Array<{ left: number; top: number }> = [];
     page.on("console", message => {
-      if (message.text().startsWith("[home-return]")) console.log(message.text());
+      const messageText = message.text();
+      if (messageText.startsWith("[home-return]")) console.log(messageText);
+      if (messageText.startsWith("[home-return] captured ")) {
+        capturedSnapshots.push(JSON.parse(messageText.slice("[home-return] captured ".length)));
+      }
     });
     await page.evaluate(() => {
       const replace = window.history.replaceState.bind(window.history);
@@ -292,13 +299,28 @@ test("Home dedupes history, opens full detail, and restores the shelf position",
       };
     });
     console.log("[home-return] before click " + JSON.stringify(previous));
-    await catalog.click();
+    // Click the visible part of the link without Playwright auto-scrolling the document.
+    const target = await catalog.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const x = (Math.max(0, rect.left) + Math.min(window.innerWidth, rect.right)) / 2;
+      const y = (Math.max(0, rect.top) + Math.min(window.innerHeight, rect.bottom)) / 2;
+      return { x, y, hit: element.contains(document.elementFromPoint(x, y)) };
+    });
+    expect(target.hit).toBe(true);
+    await page.mouse.click(target.x, target.y);
     await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
+    await expect.poll(() => capturedSnapshots.length).toBeGreaterThan(0);
+    const captured = capturedSnapshots.at(-1)!;
+    expect(captured.top).toBeGreaterThan(0);
+    expect(captured.left).toBeGreaterThan(0);
+    expect(Math.abs(captured.top - previous.top)).toBeLessThanOrEqual(2);
+    expect(Math.abs(captured.left - previous.left)).toBeLessThanOrEqual(2);
     await page.getByRole("button", { name: "Kembali", exact: true }).click();
     await expect(page).toHaveURL("/");
     await expect(catalog).toBeVisible();
     await expect.poll(() => rail.evaluate((element, left) => Math.abs(element.scrollLeft - left), previous.left)).toBeLessThanOrEqual(2);
     try {
+      await expect.poll(() => page.evaluate(top => Math.abs(window.scrollY - top), captured.top)).toBeLessThanOrEqual(2);
       await expect.poll(() => page.evaluate(top => Math.abs(window.scrollY - top), previous.top)).toBeLessThanOrEqual(2);
     } finally {
       console.log("[home-return] restored " + JSON.stringify(await rail.evaluate(element => ({ left: element.scrollLeft, top: window.scrollY }))));
