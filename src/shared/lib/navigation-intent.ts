@@ -12,6 +12,35 @@ interface NavigationParent {
 
 let pendingParent: NavigationParent | undefined;
 let pendingLibraryScroll: { href: string; top: number } | undefined;
+type HomeReadingScroll = { href: string; top: number; left: number };
+let pendingHomeReadingScroll: HomeReadingScroll | undefined;
+
+// Store only on the originating history entry and only for a shelf-card detail tap.
+export function rememberHomeReadingScroll(link: HTMLElement) {
+  if (typeof window === "undefined" || window.location.pathname !== "/") return;
+  const shelf = link.closest<HTMLElement>("[data-home-reading-rail]");
+  if (!shelf) return;
+  window.history.replaceState({
+    ...window.history.state,
+    yomirraHomeReadingScroll: { href: window.location.href, top: window.scrollY, left: shelf.scrollLeft },
+  }, "");
+}
+
+export function restoreHomeReadingScroll(rail: HTMLElement): boolean {
+  if (typeof window === "undefined" || pendingHomeReadingScroll?.href !== window.location.href) return true;
+  const saved = pendingHomeReadingScroll;
+  const maxTop = (document.scrollingElement ?? document.documentElement).scrollHeight - window.innerHeight;
+  const maxLeft = rail.scrollWidth - rail.clientWidth;
+  if (maxTop < saved.top - 1 || maxLeft < saved.left - 1) return false;
+  pendingHomeReadingScroll = undefined;
+  rail.scrollLeft = saved.left;
+  window.scrollTo({ top: saved.top, behavior: "instant" });
+  return true;
+}
+
+export function cancelHomeReadingScroll() {
+  pendingHomeReadingScroll = undefined;
+}
 
 export function beginNavigationIntent(href: string, mode: "push" | "replace" = "push"): boolean {
   if (typeof window === "undefined" || !href) return true;
@@ -51,6 +80,12 @@ export function rememberNavigationParent(href: string) {
 
 export function recordLibraryHistoryTraversal(event: PopStateEvent) {
   if (typeof window === "undefined") return;
+  const home = event.state?.yomirraHomeReadingScroll;
+  pendingHomeReadingScroll = home?.href === window.location.href && Number.isFinite(home.top) && Number.isFinite(home.left)
+    ? home : undefined;
+  if (pendingHomeReadingScroll) {
+    window.history.replaceState({ ...window.history.state, yomirraHomeReadingScroll: null }, "");
+  }
   const saved = event.state?.yomirraLibraryScroll;
   pendingLibraryScroll = saved?.href === window.location.href && Number.isFinite(saved.top)
     ? saved : undefined;
@@ -61,6 +96,7 @@ export function recordLibraryHistoryTraversal(event: PopStateEvent) {
 
 export function cancelLibraryEntryScroll() {
   pendingLibraryScroll = undefined;
+  cancelHomeReadingScroll();
 }
 
 export function restoreLibraryEntryScroll(): boolean {

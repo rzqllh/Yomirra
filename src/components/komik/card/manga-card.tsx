@@ -9,13 +9,12 @@ import {
   BookOpen,
   Trash,
   Eye,
-  Stack,
 } from "@phosphor-icons/react";
 import { useReducedMotion } from "motion/react";
 import { getCanonicalSavedDetailHref, getMangaDetailHref, getReaderHref } from "@/shared/lib/routes";
-import { beginNavigationIntent } from "@/shared/lib/navigation-intent";
+import { beginNavigationIntent, rememberHomeReadingScroll } from "@/shared/lib/navigation-intent";
 import { IconButton } from "@/components/ui/icon-button";
-import { resolveMangaCardWork } from "@/shared/lib/work-resolution";
+import { isCanonicalBindingAvailable, resolveMangaCardWork } from "@/shared/lib/work-resolution";
 import { MangaCover } from "../manga-cover";
 import { BookmarkButton } from "../bookmark-button";
 import { Button } from "@/components/ui/button";
@@ -34,7 +33,6 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { MangaSourceSelector } from "../manga-source-selector";
 import type { SourceBinding } from "@/shared/lib/canonical-search";
 import type { MangaKey, ReadingStatus } from "@/shared/types/collection";
 import type { MangaUpdateItem } from "@/shared/types/update";
@@ -180,7 +178,7 @@ export function MangaCard({
   const unreadLabel = count ? count + " chapter belum dibaca" : undefined;
   const unreadBadge = count ? (
     <span className="inline-flex items-center gap-1 rounded-sm bg-accent px-1.5 py-0.5 text-xs font-bold tabular-nums text-accent-on"
-      data-testid="unread-chapters" title={unreadLabel}>
+      data-testid="unread-chapters" title={unreadLabel} aria-label={unreadLabel}>
       <BookOpen size={14} weight="bold" aria-hidden="true" />{count}
     </span>
   ) : null;
@@ -229,19 +227,7 @@ export function MangaCard({
     fullPath,
     showSourceBadge,
   });
-  const [isSourceDialogOpen, setIsSourceDialogOpen] = React.useState(false);
   const menuTrigger = React.useRef<HTMLButtonElement>(null);
-  const pickerItem = (
-    <DropdownMenuItem className="min-h-11 text-xs" onSelect={() => setIsSourceDialogOpen(true)}>
-      <Stack size={14} /> Pilih sumber
-    </DropdownMenuItem>
-  );
-  const picker = isSourceDialogOpen && (
-    <MangaSourceSelector open onOpenChange={setIsSourceDialogOpen} triggerRef={menuTrigger}
-      sourceId={cardSourceId} mangaId={cardMangaId} title={manga.title}
-      verifiedSources={manga.verifiedCatalogIdentity?.refs.some(ref => ref.sourceId === cardSourceId && ref.mangaId === cardMangaId) ? manga.verifiedCatalogIdentity.refs : undefined}
-      returnTo={fullPath} />
-  );
   const cardAriaLabel = allowCatalogNavigation ? `Lihat katalog ${manga.title}` : `Lihat ${manga.title}`;
 
   // Fail closed at render time as well as at the API boundary. This also
@@ -265,8 +251,10 @@ export function MangaCard({
           : null;
     const effChapterTitle = resolvedChapterTitle ?? (effChapterId ? "Chapter" : "Detail");
     const readerHref = resumeHref ?? (effChapterId ? getReaderHref(sourceId, manga.id, effChapterId, fullPath) : getMangaDetailHref(sourceId, manga.id, fullPath));
-    const detailHref = canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
     const unavailableResume = !readerHref.includes("/read/");
+    const detailHref = !unavailableResume && isCanonicalBindingAvailable({ sourceId, mangaId: manga.id }, disabledSources)
+      ? getMangaDetailHref(sourceId, manga.id, fullPath)
+      : canonicalDetailHref ?? getMangaDetailHref(sourceId, manga.id, fullPath);
 
     const updateItem = progressUpdateItem;
 
@@ -343,8 +331,12 @@ export function MangaCard({
         link={{
           href: detailHref,
           "aria-description": unreadLabel,
-          "aria-label": `Buka katalog ${manga.title}`,
-          onClick: () => beginNavigationIntent(detailHref),
+          "aria-label": `Buka detail komik ${manga.title}`,
+          onClick: event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            rememberHomeReadingScroll(event.currentTarget);
+            beginNavigationIntent(detailHref);
+          },
         }}
         cover={
           <MangaCover
@@ -372,7 +364,7 @@ export function MangaCard({
                   className={cn("block text-xs font-bold tabular-nums", isCompleted ? "text-status-success-fg status-success" : "text-accent")}
                   title={progressKind === "series" ? "Perkiraan progres seluruh judul" : progressKind === "chapter" ? "Posisi baca chapter" : undefined}
                 >
-                  {progress === 100 && isOngoingStatus && progressKind === "series" && !hasFreshUpdate ? "100% · Sudah menyusul" : progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "judul" : "chapter"}` : ""}` : "Baru mulai"}
+                  {progress === 100 && isOngoingStatus && progressKind === "series" && !hasFreshUpdate ? "100% · Sudah menyusul" : progress > 0 ? `${progress}%${progressKind ? ` ${progressKind === "series" ? "seri" : "chapter"}` : ""}` : "Baru mulai"}
                 </span>
               )}
               <div className="ink-progress-track">
@@ -413,7 +405,6 @@ export function MangaCard({
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
-              {pickerItem}
               <DropdownMenuItem onSelect={() => setManagementOpen(true)}>Kelola riwayat</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -424,7 +415,6 @@ export function MangaCard({
             <Trash size={14} /> {deletionRefs.length > 1 ? "Hapus riwayat semua sumber (" + deletionRefs.length + ")" : "Hapus dari riwayat"}
           </Button>
         </>)}
-        {picker}
       </MangaCardLayout>
     );
   }
@@ -471,7 +461,7 @@ export function MangaCard({
     <MangaCardLayout
       variant={isList ? "list" : "grid"}
       title={manga.title}
-      hasMenu
+      hasMenu={hasCollectionManagement}
       rank={effectiveRank}
       score={scoreToDisplay}
       style={vtStyle}
@@ -523,11 +513,11 @@ export function MangaCard({
           variant="shiori"
           sourceId={cardSourceId}
           manga={cardManga}
-          className={isList ? "manga-card-list-bookmark" : "shiori-btn-with-menu"}
+          className={isList ? "manga-card-list-bookmark" : hasCollectionManagement ? "shiori-btn-with-menu" : undefined}
         />
       )}
 
-      <>
+      {hasCollectionManagement && <>
         <div className={cn("absolute z-20 flex items-center justify-center", isList ? cn("left-1", effectiveRank !== undefined ? "top-8" : "top-1") : "right-2 top-2")}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -536,13 +526,11 @@ export function MangaCard({
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 z-50">
-              {pickerItem}
               {hasCollectionManagement && <DropdownMenuItem onSelect={() => setManagementOpen(true)}>Kelola koleksi</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </>
-      {picker}
+      </>}
       {hasCollectionManagement && managementDialog("Kelola koleksi")}
     </MangaCardLayout>
   );

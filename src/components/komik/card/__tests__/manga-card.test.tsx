@@ -131,7 +131,7 @@ describe("MangaCard", () => {
     expect(container.querySelector('[data-card-slot="release-time"]')).toBeNull();
   });
 
-  it("keeps compact title and metadata full width with the menu on the cover", () => {
+  it("keeps compact title and metadata full width without a redundant source menu", () => {
     const title = "Sepulang dari Perjalanan Panjang, Aku Membuka Perpustakaan di Kota Lain";
     const { container } = render(<MangaCard variant="list" sourceId="shinigami" allowDetailFetch={false} manga={{
       id:"compact-title", title, coverUrl:"", latestChapter:"Chapter 49", contentRating:"safe",
@@ -142,9 +142,7 @@ describe("MangaCard", () => {
     expect(heading.className).not.toContain("me-14");
     expect(heading.className).not.toContain("pr-10");
     expect(container.querySelector('[data-card-slot="release-metadata"]')?.className).not.toContain("me-14");
-    const menu = screen.getByRole("button", {name:`Opsi untuk ${title}`});
-    expect(menu.closest("div.absolute")?.className).toContain("left-1");
-    expect(menu.closest("div.absolute")?.className).toContain("top-1");
+    expect(screen.queryByRole("button", {name:`Opsi untuk ${title}`})).toBeNull();
   });
 
   it.each(["grid", "compact"] as const)(
@@ -182,7 +180,7 @@ describe("MangaCard", () => {
     expect(link.getAttribute("aria-haspopup")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
-  it.each(["grid", "list", "rank", "discovery"] as const)("opens detail for two eligible sources and reserves the picker for overflow (%s)", variant => {
+  it.each(["grid", "list", "rank", "discovery"] as const)("opens detail for two eligible sources and reserves the picker for detail (%s)", variant => {
     render(
       <MangaCard variant={variant}
         sourceId="shinigami"
@@ -198,15 +196,13 @@ describe("MangaCard", () => {
     expect(link.querySelector("button, a")).toBeNull();
     expect(fireEvent.click(link)).toBe(true);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Opsi untuk Work" }).closest("a")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Opsi untuk Work" })).toBeNull();
   });
 
-  it("does not expose an empty collection management action", async () => {
+  it("does not expose an empty collection management action", () => {
     render(<MangaCard sourceId="shinigami" manga={{ id:"one", title:"Single Work", coverUrl:"" }}
       workIdentityActions={{ sourceBindingsCount:1, canUndoMerge:false }} />);
-    const trigger = screen.getByRole("button", {name:"Opsi untuk Single Work"});
-    fireEvent.keyDown(trigger, {key:"Enter"});
-    await screen.findByRole("menuitem", {name:"Pilih sumber"});
+    expect(screen.queryByRole("button", {name:"Opsi untuk Single Work"})).toBeNull();
     expect(screen.queryByRole("menuitem", {name:"Kelola koleksi"})).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -304,7 +300,7 @@ describe("MangaCard", () => {
     expect(screen.getByText("Sumber tidak tersedia")).toBeTruthy();
     expect(screen.getByText("Berlanjut")).toBeTruthy();
     expect(screen.getByRole("link", {name: "Lihat " + title}).getAttribute("href")).toContain("/catalog/saved/");
-    expect(screen.getByRole("button", {name: "Opsi untuk " + title})).toBeDefined();
+    expect(screen.queryByRole("button", {name: "Opsi untuk " + title})).toBeNull();
   });
 
   it("lazily hydrates and sanitizes a missing compact-card synopsis", async () => {
@@ -567,7 +563,7 @@ describe("MangaCard", () => {
     useHistoryStore.setState({ items: { latest: item } });
     useUpdateStore.setState({ items: { saved: release(118) } });
     render(<HistoryCard item={item} clarifyProgress />);
-    expect(screen.getByText("100% judul")).toBeTruthy();
+    expect(screen.getByText("100% seri")).toBeTruthy();
     expect(screen.queryByTestId("unread-chapters")).toBeNull();
     expect(screen.queryByText("Baru")).toBeNull();
     act(() => useUpdateStore.setState({ items: { saved: release(119) } }));
@@ -672,7 +668,7 @@ describe("MangaCard", () => {
     expect(screen.queryByText("Adult title")).toBeNull();
   });
 
-  it("renders Posisi baca belum tersedia when chapter metadata is missing and preserves % judul/% chapter & Chapter 0", async () => {
+  it("renders Posisi baca belum tersedia when chapter metadata is missing and preserves % seri/% chapter & Chapter 0", async () => {
     const { HistoryCard } = await import("../history-card");
 
     const { rerender } = render(
@@ -722,7 +718,7 @@ describe("MangaCard", () => {
         }}
       />
     );
-    expect(screen.getByText("45% judul")).toBeDefined();
+    expect(screen.getByText("45% seri")).toBeDefined();
 
     rerender(
       <HistoryCard

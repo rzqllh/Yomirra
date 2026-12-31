@@ -34,9 +34,10 @@ import {
   type HomeFeedManga,
 } from "./home-feed-selection";
 import { MangaCard } from "@/components/komik/card";
+import { MangaCover } from "@/components/komik/manga-cover";
 import { MangaGrid } from "@/components/komik/manga-grid";
 import { ViewModeToggle } from "@/components/komik/view-mode-toggle";
-import { ArrowRight, BookmarkSimple, Compass } from "@phosphor-icons/react";
+import { ArrowRight, BookmarkSimple, Compass, CalendarBlank, Trophy, SquaresFour } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -414,17 +415,48 @@ export function HomeFeedClient({
                 priority={index < 4}
               />
             ))}
-            {listingViewMode === "grid" && (
-              <div className="koma-inset col-span-full mt-4 flex flex-col items-center justify-center p-6 text-center">
-                <Compass size={32} className="text-accent mb-2" weight="duotone" />
-                <h3 className="font-bold text-base text-text-primary">Cari komik lain</h3>
-                <p className="text-xs text-text-muted mt-1 max-w-sm">Pilih genre, status rilis, atau peringkat.</p>
-                <Button asChild variant="primary" className="mt-4">
-                  <Link href="/search">Cari komik</Link>
-                </Button>
+          </MangaGrid>
+        </section>
+      )}
+
+      {!loadingFallback && (
+        <section aria-labelledby="discovery-title" className="koma-inset overflow-hidden p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
+                <Compass size={16} aria-hidden="true" /> Jelajahi
+              </span>
+              <h2 id="discovery-title" className="mt-2 font-display text-lg font-extrabold tracking-tight sm:text-xl">
+                Temukan bacaan berikutnya
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-text-secondary sm:text-sm">
+                Pilih genre, status rilis, atau peringkat.
+              </p>
+            </div>
+            {discoveryItems.length > 0 && (
+              <div aria-hidden="true" className="relative flex shrink-0 items-center justify-end pl-2">
+                {discoveryItems.slice(0, 2).map((manga, index) => (
+                  <div key={`${manga.sourceId}:${manga.id}`} className={index === 0
+                    ? "relative aspect-manga w-11 -rotate-6 overflow-hidden rounded-sm border border-border-default sm:w-14"
+                    : "relative aspect-manga -ml-3 w-12 rotate-6 overflow-hidden rounded-sm border border-border-default sm:w-16"}>
+                    <MangaCover src={manga.coverUrl} sourceId={manga.sourceId} alt="" />
+                  </div>
+                ))}
               </div>
             )}
-          </MangaGrid>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {[
+              { label: "Genre", href: "/library?discover=genre", Icon: SquaresFour },
+              { label: "Status rilis", href: "/library?discover=status", Icon: CalendarBlank },
+              { label: "Peringkat", href: "/popular", Icon: Trophy },
+            ].map(({ label, href, Icon }) => (
+              <Link key={href} href={href} className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-sm border border-border-subtle bg-surface-raised px-1 py-2 text-center text-xs font-semibold text-text-primary hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent">
+                <Icon size={20} className="text-accent" aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            ))}
+          </div>
         </section>
       )}
 

@@ -2563,7 +2563,8 @@ html[data-motion="calm"] .network-status-card[data-status="success"] {
    only the title and synopsis are line-clamped, never the whole content pane. */
 .manga-card-list { --manga-list-cover-width: 6.25rem; }
 @media (min-width: 640px) { .manga-card-list { --manga-list-cover-width: 6.75rem; } }
-.manga-card-list .manga-card-list-bookmark { left: calc(var(--manga-list-cover-width) - 38px); right: auto; }
+.manga-card-list .manga-card-list-bookmark { left: calc(var(--manga-list-cover-width) - 44px); right: auto; width: 44px; }
+.manga-card-list .manga-card-list-bookmark::after { inset: 0; }
 .manga-card-list-content, .manga-card-grid-content { container: manga-meta / inline-size; }
 .manga-card-grid-content > h3 { line-height: 1.25rem; }
 .manga-card-release-meta { display: flex; align-items: baseline; min-width: 0; gap: 0.25rem; font-size: 0.75rem; line-height: 1rem; }

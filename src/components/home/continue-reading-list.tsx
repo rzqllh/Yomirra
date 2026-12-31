@@ -7,6 +7,7 @@ import {
   Play,
 } from "@phosphor-icons/react";
 import type { ContinueReadingWorkCard } from "@/shared/lib/work-resolution";
+import { cancelHomeReadingScroll, restoreHomeReadingScroll } from "@/shared/lib/navigation-intent";
 import { cn } from "@/shared/utils/cn";
 
 export interface ContinueReadingListProps {
@@ -25,6 +26,30 @@ export function ContinueReadingList({
   items,
   className,
 }: ContinueReadingListProps) {
+  const railRef = React.useRef<HTMLDivElement>(null);
+  const hasItems = Boolean(items?.length);
+  React.useEffect(() => {
+    if (!hasItems || !railRef.current) return;
+    const rail = railRef.current;
+    let observer: ResizeObserver | undefined;
+    let timer: number | undefined;
+    const stop = () => {
+      observer?.disconnect();
+      window.clearTimeout(timer);
+    };
+    const restore = () => { if (restoreHomeReadingScroll(rail)) stop(); };
+    const frame = window.requestAnimationFrame(() => {
+      if (restoreHomeReadingScroll(rail)) return;
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(restore);
+        observer.observe(rail);
+        observer.observe(document.body);
+      }
+      timer = window.setTimeout(() => { cancelHomeReadingScroll(); stop(); }, 2000);
+    });
+    return () => { window.cancelAnimationFrame(frame); stop(); };
+  }, [hasItems]);
+
   if (!items || items.length === 0) {
     // Zero-history users seamlessly enter Discovery without layout-pushing empty cards
     return null;
@@ -51,7 +76,7 @@ export function ContinueReadingList({
       </div>
 
       {/* Responsive Shelf: Snap Rail on Mobile, 2 Cols on Tablet, 3 Cols on Desktop */}
-      <div className="flex w-full snap-x snap-mandatory gap-3 overflow-x-auto py-1 scrollbar-thin sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-3">
+      <div ref={railRef} data-home-reading-rail className="flex w-full snap-x snap-mandatory gap-3 overflow-x-auto py-1 scrollbar-thin sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-3">
         {items.slice(0, 6).map((item) => (
           <HistoryCard
             key={`${item.sourceId}-${item.mangaId}-${item.chapterId}`}

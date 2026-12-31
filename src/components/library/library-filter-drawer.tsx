@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { UnifiedFilterDrawer } from "@/components/shared/unified-filter-drawer";
 import type { CatalogFacets } from "@/shared/catalog/catalog-query-engine";
 
@@ -23,8 +24,10 @@ export function LibraryFilterDrawer({
   isCatalogFacetsLoading,
   allowLegacyFilterFallback,
 }: LibraryFilterDrawerProps) {
+  const discover = useSearchParams()?.get("discover");
   return (
     <UnifiedFilterDrawer
+      initialSection={discover === "genre" ? "Genre" : discover === "status" ? "Status Rilis" : undefined}
       context="library"
       activeSourceId={activeSourceId}
       onResetRouteIntent={onResetRouteIntent}

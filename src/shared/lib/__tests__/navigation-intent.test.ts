@@ -9,6 +9,9 @@ import {
   NAVIGATION_INTENT_EVENT,
   recordLibraryHistoryTraversal,
   restoreLibraryEntryScroll,
+  rememberHomeReadingScroll,
+  restoreHomeReadingScroll,
+  cancelHomeReadingScroll,
 } from "../navigation-intent";
 
 describe("navigation intent", () => {
@@ -108,4 +111,47 @@ describe("navigation intent", () => {
       window.history.replaceState(startState, "", startHref);
     }
   });
+  it("restores the Home reading shelf only after traversing its own history entry", () => {
+    const startHref = window.location.href;
+    const startState = window.history.state;
+    const rail = document.createElement("div");
+    rail.setAttribute("data-home-reading-rail", "");
+    const link = document.createElement("a");
+    rail.append(link);
+    document.body.append(rail);
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const position = vi.spyOn(window, "scrollY", "get").mockReturnValue(240);
+    const extent = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(2000);
+    Object.defineProperties(rail, { scrollWidth: { value: 1600 }, clientWidth: { value: 350 } });
+    try {
+      window.history.replaceState({ appRouter: true }, "", "/");
+      rail.scrollLeft = 640;
+      rememberHomeReadingScroll(link);
+      const entry = window.history.state;
+      expect(entry.yomirraHomeReadingScroll).toMatchObject({ left: 640, top: 240 });
+      rail.scrollLeft = 0;
+      restoreHomeReadingScroll(rail);
+      expect(rail.scrollLeft).toBe(0);
+      recordLibraryHistoryTraversal(new PopStateEvent("popstate", { state: entry }));
+      expect(restoreHomeReadingScroll(rail)).toBe(true);
+      expect(rail.scrollLeft).toBe(640);
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 240, behavior: "instant" });
+      restoreHomeReadingScroll(rail);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(window.history.state).toMatchObject({ appRouter: true, yomirraHomeReadingScroll: null });
+      rail.scrollLeft = 0;
+      recordLibraryHistoryTraversal(new PopStateEvent("popstate", { state: entry }));
+      cancelHomeReadingScroll();
+      restoreHomeReadingScroll(rail);
+      expect(rail.scrollLeft).toBe(0);
+    } finally {
+      cancelHomeReadingScroll();
+      rail.remove();
+      scroll.mockRestore();
+      position.mockRestore();
+      extent.mockRestore();
+      window.history.replaceState(startState, "", startHref);
+    }
+  });
+
 });

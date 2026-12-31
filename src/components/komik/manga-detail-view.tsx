@@ -328,7 +328,7 @@ function MangaDetailContent({
           </span>
         )}
         {displayStatus && <span className="ink-caption">{displayStatus}</span>}
-        <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} verifiedSources={verifiedSources} />
+        <MangaSourceSelector sourceId={sourceId} mangaId={mangaId} title={detail.title} verifiedSources={verifiedSources} returnTo={backHref} replaceDetail />
       </div>
     </>
   );

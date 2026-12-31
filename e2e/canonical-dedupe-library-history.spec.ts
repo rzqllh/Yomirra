@@ -1,4 +1,34 @@
-import { test, expect } from "./fixtures";
+import { test, expect, type Page } from "./fixtures";
+import { withIsolatedRedis } from "./isolated-redis";
+import { getSourceCacheKey } from "../src/server/lib/cache/source-cache-key";
+import { sourceRegistry } from "../src/shared/sources/source-registry";
+import { sourceContentCacheScope } from "../src/shared/sources/content-policy";
+import { selectDiscoverySources } from "../src/shared/sources/discovery-source-policy";
+
+async function withReadingDetail(page: Page, baseURL: string | undefined, run: () => Promise<void>) {
+  await withIsolatedRedis(baseURL, async seed => {
+    // These are synthetic local fixtures, never fetch invented IDs from provider sites.
+    const preferredLanguages = ["id", "en", "zz-HR"];
+    const scope = sourceContentCacheScope({ preferredLanguages, dataSaver: true });
+    await page.context().addCookies([
+      { name: "yomirra-disabled-sources", value: encodeURIComponent("[]"), url: baseURL! },
+      { name: "yomirra-source-languages", value: preferredLanguages.join(","), url: baseURL! },
+      { name: "yomirra-data-saver", value: "true", url: baseURL! },
+    ]);
+    const source = sourceRegistry.find(item => item.id === "komiku")!;
+    const key = (operation: string) => getSourceCacheKey(source, operation, `${scope}:work-b`);
+    const expiresAt = Date.now() + 240_000;
+    await seed(key("manga"), { expiresAt, data: { id: "work-b", title: "Canonical Demo Work", description: "Fixture detail lengkap", genres: ["Action"], coverUrl: "", format: "Manga", status: "ONGOING", contentRating: "safe", isNsfw: false } });
+    const activeIds = selectDiscoverySources(sourceRegistry, []).filter(item => !item.isNsfw && !item.isDynamic).map(item => item.id).sort().join(",");
+    await seed(`source:feed:unified:v1:${activeIds}:${scope}`, { expiresAt, data: { unifiedLatest: [], unifiedPopular: [] } });
+    await seed(key("chapters"), { expiresAt, data: [{ id: "chapter-b", mangaId: "work-b", number: 1, title: "Chapter B", date: "2026-11-23", isLocked: false }] });
+    await page.route("**/api/metadata/rating-batch", route => route.fulfill({ json: { data: {} } }));
+    await page.route("**/api/sources/health**", route => route.fulfill({ json: { data: {} } }));
+    await page.route("**/api/search/related**", route => route.fulfill({ json: { data: [] } }));
+    await run();
+  });
+}
+
 
 test.use({ serviceWorkers: "block" });
 
@@ -57,7 +87,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       state: { items: historyItems, _hasHydrated: true }, version: 2,
     }));
     localStorage.setItem("yomirra-settings", JSON.stringify({
-      state: { hideNsfw: true, checkOnAppStart: false, perTitleSourcePreferences: { "saved-a": "mangadex" } },
+      state: { hideNsfw: true, checkOnAppStart: false, preferredLanguages: ["id", "en", "zz-HR"], dataSaver: true, perTitleSourcePreferences: { "saved-a": "mangadex" } },
       version: 4,
     }));
   }, { mergedOnly: testInfo.title.startsWith("merged group hides merge CTA"), disabled: testInfo.title.startsWith("history with no available provider") || testInfo.title.startsWith("all-disabled history") });
@@ -189,48 +219,134 @@ test("a saved title survives an inactive source and remembers an explicitly adde
   await expect(savedLink.getByText("Sumber belum tersedia", {exact: true})).toHaveCount(0);
 });
 
-test("History cover opens canonical detail but Lanjut honors the last cursor", async ({ page }) => {
-  await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
-  await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15000 });
-  await expect(page.getByRole("main")).toBeVisible();
+test("History cover opens full source detail but Lanjut honors the last cursor", async ({ page, baseURL }) => {
+  await withReadingDetail(page, baseURL, async () => {
+    await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.getByRole("main")).toBeVisible();
 
-  // Both source sessions remain in the local store but appear as one card.
-  await expect(page.getByText("1 bacaan aktif")).toBeVisible({ timeout: 15000 });
-  const cover = page.getByRole("link", { name: "Buka katalog Canonical Demo Work" });
-  await expect(cover).toBeVisible();
-  await expect(cover).toHaveAttribute("href", /\/catalog\/saved\/saved-a$/);
-  await page.getByRole("button", { name: "Opsi untuk Canonical Demo Work" }).click();
-  await expect(page.getByRole("menuitem", { name: "Pilih sumber", exact: true })).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await cover.click();
-  await expect(page).toHaveURL(/\/catalog\/saved\/saved-a/);
-  await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
+    // Both source sessions remain in the local store but appear as one card.
+    await expect(page.getByText("1 bacaan aktif")).toBeVisible({ timeout: 15000 });
+    const cover = page.getByRole("link", { name: "Buka detail komik Canonical Demo Work" });
+    await expect(cover).toBeVisible();
+    await expect(cover).toHaveAttribute("href", /\/manga\/komiku\/work-b\?/);
+    await page.getByRole("button", { name: "Opsi untuk Canonical Demo Work" }).click();
+    await expect(page.getByRole("menuitem", { name: "Pilih sumber", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await cover.click();
+    await expect(page).toHaveURL(/\/manga\/komiku\/work-b/);
+    await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Pilih sumber/ })).toBeVisible();
 
-  await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("1 bacaan aktif")).toBeVisible({ timeout: 15000 });
-  const resume = page.getByRole("link", { name: "Lanjut baca Canonical Demo Work" });
-  await expect(resume).toHaveAttribute("href", /\/manga\/komiku\/work-b\/read\/chapter-b/);
+    await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("1 bacaan aktif")).toBeVisible({ timeout: 15000 });
+    const resume = page.getByRole("link", { name: "Lanjut baca Canonical Demo Work" });
+    await expect(resume).toHaveAttribute("href", /\/manga\/komiku\/work-b\/read\/chapter-b/);
+  });
 });
 
 
-test("Home dedupes confirmed reading sources and resumes the last provider", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15000 });
-  const shelf = page.locator("#continue-reading-section");
-  await expect(shelf).toBeVisible({ timeout: 15000 });
-  await expect(shelf.getByRole("heading", { name: "Canonical Demo Work" })).toHaveCount(1);
-  const catalog = shelf.getByRole("link", { name: "Buka katalog Canonical Demo Work" });
-  await expect(catalog).toHaveAttribute("href", /\/catalog\/saved\/saved-a/);
-  await shelf.getByRole("button", { name: "Opsi untuk Canonical Demo Work" }).click();
-  await expect(page.getByRole("menuitem", { name: "Pilih sumber", exact: true })).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  const resume = shelf.getByRole("link", { name: "Lanjut baca Canonical Demo Work" });
-  await expect(resume).toHaveAttribute("href", /\/manga\/komiku\/work-b\/read\/chapter-b/);
-  await catalog.click();
-  await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
-  await page.getByRole("button", { name: "Kembali", exact: true }).click();
-  await expect(page).toHaveURL("/");
-  await expect(catalog).toBeVisible();
+test("Home dedupes history, opens full detail, and restores the shelf position", async ({ page, baseURL }) => {
+  await withReadingDetail(page, baseURL, async () => {
+    await page.setViewportSize({ width: 390, height: 568 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15000 });
+    // Extend the local history without touching any provider. Reload hydrates five cards;
+    // only the seeded work-b will be opened.
+    await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("yomirra-history")!);
+      for (let index = 0; index < 4; index++) {
+        state.state.items[`local-fixture-${index}`] = {
+          sourceId: "komiku", mangaId: `local-fixture-${index}`, mangaTitle: `Fixture ${index}`,
+          chapterId: "one", chapterTitle: "Chapter 1", readAt: 1000 + index,
+          pageIndex: 1, totalPages: 10, coverUrl: "/cover-demo-b.png", isNsfw: false,
+        };
+      }
+      localStorage.setItem("yomirra-history", JSON.stringify(state));
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const shelf = page.locator("#continue-reading-section");
+    await expect(shelf).toBeVisible({ timeout: 15000 });
+    await expect(shelf.getByRole("heading", { name: "Canonical Demo Work" })).toHaveCount(1);
+    const catalog = shelf.getByRole("link", { name: "Buka detail komik Canonical Demo Work" });
+    await expect(catalog).toHaveAttribute("href", /\/manga\/komiku\/work-b\?/);
+    await shelf.getByRole("button", { name: "Opsi untuk Canonical Demo Work" }).click();
+    await expect(page.getByRole("menuitem", { name: "Pilih sumber", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    const resume = shelf.getByRole("link", { name: "Lanjut baca Canonical Demo Work" });
+    await expect(resume).toHaveAttribute("href", /\/manga\/komiku\/work-b\/read\/chapter-b/);
+    const rail = shelf.locator("[data-home-reading-rail]");
+    await catalog.scrollIntoViewIfNeeded();
+    await expect.poll(() => rail.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    // Position the actual link in the usable viewport, rather than assuming a
+    // fixed page offset leaves its center clickable in both mobile engines.
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await catalog.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const centeredTop = window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2;
+      window.scrollTo({ top: Math.max(20, centeredTop), behavior: "instant" });
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(20);
+    const pointerTarget = () => catalog.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const railRect = element.closest("[data-home-reading-rail]")!.getBoundingClientRect();
+      const left = Math.max(0, rect.left, railRect.left);
+      const right = Math.min(window.innerWidth, rect.right, railRect.right);
+      const top = Math.max(0, rect.top);
+      const bottom = Math.min(window.innerHeight, rect.bottom);
+      if (right <= left || bottom <= top) return null;
+      for (const fy of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+        for (const fx of [0.5, 0.25, 0.75]) {
+          const x = left + (right - left) * fx;
+          const y = top + (bottom - top) * fy;
+          if (element.contains(document.elementFromPoint(x, y))) return { x, y };
+        }
+      }
+      return null;
+    });
+    await expect.poll(async () => (await pointerTarget()) !== null).toBe(true);
+    const previous = await rail.evaluate(element => ({ left: element.scrollLeft, top: window.scrollY }));
+    expect(previous.top).toBeGreaterThanOrEqual(20);
+    expect(previous.left).toBeGreaterThan(0);
+    const capturedSnapshots: Array<{ left: number; top: number }> = [];
+    page.on("console", message => {
+      const messageText = message.text();
+      if (messageText.startsWith("[home-return]")) console.log(messageText);
+      if (messageText.startsWith("[home-return] captured ")) {
+        capturedSnapshots.push(JSON.parse(messageText.slice("[home-return] captured ".length)));
+      }
+    });
+    await page.evaluate(() => {
+      const replace = window.history.replaceState.bind(window.history);
+      window.history.replaceState = (...args: Parameters<History["replaceState"]>) => {
+        const saved = args[0]?.yomirraHomeReadingScroll;
+        if (saved) console.log("[home-return] captured " + JSON.stringify({ left: saved.left, top: saved.top }));
+        replace(...args);
+      };
+    });
+    console.log("[home-return] before click " + JSON.stringify(previous));
+    // A real pointer click, hit-tested immediately before input, with no auto-scroll.
+    const target = await pointerTarget();
+    expect(target).not.toBeNull();
+    await page.mouse.click(target!.x, target!.y);
+    await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
+    await expect.poll(() => capturedSnapshots.length).toBeGreaterThan(0);
+    const captured = capturedSnapshots.at(-1)!;
+    expect(captured.top).toBeGreaterThan(0);
+    expect(captured.left).toBeGreaterThan(0);
+    expect(Math.abs(captured.top - previous.top)).toBeLessThanOrEqual(2);
+    expect(Math.abs(captured.left - previous.left)).toBeLessThanOrEqual(2);
+    await page.getByRole("button", { name: "Kembali", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await expect(catalog).toBeVisible();
+    await expect.poll(() => rail.evaluate((element, left) => Math.abs(element.scrollLeft - left), previous.left)).toBeLessThanOrEqual(2);
+    try {
+      await expect.poll(() => page.evaluate(top => Math.abs(window.scrollY - top), captured.top)).toBeLessThanOrEqual(2);
+      await expect.poll(() => page.evaluate(top => Math.abs(window.scrollY - top), previous.top)).toBeLessThanOrEqual(2);
+    } finally {
+      console.log("[home-return] restored " + JSON.stringify(await rail.evaluate(element => ({ left: element.scrollLeft, top: window.scrollY }))));
+    }
+  });
 });
 
 test("merged group hides merge CTA without eligible duplicates and renders opaque bottom sheet over 60% scrim", async ({ page }) => {
@@ -238,7 +354,7 @@ test("merged group hides merge CTA without eligible duplicates and renders opaqu
   await page.goto("/bookmark", { waitUntil: "domcontentloaded" });
   await expect(page.locator('[data-testid="splash-screen"]')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole("button", { name: "Opsi untuk Canonical Demo Work", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Pilih sumber", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("menuitem", { name: "Pilih sumber", exact: true })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Kelola riwayat", exact: true }).click();
   await expect(page.getByRole("button", { name: "Gabungkan judul", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Kelola sumber", exact: true }).click();
@@ -287,27 +403,33 @@ test("all-disabled history is not surfaced but saved work retains its recovery r
 });
 
 
-test("reading-first source dialog is explicit, keyboard accessible and restores focus", async ({page}) => {
-  await page.goto("/bookmark", {waitUntil: "domcontentloaded"});
-  const menu = page.getByRole("button", {name: "Opsi untuk Canonical Demo Work"});
-  await expect(menu).toBeVisible({timeout: 30000});
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator("article a button, article button a, article a a")).toHaveCount(0);
-  await expect(page.getByRole("link", {name: /Lanjut baca Canonical/})).toHaveAttribute("href", /komiku\/work-b\/read\/chapter-b/);
-  await menu.click();
-  await page.getByRole("menuitem", {name: "Pilih sumber"}).click();
-  const dialog = page.getByRole("dialog", {name: "Pilih sumber"});
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("link", {name: "Komiku", exact: true})).toHaveAttribute("href", /komiku\/work-b\?/);
-  await expect(dialog.getByRole("button", {name: "MangaDex", exact: true})).toHaveAttribute("aria-current","true");
-  await expect(dialog.locator("[aria-current=true]")).toHaveCount(1);
-  await expect(dialog).not.toContainText(/Terverifikasi|Kualitas sumber|Gabungkan/);
-  await page.keyboard.press("Shift+Tab");
-  await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({animations: "disabled", path: test.info().outputPath("reading-dialog.png")});
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(menu).toBeFocused();
-  await expect(page).toHaveURL(/\/bookmark$/);
+test("reading-first source dialog is explicit, keyboard accessible and restores focus", async ({page, baseURL}) => {
+  await withReadingDetail(page, baseURL, async () => {
+    await page.goto("/bookmark", {waitUntil: "domcontentloaded"});
+    const menu = page.getByRole("button", {name: "Opsi untuk Canonical Demo Work"});
+    await expect(menu).toBeVisible({timeout: 30000});
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("article a button, article button a, article a a")).toHaveCount(0);
+    await expect(page.getByRole("link", {name: /Lanjut baca Canonical/})).toHaveAttribute("href", /komiku\/work-b\/read\/chapter-b/);
+    await menu.click();
+    await expect(page.getByRole("menuitem", {name: "Pilih sumber"})).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", {name:"Buka detail komik Canonical Demo Work"}).click();
+    const sourceTrigger = page.getByRole("button", {name:/Pilih sumber, Komiku/});
+    await sourceTrigger.click();
+    const dialog = page.getByRole("dialog", {name: "Pilih sumber"});
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("link", {name: "MangaDex", exact: true})).toHaveAttribute("href", /mangadex\/work-a/);
+    await expect(dialog.getByRole("button", {name: "Komiku", exact: true})).toHaveAttribute("aria-current","true");
+    await expect(dialog.locator("[aria-current=true]")).toHaveCount(1);
+    await expect(dialog).not.toContainText(/Terverifikasi|Kualitas sumber|Gabungkan/);
+    await page.keyboard.press("Shift+Tab");
+    await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({animations: "disabled", path: test.info().outputPath("reading-dialog.png")});
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(sourceTrigger).toBeFocused();
+    await expect(page).toHaveURL(/\/manga\/komiku\/work-b/);
+  });
 });
