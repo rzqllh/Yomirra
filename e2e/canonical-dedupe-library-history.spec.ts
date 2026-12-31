@@ -278,10 +278,36 @@ test("Home dedupes history, opens full detail, and restores the shelf position",
     const rail = shelf.locator("[data-home-reading-rail]");
     await catalog.scrollIntoViewIfNeeded();
     await expect.poll(() => rail.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
-    // Exercise a real, non-zero vertical offset, not a vacuous return to the top.
-    await page.evaluate(() => window.scrollTo({ top: 80, behavior: "instant" }));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    // Position the actual link in the usable viewport, rather than assuming a
+    // fixed page offset leaves its center clickable in both mobile engines.
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await catalog.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const centeredTop = window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2;
+      window.scrollTo({ top: Math.max(20, centeredTop), behavior: "instant" });
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(20);
+    const pointerTarget = () => catalog.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const railRect = element.closest("[data-home-reading-rail]")!.getBoundingClientRect();
+      const left = Math.max(0, rect.left, railRect.left);
+      const right = Math.min(window.innerWidth, rect.right, railRect.right);
+      const top = Math.max(0, rect.top);
+      const bottom = Math.min(window.innerHeight, rect.bottom);
+      if (right <= left || bottom <= top) return null;
+      for (const fy of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+        for (const fx of [0.5, 0.25, 0.75]) {
+          const x = left + (right - left) * fx;
+          const y = top + (bottom - top) * fy;
+          if (element.contains(document.elementFromPoint(x, y))) return { x, y };
+        }
+      }
+      return null;
+    });
+    await expect.poll(async () => (await pointerTarget()) !== null).toBe(true);
     const previous = await rail.evaluate(element => ({ left: element.scrollLeft, top: window.scrollY }));
+    expect(previous.top).toBeGreaterThanOrEqual(20);
+    expect(previous.left).toBeGreaterThan(0);
     const capturedSnapshots: Array<{ left: number; top: number }> = [];
     page.on("console", message => {
       const messageText = message.text();
@@ -299,15 +325,10 @@ test("Home dedupes history, opens full detail, and restores the shelf position",
       };
     });
     console.log("[home-return] before click " + JSON.stringify(previous));
-    // Click the visible part of the link without Playwright auto-scrolling the document.
-    const target = await catalog.evaluate(element => {
-      const rect = element.getBoundingClientRect();
-      const x = (Math.max(0, rect.left) + Math.min(window.innerWidth, rect.right)) / 2;
-      const y = (Math.max(0, rect.top) + Math.min(window.innerHeight, rect.bottom)) / 2;
-      return { x, y, hit: element.contains(document.elementFromPoint(x, y)) };
-    });
-    expect(target.hit).toBe(true);
-    await page.mouse.click(target.x, target.y);
+    // A real pointer click, hit-tested immediately before input, with no auto-scroll.
+    const target = await pointerTarget();
+    expect(target).not.toBeNull();
+    await page.mouse.click(target!.x, target!.y);
     await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
     await expect.poll(() => capturedSnapshots.length).toBeGreaterThan(0);
     const captured = capturedSnapshots.at(-1)!;
