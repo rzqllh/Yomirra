@@ -284,7 +284,7 @@ test("Home dedupes history, opens full detail, and restores the shelf position",
     await page.getByRole("button", { name: "Kembali", exact: true }).click();
     await expect(page).toHaveURL("/");
     await expect(catalog).toBeVisible();
-    await expect.poll(() => rail.evaluate(element => Math.abs(element.scrollLeft - previous.left))).toBeLessThanOrEqual(2);
+    await expect.poll(() => rail.evaluate((element, left) => Math.abs(element.scrollLeft - left), previous.left)).toBeLessThanOrEqual(2);
     await expect.poll(() => page.evaluate(top => Math.abs(window.scrollY - top), previous.top)).toBeLessThanOrEqual(2);
   });
 });
