@@ -279,13 +279,30 @@ test("Home dedupes history, opens full detail, and restores the shelf position",
     await catalog.scrollIntoViewIfNeeded();
     await expect.poll(() => rail.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     const previous = await rail.evaluate(element => ({ left: element.scrollLeft, top: window.scrollY }));
+    // Record the real navigation-time snapshot; Playwright can scroll before dispatching click.
+    page.on("console", message => {
+      if (message.text().startsWith("[home-return]")) console.log(message.text());
+    });
+    await page.evaluate(() => {
+      const replace = window.history.replaceState.bind(window.history);
+      window.history.replaceState = (...args: Parameters<History["replaceState"]>) => {
+        const saved = args[0]?.yomirraHomeReadingScroll;
+        if (saved) console.log("[home-return] captured " + JSON.stringify({ left: saved.left, top: saved.top }));
+        replace(...args);
+      };
+    });
+    console.log("[home-return] before click " + JSON.stringify(previous));
     await catalog.click();
     await expect(page.getByRole("heading", { name: "Canonical Demo Work" })).toBeVisible();
     await page.getByRole("button", { name: "Kembali", exact: true }).click();
     await expect(page).toHaveURL("/");
     await expect(catalog).toBeVisible();
     await expect.poll(() => rail.evaluate((element, left) => Math.abs(element.scrollLeft - left), previous.left)).toBeLessThanOrEqual(2);
-    await expect.poll(() => page.evaluate(top => Math.abs(window.scrollY - top), previous.top)).toBeLessThanOrEqual(2);
+    try {
+      await expect.poll(() => page.evaluate(top => Math.abs(window.scrollY - top), previous.top)).toBeLessThanOrEqual(2);
+    } finally {
+      console.log("[home-return] restored " + JSON.stringify(await rail.evaluate(element => ({ left: element.scrollLeft, top: window.scrollY }))));
+    }
   });
 });
 
